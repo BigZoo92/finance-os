@@ -281,6 +281,13 @@
       "when": 1791640323478,
       "tag": "0039_intelligence_ledger_core",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1791641045219,
+      "tag": "0040_intelligence_decision_layer",
+      "breakpoints": true
     }
   ]
 }

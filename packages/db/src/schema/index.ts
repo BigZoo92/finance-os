@@ -21,3 +21,4 @@ export * from './trading-lab'
 export * from './valuation'
 
 export * from './ledger'
+export * from './decision'
