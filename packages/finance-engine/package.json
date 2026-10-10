@@ -5,7 +5,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./decision": "./src/decision/index.ts"
+    "./decision": "./src/decision/index.ts",
+    "./evaluation": "./src/evaluation/index.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
