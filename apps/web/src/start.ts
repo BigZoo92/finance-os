@@ -32,13 +32,9 @@ const shouldSetNoStore = ({ path, response }: { path: string; response: Response
   return contentType.includes('text/html')
 }
 
-// Server-only: the internal API token is read here, inside the request
-// middleware, so its name and value never enter an isomorphic module or the
-// client bundle. SSR fetches read it from the request context.
-const resolveInternalToken = () => {
-  const value = process.env.PRIVATE_ACCESS_TOKEN?.trim() || process.env.API_INTERNAL_TOKEN?.trim()
-  return value && value.length > 0 ? value : undefined
-}
+// SSR API calls act with the visitor's own credentials (the forwarded session
+// cookie) and never with the server's private access token: a token on these
+// calls made token-elevated API reads return admin data to anonymous visitors.
 
 // Requests slower than this are logged as structured warnings (never with
 // payloads); the `server-timing` header carries the measured duration.
@@ -53,7 +49,6 @@ const requestAuthContextMiddleware = createMiddleware({ type: 'request' }).serve
     const requestUrl = new URL(request.url)
     const requestPath = `${requestUrl.pathname}${requestUrl.search}`
     const requestId = resolveRequestId(request)
-    const internalToken = resolveInternalToken()
 
     try {
       const response = await next({
@@ -62,7 +57,6 @@ const requestAuthContextMiddleware = createMiddleware({ type: 'request' }).serve
           requestPath,
           requestCookieHeader: request.headers.get('cookie'),
           requestId,
-          ...(internalToken ? { internalToken } : {}),
         },
       })
 

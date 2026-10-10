@@ -384,6 +384,10 @@ export const FORBIDDEN_KEYS_BY_SERVICE: Record<ServiceName, readonly string[]> =
     'IBKR_FLEX_QUERY_IDS',
     'BINANCE_SPOT_API_KEY',
     'BINANCE_SPOT_API_SECRET',
+    // SSR calls act with the visitor's session only; the server-to-server
+    // token on the web container let anonymous renders read admin data.
+    'PRIVATE_ACCESS_TOKEN',
+    'API_INTERNAL_TOKEN',
   ],
   'knowledge-service': [
     'AI_OPENAI_API_KEY',

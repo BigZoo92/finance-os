@@ -22,6 +22,18 @@ const HOP_BY_HOP_HEADERS = new Set([
 ])
 
 /**
+ * Server-to-server credentials the API accepts (`apps/api/src/auth/guard.ts`).
+ * Browsers authenticate with the session cookie only, so these never cross the
+ * public edge: the private token cannot be presented or guessed from outside.
+ */
+const SERVER_CREDENTIAL_HEADERS = new Set([
+  'authorization',
+  'x-internal-token',
+  'x-finance-os-access-token',
+  'x-finance-os-debug-token',
+])
+
+/**
  * The runtime decompresses upstream bodies, so the encoding and length of the
  * original payload no longer describe what the browser receives.
  */
@@ -57,7 +69,8 @@ export const buildUpstreamUrl = ({
 export const buildUpstreamHeaders = (incoming: Headers): Headers => {
   const headers = new Headers()
   incoming.forEach((value, name) => {
-    if (!HOP_BY_HOP_HEADERS.has(name.toLowerCase())) {
+    const lowered = name.toLowerCase()
+    if (!HOP_BY_HOP_HEADERS.has(lowered) && !SERVER_CREDENTIAL_HEADERS.has(lowered)) {
       headers.set(name, value)
     }
   })

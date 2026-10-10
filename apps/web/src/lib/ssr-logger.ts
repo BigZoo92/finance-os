@@ -13,8 +13,7 @@ const DEBUG_ENV_KEYS = [
   'VITE_UI_RECONNECT_BANNER_ENABLED',
 ] as const
 
-// Secret-bearing names never appear in this isomorphic module: presence of the
-// internal token is reported by `logSsrApiCall` as `internalTokenForwarded`.
+// Secret-bearing names never appear in this isomorphic module.
 const SENSITIVE_ENV_KEY_PATTERN = /TOKEN|SECRET|PASSWORD|KEY/i
 
 const toOptionalEnv = (value: string | undefined) => {
@@ -71,7 +70,6 @@ type LogSsrApiCallOptions = {
   baseUrl?: string
   baseUrlSource?: 'client' | 'internal' | 'origin_fallback'
   cookiesForwarded?: boolean
-  internalTokenForwarded?: boolean
   status: number | 'network_error'
   requestId?: string
   code?: string
@@ -86,7 +84,6 @@ export const logSsrApiCall = ({
   baseUrl,
   baseUrlSource,
   cookiesForwarded,
-  internalTokenForwarded,
   status,
   requestId,
   code,
@@ -113,7 +110,6 @@ export const logSsrApiCall = ({
       baseUrl: baseUrl ?? null,
       baseUrlSource: baseUrlSource ?? null,
       cookiesForwarded: cookiesForwarded ?? null,
-      internalTokenForwarded: internalTokenForwarded ?? null,
       method,
       path,
     })
@@ -128,7 +124,6 @@ export const logSsrApiCall = ({
     baseUrl: baseUrl ?? null,
     baseUrlSource: baseUrlSource ?? null,
     cookiesForwarded: cookiesForwarded ?? null,
-    internalTokenForwarded: internalTokenForwarded ?? null,
     status,
   })
 }

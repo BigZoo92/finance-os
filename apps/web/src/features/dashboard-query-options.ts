@@ -593,10 +593,19 @@ export const dashboardAdvisorBehaviorAnalyticsQueryOptionsWithMode = ({
     retry: 1,
   })
 
+// Demo visitors get the deterministic snapshot without any API call; it is
+// loaded on demand so admin bundles never carry demo data.
 export const dashboardInvestmentStrategyQueryOptionsWithMode = ({ mode }: { mode?: AuthMode }) =>
   queryOptions({
     queryKey: dashboardQueryKeys.investmentStrategy(mode),
-    queryFn: fetchDashboardInvestmentStrategy,
+    queryFn: async () => {
+      if (mode === 'demo') {
+        const { getDemoDashboardInvestmentStrategy } =
+          await import('./investment-strategy-demo-data')
+        return getDemoDashboardInvestmentStrategy()
+      }
+      return fetchDashboardInvestmentStrategy()
+    },
     enabled: mode !== undefined,
     staleTime: mode === 'demo' ? Number.POSITIVE_INFINITY : 30_000,
   })
@@ -626,7 +635,14 @@ export const dashboardAdvisorAssetWatchlistQueryOptionsWithMode = ({ mode }: { m
 export const dashboardInvestmentPlanLatestQueryOptionsWithMode = ({ mode }: { mode?: AuthMode }) =>
   queryOptions({
     queryKey: dashboardQueryKeys.investmentPlanLatest(mode),
-    queryFn: fetchDashboardInvestmentPlanLatest,
+    queryFn: async () => {
+      if (mode === 'demo') {
+        const { getDemoDashboardInvestmentPlanLatest } =
+          await import('./investment-strategy-demo-data')
+        return getDemoDashboardInvestmentPlanLatest()
+      }
+      return fetchDashboardInvestmentPlanLatest()
+    },
     enabled: mode !== undefined,
     staleTime: mode === 'demo' ? Number.POSITIVE_INFINITY : 15_000,
   })

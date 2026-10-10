@@ -49,6 +49,26 @@ describe('header translation', () => {
     expect(headers.get('x-request-id')).toBe('req-1')
   })
 
+  it('never relays server-to-server credentials sent by a browser', () => {
+    const headers = buildUpstreamHeaders(
+      new Headers({
+        cookie: 'finance_os_session=abc',
+        'x-request-id': 'req-forged',
+        authorization: 'Bearer forged-token',
+        'x-internal-token': 'forged-token',
+        'X-Finance-OS-Access-Token': 'forged-token',
+        'x-finance-os-debug-token': 'forged-token',
+      })
+    )
+    expect(headers.get('authorization')).toBeNull()
+    expect(headers.get('x-internal-token')).toBeNull()
+    expect(headers.get('x-finance-os-access-token')).toBeNull()
+    expect(headers.get('x-finance-os-debug-token')).toBeNull()
+    // The admin session cookie, the only browser credential, still reaches the API.
+    expect(headers.get('cookie')).toBe('finance_os_session=abc')
+    expect(headers.get('x-request-id')).toBe('req-forged')
+  })
+
   it('forwards every Set-Cookie header and drops encoding headers of the decoded body', () => {
     const upstream = new Headers({
       'content-type': 'application/json',
@@ -98,6 +118,34 @@ describe('proxyApiRequest', () => {
     expect(new Headers(calls[0]?.init.headers).get('x-request-id')).toBe('req-3')
     expect(response.status).toBe(201)
     expect(await response.json()).toEqual({ ok: true, echo: { name: 'Épargne' } })
+  })
+
+  it('strips forged credential headers from a proxied browser request', async () => {
+    const calls: Array<{ url: string; init: RequestInit }> = []
+    const request = new Request('http://web.local/api/dashboard/advisor/investment-strategy', {
+      method: 'GET',
+      headers: {
+        cookie: 's=1',
+        'x-request-id': 'req-forged-2',
+        'x-internal-token': 'guess',
+        authorization: 'Bearer guess',
+      },
+    })
+
+    await proxyApiRequest({
+      request,
+      splat: 'dashboard/advisor/investment-strategy',
+      baseUrl: 'http://api:3001',
+      fetchImpl: async (url, init) => {
+        calls.push({ url, init })
+        return Response.json({ mode: 'demo' }, { status: 200 })
+      },
+    })
+
+    const upstream = new Headers(calls[0]?.init.headers)
+    expect(upstream.get('x-internal-token')).toBeNull()
+    expect(upstream.get('authorization')).toBeNull()
+    expect(upstream.get('cookie')).toBe('s=1')
   })
 
   it('assigns a request id when the browser did not send one', async () => {
