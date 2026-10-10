@@ -288,6 +288,27 @@
       "when": 1791641045219,
       "tag": "0040_intelligence_decision_layer",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1791641324042,
+      "tag": "0041_intelligence_research_lab",
+      "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1791641373777,
+      "tag": "0042_intelligence_graph_journal",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1791641374520,
+      "tag": "0043_automation_simulation_only",
+      "breakpoints": true
     }
   ]
 }

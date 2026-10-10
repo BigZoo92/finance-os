@@ -8,7 +8,8 @@
     "./client": "./src/client.ts",
     "./schema": "./src/schema/index.ts",
     "./ledger": "./src/ledger/index.ts",
-    "./decision": "./src/decision/index.ts"
+    "./decision": "./src/decision/index.ts",
+    "./research": "./src/research/index.ts"
   },
   "scripts": {
     "db:generate": "drizzle-kit generate --config=drizzle.config.cjs",
