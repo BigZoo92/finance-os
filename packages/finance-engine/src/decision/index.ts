@@ -6,4 +6,5 @@ export {
   type CoreDecisionDeps,
 } from './engine'
 export { addDays, formatEur, formatPct } from './format'
+export { createSaleTaxEstimator, type SaleTaxContext } from './tax-estimator'
 export type * from './types'

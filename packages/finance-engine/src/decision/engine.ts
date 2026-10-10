@@ -634,6 +634,11 @@ const saleRecommendation = (
 ): Recommendation => {
   const fresh = priceIsFresh(ctx, input.holding)
   const taxEur = input.tax.status === 'ok' ? input.tax.taxEur : null
+  // A sale is never ordered on an unknown tax bill: it becomes a review that
+  // names the missing data. Regulatory exits are imposed whatever the tax.
+  const taxUnknown = input.tax.status !== 'ok' && input.action !== 'MOVE'
+  const action: Recommendation['action'] =
+    !fresh && input.action !== 'MOVE' ? 'ABSTAIN' : taxUnknown ? 'REVIEW' : input.action
   const amortizedCost = (taxEur ?? 0) / ctx.assumptions.costAmortizationYears
   const riskGain = input.riskGainEur ?? 0
   const fullSaleTax =
@@ -650,7 +655,7 @@ const saleRecommendation = (
   return {
     id: recommendationId(input.action, input.account.id, input.holding.instrumentId),
     book: 'core',
-    action: !fresh && input.action !== 'MOVE' ? 'ABSTAIN' : input.action,
+    action,
     priority: input.priority,
     accountId: input.account.id,
     wrapper: input.account.wrapper,
@@ -687,9 +692,17 @@ const saleRecommendation = (
     summary: input.summary,
     why: [
       ...input.why,
-      input.tax.status === 'ok'
-        ? `Impôt estimé : ${formatEur(input.tax.taxEur)}.`
-        : `Impôt non chiffrable : ${input.tax.reason}.`,
+      ...(input.tax.status === 'ok'
+        ? [
+            input.tax.taxEur < 0
+              ? `Économie d’impôt estimée : ${formatEur(-input.tax.taxEur)}.`
+              : `Impôt estimé : ${formatEur(input.tax.taxEur)}.`,
+            ...input.tax.lines,
+          ]
+        : [`Impôt non chiffrable : ${input.tax.reason.replace(/\.?$/, '.')}`]),
+      ...(taxUnknown && fresh
+        ? ['Vente à confirmer : chiffrez l’impôt avant de passer l’ordre.']
+        : []),
       ...(!fresh && input.action !== 'MOVE'
         ? ['Cours périmé : vente suspendue jusqu’à une cotation fraîche.']
         : []),
