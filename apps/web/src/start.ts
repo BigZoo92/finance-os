@@ -1,6 +1,6 @@
 import { createMiddleware, createStart } from '@tanstack/react-start'
-import { applyWebSecurityHeaders } from '@/lib/security-headers'
 import { logSsrError } from '@/lib/ssr-logger'
+import { finalizeWebResponse } from '@/lib/ssr-response'
 
 const resolveRequestId = (request: Request) => {
   const provided = request.headers.get('x-request-id')?.trim()
@@ -9,27 +9,6 @@ const resolveRequestId = (request: Request) => {
   }
 
   return crypto.randomUUID()
-}
-
-const NO_STORE_PATH_PREFIXES = [
-  '/login',
-  '/powens/callback',
-  '/api/auth',
-  '/api/integrations/powens',
-]
-const NO_STORE_EXACT_PATHS = new Set(['/'])
-
-const shouldSetNoStore = ({ path, response }: { path: string; response: Response }) => {
-  if (NO_STORE_EXACT_PATHS.has(path)) {
-    return true
-  }
-
-  if (NO_STORE_PATH_PREFIXES.some(prefix => path.startsWith(prefix))) {
-    return true
-  }
-
-  const contentType = response.headers.get('content-type')?.toLowerCase() ?? ''
-  return contentType.includes('text/html')
 }
 
 // SSR API calls act with the visitor's own credentials (the forwarded session
@@ -43,7 +22,7 @@ const slowRequestThresholdMs = () => {
   return Number.isFinite(configured) && configured > 0 ? configured : 2_000
 }
 
-const requestAuthContextMiddleware = createMiddleware({ type: 'request' }).server(
+export const requestAuthContextMiddleware = createMiddleware({ type: 'request' }).server(
   async ({ request, next }) => {
     const startedAt = performance.now()
     const requestUrl = new URL(request.url)
@@ -51,7 +30,10 @@ const requestAuthContextMiddleware = createMiddleware({ type: 'request' }).serve
     const requestId = resolveRequestId(request)
 
     try {
-      const response = await next({
+      // `next()` resolves to the middleware context ({ request, pathname,
+      // context, response }), not to a Response: the headers go on
+      // `result.response`.
+      const result = await next({
         context: {
           requestOrigin: requestUrl.origin,
           requestPath,
@@ -60,30 +42,33 @@ const requestAuthContextMiddleware = createMiddleware({ type: 'request' }).serve
         },
       })
 
-      if (response instanceof Response) {
-        response.headers.set('x-request-id', requestId)
-        applyWebSecurityHeaders(response, { request, nodeEnv: process.env.NODE_ENV })
-
-        if (shouldSetNoStore({ path: requestUrl.pathname, response })) {
-          response.headers.set('cache-control', 'no-store')
-          response.headers.set('pragma', 'no-cache')
-          response.headers.set('vary', 'Cookie')
-        }
-
-        const durationMs = Math.round(performance.now() - startedAt)
-        response.headers.set('server-timing', `app;dur=${durationMs}`)
-        if (durationMs >= slowRequestThresholdMs()) {
-          console.warn('[web:ssr] slow request', {
-            method: request.method,
-            route: requestUrl.pathname,
-            status: response.status,
-            durationMs,
-            requestId,
-          })
-        }
+      const response = result.response
+      if (!(response instanceof Response)) {
+        return result
       }
 
-      return response
+      const durationMs = Math.round(performance.now() - startedAt)
+      const finalized = finalizeWebResponse(response, {
+        request,
+        requestId,
+        path: requestUrl.pathname,
+        durationMs,
+        nodeEnv: process.env.NODE_ENV,
+      })
+
+      if (durationMs >= slowRequestThresholdMs()) {
+        console.warn('[web:ssr] slow request', {
+          method: request.method,
+          route: requestUrl.pathname,
+          status: finalized.status,
+          durationMs,
+          requestId,
+        })
+      }
+
+      // A copied response (immutable headers, such as a redirect) replaces the
+      // original one; otherwise the context keeps its response.
+      return finalized === response ? result : finalized
     } catch (error) {
       logSsrError({
         source: 'request',
