@@ -274,6 +274,13 @@
       "when": 1790430843523,
       "tag": "0038_data01_unknown_values_remove01_credential",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1791640323478,
+      "tag": "0039_intelligence_ledger_core",
+      "breakpoints": true
     }
   ]
 }
