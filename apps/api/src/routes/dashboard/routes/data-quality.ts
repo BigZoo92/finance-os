@@ -15,7 +15,7 @@
 //    sentinel sweep.
 
 import { Elysia } from 'elysia'
-import { getAuth, getInternalAuth, getRequestMeta } from '../../../auth/context'
+import { getAuth, getRequestMeta } from '../../../auth/context'
 import { getDashboardRuntime } from '../context'
 
 const DATA_QUALITY_NOT_AVAILABLE = {
@@ -27,11 +27,10 @@ const DATA_QUALITY_NOT_AVAILABLE = {
 export const createDataQualityRoute = () =>
   new Elysia().get('/data-quality', async context => {
     const auth = getAuth(context)
-    const internalAuth = getInternalAuth(context)
     const requestMeta = getRequestMeta(context)
     const runtime = getDashboardRuntime(context)
 
-    const isAdmin = auth.mode === 'admin' || internalAuth.hasValidToken
+    const isAdmin = auth.mode === 'admin'
     const mode: 'demo' | 'admin' = isAdmin ? 'admin' : 'demo'
 
     const useCase = runtime.useCases.getDataQuality

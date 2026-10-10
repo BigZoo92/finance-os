@@ -1,6 +1,7 @@
 import { Elysia } from 'elysia'
-import { getAuth, getInternalAuth, getRequestMeta } from '../../../auth/context'
-import { requireAdmin, requireAdminOrInternalToken } from '../../../auth/guard'
+import { getAuth, getRequestMeta } from '../../../auth/context'
+import { requireAdmin, requireAdminOrServiceAccess } from '../../../auth/guard'
+import { hasServiceAccess } from '../../../auth/service-routes'
 import { logApiEvent } from '../../../observability/logger'
 import { getDashboardRuntime } from '../context'
 import { isDecisionJournalValidationError } from '../domain/advisor'
@@ -61,8 +62,7 @@ const ensureAdvisorAccess = ({
   }
 
   const auth = getAuth(context)
-  const internalAuth = getInternalAuth(context)
-  if (adminOnly && auth.mode !== 'admin' && !internalAuth.hasValidToken) {
+  if (adminOnly && auth.mode !== 'admin' && !hasServiceAccess(context)) {
     return buildAdvisorRouteError({
       context,
       status: 403,
@@ -105,7 +105,7 @@ const ensureAdminMutationAccess = ({
   message: string
 }) => {
   try {
-    requireAdminOrInternalToken(context)
+    requireAdminOrServiceAccess(context)
     return null
   } catch {
     return buildAdvisorRouteError({
@@ -871,14 +871,13 @@ export const createAdvisorRoute = (
           })
         }
         const auth = getAuth(context)
-        const internalAuth = getInternalAuth(context)
         const requestMeta = getRequestMeta(context)
         // PR7 — internal-token-only callers (worker) elevate to admin mode for THIS route.
         // The use-case throws on `mode === 'demo'` as a defensive belt-and-suspenders check;
         // the route guard already accepts internal token, so the only legitimate caller with
         // `auth.mode='demo'` is the worker — and we want it to proceed as admin.
         const effectiveMode: 'admin' | 'demo' =
-          auth.mode === 'admin' || internalAuth.hasValidToken ? 'admin' : auth.mode
+          auth.mode === 'admin' || hasServiceAccess(context) ? 'admin' : auth.mode
         return dashboard.useCases.runAdvisorPostMortem({
           mode: effectiveMode,
           requestId: requestMeta.requestId,

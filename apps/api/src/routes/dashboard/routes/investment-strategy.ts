@@ -1,6 +1,6 @@
 import { Elysia } from 'elysia'
-import { getAuth, getInternalAuth, getRequestMeta } from '../../../auth/context'
-import { requireAdminOrInternalToken } from '../../../auth/guard'
+import { getAuth, getRequestMeta } from '../../../auth/context'
+import { requireAdminOrServiceAccess } from '../../../auth/guard'
 import { getDashboardRuntime } from '../context'
 import {
   dashboardInvestmentActionPlanGenerateBodySchema,
@@ -52,13 +52,12 @@ const ensureEnabled = ({
 
 const readMode = (context: object): 'demo' | 'admin' => {
   const auth = getAuth(context)
-  const internalAuth = getInternalAuth(context)
-  return auth.mode === 'admin' || internalAuth.hasValidToken ? 'admin' : 'demo'
+  return auth.mode === 'admin' ? 'admin' : 'demo'
 }
 
 const ensureMutationAccess = (context: object & { set: { status?: number | string } }) => {
   try {
-    requireAdminOrInternalToken(context)
+    requireAdminOrServiceAccess(context)
     return null
   } catch {
     return routeError({

@@ -100,7 +100,7 @@ describe('createInvestmentStrategyRoute', () => {
     expect(called).toBe(false)
   })
 
-  it('POST /advisor/investment-plan/generate accepts an internal token and forwards admin mode', async () => {
+  it('POST /advisor/investment-plan/generate rejects a token-only caller and never runs the use case', async () => {
     const received: { mode: 'demo' | 'admin' | null; dryRun: boolean | undefined } = {
       mode: null,
       dryRun: undefined,
@@ -129,13 +129,10 @@ describe('createInvestmentStrategyRoute', () => {
         body: JSON.stringify({ trigger: 'internal', dryRun: true }),
       })
     )
-    const payload = (await response.json()) as { source: string; plan: { noAutoTrade: boolean } }
 
-    expect(response.status).toBe(200)
-    expect(received.mode).toBe('admin')
-    expect(received.dryRun).toBe(true)
-    expect(payload.source).toBe('dry_run')
-    expect(payload.plan.noAutoTrade).toBe(true)
+    expect(response.status).toBe(403)
+    expect(received.mode).toBeNull()
+    expect(received.dryRun).toBeUndefined()
   })
 
   it('GET /advisor/assets/search forwards the query without requiring admin mode', async () => {

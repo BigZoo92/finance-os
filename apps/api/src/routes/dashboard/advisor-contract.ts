@@ -679,7 +679,8 @@ export interface DashboardAdvisorDecisionOutcomeCreateInput {
 // PR4 — Advisor Post-Mortem.
 //
 // Auth contract for `POST /advisor/post-mortem/run` (PR7):
-//   • Admin session OR valid internal token (see `requireAdminOrInternalToken`).
+//   • Admin session OR the internal token on this declared service route
+//     (`requireAdminOrServiceAccess`, `auth/service-routes.ts`).
 //   • Demo browser sessions without an internal token receive 403 `DEMO_MODE_FORBIDDEN`.
 //   • Internal-token callers have their effective mode elevated to 'admin' before the
 //     use-case is invoked, so the use-case's defensive demo-mode throw is not triggered.

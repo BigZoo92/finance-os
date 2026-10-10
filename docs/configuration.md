@@ -32,7 +32,7 @@ Use `.env.production.local` only for local production-like validation; productio
 | URLs, auth, encryption, database, Redis | API/worker/server-side web | never expose secrets to client code |
 | `TEST_DATABASE_URL` | db integration test only | disposable PostgreSQL for `pnpm db:test:integration`; never a production database |
 | `API_INTERNAL_URL` | web SSR, web `/api` proxy, worker | internal service URL read at request time (never baked into the web build); browser uses `/api` |
-| `PRIVATE_ACCESS_TOKEN` | API and worker | static server-only token accepted only by explicitly guarded API routes; forbidden on the web container: SSR calls act with the visitor's session cookie only, and the `/api` proxy strips server credential headers sent by browsers |
+| `PRIVATE_ACCESS_TOKEN` | API and worker | static server-only token accepted only on the worker service routes listed in `apps/api/src/auth/service-routes.ts` and on the token-only debug routes, never as an admin session for private reads or owner mutations; forbidden on the web container: SSR calls act with the visitor's session cookie only, and the `/api` proxy strips server credential headers sent by browsers |
 | `AUTH_SESSION_SECRET` | API | HMAC-signs the admin session cookie and the distinct Powens callback state |
 | Powens credentials/config | API and worker as declared in schemas | codes/tokens never logged |
 | IBKR/Binance credentials | API/worker server runtime only | no database credential store or browser DTO |

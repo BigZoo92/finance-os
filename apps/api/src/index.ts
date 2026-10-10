@@ -20,6 +20,7 @@ import {
   isUnsafeHttpMethod,
 } from './auth/origin'
 import { createAuthRoutes } from './auth/routes'
+import { hasServiceAccess } from './auth/service-routes'
 import { env } from './env'
 import { buildApiFeatureFlagsAudit, detectCriticalFeatureFlagWarnings } from './feature-flags-audit'
 import { isApiDebugEnabled, logApiEvent, toErrorLogFields } from './observability/logger'
@@ -656,7 +657,9 @@ const app = new Elysia()
       return
     }
 
-    if (getInternalAuth(context).hasValidToken) {
+    // Server-to-server callers carry no browser origin: only the explicit
+    // service routes skip the same-origin check, with the private token.
+    if (hasServiceAccess(context)) {
       return
     }
 

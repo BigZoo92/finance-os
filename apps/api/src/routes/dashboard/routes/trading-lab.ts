@@ -1,7 +1,8 @@
 import { Elysia, t } from 'elysia'
-import { getRequestMeta } from '../../../auth/context'
+import { getAuth, getRequestMeta } from '../../../auth/context'
 import { demoOrReal } from '../../../auth/demo-mode'
-import { requireAdmin } from '../../../auth/guard'
+import { requireAdmin, requireAdminOrServiceAccess } from '../../../auth/guard'
+import { hasServiceAccess } from '../../../auth/service-routes'
 import { logApiEvent, toErrorLogFields } from '../../../observability/logger'
 import { internalServiceHeaders } from '../../../services/internal-service-auth'
 import type {
@@ -1964,6 +1965,8 @@ export const createTradingLabRoute = ({
         const requestId = getRequestMeta(context).requestId
         return demoOrReal({
           context,
+          // The worker scheduler calls this service route with the private token.
+          isDemoMode: ctx => getAuth(ctx).mode !== 'admin' && !hasServiceAccess(ctx),
           demo: () => ({
             ok: true,
             generated: 0,
@@ -1974,7 +1977,7 @@ export const createTradingLabRoute = ({
             requestId,
           }),
           real: async () => {
-            requireAdmin(context)
+            requireAdminOrServiceAccess(context)
             try {
               const { runAttentionAutoGenerator } =
                 await import('../services/attention-auto-generator')

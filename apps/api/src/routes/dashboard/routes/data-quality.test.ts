@@ -157,7 +157,7 @@ describe('GET /dashboard/data-quality', () => {
     expectNoSensitiveLeakage(JSON.stringify(payload))
   })
 
-  it('treats valid internal token as admin even without admin auth mode', async () => {
+  it('never treats a valid internal token as an admin session', async () => {
     const received: { mode: 'demo' | 'admin' | null } = { mode: null }
     const useCase: NonNullable<DashboardRouteRuntime['useCases']['getDataQuality']> = async ({
       mode,
@@ -187,7 +187,7 @@ describe('GET /dashboard/data-quality', () => {
     })
     const response = await app.handle(new Request('http://finance-os.local/data-quality'))
     expect(response.status).toBe(200)
-    expect(received.mode).toBe('admin')
+    expect(received.mode).not.toBe('admin')
   })
 
   it('returns 503 when the data-quality use case is not wired', async () => {

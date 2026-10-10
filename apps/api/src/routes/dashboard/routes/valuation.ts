@@ -1,7 +1,7 @@
 import { Elysia, t } from 'elysia'
-import { getAuth, getInternalAuth, getRequestMeta } from '../../../auth/context'
+import { getAuth, getRequestMeta } from '../../../auth/context'
 import { demoOrReal } from '../../../auth/demo-mode'
-import { requireAdminOrInternalToken } from '../../../auth/guard'
+import { requireAdminOrServiceAccess } from '../../../auth/guard'
 import {
   getDashboardValuationStatusMock,
   getDashboardValuationUnresolvedMock,
@@ -14,7 +14,7 @@ import {
 } from '../domain/valuation'
 
 const isValuationDemoMode = <TContext extends object>(context: TContext) => {
-  return getAuth(context).mode !== 'admin' && !getInternalAuth(context).hasValidToken
+  return getAuth(context).mode !== 'admin'
 }
 
 const resolveTriggerSource = <TContext extends object>(context: TContext): 'admin' | 'internal' => {
@@ -31,7 +31,7 @@ export const createValuationRoute = () =>
         isDemoMode: isValuationDemoMode,
         demo: () => getDashboardValuationStatusMock(),
         real: async () => {
-          requireAdminOrInternalToken(context)
+          requireAdminOrServiceAccess(context)
           const dashboard = getDashboardRuntime(context)
           if (!dashboard.useCases.getAssetValuationStatus) {
             context.set.status = 503
@@ -54,7 +54,7 @@ export const createValuationRoute = () =>
         isDemoMode: isValuationDemoMode,
         demo: () => getDashboardValuationUnresolvedMock(),
         real: async () => {
-          requireAdminOrInternalToken(context)
+          requireAdminOrServiceAccess(context)
           const dashboard = getDashboardRuntime(context)
           if (!dashboard.useCases.listAssetValuationUnresolved) {
             context.set.status = 503
@@ -88,7 +88,7 @@ export const createValuationRoute = () =>
             }
           },
           real: async () => {
-            requireAdminOrInternalToken(context)
+            requireAdminOrServiceAccess(context)
             const dashboard = getDashboardRuntime(context)
             if (!dashboard.useCases.runAssetValuationRefresh) {
               context.set.status = 503

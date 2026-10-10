@@ -17,7 +17,7 @@
 //    closed-vocabulary capability snapshot with `previewAvailable: false`.
 
 import { Elysia } from 'elysia'
-import { getAuth, getInternalAuth, getRequestMeta } from '../../../auth/context'
+import { getAuth, getRequestMeta } from '../../../auth/context'
 import { getDashboardRuntime } from '../context'
 
 const buildErr = ({
@@ -40,11 +40,10 @@ export const createAdvisorV2Route = ({ v2Enabled }: { v2Enabled: boolean }) =>
   new Elysia()
     .get('/advisor/v2/capabilities', async context => {
       const auth = getAuth(context)
-      const internalAuth = getInternalAuth(context)
       const requestMeta = getRequestMeta(context)
       const runtime = getDashboardRuntime(context)
 
-      const isAdmin = auth.mode === 'admin' || internalAuth.hasValidToken
+      const isAdmin = auth.mode === 'admin'
       const mode: 'demo' | 'admin' = isAdmin ? 'admin' : 'demo'
 
       const useCase = runtime.useCases.getAdvisorV2Capabilities
@@ -60,11 +59,10 @@ export const createAdvisorV2Route = ({ v2Enabled }: { v2Enabled: boolean }) =>
     })
     .post('/advisor/v2/preview', async context => {
       const auth = getAuth(context)
-      const internalAuth = getInternalAuth(context)
       const requestMeta = getRequestMeta(context)
       const runtime = getDashboardRuntime(context)
 
-      const isAdmin = auth.mode === 'admin' || internalAuth.hasValidToken
+      const isAdmin = auth.mode === 'admin'
       if (!isAdmin) {
         return buildErr({
           context,

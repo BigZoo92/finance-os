@@ -1,5 +1,6 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { getAuth, getInternalAuth, getRequestMeta } from './context'
+import { hasServiceAccess } from './service-routes'
 import type { ApiEnv, InternalTokenSource } from './types'
 
 const ADMIN_REQUIRED_MESSAGE = 'Admin session required'
@@ -142,8 +143,12 @@ export const rejectInvalidCredentials = <TContext extends object>(context: TCont
   }
 }
 
-export const requireAdminOrInternalToken = <TContext extends object>(context: TContext) => {
-  if (getAuth(context).mode === 'admin' || getInternalAuth(context).hasValidToken) {
+/**
+ * Admin session, or the private access token on an explicit service route
+ * (SERVICE_TOKEN_ROUTES). The token is never an admin session elsewhere.
+ */
+export const requireAdminOrServiceAccess = <TContext extends object>(context: TContext) => {
+  if (getAuth(context).mode === 'admin' || hasServiceAccess(context)) {
     return
   }
 

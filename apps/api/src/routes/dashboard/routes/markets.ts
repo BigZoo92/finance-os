@@ -1,6 +1,6 @@
 import { Elysia } from 'elysia'
 import { getAuth, getRequestMeta } from '../../../auth/context'
-import { requireAdminOrInternalToken } from '../../../auth/guard'
+import { requireAdminOrServiceAccess } from '../../../auth/guard'
 import { getDashboardRuntime } from '../context'
 import { selectDashboardMarketsDataset } from '../domain/dashboard-market-dataset-selector'
 import { dashboardMarketsRefreshBodySchema } from '../schemas'
@@ -164,7 +164,7 @@ export const createMarketsRoute = ({
         const requestMeta = getRequestMeta(context)
 
         try {
-          requireAdminOrInternalToken(context)
+          requireAdminOrServiceAccess(context)
         } catch {
           context.set.status = 403
           return {

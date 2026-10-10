@@ -21,17 +21,16 @@
 
 import { computeProviderDiagnostics } from '@finance-os/provider-runtime'
 import { Elysia } from 'elysia'
-import { getAuth, getInternalAuth, getRequestMeta } from '../../../auth/context'
+import { getAuth, getRequestMeta } from '../../../auth/context'
 import { getDashboardRuntime } from '../context'
 
 export const createProvidersDiagnosticsRoute = () =>
   new Elysia().get('/providers/diagnostics', async context => {
     const auth = getAuth(context)
-    const internalAuth = getInternalAuth(context)
     const requestMeta = getRequestMeta(context)
     const runtime = getDashboardRuntime(context)
 
-    const isAdmin = auth.mode === 'admin' || internalAuth.hasValidToken
+    const isAdmin = auth.mode === 'admin'
 
     if (isAdmin && runtime.refreshProviderHealth) {
       await runtime.refreshProviderHealth()
