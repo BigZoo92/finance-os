@@ -86,13 +86,23 @@ describe('markets overview query at the demo/admin boundary', () => {
     expect(queryClient.getQueryData(options.queryKey)).toBeUndefined()
   })
 
-  it('serves the deterministic demo overview without any API call', async () => {
+  it('reads the API deterministic demo overview in demo mode', async () => {
+    const demo = getDemoMarketsOverview()
+    apiFetchMock.mockResolvedValue(demo)
     const queryClient = createQueryClient()
 
-    await expect(queryClient.query(marketsOverviewQueryOptions({ mode: 'demo' }))).resolves.toEqual(
-      getDemoMarketsOverview()
-    )
-    expect(apiFetchMock).not.toHaveBeenCalled()
+    const overview = await queryClient.query(marketsOverviewQueryOptions({ mode: 'demo' }))
+    expect(overview.dataset).toMatchObject({ mode: 'demo', isDemoData: true })
+    expect(apiFetchMock).toHaveBeenCalledWith('/dashboard/markets/overview')
+  })
+
+  it('refuses a demo overview answered to an admin session', async () => {
+    apiFetchMock.mockResolvedValue(getDemoMarketsOverview())
+    const queryClient = createQueryClient()
+
+    await expect(
+      queryClient.query(marketsOverviewQueryOptions({ mode: 'admin' }))
+    ).rejects.toMatchObject({ status: 401, code: 'MODE_MISMATCH' })
   })
 
   it('keeps demo and admin overviews in separate cache entries under one invalidation prefix', () => {

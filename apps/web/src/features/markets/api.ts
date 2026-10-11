@@ -1,9 +1,8 @@
 import { apiFetch } from '@/lib/api'
 import type { DashboardMarketsOverviewResponse, DashboardMarketsRefreshResponse } from './types'
 
-// Admin path only: the demo overview comes from the query factory's demo branch. A failed read
-// propagates as the normalized `ApiRequestError`, and an empty live macro list stays empty
-// instead of borrowing fixture values.
+// A failed read propagates as the normalized `ApiRequestError` (never a fixture), and an empty
+// live macro list stays empty instead of borrowing fixture values.
 export const fetchMarketsOverview = async () => {
   const response = await apiFetch<DashboardMarketsOverviewResponse>('/dashboard/markets/overview')
 
