@@ -24,13 +24,13 @@
 | 1 | Security: SSR credentials (`513e61f`), SSR security and cache headers (`b8c67f5`), token only on declared service routes (`00d2052`), admin reads never fall back to demo data and failed SSR queries are not serialized (`efe81b8`, `43c2fce`), Powens sync errors no longer log SQL parameters (`2d058ea`), branch security review fixes: simulation double fill, chain fork, DB error logging, token cadence (`c46e10f`), no failed query serialized into any SSR page (`d64bc3a`) | done |
 | 2 | Data protection: provider history exporters and raw archive sink (`1034a85`); backup with verified restore (`d470ec2`); register snapshots with raw files (`97f9f2e`) | done locally; production runs blocked |
 | 3 | Point-in-time ledger core (`e093e77`), decision layer (`d0646ed`), research/graph journal/simulation schemas (`70a3c24`), read paths (`2b6d062`), double-write from every sync and gap-filling backfill (`2d058ea`), owner instrument classification (`bb1a0cc`), rule re-verification (`526c9e0`) | done |
-| 4 | Temporal graph: household graph journal following each decision (`7fe27ee`); bake-off; projection into the chosen engine; exposure and provenance queries | journal done; bake-off running; projection pending |
+| 4 | Temporal graph: household graph journal following each decision (`7fe27ee`); engine bake-off, Neo4j chosen by the pre-registered tie-break, no engine passed the scale-40 gate (`35f2cbd`); projection into Neo4j with atomic checkpoints, daily verification and rebuild, read API as known at any instant (`5bfd627`) | done locally; explorer page pending; VPS re-run of the bake-off and 30-day stability need production |
 | 5 | Core engine (`54f02da`), tax engine (`bf58f37`, `2ffc4d3`), decision cycle, Flash, outbox, endpoints, demo (`3884200`), allocation guard (`bb1a0cc`), regulatory evaluation (`97f9f2e`), household profile and policy (`8de4987`), reconciliation with ledger trades (`79f1ea6`), worker scheduling and Discord relay (`933dd41`), daily journal integrity notice (`f2f54a5`), guarded LLM narrative (`59f41c8`) | done |
 | 6 | Evaluation library (`5109659`), household-flow forecasts with pre-registered comparison and Performance view (`45c265b`), counterfactuals do-nothing vs followed (`1d8049f`) | done; evidence accrues monthly |
 | 7 | Investments page (`8a5b2e9`), monthly report API (`20c808e`), settings and classification UI (`43c2fce`), E2E in demo (`5b3d08a`), Performance, monthly report, Flash, simulation and research lab pages (`f169c48`), shared contracts with mode guards and per-order simulation detail (`2f93d95`) | done; E2E rerun and visual baselines pending |
 | 8 | Shadow research lab: hypotheses scored as forecasts, theses, discarded opportunities (`a67d456`) | done (API) |
 | 9 | Automation foundations, simulation only (`9469594`) | done |
-| 10 | Operations guide (`744fd74`); retirement of the legacy recommendation channels (investment action plan, legacy advisor recommendations, home badge, chat grounding, legacy decision journal) mapped and scheduled; knowledge/quant services after the graph projection; final report | in progress |
+| 10 | Operations guide (`744fd74`); legacy recommendation channels retired behind a rollback flag, chat grounded on decision episodes, no data dropped (`3da2cb0`); web side of the retirement (web agent); final report | in progress |
 
 ## Decisions taken during implementation
 
@@ -43,6 +43,8 @@
 - Reconciliation responses (matched ledger trades) are distinct from the owner's own answers and take precedence as facts.
 - The lab and the forecast registry never feed the core engine; an edge is only claimed when a pre-registered anytime-valid test rejects.
 - Execution is simulation only; the database refuses any other environment and no broker adapter exists.
+- The graph projection shares the existing Neo4j Community database with the knowledge service under its own label; Neo4j is never backed up on its own because the journal rebuilds it. The knowledge service, quant service and Qdrant stay: the household graph does not replace the research corpus they serve, so removing them would remove a working capability without a verified replacement.
+- Shared-database test suites anchor their register snapshots to the real clock; the test database was recreated from the migrations after a migration edited during development had left it without a column.
 
 ## Blocked external actions
 
