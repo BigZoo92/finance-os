@@ -453,6 +453,7 @@ export const createDashboardRoutes = ({
           })
           return createGraphExplorer({
             mode: 'admin',
+            engine: 'neo4j',
             reader: createGraphQueries(neo4j),
             sources: ids => graphJournal.episodesByIds(ids),
             projectionStatus: () => projector.status(),

@@ -99,13 +99,16 @@ export const createGraphQueries = (neo4j: Neo4jHttpClient) => {
         parameters: at(input.knownAt),
       },
       {
+        // A venue with no authorisation statement holding at the instant counts as unknown.
         statement: `MATCH (a:FoEntity {type: 'Account'})-[c:CUSTODIED_AT]->(v:FoEntity {type: 'Venue'})
-                      -[h:HAS_AUTHORIZATION]->(status:FoEntity {type: 'RegulatoryStatus'})
-          WHERE c.partition = 'household' AND h.partition = 'household'
-            AND ${holdsAt('c')} AND ${holdsAt('h')} AND status.id <> 'authorized'
+          WHERE c.partition = 'household' AND ${holdsAt('c')}
+          OPTIONAL MATCH (v)-[h:HAS_AUTHORIZATION]->(status:FoEntity {type: 'RegulatoryStatus'})
+            WHERE h.partition = 'household' AND ${holdsAt('h')}
+          WITH a, v, coalesce(status.id, 'unknown') AS authorization
+          WHERE authorization <> 'authorized'
           OPTIONAL MATCH (a)-[holds:HOLDS]->(i:FoEntity {type: 'Instrument'})
             WHERE ${holdsAt('holds')}
-          RETURN v.id AS venueId, status.id AS authorization, a.id AS accountId,
+          RETURN v.id AS venueId, authorization, a.id AS accountId,
                  collect(i.id) AS instrumentIds`,
         parameters: at(input.knownAt),
       },
@@ -149,8 +152,11 @@ export const createGraphQueries = (neo4j: Neo4jHttpClient) => {
       )) as EdgeRow[]
     ).map(toEdge)
 
-  /** An entity and every version of every statement touching it, oldest first. */
-  const entityHistory = async (input: { key: string }) => {
+  /**
+   * An entity and every version of every statement touching it, oldest first; with `knownAt`, only
+   * the versions recorded by then (what was known at that instant).
+   */
+  const entityHistory = async (input: { key: string; knownAt?: Date }) => {
     const [entityResult, edgesResult] = await neo4j.run([
       {
         statement:
@@ -160,13 +166,18 @@ export const createGraphQueries = (neo4j: Neo4jHttpClient) => {
       {
         // The latest versions when an entity has more than the ceiling, returned oldest first.
         statement: `MATCH (:FoEntity {key: $key})-[r]-(:FoEntity)
+          WHERE $knownAt IS NULL OR r.recordedFrom <= datetime($knownAt)
           WITH DISTINCT r
           ORDER BY r.recordedFrom DESC, r.assertionId DESC
           LIMIT $limit
           WITH r, startNode(r) AS s, endNode(r) AS o
           RETURN ${EDGE_FIELDS}
           ORDER BY r.recordedFrom, r.assertionId`,
-        parameters: { key: input.key, limit: MAX_HISTORY_VERSIONS },
+        parameters: {
+          key: input.key,
+          knownAt: input.knownAt?.toISOString() ?? null,
+          limit: MAX_HISTORY_VERSIONS,
+        },
       },
     ])
     const [entity] = rowsOf(entityResult) as Array<{

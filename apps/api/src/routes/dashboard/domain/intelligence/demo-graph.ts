@@ -140,6 +140,7 @@ export const createDemoGraphExplorer = (input: {
   const head = input.rows.at(-1)?.id ?? 0
   return createGraphExplorer({
     mode: 'demo',
+    engine: 'memory',
     reader: createMemoryGraphReader({ edges }),
     sources: async ids => input.sources.filter(source => ids.includes(source.id)),
     projectionStatus: async () => ({

@@ -137,7 +137,10 @@ const textOf = (value: unknown) => (typeof value === 'string' ? value : null)
 
 const sortedUnique = (values: Iterable<string>) => [...new Set(values)].toSorted()
 
-/** Venues whose authorisation is anything but `authorized`, reached through custody and holdings. */
+/**
+ * Venues whose authorisation is anything but `authorized`, reached through custody and holdings. A
+ * venue with no authorisation statement counts as `unknown`: never presumed authorised.
+ */
 export const venuesAtRiskOf = (edges: readonly GraphEdgeVersion[]): VenueAtRisk[] => {
   const authorization = new Map<string, string>()
   for (const edge of edges) {
@@ -145,8 +148,8 @@ export const venuesAtRiskOf = (edges: readonly GraphEdgeVersion[]): VenueAtRisk[
   }
   const byVenue = new Map<string, { accounts: Set<string>; instruments: Set<string> }>()
   for (const custody of edges.filter(edge => edge.predicate === 'CUSTODIED_AT')) {
-    const status = authorization.get(custody.object.id)
-    if (status === undefined || status === 'authorized') continue
+    const status = authorization.get(custody.object.id) ?? 'unknown'
+    if (status === 'authorized') continue
     const entry = byVenue.get(custody.object.id) ?? { accounts: new Set(), instruments: new Set() }
     entry.accounts.add(custody.subject.id)
     for (const holding of edges) {

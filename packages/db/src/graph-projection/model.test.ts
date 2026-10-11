@@ -134,6 +134,13 @@ describe('temporal graph model', () => {
       name: 'Plateforme X',
       evidenceStatus: 'REPORTED_CLAIM',
     })
+    // A venue with no authorisation statement is unknown, never presumed authorised.
+    const unregistered = edges.filter(edge => edge.predicate !== 'HAS_AUTHORIZATION')
+    expect(
+      assembleExposure({ knownAt: at('2026-09-02T00:00:00Z'), edges: unregistered }).venuesAtRisk
+    ).toEqual([
+      { venueId: 'x', authorization: 'unknown', accountIds: ['cto'], instrumentIds: ['tok'] },
+    ])
     expect(reachOf(edges, 'Venue:x', 2)).toEqual([
       { key: 'Account:cto', type: 'Account', id: 'cto', hops: 1 },
       { key: 'RegulatoryStatus:unknown', type: 'RegulatoryStatus', id: 'unknown', hops: 1 },

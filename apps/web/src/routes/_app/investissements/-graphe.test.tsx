@@ -91,13 +91,14 @@ const entity = (type: string, id: string, name: string | null = null) => ({
 
 const statusOf = (mode: Mode, overrides: Partial<GraphStatusDto> = {}): GraphStatusDto => ({
   mode,
-  engine: 'neo4j',
+  engine: mode === 'demo' ? 'memory' : 'neo4j',
   enabled: true,
   lastAssertionId: 48,
   journalHeadId: 48,
   lag: 0,
   rebuildRequired: false,
   lastSnapshot: null,
+  entitiesTruncated: false,
   entities: [
     entity('Account', 'demo-crypto', 'Portefeuille crypto'),
     entity('Account', 'demo-cto', 'Compte-titres'),
@@ -535,6 +536,7 @@ describe('Household graph page (admin)', () => {
               lastAssertionId: 46,
               lag: 2,
               rebuildRequired: true,
+              entitiesTruncated: true,
               lastSnapshot: {
                 id: 'snap-1',
                 builtAt: '2026-10-01T05:00:00.000Z',
@@ -580,7 +582,8 @@ describe('Household graph page (admin)', () => {
       await within(changes).findByText(
         'Liste tronquée : seuls les premiers changements de la période sont affichés'
       )
-    ).toBeTruthy()
+    ).toBeTruthy() // A larger graph than the index lists says so.
+    expect(screen.getByText(/^Liste partielle du graphe/)).toBeTruthy()
   })
 
   it.each([

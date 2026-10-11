@@ -236,6 +236,7 @@ function GraphPage() {
               ) : (
                 <EntityIndex
                   entities={status.entities}
+                  truncated={status.entitiesTruncated}
                   nameOf={nameOf}
                   selected={search.entity}
                   search={search}

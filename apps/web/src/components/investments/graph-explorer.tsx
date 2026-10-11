@@ -701,11 +701,14 @@ const indexBox = css({
 /** Every entity of the graph, grouped by type, filtered by name as the owner types. */
 export function EntityIndex({
   entities,
+  truncated,
   nameOf,
   selected,
   search,
 }: {
   entities: GraphStatusDto['entities']
+  /** The API lists only the first entities of a larger graph. */
+  truncated: boolean
   nameOf: EntityNamer
   selected: string | undefined
   search: GraphSearch
@@ -757,6 +760,12 @@ export function EntityIndex({
           ))
         )}
       </nav>
+      {truncated ? (
+        <styled.p mt="2" className={mutedText}>
+          Liste partielle du graphe. Ouvrez une entité depuis l’exposition ou par ses voisins pour
+          aller plus loin.
+        </styled.p>
+      ) : null}
     </div>
   )
 }

@@ -53,9 +53,13 @@ export const createMemoryGraphReader = (input: {
       assembleExposure({ knownAt, edges: edgesAsKnownAt(edges, knownAt) }),
     changesBetween: async ({ from, to, limit }) =>
       changesBetween(edges, { from, to }).slice(0, limit),
-    entityHistory: async ({ key }) => {
+    entityHistory: async ({ key, knownAt }) => {
       const entity = entityList().find(item => item.key === key)
-      return entity ? { entity, edges: historyOf(edges, key).slice(-MAX_HISTORY_VERSIONS) } : null
+      if (!entity) return null
+      const known = historyOf(edges, key).filter(
+        edge => knownAt === undefined || Date.parse(edge.recordedFrom) <= knownAt.getTime()
+      )
+      return { entity, edges: known.slice(-MAX_HISTORY_VERSIONS) }
     },
     reach: async ({ key, knownAt, maxHops }) =>
       reachOf(

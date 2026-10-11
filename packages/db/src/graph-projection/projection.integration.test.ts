@@ -260,9 +260,25 @@ describe.skipIf(!baseUrl || !neo4jUrl || !neo4jPassword)('graph projection into 
     marks.t2 = await databaseNow()
     await Bun.sleep(5)
 
-    // Round 3: the token's class hypothesis is retracted, a new token is bought.
+    // Round 3: the token's class hypothesis is retracted, a new token is bought, and an insurance
+    // account appears at an insurer the registers say nothing about.
     await episode('e3')
     for (const input of [
+      {
+        subjectType: 'Account',
+        subjectId: 'av',
+        predicate: 'CUSTODIED_AT',
+        objectType: 'Venue',
+        objectId: 'insurer',
+      },
+      {
+        subjectType: 'Account',
+        subjectId: 'av',
+        predicate: 'HOLDS',
+        objectType: 'Instrument',
+        objectId: 'fund-z',
+        properties: { quantity: '3' },
+      },
       {
         subjectType: 'Instrument',
         subjectId: 'token-x',
@@ -339,8 +355,15 @@ describe.skipIf(!baseUrl || !neo4jUrl || !neo4jPassword)('graph projection into 
 
     const third = await queries.householdExposure({ knownAt: marks.t3 })
     expect(third.venuesAtRisk[0]?.instrumentIds).toEqual(['token-y'])
-    // A retracted class leaves the instrument unclassified; the new token has no class yet.
-    expect(third.unclassifiedInstrumentIds).toEqual(['token-y'])
+    // A venue without any authorisation statement is unknown, never presumed authorised.
+    expect(third.venuesAtRisk[1]).toEqual({
+      venueId: 'insurer',
+      authorization: 'unknown',
+      accountIds: ['av'],
+      instrumentIds: ['fund-z'],
+    })
+    // A retracted class leaves the instrument unclassified; new lines have no class yet.
+    expect(third.unclassifiedInstrumentIds).toEqual(['fund-z', 'token-y'])
   })
 
   it('lists changes, entity history and reach like the journal', async () => {
@@ -360,6 +383,14 @@ describe.skipIf(!baseUrl || !neo4jUrl || !neo4jPassword)('graph projection into 
       await createMemoryGraphReader({ edges }).entities({ limit: 100 })
     )
     expect(await queries.entityHistory({ key: 'Venue:nowhere' })).toBeNull()
+    // As known after round 1: the struck-off status and the closing version did not exist yet.
+    const known = await queries.entityHistory({ key: 'Venue:exchange', knownAt: marks.t1 })
+    expect(known?.edges).toEqual(
+      historyOf(edges, 'Venue:exchange').filter(
+        edge => Date.parse(edge.recordedFrom) <= marks.t1.getTime()
+      )
+    )
+    expect(known?.edges.length).toBeLessThan(history?.edges.length ?? 0)
 
     for (const knownAt of [marks.t1, marks.t3]) {
       expect(await queries.reach({ key: 'Venue:exchange', knownAt, maxHops: 2 })).toEqual(

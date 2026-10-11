@@ -899,7 +899,8 @@ export type GraphChangesDto = z.infer<typeof graphChangesSchema>
 /** `GET /dashboard/intelligence/graph/status`: how far the projection is behind the journal. */
 export const graphStatusSchema = z.object({
   mode: z.enum(['demo', 'admin']),
-  engine: z.literal('neo4j'),
+  /** `memory` for the demo graph built in memory. */
+  engine: z.enum(['neo4j', 'memory']),
   enabled: z.boolean(),
   lastAssertionId: z.number(),
   journalHeadId: z.number(),
@@ -918,5 +919,7 @@ export const graphStatusSchema = z.object({
   entities: z.array(
     z.object({ key: z.string(), type: z.string(), id: z.string(), name: z.string().nullable() })
   ),
+  /** More entities exist than the index lists. */
+  entitiesTruncated: z.boolean(),
 })
 export type GraphStatusDto = z.infer<typeof graphStatusSchema>

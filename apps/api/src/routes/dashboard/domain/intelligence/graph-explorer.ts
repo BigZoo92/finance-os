@@ -48,6 +48,7 @@ type GraphSnapshotRow = {
 
 export type GraphExplorerDeps = {
   mode: 'demo' | 'admin'
+  engine: GraphStatusDto['engine']
   reader: GraphQueries
   sources: (ids: readonly string[]) => Promise<GraphSource[]>
   projectionStatus: () => Promise<ProjectionStatus>
@@ -86,7 +87,7 @@ export const createGraphExplorer = (deps: GraphExplorerDeps) => {
   }): Promise<GraphEntityDto | null> => {
     const knownAt = input.knownAt ?? deps.now()
     const [history, reach] = await Promise.all([
-      deps.reader.entityHistory({ key: input.key }),
+      deps.reader.entityHistory({ key: input.key, knownAt }),
       deps.reader.reach({ key: input.key, knownAt, maxHops: input.hops ?? 2 }),
     ])
     if (!history) return null
@@ -129,11 +130,11 @@ export const createGraphExplorer = (deps: GraphExplorerDeps) => {
     const [projection, snapshot, entities] = await Promise.all([
       deps.projectionStatus(),
       deps.latestSnapshot(),
-      deps.reader.entities({ limit: ENTITY_INDEX_LIMIT }),
+      deps.reader.entities({ limit: ENTITY_INDEX_LIMIT + 1 }),
     ])
     return {
       mode: deps.mode,
-      engine: 'neo4j',
+      engine: deps.engine,
       enabled: true,
       ...projection,
       lastSnapshot: snapshot
@@ -146,7 +147,8 @@ export const createGraphExplorer = (deps: GraphExplorerDeps) => {
             fingerprint: snapshot.fingerprint,
           }
         : null,
-      entities,
+      entities: entities.slice(0, ENTITY_INDEX_LIMIT),
+      entitiesTruncated: entities.length > ENTITY_INDEX_LIMIT,
     }
   }
 
@@ -166,4 +168,5 @@ export const disabledGraphStatus = (): GraphStatusDto => ({
   rebuildRequired: false,
   lastSnapshot: null,
   entities: [],
+  entitiesTruncated: false,
 })

@@ -38,6 +38,7 @@ const get = async (app: ReturnType<typeof createApp>, path: string) => {
 const adminExplorer = (reader: GraphQueries) =>
   createGraphExplorer({
     mode: 'admin',
+    engine: 'neo4j',
     reader,
     sources: async () => [],
     projectionStatus: async () => ({
@@ -68,7 +69,13 @@ describe('graph routes in demo mode', () => {
     )
 
     const status = graphStatusSchema.parse((await get(app, '/intelligence/graph/status')).body)
-    expect(status).toMatchObject({ mode: 'demo', enabled: true, lag: 0, engine: 'neo4j' })
+    expect(status).toMatchObject({
+      mode: 'demo',
+      enabled: true,
+      lag: 0,
+      engine: 'memory',
+      entitiesTruncated: false,
+    })
     expect(status.entities.map(entity => entity.key)).toContain('Venue:demo-platform-c')
 
     const exposure = graphExposureSchema.parse(
