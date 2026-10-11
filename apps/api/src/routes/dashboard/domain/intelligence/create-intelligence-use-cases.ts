@@ -6,6 +6,7 @@ import type {
   HouseholdProfileInputDto,
   InstrumentClassificationInputDto,
   InvestmentsDecisionView,
+  MonthlyReportDto,
   OwnerResponseInputDto,
   PerformanceViewDto,
   PolicyInputDto,
@@ -46,6 +47,7 @@ import {
   summarizeFlash,
   type RecentFlash,
 } from './flash-policy'
+import { buildMonthlyReport, pickMonthEpisode, previousMonthOf } from './monthly-report'
 import { buildPerformanceView, householdFlowPerformance } from './performance'
 import { matchRecommendations } from './reconciliation'
 import { emptyInvestmentsView, toFlashItem, toInvestmentsView, type FlashRow } from './view'
@@ -723,7 +725,24 @@ export const createIntelligenceUseCases = (deps: IntelligenceUseCasesDeps) => {
     })
   }
 
+  const getMonthlyReport = async (input: { month: string }): Promise<MonthlyReportDto> => {
+    const episodes = await deps.decision.listEpisodes({ limit: 120, kind: 'cycle' })
+    const summaries = episodes.map(episode => ({
+      id: episode.id,
+      decidedAt: episode.decidedAt,
+      trigger: episode.trigger,
+    }))
+    const currentId = pickMonthEpisode(summaries, input.month)?.id
+    const previousId = pickMonthEpisode(summaries, previousMonthOf(input.month))?.id
+    const [current, previous] = await Promise.all([
+      currentId ? loadStored(currentId) : null,
+      previousId ? loadStored(previousId) : null,
+    ])
+    return buildMonthlyReport({ mode: 'admin', month: input.month, current, previous })
+  }
+
   return {
+    getMonthlyReport,
     getPerformance,
     getSettings,
     declareHousehold,

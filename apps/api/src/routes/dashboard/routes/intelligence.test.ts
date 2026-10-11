@@ -7,6 +7,7 @@ import {
   performanceViewSchema,
   investmentsDecisionViewSchema,
   labViewSchema,
+  monthlyReportSchema,
 } from '@finance-os/api-contract/intelligence'
 import { Elysia } from 'elysia'
 import { DemoModeForbiddenError, InvalidCredentialsError } from '../../../auth/guard'
@@ -15,6 +16,7 @@ import {
   getDemoEpisodeList,
   getDemoInvestmentsView,
   getDemoLab,
+  getDemoMonthlyReport,
   getDemoPerformance,
 } from '../domain/intelligence/demo-decision'
 import type { LabUseCases } from '../domain/intelligence/lab'
@@ -37,6 +39,7 @@ const createUseCases = () => {
     declareHousehold: 0,
     approvePolicy: 0,
     getPerformance: 0,
+    getMonthlyReport: 0,
   }
   const flash = { open: [], budgetUsedThisMonth: 0, budgetMonthly: 4 }
   const useCases: IntelligenceUseCases = {
@@ -91,6 +94,10 @@ const createUseCases = () => {
     getPerformance: async () => {
       calls.getPerformance += 1
       return getDemoPerformance()
+    },
+    getMonthlyReport: async ({ month }) => {
+      calls.getMonthlyReport += 1
+      return { ...getDemoMonthlyReport(month), mode: 'admin' }
     },
   }
   return { useCases, calls }
@@ -479,5 +486,25 @@ describe('research lab routes', () => {
     })
     expect(resolved.status).toBe(200)
     expect(labCalls.registerHypothesis).toBe(2)
+  })
+})
+
+describe('monthly report route', () => {
+  it('reports the demo month with the previous month followed', async () => {
+    const { useCases, calls } = createUseCases()
+    const app = createApp({ mode: 'demo', useCases })
+    const body: unknown = await (await get(app, '/dashboard/intelligence/report')).json()
+    const report = monthlyReportSchema.parse(body)
+    expect(report).toMatchObject({ month: '2026-10', status: 'ready', mode: 'demo' })
+    expect(report.actions.some(action => action.action === 'MOVE')).toBe(true)
+    expect(report.withdrawn).toHaveLength(1)
+    expect(report.previousMonth).toMatchObject({ month: '2026-09', executed: 1 })
+    expect(report.capital.changeSincePreviousEur).toBe(2_000)
+    const empty = monthlyReportSchema.parse(
+      await (await get(app, '/dashboard/intelligence/report?month=2025-01')).json()
+    )
+    expect(empty.status).toBe('no_episode')
+    expect((await get(app, '/dashboard/intelligence/report?month=2025-1')).status).toBe(422)
+    expect(calls.getMonthlyReport).toBe(0)
   })
 })

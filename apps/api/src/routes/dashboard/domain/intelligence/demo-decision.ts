@@ -5,6 +5,7 @@ import type {
   HeldInstrumentListDto,
   InvestmentsDecisionView,
   LabViewDto,
+  MonthlyReportDto,
   PerformanceViewDto,
 } from '@finance-os/api-contract/intelligence'
 import { computeEpisodeHash } from '@finance-os/db/decision'
@@ -34,6 +35,7 @@ import {
 } from './episode-record'
 import { decideFlash, summarizeFlash, type RecentFlash } from './flash-policy'
 import { LAB_ISOLATION } from './lab'
+import { buildMonthlyReport, previousMonthOf } from './monthly-report'
 import {
   buildPerformanceView,
   householdFlowPerformance,
@@ -732,3 +734,16 @@ export const getDemoLab = (): LabViewDto => ({
     )
     .reverse(),
 })
+
+export const getDemoMonthlyReport = (month: string): MonthlyReportDto => {
+  const episodes = demo().episodes.map(item => item.stored)
+  const current =
+    episodes.find(item => item.episode.decidedAt.toISOString().slice(0, 7) === month) ?? null
+  const previous =
+    episodes.find(
+      item => item.episode.decidedAt.toISOString().slice(0, 7) === previousMonthOf(month)
+    ) ?? null
+  return buildMonthlyReport({ mode: 'demo', month, current, previous })
+}
+
+export const DEMO_REPORT_MONTH = OCTOBER.asOf.slice(0, 7)

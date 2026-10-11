@@ -750,6 +750,7 @@ export const createDecisionRepository = (db: LedgerDb) => {
         decidedAt: decisionEpisode.decidedAt,
         decision: decisionEpisode.decision,
         hash: decisionEpisode.hash,
+        trigger: decisionEpisode.trigger,
       })
       .from(decisionEpisode)
       .where(

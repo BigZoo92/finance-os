@@ -559,3 +559,43 @@ export const labViewSchema = z.object({
   ),
 })
 export type LabViewDto = z.infer<typeof labViewSchema>
+
+/** Short monthly report: the month's decision, what changed, how last month was followed. */
+export const monthlyReportSchema = z.object({
+  mode: z.enum(['demo', 'admin']),
+  month: z.string(),
+  status: z.enum(['ready', 'no_episode']),
+  episodeId: z.string().nullable(),
+  decidedAt: z.string().nullable(),
+  headline: z
+    .object({ verdict: z.enum(['ACT', 'HOLD', 'ABSTAIN', 'URGENT']), text: z.string() })
+    .nullable(),
+  actions: z.array(
+    z.object({
+      recommendationId: z.string(),
+      action: decisionActionSchema,
+      wrapper: wrapperSchema.nullable(),
+      summary: z.string(),
+      amountEur: z.number().nullable(),
+      notAfter: z.string().nullable(),
+    })
+  ),
+  withdrawn: z.array(z.object({ recommendationId: z.string(), summary: z.string() })),
+  capital: z.object({
+    financialWealthEur: z.number().nullable(),
+    changeSincePreviousEur: z.number().nullable(),
+    investableEur: z.number().nullable(),
+  }),
+  dataQuality: z.object({ score: z.number().nullable(), issues: z.array(z.string()) }),
+  previousMonth: z
+    .object({
+      month: z.string(),
+      actionable: z.number(),
+      executed: z.number(),
+      notFollowed: z.number(),
+      unanswered: z.number(),
+    })
+    .nullable(),
+  notes: z.array(z.string()),
+})
+export type MonthlyReportDto = z.infer<typeof monthlyReportSchema>

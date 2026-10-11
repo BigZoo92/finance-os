@@ -23,7 +23,9 @@ import {
   getDemoFlashList,
   getDemoHeldInstruments,
   getDemoInvestmentsView,
+  DEMO_REPORT_MONTH,
   getDemoLab,
+  getDemoMonthlyReport,
   getDemoPerformance,
   getDemoSettings,
 } from '../domain/intelligence/demo-decision'
@@ -118,6 +120,21 @@ export const createIntelligenceRoute = ({
           return useCases.listFlash()
         },
       })
+    )
+    .get(
+      '/intelligence/report',
+      context =>
+        demoOrReal({
+          context,
+          demo: () => getDemoMonthlyReport(context.query.month ?? DEMO_REPORT_MONTH),
+          real: () => {
+            requireAdmin(context)
+            return useCases.getMonthlyReport({
+              month: context.query.month ?? new Date().toISOString().slice(0, 7),
+            })
+          },
+        }),
+      { query: t.Object({ month: t.Optional(t.String({ pattern: '^\\d{4}-\\d{2}$' })) }) }
     )
     .get('/intelligence/performance', context =>
       demoOrReal({
