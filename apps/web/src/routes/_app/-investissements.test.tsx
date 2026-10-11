@@ -395,6 +395,7 @@ describe('Investments decision in demo mode', () => {
       '/investissements/performance',
       '/investissements/flash',
       '/investissements/simulation',
+      '/investissements/graphe',
       '/investissements/reglages',
     ])
     expect(

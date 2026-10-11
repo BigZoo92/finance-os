@@ -12,6 +12,7 @@ export type DecisionPage =
   | 'performance'
   | 'flash'
   | 'simulation'
+  | 'graph'
   | 'settings'
 
 const PAGES: ReadonlyArray<{
@@ -22,6 +23,7 @@ const PAGES: ReadonlyArray<{
     | '/investissements/performance'
     | '/investissements/flash'
     | '/investissements/simulation'
+    | '/investissements/graphe'
     | '/investissements/reglages'
   label: string
 }> = [
@@ -30,6 +32,7 @@ const PAGES: ReadonlyArray<{
   { page: 'performance', to: '/investissements/performance', label: 'Performance' },
   { page: 'flash', to: '/investissements/flash', label: 'Flash' },
   { page: 'simulation', to: '/investissements/simulation', label: 'Simulation' },
+  { page: 'graph', to: '/investissements/graphe', label: 'Graphe' },
   { page: 'settings', to: '/investissements/reglages', label: 'Réglages' },
 ]
 

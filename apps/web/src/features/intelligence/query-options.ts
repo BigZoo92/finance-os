@@ -6,6 +6,10 @@ import {
   fetchDecisionEpisodes,
   fetchDecisionSettings,
   fetchFlashList,
+  fetchGraphChanges,
+  fetchGraphEntity,
+  fetchGraphExposure,
+  fetchGraphStatus,
   fetchHeldInstruments,
   fetchInvestmentsDecision,
   fetchLab,
@@ -40,6 +44,34 @@ export const intelligenceQueryKeys = {
     [...intelligenceQueryKeys.all, 'flash', ...(mode ? [mode] : [])] as const,
   /** Lab writes invalidate this root only: the lab never changes a decision. */
   lab: (mode?: AuthMode) => [...intelligenceQueryKeys.all, 'lab', ...(mode ? [mode] : [])] as const,
+  /**
+   * Graph reads, under the intelligence root: a new cycle restates the household, so it refreshes
+   * them too. `now` is the API's own current instant (no `knownAt` sent).
+   */
+  graph: () => [...intelligenceQueryKeys.all, 'graph'] as const,
+  graphStatus: (mode?: AuthMode) =>
+    [...intelligenceQueryKeys.graph(), 'status', ...(mode ? [mode] : [])] as const,
+  graphExposure: (knownAt: string | undefined, mode?: AuthMode) =>
+    [
+      ...intelligenceQueryKeys.graph(),
+      'exposure',
+      knownAt ?? 'now',
+      ...(mode ? [mode] : []),
+    ] as const,
+  graphEntity: (
+    { entityKey, knownAt, hops }: { entityKey: string; knownAt: string | undefined; hops: number },
+    mode?: AuthMode
+  ) =>
+    [
+      ...intelligenceQueryKeys.graph(),
+      'entity',
+      entityKey,
+      knownAt ?? 'now',
+      hops,
+      ...(mode ? [mode] : []),
+    ] as const,
+  graphChanges: ({ from, to }: { from: string; to: string }, mode?: AuthMode) =>
+    [...intelligenceQueryKeys.graph(), 'changes', from, to, ...(mode ? [mode] : [])] as const,
 }
 
 export const DECISION_HISTORY_LIMIT = 12
@@ -151,4 +183,77 @@ export const labQueryOptions = ({ mode }: { mode: AuthMode | undefined }) =>
     queryFn: mode ? () => fetchLab(mode) : skipToken,
     staleTime: staleTimeFor(mode),
     retry: retryTransient,
+  })
+
+/** A switched-off projection stays off until the server is reconfigured: never retried. */
+export const retryGraphRead = (failureCount: number, error: Error) =>
+  !(error instanceof ApiRequestError && error.code === 'GRAPH_PROJECTION_DISABLED') &&
+  retryTransient(failureCount, error)
+
+/**
+ * While another instant, entity or window loads, the previous answer stays on screen (no layout
+ * shift), but never across modes: a demo answer is not a placeholder for an admin read.
+ */
+const sameModePlaceholder =
+  (mode: AuthMode | undefined) =>
+  <TAnswer extends { mode: AuthMode }>(previous: TAnswer | undefined) =>
+    previous !== undefined && previous.mode === mode ? previous : undefined
+
+export const graphStatusQueryOptions = ({ mode }: { mode: AuthMode | undefined }) =>
+  queryOptions({
+    queryKey: intelligenceQueryKeys.graphStatus(mode),
+    queryFn: mode ? () => fetchGraphStatus(mode) : skipToken,
+    staleTime: staleTimeFor(mode),
+    retry: retryGraphRead,
+  })
+
+export const graphExposureQueryOptions = ({
+  mode,
+  knownAt,
+}: {
+  mode: AuthMode | undefined
+  knownAt: string | undefined
+}) =>
+  queryOptions({
+    queryKey: intelligenceQueryKeys.graphExposure(knownAt, mode),
+    queryFn: mode ? () => fetchGraphExposure({ knownAt, mode }) : skipToken,
+    staleTime: staleTimeFor(mode),
+    retry: retryGraphRead,
+    placeholderData: sameModePlaceholder(mode),
+  })
+
+export const graphEntityQueryOptions = ({
+  mode,
+  entityKey,
+  knownAt,
+  hops,
+}: {
+  mode: AuthMode | undefined
+  entityKey: string
+  knownAt: string | undefined
+  hops: number
+}) =>
+  queryOptions({
+    queryKey: intelligenceQueryKeys.graphEntity({ entityKey, knownAt, hops }, mode),
+    queryFn: mode ? () => fetchGraphEntity({ entityKey, knownAt, hops, mode }) : skipToken,
+    staleTime: staleTimeFor(mode),
+    retry: retryGraphRead,
+    placeholderData: sameModePlaceholder(mode),
+  })
+
+export const graphChangesQueryOptions = ({
+  mode,
+  from,
+  to,
+}: {
+  mode: AuthMode | undefined
+  from: string
+  to: string
+}) =>
+  queryOptions({
+    queryKey: intelligenceQueryKeys.graphChanges({ from, to }, mode),
+    queryFn: mode ? () => fetchGraphChanges({ from, to, mode }) : skipToken,
+    staleTime: staleTimeFor(mode),
+    retry: retryGraphRead,
+    placeholderData: sameModePlaceholder(mode),
   })

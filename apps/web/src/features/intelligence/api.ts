@@ -3,6 +3,10 @@ import type {
   DecisionEpisodeListDto,
   DecisionSettingsDto,
   FlashListDto,
+  GraphChangesDto,
+  GraphEntityDto,
+  GraphExposureDto,
+  GraphStatusDto,
   HeldInstrumentListDto,
   HouseholdDeclarationResultDto,
   HouseholdProfileInputDto,
@@ -158,6 +162,67 @@ export const fetchFlashList = async (mode: AuthMode) => {
 export const fetchLab = async (mode: AuthMode) => {
   const path = `${BASE_PATH}/lab`
   return expectMode(await apiFetch<LabViewDto>(path), mode, path)
+}
+
+/*
+ * Household temporal graph: read-only, a projection of the decision journal that no decision
+ * reads. Without `knownAt` the API answers as known at its own current instant.
+ */
+
+const graphPath = (resource: string, params: Record<string, string | undefined>) => {
+  const query = new URLSearchParams()
+  for (const [name, value] of Object.entries(params)) {
+    if (value !== undefined) query.set(name, value)
+  }
+  const search = query.toString()
+  return `${BASE_PATH}/graph/${resource}${search ? `?${search}` : ''}`
+}
+
+/** Projection lag, last verification snapshot and the entity index of the explorer. */
+export const fetchGraphStatus = async (mode: AuthMode) => {
+  const path = graphPath('status', {})
+  return expectMode(await apiFetch<GraphStatusDto>(path), mode, path)
+}
+
+export const fetchGraphExposure = async ({
+  knownAt,
+  mode,
+}: {
+  knownAt: string | undefined
+  mode: AuthMode
+}) => {
+  const path = graphPath('exposure', { knownAt })
+  return expectMode(await apiFetch<GraphExposureDto>(path), mode, path)
+}
+
+/** An unknown key answers 404 `NOT_FOUND`. */
+export const fetchGraphEntity = async ({
+  entityKey,
+  knownAt,
+  hops,
+  mode,
+}: {
+  entityKey: string
+  knownAt: string | undefined
+  hops: number
+  mode: AuthMode
+}) => {
+  const path = graphPath('entity', { key: entityKey, knownAt, hops: String(hops) })
+  return expectMode(await apiFetch<GraphEntityDto>(path), mode, path)
+}
+
+/** Statement versions recorded in `(from, to]`, oldest first. */
+export const fetchGraphChanges = async ({
+  from,
+  to,
+  mode,
+}: {
+  from: string
+  to: string
+  mode: AuthMode
+}) => {
+  const path = graphPath('changes', { from, to })
+  return expectMode(await apiFetch<GraphChangesDto>(path), mode, path)
 }
 
 /*

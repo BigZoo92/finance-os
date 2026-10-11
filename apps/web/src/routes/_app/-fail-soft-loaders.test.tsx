@@ -25,6 +25,7 @@ import { Route as LaboratoireRoute } from './ia/laboratoire'
 import { Route as MemoireRoute } from './ia/memoire/index'
 import { Route as TradingLabRoute } from './ia/trading-lab'
 import { Route as FlashRoute } from './investissements/flash'
+import { Route as GraphRoute } from './investissements/graphe'
 import { Route as PerformanceRoute } from './investissements/performance'
 import { Route as RapportRoute } from './investissements/rapport'
 import { Route as SimulationRoute } from './investissements/simulation'
@@ -134,6 +135,13 @@ const PAGES: PageCase[] = [
     page: 'Simulation',
     loader: SimulationRoute.options.loader,
     panels: ['/dashboard/simulation/state', '/dashboard/intelligence/investments'],
+    readsAuth: true,
+  },
+  {
+    page: 'Graphe du foyer',
+    loader: GraphRoute.options.loader,
+    // The changes window ends at the instant of the exposure answer: no exposure, no changes read.
+    panels: ['/dashboard/intelligence/graph/status', '/dashboard/intelligence/graph/exposure'],
     readsAuth: true,
   },
   {

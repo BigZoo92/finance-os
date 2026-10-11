@@ -24,11 +24,16 @@ import {
   decisionSettingsQueryOptions,
   decisionViewQueryOptions,
   flashListQueryOptions,
+  graphChangesQueryOptions,
+  graphEntityQueryOptions,
+  graphExposureQueryOptions,
+  graphStatusQueryOptions,
   heldInstrumentsQueryOptions,
   intelligenceQueryKeys,
   labQueryOptions,
   monthlyReportQueryOptions,
   performanceQueryOptions,
+  retryGraphRead,
   retryTransient,
 } from './query-options'
 
@@ -396,6 +401,130 @@ describe('lab mutations', () => {
       ],
       ['/dashboard/intelligence/lab/theses', { method: 'POST', body: JSON.stringify(thesis) }],
     ])
+  })
+})
+
+describe('graph reads', () => {
+  const KNOWN_AT = '2026-09-15T21:59:59.000Z'
+  const status = (mode: 'demo' | 'admin') => ({ mode, enabled: true, entities: [] })
+  const exposure = (mode: 'demo' | 'admin') => ({ mode, knownAt: KNOWN_AT, accounts: [] })
+  const entity = (mode: 'demo' | 'admin') => ({ mode, statements: [], reach: [] })
+  const changes = (mode: 'demo' | 'admin') => ({ mode, changes: [], truncated: false })
+
+  it('key every read by instant, entity, distance or window and by mode, under the intelligence root', () => {
+    expect(graphStatusQueryOptions({ mode: 'admin' }).queryKey).toEqual([
+      'intelligence',
+      'graph',
+      'status',
+      'admin',
+    ])
+    expect(graphExposureQueryOptions({ mode: 'demo', knownAt: undefined }).queryKey).toEqual([
+      'intelligence',
+      'graph',
+      'exposure',
+      'now',
+      'demo',
+    ])
+    expect(
+      graphEntityQueryOptions({
+        mode: 'admin',
+        entityKey: 'Venue:v1',
+        knownAt: KNOWN_AT,
+        hops: 3,
+      }).queryKey
+    ).toEqual(['intelligence', 'graph', 'entity', 'Venue:v1', KNOWN_AT, 3, 'admin'])
+    expect(
+      graphChangesQueryOptions({ mode: 'demo', from: 'a', to: 'b' }).queryKey.slice(0, 1)
+    ).toEqual(intelligenceQueryKeys.all)
+    for (const options of [
+      graphStatusQueryOptions({ mode: undefined }),
+      graphExposureQueryOptions({ mode: undefined, knownAt: undefined }),
+      graphEntityQueryOptions({
+        mode: undefined,
+        entityKey: 'Venue:v1',
+        knownAt: undefined,
+        hops: 2,
+      }),
+      graphChangesQueryOptions({ mode: undefined, from: 'a', to: 'b' }),
+    ]) {
+      expect(options.queryFn).toBe(skipToken)
+    }
+  })
+
+  it.each(['demo', 'admin'] as const)(
+    'reads the %s graph with the encoded questions',
+    async mode => {
+      apiFetchMock
+        .mockResolvedValueOnce(status(mode))
+        .mockResolvedValueOnce(exposure(mode))
+        .mockResolvedValueOnce(exposure(mode))
+        .mockResolvedValueOnce(entity(mode))
+        .mockResolvedValueOnce(changes(mode))
+      const queryClient = createQueryClient()
+
+      await queryClient.fetchQuery(graphStatusQueryOptions({ mode }))
+      await queryClient.fetchQuery(graphExposureQueryOptions({ mode, knownAt: undefined }))
+      await queryClient.fetchQuery(graphExposureQueryOptions({ mode, knownAt: KNOWN_AT }))
+      await queryClient.fetchQuery(
+        graphEntityQueryOptions({
+          mode,
+          entityKey: 'Instrument:crypto:USDX',
+          knownAt: undefined,
+          hops: 2,
+        })
+      )
+      await queryClient.fetchQuery(
+        graphChangesQueryOptions({ mode, from: '2026-08-16T21:59:59.000Z', to: KNOWN_AT })
+      )
+
+      expect(apiFetchMock.mock.calls.map(([path]) => path)).toEqual([
+        '/dashboard/intelligence/graph/status',
+        '/dashboard/intelligence/graph/exposure',
+        '/dashboard/intelligence/graph/exposure?knownAt=2026-09-15T21%3A59%3A59.000Z',
+        '/dashboard/intelligence/graph/entity?key=Instrument%3Acrypto%3AUSDX&hops=2',
+        '/dashboard/intelligence/graph/changes?from=2026-08-16T21%3A59%3A59.000Z&to=2026-09-15T21%3A59%3A59.000Z',
+      ])
+    }
+  )
+
+  it('refuses a demo graph answered to an admin session', async () => {
+    apiFetchMock
+      .mockResolvedValueOnce(status('demo'))
+      .mockResolvedValueOnce(exposure('demo'))
+      .mockResolvedValueOnce(entity('demo'))
+      .mockResolvedValueOnce(changes('demo'))
+    const queryClient = createQueryClient()
+    const lostSession = { status: 401, code: 'MODE_MISMATCH' }
+
+    await expect(
+      queryClient.fetchQuery(graphStatusQueryOptions({ mode: 'admin' }))
+    ).rejects.toMatchObject(lostSession)
+    await expect(
+      queryClient.fetchQuery(graphExposureQueryOptions({ mode: 'admin', knownAt: undefined }))
+    ).rejects.toMatchObject(lostSession)
+    await expect(
+      queryClient.fetchQuery(
+        graphEntityQueryOptions({
+          mode: 'admin',
+          entityKey: 'Venue:v1',
+          knownAt: undefined,
+          hops: 1,
+        })
+      )
+    ).rejects.toMatchObject(lostSession)
+    await expect(
+      queryClient.fetchQuery(graphChangesQueryOptions({ mode: 'admin', from: 'a', to: 'b' }))
+    ).rejects.toMatchObject(lostSession)
+  })
+
+  it('never retries a switched-off projection, and retries an unreachable graph like any outage', () => {
+    environmentManager.setIsServer(() => false)
+    const failure = (code: string) =>
+      new ApiRequestError({ message: 'x', status: 503, code, url: '/x', path: '/x' })
+
+    expect(retryGraphRead(0, failure('GRAPH_PROJECTION_DISABLED'))).toBe(false)
+    expect(retryGraphRead(0, failure('GRAPH_UNAVAILABLE'))).toBe(true)
+    expect(retryGraphRead(3, failure('GRAPH_UNAVAILABLE'))).toBe(false)
   })
 })
 

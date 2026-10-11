@@ -38,6 +38,7 @@ import { Route as AppIaStrategieInvestissementRouteImport } from './routes/_app/
 import { Route as AppIaTradingLabRouteImport } from './routes/_app/ia/trading-lab'
 import { Route as AppInvestissementsIndexRouteImport } from './routes/_app/investissements/index'
 import { Route as AppInvestissementsFlashRouteImport } from './routes/_app/investissements/flash'
+import { Route as AppInvestissementsGrapheRouteImport } from './routes/_app/investissements/graphe'
 import { Route as AppInvestissementsPerformanceRouteImport } from './routes/_app/investissements/performance'
 import { Route as AppInvestissementsRapportRouteImport } from './routes/_app/investissements/rapport'
 import { Route as AppInvestissementsReglagesRouteImport } from './routes/_app/investissements/reglages'
@@ -194,6 +195,12 @@ const AppInvestissementsFlashRoute = AppInvestissementsFlashRouteImport.update({
   path: '/investissements/flash',
   getParentRoute: () => AppRoute,
 } as any)
+const AppInvestissementsGrapheRoute =
+  AppInvestissementsGrapheRouteImport.update({
+    id: '/investissements/graphe',
+    path: '/investissements/graphe',
+    getParentRoute: () => AppRoute,
+  } as any)
 const AppInvestissementsPerformanceRoute =
   AppInvestissementsPerformanceRouteImport.update({
     id: '/investissements/performance',
@@ -276,6 +283,7 @@ export interface FileRoutesByFullPath {
   '/ia/strategie-investissement': typeof AppIaStrategieInvestissementRoute
   '/ia/trading-lab': typeof AppIaTradingLabRoute
   '/investissements/flash': typeof AppInvestissementsFlashRoute
+  '/investissements/graphe': typeof AppInvestissementsGrapheRoute
   '/investissements/performance': typeof AppInvestissementsPerformanceRoute
   '/investissements/rapport': typeof AppInvestissementsRapportRoute
   '/investissements/reglages': typeof AppInvestissementsReglagesRoute
@@ -316,6 +324,7 @@ export interface FileRoutesByTo {
   '/ia/strategie-investissement': typeof AppIaStrategieInvestissementRoute
   '/ia/trading-lab': typeof AppIaTradingLabRoute
   '/investissements/flash': typeof AppInvestissementsFlashRoute
+  '/investissements/graphe': typeof AppInvestissementsGrapheRoute
   '/investissements/performance': typeof AppInvestissementsPerformanceRoute
   '/investissements/rapport': typeof AppInvestissementsRapportRoute
   '/investissements/reglages': typeof AppInvestissementsReglagesRoute
@@ -358,6 +367,7 @@ export interface FileRoutesById {
   '/_app/ia/strategie-investissement': typeof AppIaStrategieInvestissementRoute
   '/_app/ia/trading-lab': typeof AppIaTradingLabRoute
   '/_app/investissements/flash': typeof AppInvestissementsFlashRoute
+  '/_app/investissements/graphe': typeof AppInvestissementsGrapheRoute
   '/_app/investissements/performance': typeof AppInvestissementsPerformanceRoute
   '/_app/investissements/rapport': typeof AppInvestissementsRapportRoute
   '/_app/investissements/reglages': typeof AppInvestissementsReglagesRoute
@@ -400,6 +410,7 @@ export interface FileRouteTypes {
     | '/ia/strategie-investissement'
     | '/ia/trading-lab'
     | '/investissements/flash'
+    | '/investissements/graphe'
     | '/investissements/performance'
     | '/investissements/rapport'
     | '/investissements/reglages'
@@ -440,6 +451,7 @@ export interface FileRouteTypes {
     | '/ia/strategie-investissement'
     | '/ia/trading-lab'
     | '/investissements/flash'
+    | '/investissements/graphe'
     | '/investissements/performance'
     | '/investissements/rapport'
     | '/investissements/reglages'
@@ -481,6 +493,7 @@ export interface FileRouteTypes {
     | '/_app/ia/strategie-investissement'
     | '/_app/ia/trading-lab'
     | '/_app/investissements/flash'
+    | '/_app/investissements/graphe'
     | '/_app/investissements/performance'
     | '/_app/investissements/rapport'
     | '/_app/investissements/reglages'
@@ -711,6 +724,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppInvestissementsFlashRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/investissements/graphe': {
+      id: '/_app/investissements/graphe'
+      path: '/investissements/graphe'
+      fullPath: '/investissements/graphe'
+      preLoaderRoute: typeof AppInvestissementsGrapheRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/investissements/performance': {
       id: '/_app/investissements/performance'
       path: '/investissements/performance'
@@ -804,6 +824,7 @@ interface AppRouteChildren {
   AppIaStrategieInvestissementRoute: typeof AppIaStrategieInvestissementRoute
   AppIaTradingLabRoute: typeof AppIaTradingLabRoute
   AppInvestissementsFlashRoute: typeof AppInvestissementsFlashRoute
+  AppInvestissementsGrapheRoute: typeof AppInvestissementsGrapheRoute
   AppInvestissementsPerformanceRoute: typeof AppInvestissementsPerformanceRoute
   AppInvestissementsRapportRoute: typeof AppInvestissementsRapportRoute
   AppInvestissementsReglagesRoute: typeof AppInvestissementsReglagesRoute
@@ -838,6 +859,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppIaStrategieInvestissementRoute: AppIaStrategieInvestissementRoute,
   AppIaTradingLabRoute: AppIaTradingLabRoute,
   AppInvestissementsFlashRoute: AppInvestissementsFlashRoute,
+  AppInvestissementsGrapheRoute: AppInvestissementsGrapheRoute,
   AppInvestissementsPerformanceRoute: AppInvestissementsPerformanceRoute,
   AppInvestissementsRapportRoute: AppInvestissementsRapportRoute,
   AppInvestissementsReglagesRoute: AppInvestissementsReglagesRoute,

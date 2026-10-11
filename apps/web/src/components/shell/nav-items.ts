@@ -1,6 +1,7 @@
 import {
   BankPixelIcon,
   ChartLinePixelIcon,
+  ChartNetworkPixelIcon,
   CoinsPixelIcon,
   CommentPixelIcon,
   FlagPixelIcon,
@@ -213,6 +214,14 @@ export const NAV_ENTRIES: NavEntry[] = [
  * the command palette until their page phases decide their final home.
  */
 export const SECONDARY_LINKS: NavLink[] = [
+  {
+    // Read-only household graph, also reached from the Investments decision sub-navigation.
+    to: '/investissements/graphe',
+    label: 'Graphe du foyer',
+    icon: ChartNetworkPixelIcon,
+    description: 'Exposition et historique',
+    keywords: 'graphe foyer temporel exposition plateformes risque historique connu entites',
+  },
   {
     // Research isolated from decisions; readable in demo, writes are Admin-only on the page.
     to: '/ia/laboratoire',

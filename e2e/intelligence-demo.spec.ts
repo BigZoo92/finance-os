@@ -73,6 +73,35 @@ test.describe('decision system (demo)', () => {
     await expect(page.getByRole('button', { name: /Lancer un cycle/i })).toHaveCount(0)
   })
 
+  test('the household graph explorer reads the demo graph, an entity and its changes', async ({
+    page,
+    request,
+  }) => {
+    const status = await (await request.get('/api/dashboard/intelligence/graph/status')).json()
+    expect(status).toMatchObject({ mode: 'demo', enabled: true, lag: 0 })
+
+    const response = await page.goto('/investissements/graphe?entity=Venue%3Ademo-platform-c', {
+      waitUntil: 'domcontentloaded',
+    })
+    expect(response?.status()).toBe(200)
+    const html = (await response?.text()) ?? ''
+    for (const leak of ['127.0.0.1:3001', 'API_INTERNAL_URL']) {
+      expect(html, leak).not.toContain(leak)
+    }
+
+    await expect(page.locator('#main-content')).toBeVisible()
+    await expect(page.locator('body')).not.toContainText(APP_ERRORS)
+    await expect(page.getByRole('heading', { name: 'Graphe du foyer' })).toBeVisible()
+    await expect(page.getByRole('region', { name: 'Exposition du foyer' })).toContainText(
+      'Portefeuille crypto'
+    )
+    await expect(page.getByRole('heading', { name: 'Plateforme C (fictive)' })).toBeVisible()
+    await expect(page.getByRole('region', { name: 'Voisinage' })).toContainText('À 2 liens')
+    await expect(page.getByRole('region', { name: 'Ce qui a changé' })).toContainText(
+      /\d+ changements?/
+    )
+  })
+
   test('the settings page is read-only for visitors', async ({ page }) => {
     await page.goto('/investissements/reglages', { waitUntil: 'domcontentloaded' })
     await expect(page.locator('#main-content')).toBeVisible()
