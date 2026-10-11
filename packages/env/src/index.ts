@@ -1174,6 +1174,13 @@ export const getWorkerEnv = () =>
       .int()
       .positive()
       .default(30 * 60),
+    // Household-flow forecasts (research registry): reads the ledger, appends
+    // forecasts and resolutions, no external call. On by default: evidence
+    // needs months of resolved forecasts.
+    FORECASTS_ENABLED: z
+      .string()
+      .optional()
+      .transform(value => (value === undefined ? true : toBooleanEnv(value))),
     // Regulatory registers (ESMA interim MiCA register, AMF PSAN/CASP export):
     // daily download, snapshots and state-change detection. Off by default.
     REGULATORY_REGISTERS_ENABLED: z

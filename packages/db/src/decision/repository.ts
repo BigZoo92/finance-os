@@ -761,6 +761,33 @@ export const createDecisionRepository = (db: LedgerDb) => {
       .orderBy(desc(decisionEpisode.decidedAt), desc(decisionEpisode.recordedAt))
       .limit(input.limit)
 
+  /** How the owner answered the recommendations: the latest answer per recommendation. */
+  const adherenceSummary = async () => {
+    const [counts] = [
+      ...(await db.execute<{ episodes: number; actionable: number }>(sql`
+        select
+          (select count(*)::int from decision_episode where kind = 'cycle') as episodes,
+          (select count(*)::int from decision_recommendation
+            where action not in ('ABSTAIN', 'HOLD')) as actionable
+      `)),
+    ]
+    const responses = await db.execute<{ response: OwnerResponseKind; count: number }>(sql`
+      select latest.response, count(*)::int as count from (
+        select distinct on (recommendation_id) recommendation_id, response
+        from owner_response
+        order by recommendation_id, recorded_at desc, id desc
+      ) latest
+      group by latest.response
+    `)
+    return {
+      episodes: counts?.episodes ?? 0,
+      actionableRecommendations: counts?.actionable ?? 0,
+      responses: Object.fromEntries(
+        [...responses].map(row => [row.response, row.count])
+      ) as Partial<Record<OwnerResponseKind, number>>,
+    }
+  }
+
   const recordNarrative = async (input: typeof decisionNarrative.$inferInsert) => {
     await db.insert(decisionNarrative).values(input)
   }
@@ -1102,6 +1129,7 @@ export const createDecisionRepository = (db: LedgerDb) => {
     getEpisode,
     getRecommendation,
     listEpisodes,
+    adherenceSummary,
     recordNarrative,
     recordOwnerResponse,
     recordFlash,

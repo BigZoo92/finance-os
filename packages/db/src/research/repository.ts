@@ -175,6 +175,25 @@ export const createResearchRepository = (db: LedgerDb) => {
     return rows
   }
 
+  /** Every forecast of a family (issued or abstained), oldest first. */
+  const listForecasts = async (input: { family: ForecastFamily }) =>
+    db
+      .select({
+        id: forecast.id,
+        modelId: forecast.modelId,
+        modelVersion: forecast.modelVersion,
+        status: forecast.status,
+        target: forecast.target,
+        distribution: forecast.distribution,
+        baselineForecastId: forecast.baselineForecastId,
+        issuedAt: forecast.issuedAt,
+        resolvesAt: forecast.resolvesAt,
+        isCanary: forecast.isCanary,
+      })
+      .from(forecast)
+      .where(eq(forecast.family, input.family))
+      .orderBy(forecast.issuedAt, forecast.id)
+
   const registerModel = async (
     input: typeof modelRegistry.$inferInsert & { initialStatus: ModelStatus }
   ) => {
@@ -374,6 +393,7 @@ export const createResearchRepository = (db: LedgerDb) => {
 
   return {
     issueForecast,
+    listForecasts,
     dueForResolution,
     recordResolution,
     resolvedForecasts,

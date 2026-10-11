@@ -4,6 +4,7 @@ import type {
   FlashItemDto,
   HeldInstrumentListDto,
   InvestmentsDecisionView,
+  PerformanceViewDto,
 } from '@finance-os/api-contract/intelligence'
 import { computeEpisodeHash } from '@finance-os/db/decision'
 import { canonicalJson, sha256Hex } from '@finance-os/db/ledger'
@@ -15,6 +16,13 @@ import {
   type SaleTaxContext,
 } from '@finance-os/finance-engine/decision'
 import {
+  comparisonScale,
+  forecastEwmaResiduals,
+  forecastTrailingQuantiles,
+  HOUSEHOLD_FLOW_MODELS,
+  scoreQuantileForecast,
+} from '@finance-os/finance-engine/forecast'
+import {
   decisionFingerprintMaterial,
   fromEpisodeRows,
   isActionable,
@@ -24,6 +32,12 @@ import {
   type StoredDecision,
 } from './episode-record'
 import { decideFlash, summarizeFlash, type RecentFlash } from './flash-policy'
+import {
+  buildPerformanceView,
+  householdFlowPerformance,
+  type ForecastRow,
+  type ResolvedRow,
+} from './performance'
 import { toFlashItem, toInvestmentsView, type FlashRow } from './view'
 
 /**
@@ -582,4 +596,71 @@ export const getDemoSettings = (): DecisionSettingsDto => {
       approvedBy: 'owner',
     },
   }
+}
+
+/**
+ * Fictional household outflows, run month by month through the same two
+ * models, scoring and sequential test as the real registry.
+ */
+export const getDemoPerformance = (): PerformanceViewDto => {
+  const series = Array.from({ length: 30 }, (_, index) => ({
+    month: `${2024 + Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, '0')}`,
+    total: 2_100 + ((index * 37) % 11) * 45 + (index % 12 === 11 ? 600 : 0),
+  }))
+  const forecasts: ForecastRow[] = []
+  const resolved: ResolvedRow[] = []
+  for (let index = 18; index < series.length; index += 1) {
+    const point = series[index]
+    if (!point) continue
+    const history = series.slice(0, index)
+    const reference = forecastTrailingQuantiles(history)
+    const challenger = forecastEwmaResiduals(history)
+    const referenceId = `demo:reference:${point.month}`
+    const scaleEur = reference.status === 'issued' ? comparisonScale(reference.quantiles) : null
+    for (const [model, forecast, id, baseline] of [
+      [HOUSEHOLD_FLOW_MODELS.reference, reference, referenceId, null],
+      [HOUSEHOLD_FLOW_MODELS.challenger, challenger, `demo:challenger:${point.month}`, referenceId],
+    ] as const) {
+      const issued = forecast.status === 'issued'
+      forecasts.push({
+        id,
+        modelId: model.modelId,
+        modelVersion: model.version,
+        status: forecast.status,
+        target: { month: point.month, scaleEur },
+        distribution: issued
+          ? { kind: 'quantiles', levels: forecast.levels, values: forecast.quantiles }
+          : { kind: 'quantiles', levels: [], values: [] },
+        baselineForecastId: baseline,
+      })
+      resolved.push({
+        id,
+        outcome: { value: point.total },
+        scores: issued
+          ? scoreQuantileForecast({
+              levels: forecast.levels,
+              quantiles: forecast.quantiles,
+              outcome: point.total,
+            })
+          : {},
+      })
+    }
+  }
+  return buildPerformanceView({
+    mode: 'demo',
+    forecasting: [
+      householdFlowPerformance({
+        forecasts,
+        resolved,
+        models: [HOUSEHOLD_FLOW_MODELS.reference, HOUSEHOLD_FLOW_MODELS.challenger].map(model => ({
+          modelId: model.modelId,
+          version: model.version,
+          kind: model.kind,
+          hypothesis: model.hypothesis,
+          status: model.kind === 'reference' ? 'champion' : 'shadow',
+        })),
+      }),
+    ],
+    adherence: { episodes: 2, actionableRecommendations: 9, responses: { executed: 1 } },
+  })
 }

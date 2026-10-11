@@ -20,6 +20,7 @@ import {
   getDemoFlashList,
   getDemoHeldInstruments,
   getDemoInvestmentsView,
+  getDemoPerformance,
   getDemoSettings,
 } from '../domain/intelligence/demo-decision'
 
@@ -104,6 +105,16 @@ export const createIntelligenceRoute = ({ useCases }: { useCases: IntelligenceUs
         real: () => {
           requireAdmin(context)
           return useCases.listFlash()
+        },
+      })
+    )
+    .get('/intelligence/performance', context =>
+      demoOrReal({
+        context,
+        demo: () => getDemoPerformance(),
+        real: () => {
+          requireAdmin(context)
+          return useCases.getPerformance()
         },
       })
     )

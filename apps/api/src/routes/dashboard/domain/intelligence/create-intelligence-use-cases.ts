@@ -7,11 +7,13 @@ import type {
   InstrumentClassificationInputDto,
   InvestmentsDecisionView,
   OwnerResponseInputDto,
+  PerformanceViewDto,
   PolicyInputDto,
 } from '@finance-os/api-contract/intelligence'
 import type { DecisionRepository } from '@finance-os/db/decision'
 import { canonicalJson, sha256Hex } from '@finance-os/db/ledger'
 import type { LedgerRepository } from '@finance-os/db/ledger'
+import type { ResearchRepository } from '@finance-os/db/research'
 import {
   createSaleTaxEstimator,
   runCoreDecision,
@@ -43,6 +45,7 @@ import {
   summarizeFlash,
   type RecentFlash,
 } from './flash-policy'
+import { buildPerformanceView, householdFlowPerformance } from './performance'
 import { emptyInvestmentsView, toFlashItem, toInvestmentsView, type FlashRow } from './view'
 
 /**
@@ -84,7 +87,9 @@ export type IntelligenceUseCasesDeps = {
     | 'enqueueNotification'
     | 'recordHouseholdProfile'
     | 'recordPolicy'
+    | 'adherenceSummary'
   >
+  research: Pick<ResearchRepository, 'listForecasts' | 'resolvedForecasts' | 'listModels'>
   listGoals: () => Promise<DecisionGoal[]>
   evaluateRegulatoryStatus: BuildDecisionInputDeps['evaluateRegulatoryStatus']
   buildSaleTaxContext?: (input: {
@@ -609,7 +614,35 @@ export const createIntelligenceUseCases = (deps: IntelligenceUseCasesDeps) => {
     return { ok: true as const, policyVersionId: id }
   }
 
+  /** Forecast evaluation and decision adherence, from the registries. */
+  const getPerformance = async (): Promise<PerformanceViewDto> => {
+    const [forecasts, resolved, models, adherence] = await Promise.all([
+      deps.research.listForecasts({ family: 'household_flows' }),
+      deps.research.resolvedForecasts({ family: 'household_flows' }),
+      deps.research.listModels(),
+      deps.decision.adherenceSummary(),
+    ])
+    return buildPerformanceView({
+      mode: 'admin',
+      forecasting: [
+        householdFlowPerformance({
+          forecasts,
+          resolved,
+          models: models.map(model => ({
+            modelId: model.modelId,
+            version: model.version,
+            kind: model.kind,
+            hypothesis: model.hypothesis,
+            status: model.status,
+          })),
+        }),
+      ],
+      adherence,
+    })
+  }
+
   return {
+    getPerformance,
     getSettings,
     declareHousehold,
     approvePolicy,

@@ -7,6 +7,7 @@
     ".": "./src/index.ts",
     "./decision": "./src/decision/index.ts",
     "./evaluation": "./src/evaluation/index.ts",
+    "./forecast": "./src/forecast/index.ts",
     "./regulatory": "./src/regulatory/index.ts",
     "./tax": "./src/tax/index.ts"
   },

@@ -37,6 +37,7 @@ import {
 import { env } from './env'
 import { createExternalInvestmentsSyncWorker } from './external-investments-sync'
 import { buildWorkerFeatureFlagsAudit } from './feature-flags-audit'
+import { startForecastJobs } from './forecasts/job'
 import {
   startDecisionCycleScheduler,
   triggerDecisionCycle,
@@ -1665,6 +1666,15 @@ const startXDailySyncSchedulerInstance = () => {
   })
 }
 
+let forecastsJob: { stop: () => void } | null = null
+const startForecastsJob = () => {
+  if (!env.FORECASTS_ENABLED) {
+    logWorkerEvent({ level: 'info', msg: 'worker forecasts job disabled', reason: 'env_off' })
+    return
+  }
+  forecastsJob = startForecastJobs({ db: dbClient.db, log: logWorkerEvent })
+}
+
 let regulatoryRegistersJob: { stop: () => void } | null = null
 const startRegulatoryRegistersJob = async () => {
   if (!env.REGULATORY_REGISTERS_ENABLED || env.EXTERNAL_INTEGRATIONS_SAFE_MODE) {
@@ -1807,6 +1817,7 @@ const start = async () => {
   startAttentionScheduler()
   startXDailySyncSchedulerInstance()
   await startRegulatoryRegistersJob()
+  startForecastsJob()
   await consumeJobs()
 }
 
@@ -1879,6 +1890,8 @@ const shutdown = async (signal: string) => {
   }
 
   regulatoryRegistersJob?.stop()
+  forecastsJob?.stop()
+  forecastsJob = null
   regulatoryRegistersJob = null
 
   statusServer?.close()

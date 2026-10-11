@@ -4,12 +4,17 @@ import {
   decisionEpisodeListSchema,
   decisionSettingsSchema,
   heldInstrumentListSchema,
+  performanceViewSchema,
   investmentsDecisionViewSchema,
 } from '@finance-os/api-contract/intelligence'
 import { Elysia } from 'elysia'
 import { DemoModeForbiddenError, InvalidCredentialsError } from '../../../auth/guard'
 import type { IntelligenceUseCases } from '../domain/intelligence/create-intelligence-use-cases'
-import { getDemoEpisodeList, getDemoInvestmentsView } from '../domain/intelligence/demo-decision'
+import {
+  getDemoEpisodeList,
+  getDemoInvestmentsView,
+  getDemoPerformance,
+} from '../domain/intelligence/demo-decision'
 import { emptyInvestmentsView } from '../domain/intelligence/view'
 import { createIntelligenceRoute } from './intelligence'
 
@@ -28,6 +33,7 @@ const createUseCases = () => {
     getSettings: 0,
     declareHousehold: 0,
     approvePolicy: 0,
+    getPerformance: 0,
   }
   const flash = { open: [], budgetUsedThisMonth: 0, budgetMonthly: 4 }
   const useCases: IntelligenceUseCases = {
@@ -78,6 +84,10 @@ const createUseCases = () => {
     approvePolicy: async () => {
       calls.approvePolicy += 1
       return { ok: true, policyVersionId: 5 }
+    },
+    getPerformance: async () => {
+      calls.getPerformance += 1
+      return getDemoPerformance()
     },
   }
   return { useCases, calls }
@@ -367,5 +377,26 @@ describe('decision settings routes', () => {
     ).toBe(400)
     expect((await post(app, '/dashboard/intelligence/settings/policy', policy)).status).toBe(201)
     expect([calls.declareHousehold, calls.approvePolicy]).toEqual([1, 1])
+  })
+})
+
+describe('performance route', () => {
+  it('serves an honest demo performance computed by the same test', async () => {
+    const { useCases, calls } = createUseCases()
+    const app = createApp({ mode: 'demo', useCases })
+    const body: unknown = await (await get(app, '/dashboard/intelligence/performance')).json()
+    const view = performanceViewSchema.parse(body)
+    expect(view.mode).toBe('demo')
+    expect(view.forecasting[0]?.comparison.rounds).toBe(12)
+    // Twelve months cannot demonstrate anything at α = 5 %.
+    expect(view.edgeStatus).toBe('NO_DEMONSTRATED_EDGE')
+    expect(calls.getPerformance).toBe(0)
+  })
+
+  it('reads the registries for the admin', async () => {
+    const { useCases, calls } = createUseCases()
+    const app = createApp({ mode: 'admin', useCases })
+    expect((await get(app, '/dashboard/intelligence/performance')).status).toBe(200)
+    expect(calls.getPerformance).toBe(1)
   })
 })

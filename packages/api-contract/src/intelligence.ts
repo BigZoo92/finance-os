@@ -405,3 +405,67 @@ export const decisionSettingsSchema = z.object({
     .nullable(),
 })
 export type DecisionSettingsDto = z.infer<typeof decisionSettingsSchema>
+
+const edgeStatusSchema = z.enum(['NO_DEMONSTRATED_EDGE', 'EDGE_DEMONSTRATED'])
+
+/**
+ * Honest performance view (06): forecast families with their pre-registered
+ * comparison, and how the owner followed the decisions. An edge is only
+ * claimed once the anytime-valid test rejects.
+ */
+export const performanceViewSchema = z.object({
+  mode: z.enum(['demo', 'admin']),
+  edgeStatus: edgeStatusSchema,
+  forecasting: z.array(
+    z.object({
+      family: z.string(),
+      target: z.string(),
+      models: z.array(
+        z.object({
+          modelId: z.string(),
+          version: z.string(),
+          kind: z.enum(['reference', 'challenger', 'canary']),
+          status: z.string(),
+          hypothesis: z.string(),
+          issued: z.number(),
+          abstained: z.number(),
+          resolved: z.number(),
+          meanCrps: z.number().nullable(),
+          coverage90: z.number().nullable(),
+        })
+      ),
+      comparison: z.object({
+        rounds: z.number(),
+        eValue: z.number(),
+        threshold: z.number(),
+        meanScaledImprovement: z.number().nullable(),
+        status: edgeStatusSchema,
+      }),
+      preRegistration: z.object({
+        minEffect: z.number(),
+        scoreRule: z.string(),
+        alpha: z.number(),
+        maxDurationDays: z.number(),
+      }),
+      recent: z.array(
+        z.object({
+          month: z.string(),
+          outcome: z.number().nullable(),
+          referenceMedian: z.number().nullable(),
+          challengerMedian: z.number().nullable(),
+        })
+      ),
+    })
+  ),
+  decisions: z.object({
+    episodes: z.number(),
+    actionableRecommendations: z.number(),
+    executed: z.number(),
+    modified: z.number(),
+    notFollowed: z.number(),
+    acknowledged: z.number(),
+    unanswered: z.number(),
+  }),
+  notes: z.array(z.string()),
+})
+export type PerformanceViewDto = z.infer<typeof performanceViewSchema>

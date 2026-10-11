@@ -9,6 +9,7 @@ import { createDbClient } from '@finance-os/db'
 import { createDecisionRepository, type DecisionRepository } from '@finance-os/db/decision'
 import { createLedgerRepository, type LedgerRepository } from '@finance-os/db/ledger'
 import { runMigrations } from '@finance-os/db/migrate'
+import { createResearchRepository } from '@finance-os/db/research'
 import {
   createIntelligenceUseCases,
   type IntelligenceUseCases,
@@ -139,6 +140,7 @@ describe.skipIf(!baseUrl)('decision cycle against PostgreSQL', () => {
     useCases = createIntelligenceUseCases({
       ledger,
       decision,
+      research: createResearchRepository(client.db),
       listGoals: async () => [],
       evaluateRegulatoryStatus: async () => ({ venues: [], tokens: [] }),
       now: () => clock,
@@ -307,5 +309,13 @@ describe.skipIf(!baseUrl)('decision cycle against PostgreSQL', () => {
     expect(view.dataQuality.issues.some(issue => issue.includes('politique par défaut'))).toBe(
       false
     )
+  })
+
+  it('reports performance from the registries without claiming any edge', async () => {
+    const performance = await useCases.getPerformance()
+    expect(performance.edgeStatus).toBe('NO_DEMONSTRATED_EDGE')
+    expect(performance.forecasting[0]?.comparison.rounds).toBe(0)
+    expect(performance.decisions.episodes).toBeGreaterThanOrEqual(3)
+    expect(performance.decisions.acknowledged).toBe(1)
   })
 })

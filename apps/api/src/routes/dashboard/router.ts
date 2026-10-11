@@ -1,5 +1,6 @@
 import { createDecisionRepository } from '@finance-os/db/decision'
 import { createLedgerRepository } from '@finance-os/db/ledger'
+import { createResearchRepository } from '@finance-os/db/research'
 import { Elysia } from 'elysia'
 import { createOpsEnvDiagnosticsRoute } from '../ops/env-diagnostics'
 import { createOpsKnowledgeEnrichmentStatusRoute } from '../ops/knowledge-enrichment-status'
@@ -408,6 +409,7 @@ export const createDashboardRoutes = ({
   const intelligenceUseCases = createIntelligenceUseCases({
     ledger,
     decision,
+    research: createResearchRepository(db),
     listGoals: async () => toDecisionGoals(await runtime.repositories.readModel.listGoals()),
     // Register snapshots recorded by the worker; a missing or stale register
     // reports "unknown", never "authorized".
