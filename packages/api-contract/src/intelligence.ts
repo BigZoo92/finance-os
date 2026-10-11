@@ -322,12 +322,15 @@ export const decisionCycleResponseSchema = z.discriminatedUnion('status', [
     withdrawn: z.number(),
     flash: z.object({ emitted: z.number(), suppressed: z.number() }),
     notifications: z.number(),
+    /** Trades matched with earlier recommendations during this run. */
+    reconciled: z.number().optional(),
   }),
   z.object({
     ok: z.literal(true),
     requestId: z.string(),
     status: z.literal('unchanged'),
     episodeId: z.string(),
+    reconciled: z.number().optional(),
   }),
 ])
 export type DecisionCycleResponseDto = z.infer<typeof decisionCycleResponseSchema>

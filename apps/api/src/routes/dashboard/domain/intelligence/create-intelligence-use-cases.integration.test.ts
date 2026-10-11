@@ -364,4 +364,67 @@ describe.skipIf(!baseUrl)('decision cycle against PostgreSQL', () => {
     // The decision cycles logged their rejected candidates as discarded opportunities.
     expect(view.opportunities.every(item => item.disposition === 'discarded')).toBe(true)
   })
+
+  it('reconciles a recommended trade with the ledger trade that executes it, once', async () => {
+    clock = new Date(clock.getTime() + DAY)
+    const recommendationId = `${run}-rec:BUY:cto:isin:FR0000120073`
+    await decision.appendEpisode({
+      id: `${run}-rec`,
+      kind: 'cycle',
+      trigger: { cadence: 'manual' },
+      decidedAt: clock,
+      knowledgeWatermark: clock,
+      engineVersion: 'test',
+      rules: [],
+      inputs: {},
+      candidates: [],
+      decision: {},
+      riskGate: {},
+      dataQuality: {},
+      recommendations: [
+        {
+          id: recommendationId,
+          book: 'core',
+          action: 'BUY',
+          wrapper: 'CTO',
+          accountId: 'cto',
+          instrumentId: 'isin:FR0000120073',
+          amountEur: '300',
+          priority: 40,
+          payload: {
+            id: recommendationId,
+            action: 'BUY',
+            accountId: 'cto',
+            instrument: { id: 'isin:FR0000120073', name: 'Air Liquide', isin: 'FR0000120073' },
+            amountEur: 300,
+            timing: { mode: 'now', notAfter: null, condition: null },
+          },
+        },
+      ],
+    })
+    await ledger.recordTransactions([
+      {
+        sourceKey: `${run}:trade-1`,
+        accountId: 'cto',
+        instrumentId: 'isin:FR0000120073',
+        kind: 'BUY',
+        quantity: '2',
+        unitPrice: '151',
+        grossAmount: '-302',
+        currency: 'EUR',
+        occurredAt: new Date(clock.getTime() + 60_000),
+        source: 'ibkr',
+        availableAt: new Date(),
+      },
+    ])
+    clock = new Date(clock.getTime() + DAY)
+    const result = await useCases.runDecisionCycle({ cadence: 'manual', requestId: 'req-rec' })
+    expect(result.reconciled).toBe(1)
+    const stored = await decision.getEpisode(`${run}-rec`)
+    expect(stored?.responses.map(row => [row.response, row.source, row.amountEur])).toEqual([
+      ['executed', 'reconciliation', '302.0000000000'],
+    ])
+    const again = await useCases.runDecisionCycle({ cadence: 'daily', requestId: 'req-rec-2' })
+    expect(again.reconciled).toBe(0)
+  })
 })

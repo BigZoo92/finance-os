@@ -42,7 +42,7 @@ const createUseCases = () => {
   const useCases: IntelligenceUseCases = {
     runDecisionCycle: async () => {
       calls.runDecisionCycle += 1
-      return { status: 'unchanged', episodeId: 'e-1' }
+      return { status: 'unchanged', episodeId: 'e-1', reconciled: 0 }
     },
     getInvestmentsView: async () => {
       calls.getInvestmentsView += 1

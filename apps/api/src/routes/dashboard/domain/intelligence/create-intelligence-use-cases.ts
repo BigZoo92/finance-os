@@ -19,6 +19,7 @@ import {
   runCoreDecision,
   type DecisionGoal,
   type DecisionOutput,
+  type Recommendation,
   type SaleTaxContext,
 } from '@finance-os/finance-engine/decision'
 import { FRENCH_TAX_RULES_2026 } from '@finance-os/finance-engine/tax'
@@ -46,6 +47,7 @@ import {
   type RecentFlash,
 } from './flash-policy'
 import { buildPerformanceView, householdFlowPerformance } from './performance'
+import { matchRecommendations } from './reconciliation'
 import { emptyInvestmentsView, toFlashItem, toInvestmentsView, type FlashRow } from './view'
 
 /**
@@ -115,8 +117,9 @@ export type DecisionCycleResult =
       withdrawn: number
       flash: { emitted: number; suppressed: number }
       notifications: number
+      reconciled: number
     }
-  | { status: 'unchanged'; episodeId: string }
+  | { status: 'unchanged'; episodeId: string; reconciled: number }
 
 const FLASH_LOOKBACK_DAYS = 45
 const DAY_MS = 86_400_000
@@ -167,11 +170,65 @@ export const createIntelligenceUseCases = (deps: IntelligenceUseCasesDeps) => {
     )
   }
 
+  /**
+   * Trades that appeared in the ledger since the last decisions are matched
+   * with the recommendations they execute, recorded as reconciliation facts.
+   */
+  const reconcileRecentRecommendations = async (now: Date) => {
+    const recent = await deps.decision.listEpisodes({ limit: 3, kind: 'cycle' })
+    const episodes = (
+      await Promise.all(recent.map(item => deps.decision.getEpisode(item.id)))
+    ).flatMap(episode => (episode ? [episode] : []))
+    const reconciledAlready = new Set(
+      episodes.flatMap(episode =>
+        episode.responses
+          .filter(response => response.source === 'reconciliation')
+          .map(response => response.recommendationId)
+      )
+    )
+    const open = episodes.flatMap(episode =>
+      episode.recommendations
+        .filter(row => !reconciledAlready.has(row.id))
+        .map(row => ({
+          recommendation: row.payload as Recommendation,
+          decidedAt: episode.episode.decidedAt,
+        }))
+    )
+    const accountIds = [
+      ...new Set(
+        open.flatMap(item => (item.recommendation.accountId ? [item.recommendation.accountId] : []))
+      ),
+    ]
+    if (open.length === 0 || accountIds.length === 0) return 0
+    const earliest = Math.min(...open.map(item => item.decidedAt.getTime()))
+    const trades = await deps.ledger.transactionsAsOf({
+      asOf: now,
+      knownAt: now,
+      from: new Date(earliest - DAY_MS),
+      accountIds,
+    })
+    const matches = matchRecommendations({ recommendations: open, trades })
+    for (const match of matches) {
+      await deps.decision.recordOwnerResponse({
+        recommendationId: match.recommendationId,
+        response: 'executed',
+        executedAt: match.trade.occurredAt,
+        quantity: match.quantity === null ? null : String(match.quantity),
+        unitPrice: match.unitPrice === null ? null : String(match.unitPrice),
+        amountEur: String(match.amountEur),
+        note: `transaction ${match.trade.sourceKey}`,
+        source: 'reconciliation',
+      })
+    }
+    return matches.length
+  }
+
   const runDecisionCycle = async (input: {
     cadence: DecisionCadence
     requestId: string
   }): Promise<DecisionCycleResult> => {
     const now = deps.now()
+    const reconciled = await reconcileRecentRecommendations(now)
     const decisionInput = await buildDecisionInput(deps, {
       asOf: now,
       knownAt: now,
@@ -191,7 +248,7 @@ export const createIntelligenceUseCases = (deps: IntelligenceUseCasesDeps) => {
       previous &&
       previous.episode.decision.fingerprint === fingerprint
     ) {
-      return { status: 'unchanged', episodeId: previous.episode.id }
+      return { status: 'unchanged', episodeId: previous.episode.id, reconciled }
     }
 
     const withdrawn = withdrawnRecommendations(previous, output)
@@ -369,6 +426,7 @@ export const createIntelligenceUseCases = (deps: IntelligenceUseCasesDeps) => {
       withdrawn: withdrawn.length,
       flash: { emitted, suppressed },
       notifications,
+      reconciled,
     }
   }
 
