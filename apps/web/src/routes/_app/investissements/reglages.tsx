@@ -6,11 +6,12 @@
  * Demo reads the deterministic settings computed by the API and stays read-only.
  */
 import { styled } from '@finance-os/styled-system/jsx'
-import { Badge, Button } from '@finance-os/ui/components'
+import { Badge } from '@finance-os/ui/components'
 import { CogPixelIcon } from '@finance-os/ui/icons/pixel'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { createFileRoute, Link } from '@tanstack/react-router'
+import { createFileRoute } from '@tanstack/react-router'
 import { useState } from 'react'
+import { DecisionSubnav } from '@/components/investments/decision-subnav'
 import { HeldInstrumentsPanel } from '@/components/investments/held-instruments-panel'
 import { HouseholdProfilePanel } from '@/components/investments/household-profile-panel'
 import { InvestmentPolicyPanel } from '@/components/investments/investment-policy-panel'
@@ -92,23 +93,21 @@ function DecisionSettingsPage() {
 
   return (
     <styled.div spaceY="12">
-      <PageHeader
-        eyebrow="Investissements"
-        icon={<CogPixelIcon size={12} />}
-        title="Réglages de décision"
-        {...(authMode === 'demo'
-          ? {
-              description:
-                'Démo en lecture seule : déclarer le foyer, valider une politique et classer un instrument sont réservés au mode admin.',
-              status: <Badge variant="warning">Démo</Badge>,
-            }
-          : {})}
-        actions={
-          <Button asChild variant="outline" minH="11" sm={{ minH: '9' }}>
-            <Link to="/investissements">Voir la décision</Link>
-          </Button>
-        }
-      />
+      <styled.div spaceY="6">
+        <PageHeader
+          eyebrow="Investissements"
+          icon={<CogPixelIcon size={12} />}
+          title="Réglages de décision"
+          {...(authMode === 'demo'
+            ? {
+                description:
+                  'Démo en lecture seule : déclarer le foyer, valider une politique et classer un instrument sont réservés au mode admin.',
+                status: <Badge variant="warning">Démo</Badge>,
+              }
+            : {})}
+        />
+        <DecisionSubnav current="settings" />
+      </styled.div>
 
       <HouseholdProfilePanel
         settings={settingsQuery.data}

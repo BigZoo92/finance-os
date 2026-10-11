@@ -163,7 +163,8 @@ export type BodyResult<TBody, TField extends string> =
 
 type Issue = { path: PropertyKey[] }
 
-const collectErrors = <TField extends string>(
+/** First contract issue per form field, in the owner's words. */
+export const collectErrors = <TField extends string>(
   issues: readonly Issue[],
   messageFor: (field: TField, issue: Issue) => string | undefined,
   fields: readonly TField[]

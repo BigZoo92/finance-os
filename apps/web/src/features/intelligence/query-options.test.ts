@@ -12,16 +12,23 @@ vi.mock('@/lib/api', async importOriginal => ({
 import {
   postDecisionCycle,
   postHouseholdProfile,
+  postHypothesis,
+  postHypothesisResolution,
   postInstrumentClassification,
   postInvestmentPolicy,
   postRecommendationResponse,
+  postThesis,
 } from './api'
 import {
   decisionEpisodesQueryOptions,
   decisionSettingsQueryOptions,
   decisionViewQueryOptions,
+  flashListQueryOptions,
   heldInstrumentsQueryOptions,
   intelligenceQueryKeys,
+  labQueryOptions,
+  monthlyReportQueryOptions,
+  performanceQueryOptions,
   retryTransient,
 } from './query-options'
 
@@ -235,6 +242,154 @@ describe('decision settings mutations', () => {
         '/dashboard/intelligence/instruments/isin%3AFR%200011%2FX/classification',
         { method: 'POST', body: JSON.stringify({ assetClass: 'equity', isBroadIndex: true }) },
       ],
+    ])
+  })
+})
+
+describe('performance, report, Flash and lab reads', () => {
+  const performance = (mode: 'demo' | 'admin') => ({ mode, edgeStatus: 'NO_DEMONSTRATED_EDGE' })
+  const report = (mode: 'demo' | 'admin', month = '2026-10') => ({ mode, month, status: 'ready' })
+  const lab = (mode: 'demo' | 'admin') => ({ mode, isolation: 'Isolé.' })
+  const flash = { items: [], budgetUsedThisMonth: 1, budgetMonthly: 4 }
+
+  it('key every read by mode under the intelligence root, and the report by month', () => {
+    expect(performanceQueryOptions({ mode: 'admin' }).queryKey).toEqual([
+      'intelligence',
+      'performance',
+      'admin',
+    ])
+    expect(monthlyReportQueryOptions({ mode: 'demo' }).queryKey).toEqual([
+      'intelligence',
+      'report',
+      'current',
+      'demo',
+    ])
+    expect(monthlyReportQueryOptions({ mode: 'admin', month: '2026-09' }).queryKey).toEqual([
+      'intelligence',
+      'report',
+      '2026-09',
+      'admin',
+    ])
+    expect(flashListQueryOptions({ mode: 'demo' }).queryKey).toEqual([
+      'intelligence',
+      'flash',
+      'demo',
+    ])
+    expect(labQueryOptions({ mode: 'admin' }).queryKey).toEqual(['intelligence', 'lab', 'admin'])
+    for (const options of [
+      performanceQueryOptions({ mode: undefined }),
+      monthlyReportQueryOptions({ mode: undefined }),
+      flashListQueryOptions({ mode: undefined }),
+      labQueryOptions({ mode: undefined }),
+    ]) {
+      expect(options.queryFn).toBe(skipToken)
+    }
+  })
+
+  it.each(['demo', 'admin'] as const)(
+    'reads the %s performance, report, Flash and lab',
+    async mode => {
+      apiFetchMock
+        .mockResolvedValueOnce(performance(mode))
+        .mockResolvedValueOnce(report(mode))
+        .mockResolvedValueOnce(report(mode, '2026-09'))
+        .mockResolvedValueOnce(flash)
+        .mockResolvedValueOnce(lab(mode))
+      const queryClient = createQueryClient()
+
+      await expect(queryClient.fetchQuery(performanceQueryOptions({ mode }))).resolves.toEqual(
+        performance(mode)
+      )
+      await expect(queryClient.fetchQuery(monthlyReportQueryOptions({ mode }))).resolves.toEqual(
+        report(mode)
+      )
+      await queryClient.fetchQuery(monthlyReportQueryOptions({ mode, month: '2026-09' }))
+      await expect(queryClient.fetchQuery(flashListQueryOptions({ mode }))).resolves.toEqual(flash)
+      await expect(queryClient.fetchQuery(labQueryOptions({ mode }))).resolves.toEqual(lab(mode))
+
+      expect(apiFetchMock.mock.calls.map(([path]) => path)).toEqual([
+        '/dashboard/intelligence/performance',
+        '/dashboard/intelligence/report',
+        '/dashboard/intelligence/report?month=2026-09',
+        '/dashboard/intelligence/flash',
+        '/dashboard/intelligence/lab',
+      ])
+    }
+  )
+
+  it('refuses a demo performance, report or lab answered to an admin session', async () => {
+    apiFetchMock
+      .mockResolvedValueOnce(performance('demo'))
+      .mockResolvedValueOnce(report('demo'))
+      .mockResolvedValueOnce(lab('demo'))
+    const queryClient = createQueryClient()
+
+    const lostSession = { status: 401, code: 'MODE_MISMATCH' }
+    await expect(
+      queryClient.fetchQuery(performanceQueryOptions({ mode: 'admin' }))
+    ).rejects.toMatchObject(lostSession)
+    await expect(
+      queryClient.fetchQuery(monthlyReportQueryOptions({ mode: 'admin' }))
+    ).rejects.toMatchObject(lostSession)
+    await expect(queryClient.fetchQuery(labQueryOptions({ mode: 'admin' }))).rejects.toMatchObject(
+      lostSession
+    )
+  })
+
+  it('refuses a Flash list that names another mode, and accepts one without a mode', async () => {
+    apiFetchMock.mockResolvedValueOnce({ ...flash, mode: 'demo' }).mockResolvedValueOnce(flash)
+
+    await expect(
+      createQueryClient().fetchQuery(flashListQueryOptions({ mode: 'admin' }))
+    ).rejects.toMatchObject({ code: 'MODE_MISMATCH' })
+    await expect(
+      createQueryClient().fetchQuery(flashListQueryOptions({ mode: 'admin' }))
+    ).resolves.toEqual(flash)
+  })
+})
+
+describe('lab mutations', () => {
+  it('posts a hypothesis, an encoded resolution and a thesis', async () => {
+    apiFetchMock.mockResolvedValue({ ok: true, requestId: 'req' })
+    const hypothesis = {
+      title: 'Taux du livret',
+      statement: 'Le taux baisse à la prochaine révision.',
+      falsification: 'Le taux publié est égal ou supérieur.',
+      probability: 0.7,
+      resolvesOn: '2027-02-01',
+      resolutionCriterion: 'Taux publié au Journal officiel.',
+    }
+    const thesis = {
+      claim: 'Les frais de conversion baissent d’ici un an.',
+      subject: 'Plateformes',
+      assumptions: ['Les autorisations continuent.'],
+      invalidation: ['Moins de trois plateformes autorisées.'],
+      catalysts: [],
+      evidenceFor: [],
+      evidenceAgainst: [],
+      reviewBy: '2027-01-15',
+    }
+
+    await postHypothesis(hypothesis)
+    await postHypothesisResolution({
+      hypothesisId: 'h 1/2',
+      body: { occurred: true, evidence: 'Publié le 1er février.' },
+    })
+    await postThesis(thesis)
+
+    expect(apiFetchMock.mock.calls).toEqual([
+      [
+        '/dashboard/intelligence/lab/hypotheses',
+        { method: 'POST', body: JSON.stringify(hypothesis) },
+      ],
+      [
+        '/dashboard/intelligence/lab/hypotheses/h%201%2F2/resolution',
+        {
+          method: 'POST',
+          body: JSON.stringify({ occurred: true, evidence: 'Publié le 1er février.' }),
+        },
+      ],
+      ['/dashboard/intelligence/lab/theses', { method: 'POST', body: JSON.stringify(thesis) }],
     ])
   })
 })

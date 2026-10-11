@@ -33,10 +33,15 @@ import { Route as PowensCallbackRouteImport } from './routes/powens/callback'
 import { Route as AppIaIndexRouteImport } from './routes/_app/ia/index'
 import { Route as AppIaChatRouteImport } from './routes/_app/ia/chat'
 import { Route as AppIaCoutsRouteImport } from './routes/_app/ia/couts'
+import { Route as AppIaLaboratoireRouteImport } from './routes/_app/ia/laboratoire'
 import { Route as AppIaStrategieInvestissementRouteImport } from './routes/_app/ia/strategie-investissement'
 import { Route as AppIaTradingLabRouteImport } from './routes/_app/ia/trading-lab'
 import { Route as AppInvestissementsIndexRouteImport } from './routes/_app/investissements/index'
+import { Route as AppInvestissementsFlashRouteImport } from './routes/_app/investissements/flash'
+import { Route as AppInvestissementsPerformanceRouteImport } from './routes/_app/investissements/performance'
+import { Route as AppInvestissementsRapportRouteImport } from './routes/_app/investissements/rapport'
 import { Route as AppInvestissementsReglagesRouteImport } from './routes/_app/investissements/reglages'
+import { Route as AppInvestissementsSimulationRouteImport } from './routes/_app/investissements/simulation'
 import { Route as AppSignauxIndexRouteImport } from './routes/_app/signaux/index'
 import { Route as AppSignauxMarchesRouteImport } from './routes/_app/signaux/marches'
 import { Route as AppSignauxSocialRouteImport } from './routes/_app/signaux/social'
@@ -163,6 +168,11 @@ const AppIaCoutsRoute = AppIaCoutsRouteImport.update({
   path: '/ia/couts',
   getParentRoute: () => AppRoute,
 } as any)
+const AppIaLaboratoireRoute = AppIaLaboratoireRouteImport.update({
+  id: '/ia/laboratoire',
+  path: '/ia/laboratoire',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppIaStrategieInvestissementRoute =
   AppIaStrategieInvestissementRouteImport.update({
     id: '/ia/strategie-investissement',
@@ -179,10 +189,33 @@ const AppInvestissementsIndexRoute = AppInvestissementsIndexRouteImport.update({
   path: '/investissements/',
   getParentRoute: () => AppRoute,
 } as any)
+const AppInvestissementsFlashRoute = AppInvestissementsFlashRouteImport.update({
+  id: '/investissements/flash',
+  path: '/investissements/flash',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppInvestissementsPerformanceRoute =
+  AppInvestissementsPerformanceRouteImport.update({
+    id: '/investissements/performance',
+    path: '/investissements/performance',
+    getParentRoute: () => AppRoute,
+  } as any)
+const AppInvestissementsRapportRoute =
+  AppInvestissementsRapportRouteImport.update({
+    id: '/investissements/rapport',
+    path: '/investissements/rapport',
+    getParentRoute: () => AppRoute,
+  } as any)
 const AppInvestissementsReglagesRoute =
   AppInvestissementsReglagesRouteImport.update({
     id: '/investissements/reglages',
     path: '/investissements/reglages',
+    getParentRoute: () => AppRoute,
+  } as any)
+const AppInvestissementsSimulationRoute =
+  AppInvestissementsSimulationRouteImport.update({
+    id: '/investissements/simulation',
+    path: '/investissements/simulation',
     getParentRoute: () => AppRoute,
   } as any)
 const AppSignauxIndexRoute = AppSignauxIndexRouteImport.update({
@@ -239,9 +272,14 @@ export interface FileRoutesByFullPath {
   '/powens/callback': typeof PowensCallbackRoute
   '/ia/chat': typeof AppIaChatRoute
   '/ia/couts': typeof AppIaCoutsRoute
+  '/ia/laboratoire': typeof AppIaLaboratoireRoute
   '/ia/strategie-investissement': typeof AppIaStrategieInvestissementRoute
   '/ia/trading-lab': typeof AppIaTradingLabRoute
+  '/investissements/flash': typeof AppInvestissementsFlashRoute
+  '/investissements/performance': typeof AppInvestissementsPerformanceRoute
+  '/investissements/rapport': typeof AppInvestissementsRapportRoute
   '/investissements/reglages': typeof AppInvestissementsReglagesRoute
+  '/investissements/simulation': typeof AppInvestissementsSimulationRoute
   '/signaux/marches': typeof AppSignauxMarchesRoute
   '/signaux/social': typeof AppSignauxSocialRoute
   '/signaux/x-twitter': typeof AppSignauxXTwitterRoute
@@ -274,9 +312,14 @@ export interface FileRoutesByTo {
   '/': typeof AppIndexRoute
   '/ia/chat': typeof AppIaChatRoute
   '/ia/couts': typeof AppIaCoutsRoute
+  '/ia/laboratoire': typeof AppIaLaboratoireRoute
   '/ia/strategie-investissement': typeof AppIaStrategieInvestissementRoute
   '/ia/trading-lab': typeof AppIaTradingLabRoute
+  '/investissements/flash': typeof AppInvestissementsFlashRoute
+  '/investissements/performance': typeof AppInvestissementsPerformanceRoute
+  '/investissements/rapport': typeof AppInvestissementsRapportRoute
   '/investissements/reglages': typeof AppInvestissementsReglagesRoute
+  '/investissements/simulation': typeof AppInvestissementsSimulationRoute
   '/signaux/marches': typeof AppSignauxMarchesRoute
   '/signaux/social': typeof AppSignauxSocialRoute
   '/signaux/x-twitter': typeof AppSignauxXTwitterRoute
@@ -311,9 +354,14 @@ export interface FileRoutesById {
   '/_app/': typeof AppIndexRoute
   '/_app/ia/chat': typeof AppIaChatRoute
   '/_app/ia/couts': typeof AppIaCoutsRoute
+  '/_app/ia/laboratoire': typeof AppIaLaboratoireRoute
   '/_app/ia/strategie-investissement': typeof AppIaStrategieInvestissementRoute
   '/_app/ia/trading-lab': typeof AppIaTradingLabRoute
+  '/_app/investissements/flash': typeof AppInvestissementsFlashRoute
+  '/_app/investissements/performance': typeof AppInvestissementsPerformanceRoute
+  '/_app/investissements/rapport': typeof AppInvestissementsRapportRoute
   '/_app/investissements/reglages': typeof AppInvestissementsReglagesRoute
+  '/_app/investissements/simulation': typeof AppInvestissementsSimulationRoute
   '/_app/signaux/marches': typeof AppSignauxMarchesRoute
   '/_app/signaux/social': typeof AppSignauxSocialRoute
   '/_app/signaux/x-twitter': typeof AppSignauxXTwitterRoute
@@ -348,9 +396,14 @@ export interface FileRouteTypes {
     | '/powens/callback'
     | '/ia/chat'
     | '/ia/couts'
+    | '/ia/laboratoire'
     | '/ia/strategie-investissement'
     | '/ia/trading-lab'
+    | '/investissements/flash'
+    | '/investissements/performance'
+    | '/investissements/rapport'
     | '/investissements/reglages'
+    | '/investissements/simulation'
     | '/signaux/marches'
     | '/signaux/social'
     | '/signaux/x-twitter'
@@ -383,9 +436,14 @@ export interface FileRouteTypes {
     | '/'
     | '/ia/chat'
     | '/ia/couts'
+    | '/ia/laboratoire'
     | '/ia/strategie-investissement'
     | '/ia/trading-lab'
+    | '/investissements/flash'
+    | '/investissements/performance'
+    | '/investissements/rapport'
     | '/investissements/reglages'
+    | '/investissements/simulation'
     | '/signaux/marches'
     | '/signaux/social'
     | '/signaux/x-twitter'
@@ -419,9 +477,14 @@ export interface FileRouteTypes {
     | '/_app/'
     | '/_app/ia/chat'
     | '/_app/ia/couts'
+    | '/_app/ia/laboratoire'
     | '/_app/ia/strategie-investissement'
     | '/_app/ia/trading-lab'
+    | '/_app/investissements/flash'
+    | '/_app/investissements/performance'
+    | '/_app/investissements/rapport'
     | '/_app/investissements/reglages'
+    | '/_app/investissements/simulation'
     | '/_app/signaux/marches'
     | '/_app/signaux/social'
     | '/_app/signaux/x-twitter'
@@ -613,6 +676,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppIaCoutsRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/ia/laboratoire': {
+      id: '/_app/ia/laboratoire'
+      path: '/ia/laboratoire'
+      fullPath: '/ia/laboratoire'
+      preLoaderRoute: typeof AppIaLaboratoireRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/ia/strategie-investissement': {
       id: '/_app/ia/strategie-investissement'
       path: '/ia/strategie-investissement'
@@ -634,11 +704,39 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppInvestissementsIndexRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/investissements/flash': {
+      id: '/_app/investissements/flash'
+      path: '/investissements/flash'
+      fullPath: '/investissements/flash'
+      preLoaderRoute: typeof AppInvestissementsFlashRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/investissements/performance': {
+      id: '/_app/investissements/performance'
+      path: '/investissements/performance'
+      fullPath: '/investissements/performance'
+      preLoaderRoute: typeof AppInvestissementsPerformanceRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/investissements/rapport': {
+      id: '/_app/investissements/rapport'
+      path: '/investissements/rapport'
+      fullPath: '/investissements/rapport'
+      preLoaderRoute: typeof AppInvestissementsRapportRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/investissements/reglages': {
       id: '/_app/investissements/reglages'
       path: '/investissements/reglages'
       fullPath: '/investissements/reglages'
       preLoaderRoute: typeof AppInvestissementsReglagesRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/investissements/simulation': {
+      id: '/_app/investissements/simulation'
+      path: '/investissements/simulation'
+      fullPath: '/investissements/simulation'
+      preLoaderRoute: typeof AppInvestissementsSimulationRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/signaux/': {
@@ -702,9 +800,14 @@ interface AppRouteChildren {
   AppIndexRoute: typeof AppIndexRoute
   AppIaChatRoute: typeof AppIaChatRoute
   AppIaCoutsRoute: typeof AppIaCoutsRoute
+  AppIaLaboratoireRoute: typeof AppIaLaboratoireRoute
   AppIaStrategieInvestissementRoute: typeof AppIaStrategieInvestissementRoute
   AppIaTradingLabRoute: typeof AppIaTradingLabRoute
+  AppInvestissementsFlashRoute: typeof AppInvestissementsFlashRoute
+  AppInvestissementsPerformanceRoute: typeof AppInvestissementsPerformanceRoute
+  AppInvestissementsRapportRoute: typeof AppInvestissementsRapportRoute
   AppInvestissementsReglagesRoute: typeof AppInvestissementsReglagesRoute
+  AppInvestissementsSimulationRoute: typeof AppInvestissementsSimulationRoute
   AppSignauxMarchesRoute: typeof AppSignauxMarchesRoute
   AppSignauxSocialRoute: typeof AppSignauxSocialRoute
   AppSignauxXTwitterRoute: typeof AppSignauxXTwitterRoute
@@ -731,9 +834,14 @@ const AppRouteChildren: AppRouteChildren = {
   AppIndexRoute: AppIndexRoute,
   AppIaChatRoute: AppIaChatRoute,
   AppIaCoutsRoute: AppIaCoutsRoute,
+  AppIaLaboratoireRoute: AppIaLaboratoireRoute,
   AppIaStrategieInvestissementRoute: AppIaStrategieInvestissementRoute,
   AppIaTradingLabRoute: AppIaTradingLabRoute,
+  AppInvestissementsFlashRoute: AppInvestissementsFlashRoute,
+  AppInvestissementsPerformanceRoute: AppInvestissementsPerformanceRoute,
+  AppInvestissementsRapportRoute: AppInvestissementsRapportRoute,
   AppInvestissementsReglagesRoute: AppInvestissementsReglagesRoute,
+  AppInvestissementsSimulationRoute: AppInvestissementsSimulationRoute,
   AppSignauxMarchesRoute: AppSignauxMarchesRoute,
   AppSignauxSocialRoute: AppSignauxSocialRoute,
   AppSignauxXTwitterRoute: AppSignauxXTwitterRoute,

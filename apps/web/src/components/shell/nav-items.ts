@@ -214,6 +214,14 @@ export const NAV_ENTRIES: NavEntry[] = [
  */
 export const SECONDARY_LINKS: NavLink[] = [
   {
+    // Research isolated from decisions; readable in demo, writes are Admin-only on the page.
+    to: '/ia/laboratoire',
+    label: 'Laboratoire',
+    icon: FlaskIcon,
+    description: 'Hypothèses et thèses',
+    keywords: 'laboratoire recherche hypotheses theses calibration brier opportunites',
+  },
+  {
     to: '/ia/trading-lab',
     label: 'Trading Lab',
     icon: FlaskIcon,

@@ -21,8 +21,13 @@ import { authQueryKeys } from '@/features/auth-query-options'
 import { Route as CoutsRoute } from './couts'
 import { Route as ChatRoute } from './ia/chat'
 import { Route as AdvisorRoute } from './ia/index'
+import { Route as LaboratoireRoute } from './ia/laboratoire'
 import { Route as MemoireRoute } from './ia/memoire/index'
 import { Route as TradingLabRoute } from './ia/trading-lab'
+import { Route as FlashRoute } from './investissements/flash'
+import { Route as PerformanceRoute } from './investissements/performance'
+import { Route as RapportRoute } from './investissements/rapport'
+import { Route as SimulationRoute } from './investissements/simulation'
 import { Route as SocialIntelligenceRoute } from './social-intelligence'
 
 const initialIsServer = environmentManager.isServer()
@@ -106,13 +111,47 @@ const PAGES: PageCase[] = [
     ],
     readsAuth: false,
   },
+  {
+    page: 'Performance',
+    loader: PerformanceRoute.options.loader,
+    panels: ['/dashboard/intelligence/performance'],
+    readsAuth: true,
+  },
+  {
+    page: 'Rapport mensuel',
+    loader: RapportRoute.options.loader,
+    panels: ['/dashboard/intelligence/report'],
+    readsAuth: true,
+  },
+  {
+    page: 'Flash',
+    loader: FlashRoute.options.loader,
+    panels: ['/dashboard/intelligence/flash'],
+    readsAuth: true,
+  },
+  {
+    page: 'Simulation',
+    loader: SimulationRoute.options.loader,
+    panels: ['/dashboard/simulation/state', '/dashboard/intelligence/investments'],
+    readsAuth: true,
+  },
+  {
+    page: 'Laboratoire',
+    loader: LaboratoireRoute.options.loader,
+    panels: ['/dashboard/intelligence/lab'],
+    readsAuth: true,
+  },
 ]
 
 const runLoader = (loader: unknown, queryClient: QueryClient) => {
   if (typeof loader !== 'function') throw new Error('The route has no loader function')
-  return (loader as (match: { context: { queryClient: QueryClient } }) => Promise<unknown>)({
-    context: { queryClient },
-  })
+  // `deps` is empty: search-driven loaders (the monthly report) read their defaults.
+  return (
+    loader as (match: {
+      context: { queryClient: QueryClient }
+      deps: Record<string, never>
+    }) => Promise<unknown>
+  )({ context: { queryClient }, deps: {} })
 }
 
 describe('fail-soft loaders on the server', () => {

@@ -1,6 +1,6 @@
 {
-  "$comment": "Measured on 2026-09-26 after the Vite 8 migration: 58 JS chunks, 880 kB gzip (2.9 MB raw), CSS 27 kB gzip, largest chunk (3D knowledge graph runtime, lazy) 345 kB gzip. Budgets keep ~10% headroom; raise them in the change that explains the growth.",
-  "jsGzipBytes": 990000,
+  "$comment": "Measured on 2026-10-11 after the decision-system pages (monthly report, performance, Flash, simulation, research lab: five lazy route chunks, 32 kB gzip together): 78 JS chunks, 971 kB gzip (3263 kB raw), CSS 22 kB gzip, largest chunk (3D knowledge graph runtime, lazy) 347 kB gzip, as check-bundle-budget reports them. Budgets keep ~10% headroom on JS gzip; raise them in the change that explains the growth.",
+  "jsGzipBytes": 1095000,
   "jsRawBytes": 3400000,
   "cssGzipBytes": 40000,
   "largestJsChunkGzipBytes": 390000

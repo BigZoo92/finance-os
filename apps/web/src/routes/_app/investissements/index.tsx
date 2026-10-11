@@ -24,12 +24,7 @@ import {
   Status,
   ValuationState,
 } from '@finance-os/ui/components'
-import {
-  CogPixelIcon,
-  RefreshPixelIcon,
-  SearchPixelIcon,
-  TrendingPixelIcon,
-} from '@finance-os/ui/icons/pixel'
+import { RefreshPixelIcon, SearchPixelIcon, TrendingPixelIcon } from '@finance-os/ui/icons/pixel'
 import { type UseQueryResult, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { useMemo, useRef, useState } from 'react'
@@ -45,6 +40,7 @@ import {
   SelfEvaluation,
   WithdrawnList,
 } from '@/components/investments/decision-sections'
+import { DecisionSubnav } from '@/components/investments/decision-subnav'
 import { PersonalEmptyState } from '@/components/personal/personal-ux'
 import { PageHeader } from '@/components/surfaces/page-header'
 import { UnavailableState } from '@/components/surfaces/unavailable-state'
@@ -544,42 +540,39 @@ function InvestissementsPage() {
 
   return (
     <styled.div spaceY="10">
-      <PageHeader
-        eyebrow="Portefeuille"
-        icon={<TrendingPixelIcon size={12} />}
-        title="Investissements"
-        {...(authMode === 'demo'
-          ? {
-              description:
-                'Démo en lecture seule : répondre aux recommandations et lancer un cycle de décision sont réservés au mode admin.',
-              status: <Badge variant="warning">Démo</Badge>,
-            }
-          : {})}
-        actions={
-          <>
-            {/* Household, policy and instrument classes: read-only in demo. */}
-            <Button asChild variant="ghost" minH="11" sm={{ minH: '9' }}>
-              <Link to="/investissements/reglages">
-                <CogPixelIcon size={14} aria-hidden="true" />
-                Réglages de décision
-              </Link>
-            </Button>
-            {isAdmin && decisionView?.status !== 'no_episode' ? (
-              <Button
-                type="button"
-                variant="outline"
-                minH="11"
-                sm={{ minH: '9' }}
-                onClick={runCycle}
-                disabled={cycleMutation.isPending}
-              >
-                <RefreshPixelIcon size={14} aria-hidden="true" />
-                {cycleMutation.isPending ? 'Cycle en cours' : 'Lancer un cycle'}
-              </Button>
-            ) : null}
-          </>
-        }
-      />
+      <styled.div spaceY="6">
+        <PageHeader
+          eyebrow="Portefeuille"
+          icon={<TrendingPixelIcon size={12} />}
+          title="Investissements"
+          {...(authMode === 'demo'
+            ? {
+                description:
+                  'Démo en lecture seule : répondre aux recommandations et lancer un cycle de décision sont réservés au mode admin.',
+                status: <Badge variant="warning">Démo</Badge>,
+              }
+            : {})}
+          {...(isAdmin && decisionView?.status !== 'no_episode'
+            ? {
+                actions: (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    minH="11"
+                    sm={{ minH: '9' }}
+                    onClick={runCycle}
+                    disabled={cycleMutation.isPending}
+                  >
+                    <RefreshPixelIcon size={14} aria-hidden="true" />
+                    {cycleMutation.isPending ? 'Cycle en cours' : 'Lancer un cycle'}
+                  </Button>
+                ),
+              }
+            : {})}
+        />
+        {/* Report, performance, Flash, simulation and the decision settings (read-only in demo). */}
+        <DecisionSubnav current="decision" />
+      </styled.div>
 
       {cycleResult ? (
         <styled.output display="block">

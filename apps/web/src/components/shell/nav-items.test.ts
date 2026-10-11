@@ -102,6 +102,7 @@ describe('admin gating', () => {
     expect(demoLabels).toContain('Radar')
     expect(demoLabels).toContain('Social Intelligence')
     expect(demoLabels).not.toContain('Trading Lab')
+    expect(demoLinks.find(link => link.label === 'Laboratoire')?.to).toBe('/ia/laboratoire')
     expect(demoLabels).not.toContain('Coûts')
     expect(demoLinks.filter(link => link.to === '/ia/memoire')).toHaveLength(1)
     expect(demoLinks.some(link => link.to.startsWith('/signaux'))).toBe(false)

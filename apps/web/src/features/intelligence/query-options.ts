@@ -5,8 +5,12 @@ import {
   fetchDecisionEpisode,
   fetchDecisionEpisodes,
   fetchDecisionSettings,
+  fetchFlashList,
   fetchHeldInstruments,
   fetchInvestmentsDecision,
+  fetchLab,
+  fetchMonthlyReport,
+  fetchPerformance,
 } from './api'
 
 /*
@@ -27,6 +31,15 @@ export const intelligenceQueryKeys = {
     [...intelligenceQueryKeys.all, 'settings', ...(mode ? [mode] : [])] as const,
   instruments: (mode?: AuthMode) =>
     [...intelligenceQueryKeys.all, 'instruments', ...(mode ? [mode] : [])] as const,
+  performance: (mode?: AuthMode) =>
+    [...intelligenceQueryKeys.all, 'performance', ...(mode ? [mode] : [])] as const,
+  /** `current` is the API's own current month (no `month` sent). */
+  report: (month: string | undefined, mode?: AuthMode) =>
+    [...intelligenceQueryKeys.all, 'report', month ?? 'current', ...(mode ? [mode] : [])] as const,
+  flash: (mode?: AuthMode) =>
+    [...intelligenceQueryKeys.all, 'flash', ...(mode ? [mode] : [])] as const,
+  /** Lab writes invalidate this root only: the lab never changes a decision. */
+  lab: (mode?: AuthMode) => [...intelligenceQueryKeys.all, 'lab', ...(mode ? [mode] : [])] as const,
 }
 
 export const DECISION_HISTORY_LIMIT = 12
@@ -98,6 +111,44 @@ export const heldInstrumentsQueryOptions = ({ mode }: { mode: AuthMode | undefin
   queryOptions({
     queryKey: intelligenceQueryKeys.instruments(mode),
     queryFn: mode ? () => fetchHeldInstruments(mode) : skipToken,
+    staleTime: staleTimeFor(mode),
+    retry: retryTransient,
+  })
+
+export const performanceQueryOptions = ({ mode }: { mode: AuthMode | undefined }) =>
+  queryOptions({
+    queryKey: intelligenceQueryKeys.performance(mode),
+    queryFn: mode ? () => fetchPerformance(mode) : skipToken,
+    staleTime: staleTimeFor(mode),
+    retry: retryTransient,
+  })
+
+export const monthlyReportQueryOptions = ({
+  mode,
+  month,
+}: {
+  mode: AuthMode | undefined
+  month?: string | undefined
+}) =>
+  queryOptions({
+    queryKey: intelligenceQueryKeys.report(month, mode),
+    queryFn: mode ? () => fetchMonthlyReport({ month, mode }) : skipToken,
+    staleTime: staleTimeFor(mode),
+    retry: retryTransient,
+  })
+
+export const flashListQueryOptions = ({ mode }: { mode: AuthMode | undefined }) =>
+  queryOptions({
+    queryKey: intelligenceQueryKeys.flash(mode),
+    queryFn: mode ? () => fetchFlashList(mode) : skipToken,
+    staleTime: staleTimeFor(mode),
+    retry: retryTransient,
+  })
+
+export const labQueryOptions = ({ mode }: { mode: AuthMode | undefined }) =>
+  queryOptions({
+    queryKey: intelligenceQueryKeys.lab(mode),
+    queryFn: mode ? () => fetchLab(mode) : skipToken,
     staleTime: staleTimeFor(mode),
     retry: retryTransient,
   })

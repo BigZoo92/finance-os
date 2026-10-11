@@ -30,3 +30,23 @@ export const bulletList = css({
 export const dividedList = css({
   '& > :not(:last-child)': { borderBottomWidth: '1px', borderColor: 'border/70' },
 })
+
+/** Dense numeric table: labels left, figures right, thin rules between rows. */
+export const dataTable = css({
+  w: 'full',
+  minW: '18rem',
+  textStyle: 'sm',
+  '& th, & td': { py: '2.5', pr: '3', textAlign: 'right', whiteSpace: 'nowrap' },
+  '& th:first-child, & td:first-child': { textAlign: 'left', whiteSpace: 'normal' },
+  '& thead th': {
+    fontFamily: 'mono',
+    fontSize: '10px',
+    fontWeight: 'normal',
+    textTransform: 'uppercase',
+    letterSpacing: '0.12em',
+    color: 'muted.foreground',
+    borderBottomWidth: '1px',
+    borderColor: 'border',
+  },
+  '& tbody tr:not(:last-child)': { borderBottomWidth: '1px', borderColor: 'border/70' },
+})

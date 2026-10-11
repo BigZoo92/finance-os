@@ -383,10 +383,23 @@ describe('Investments decision in demo mode', () => {
     expect(screen.getByText(/Démo en lecture seule/)).toBeTruthy()
     expect(posts()).toHaveLength(0)
     expect(apiFetchMock).toHaveBeenCalledWith('/dashboard/intelligence/investments')
-    // The settings stay reachable read-only.
-    expect(screen.getByRole('link', { name: 'Réglages de décision' }).getAttribute('href')).toBe(
-      '/investissements/reglages'
-    )
+    // The settings and the other decision surfaces stay reachable read-only.
+    const subnav = screen.getByRole('navigation', { name: 'Décisions d’investissement' })
+    expect(
+      within(subnav)
+        .getAllByRole('link')
+        .map(link => link.getAttribute('href'))
+    ).toEqual([
+      '/investissements',
+      '/investissements/rapport',
+      '/investissements/performance',
+      '/investissements/flash',
+      '/investissements/simulation',
+      '/investissements/reglages',
+    ])
+    expect(
+      within(subnav).getByRole('link', { name: 'Décision' }).getAttribute('aria-current')
+    ).toBe('page')
   })
 })
 
@@ -468,7 +481,7 @@ describe('Investments decision in admin mode', () => {
     )
     renderPage(createQueryClient())
     await findVerdict()
-    expect(screen.getByRole('link', { name: 'Réglages de décision' }).getAttribute('href')).toBe(
+    expect(screen.getByRole('link', { name: 'Réglages' }).getAttribute('href')).toBe(
       '/investissements/reglages'
     )
 

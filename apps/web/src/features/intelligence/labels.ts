@@ -3,6 +3,7 @@ import type {
   DecisionEpisodeListDto,
   FlashItemDto,
   InvestmentsDecisionView,
+  PerformanceViewDto,
   RecommendationViewDto,
   WrapperDto,
 } from '@finance-os/api-contract/intelligence'
@@ -119,6 +120,63 @@ export const FLASH_SEVERITY_VIEW: Record<
   info: { label: 'Info', tone: 'neutral' },
 }
 
+/** Every Flash keeps its state: a held-back or ignored alert is listed, never dropped. */
+const FLASH_STATE_VIEW: Record<string, { label: string; tone: StatusTone }> = {
+  detected: { label: 'Détectée', tone: 'neutral' },
+  emitted: { label: 'Émise', tone: 'progress' },
+  suppressed: { label: 'Retenue', tone: 'neutral' },
+  acknowledged: { label: 'Vue', tone: 'neutral' },
+  acted: { label: 'Traitée', tone: 'positive' },
+  ignored: { label: 'Ignorée', tone: 'attention' },
+  expired: { label: 'Expirée', tone: 'neutral' },
+  scored: { label: 'Évaluée', tone: 'neutral' },
+}
+
+export const flashStateView = (state: string) =>
+  FLASH_STATE_VIEW[state] ?? { label: 'État inconnu', tone: 'neutral' as const }
+
+const FLASH_SUPPRESSION_LABEL: Record<string, string> = {
+  duplicate_within_cooldown: 'Déjà signalée ces 30 derniers jours',
+  monthly_budget_exhausted: 'Budget d’attention du mois épuisé',
+}
+
+export const flashSuppressionLabel = (reason: string | null) =>
+  reason ? (FLASH_SUPPRESSION_LABEL[reason] ?? 'Retenue par la politique d’attention') : null
+
+type ForecastModel = PerformanceViewDto['forecasting'][number]['models'][number]
+
+export const MODEL_KIND_LABEL: Record<ForecastModel['kind'], string> = {
+  reference: 'Référence',
+  challenger: 'Challenger',
+  canary: 'Canari',
+}
+
+const MODEL_STATUS_LABEL: Record<string, string> = {
+  proposed: 'Proposé',
+  research: 'Recherche',
+  shadow: 'En observation',
+  champion: 'En service',
+  rolled_back: 'Retiré après incident',
+  rejected: 'Rejeté',
+  retired: 'Retiré',
+  unregistered: 'Non enregistré',
+}
+
+export const modelStatusLabel = (status: string) => MODEL_STATUS_LABEL[status] ?? 'Statut inconnu'
+
+const FORECAST_FAMILY_LABEL: Record<string, string> = {
+  household_flows: 'Flux du foyer',
+}
+
+export const forecastFamilyLabel = (family: string) =>
+  FORECAST_FAMILY_LABEL[family] ?? 'Famille de prévision'
+
+/** The engine's skill claim: nothing is claimed until the pre-registered test rejects. */
+export const edgeStatusView = (status: PerformanceViewDto['edgeStatus']) =>
+  status === 'EDGE_DEMONSTRATED'
+    ? { label: 'Compétence démontrée par le test préenregistré', tone: 'positive' as const }
+    : { label: 'Aucune compétence démontrée', tone: 'neutral' as const }
+
 const ABSTENTION_LABEL: Record<string, string> = {
   DATA_QUALITY_TOO_LOW: 'Données insuffisantes',
   OUT_OF_DISTRIBUTION: 'Situation hors du cadre connu',
@@ -187,6 +245,54 @@ export const formatDecisionDate = (value: string | null | undefined) => {
   return (dateOnly ? DAY_FORMAT : PARIS_DAY_FORMAT).format(parsed)
 }
 
+const PARIS_DATE_TIME_FORMAT = new Intl.DateTimeFormat('fr-FR', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  timeZone: 'Europe/Paris',
+})
+
+/** A timestamp on the Paris clock: `11 oct. 2026, 14:05`. */
+export const formatDecisionDateTime = (value: string | null | undefined) => {
+  if (!value) return null
+  const parsed = new Date(value)
+  return Number.isNaN(parsed.getTime()) ? value : PARIS_DATE_TIME_FORMAT.format(parsed)
+}
+
+const MONTH_FORMAT = new Intl.DateTimeFormat('fr-FR', {
+  month: 'long',
+  year: 'numeric',
+  timeZone: 'UTC',
+})
+
+export const MONTH_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/
+
+/** `2026-10` → `Octobre 2026`. */
+export const formatMonth = (month: string) => {
+  if (!MONTH_PATTERN.test(month)) return month
+  const label = MONTH_FORMAT.format(new Date(`${month}-01T00:00:00Z`))
+  return label.charAt(0).toUpperCase() + label.slice(1)
+}
+
+const SHORT_MONTH_FORMAT = new Intl.DateTimeFormat('fr-FR', {
+  month: 'short',
+  year: 'numeric',
+  timeZone: 'UTC',
+})
+
+/** `2026-10` → `oct. 2026`, for dense tables. */
+export const formatShortMonth = (month: string) =>
+  MONTH_PATTERN.test(month) ? SHORT_MONTH_FORMAT.format(new Date(`${month}-01T00:00:00Z`)) : month
+
+/** `2026-01` shifted by -1 → `2025-12`. Calendar arithmetic only, no clock. */
+export const shiftMonth = (month: string, delta: number) => {
+  const [year = 0, monthIndex = 1] = month.split('-').map(Number)
+  const total = year * 12 + (monthIndex - 1) + delta
+  return `${Math.floor(total / 12)}-${String((total % 12) + 1).padStart(2, '0')}`
+}
+
 const PERCENT_FORMAT = new Intl.NumberFormat('fr-FR', {
   style: 'percent',
   maximumFractionDigits: 1,
@@ -194,6 +300,18 @@ const PERCENT_FORMAT = new Intl.NumberFormat('fr-FR', {
 
 /** Ratio (0.096) → `9,6 %`. */
 export const formatRatio = (value: number) => PERCENT_FORMAT.format(value)
+
+const decimalFormats = new Map<number, Intl.NumberFormat>()
+
+/** A score or statistic (CRPS, e-value, Brier), never a currency: `0,0912`. */
+export const formatDecimal = (value: number, maximumFractionDigits = 2) => {
+  let format = decimalFormats.get(maximumFractionDigits)
+  if (!format) {
+    format = new Intl.NumberFormat('fr-FR', { maximumFractionDigits })
+    decimalFormats.set(maximumFractionDigits, format)
+  }
+  return format.format(value)
+}
 
 export const timingLabel = (timing: RecommendationViewDto['timing']) => {
   const deadline = formatDecisionDate(timing.notAfter)
