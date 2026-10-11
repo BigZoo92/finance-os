@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./automation": "./src/automation/index.ts",
     "./decision": "./src/decision/index.ts",
     "./evaluation": "./src/evaluation/index.ts",
     "./forecast": "./src/forecast/index.ts",

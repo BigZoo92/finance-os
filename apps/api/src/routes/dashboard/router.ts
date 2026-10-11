@@ -1,6 +1,6 @@
 import { createDecisionRepository } from '@finance-os/db/decision'
 import { createLedgerRepository } from '@finance-os/db/ledger'
-import { createResearchRepository } from '@finance-os/db/research'
+import { createExecutionRepository, createResearchRepository } from '@finance-os/db/research'
 import { Elysia } from 'elysia'
 import { createOpsEnvDiagnosticsRoute } from '../ops/env-diagnostics'
 import { createOpsKnowledgeEnrichmentStatusRoute } from '../ops/knowledge-enrichment-status'
@@ -11,6 +11,7 @@ import { toDecisionGoals } from './domain/intelligence/build-decision-input'
 import { createIntelligenceUseCases } from './domain/intelligence/create-intelligence-use-cases'
 import { createLabUseCases } from './domain/intelligence/lab'
 import { createRegulatoryStatusEvaluator } from './domain/intelligence/regulatory-status'
+import { createSimulationUseCases } from './domain/simulation/create-simulation-use-cases'
 import { createDashboardOpsRefreshConfig } from './ops-refresh-config'
 import { createDashboardRuntimePlugin } from './plugin'
 import { createAdvisorRoute } from './routes/advisor'
@@ -32,6 +33,7 @@ import { createMarketsRoute } from './routes/markets'
 import { createNewsRoute } from './routes/news'
 import { createProvidersDiagnosticsRoute } from './routes/providers-diagnostics'
 import { createSignalSourcesRoute } from './routes/signal-sources'
+import { createSimulationRoute } from './routes/simulation'
 import { createSummaryRoute } from './routes/summary'
 import { createTradingLabRoute } from './routes/trading-lab'
 import { createTransactionCategorizationBackfillRoute } from './routes/transaction-categorization-backfill'
@@ -408,6 +410,7 @@ export const createDashboardRoutes = ({
   const ledger = createLedgerRepository(db)
   const decision = createDecisionRepository(db)
   const research = createResearchRepository(db)
+  const regulatoryStatus = createRegulatoryStatusEvaluator({ decision, ledger })
   const intelligenceUseCases = createIntelligenceUseCases({
     ledger,
     decision,
@@ -415,7 +418,7 @@ export const createDashboardRoutes = ({
     listGoals: async () => toDecisionGoals(await runtime.repositories.readModel.listGoals()),
     // Register snapshots recorded by the worker; a missing or stale register
     // reports "unknown", never "authorized".
-    evaluateRegulatoryStatus: createRegulatoryStatusEvaluator({ decision, ledger }),
+    evaluateRegulatoryStatus: regulatoryStatus,
     now: () => new Date(),
     newId: () => crypto.randomUUID(),
     codeCommit: appCommitSha ?? null,
@@ -430,6 +433,18 @@ export const createDashboardRoutes = ({
             useCases: intelligenceUseCases,
             lab: createLabUseCases({
               research,
+              now: () => new Date(),
+              newId: () => crypto.randomUUID(),
+            }),
+          })
+        )
+        .use(
+          createSimulationRoute({
+            useCases: createSimulationUseCases({
+              execution: createExecutionRepository(db),
+              decision,
+              ledger,
+              evaluateRegulatoryStatus: regulatoryStatus,
               now: () => new Date(),
               newId: () => crypto.randomUUID(),
             }),

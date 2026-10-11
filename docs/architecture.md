@@ -60,6 +60,15 @@ Mode separation is an execution boundary, not merely a UI flag. Tests must prove
 
 Every metric or chart names one canonical table/view, API contract, or demo fixture. Time window, timezone, freshness, currency/FX, null, and sampling assumptions belong with that contract.
 
+## Decision system
+
+The intelligence layer (design: `docs/finance-os-intelligence/`) adds a point-in-time ledger next to the legacy tables:
+
+- Facts are append-only (PostgreSQL triggers) and carry three clocks: when they were true, when they became available, and when Finance-OS recorded them. The worker double-writes Powens, IBKR and Binance syncs into it; `scripts/ledger-backfill.ts` fills gaps from the legacy tables.
+- A decision cycle (`POST /dashboard/intelligence/cycle`, admin or the worker on its service route) reads the ledger as known at its watermark, runs the deterministic core engine (`packages/finance-engine/src/decision`, sale taxes from `src/tax`) and appends a hash-chained decision episode. The Investments page, Flash, the Discord relay and the monthly summary all read stored episodes; none computes its own recommendation.
+- The research registry (forecasts, models, trials, lab hypotheses, theses, discarded opportunities) is evaluated with `src/evaluation`; nothing in it feeds the core engine. An edge is only reported when a pre-registered anytime-valid test rejects.
+- Execution is simulation only: `/dashboard/simulation/*` proposes intents from stored recommendations, applies pre-trade controls, requires an approval bound to the order hash, and fills with a deterministic simulator. The database refuses any intent outside the `simulation` environment and no broker adapter exists; a real connection needs a new adapter, a migration and the owner's separate written authorization.
+
 ## Request and job observability
 
 The edge accepts or creates `x-request-id`; web, API, jobs, worker callbacks, logs, and safe error payloads propagate it. Logs are structured and secret-safe. Provider failures are isolated and reported as degraded states.
