@@ -28,6 +28,12 @@ The dashboard domain under `apps/api/src/routes/dashboard/domain/advisor/` build
 
 Manual orchestration is guarded and locked; it must not turn ordinary read routes into provider refresh triggers.
 
+## One source of recommendations
+
+Every surface reads the same stored decision episodes (`/dashboard/intelligence/*`); no channel computes its own recommendation. The legacy channels (investment action plan, daily advisor recommendation run and its challenger confidence adjustment, legacy decision journal writes) are retired behind `LEGACY_ADVISOR_RECOMMENDATIONS_ENABLED` (off by default, see `docs/configuration.md`). Their tables and history stay readable and are marked `superseded`; nothing is dropped, and the post-mortem may still review historical `ai_recommendation` rows without creating new ones. Owner answers to current recommendations go to `POST /dashboard/intelligence/recommendations/:id/response`.
+
+The advisor chat is grounded on the latest stored decision episode, read through the decision system's own use case: headline, recommendations (action, wrapper, deterministic summary and reasons, status), capital including the investable amount, withdrawn recommendations and data-quality issues. Account names and ids are not sent to the model, and the whole context is labelled as data, never instructions. The model only restates and explains: it writes no amount, probability, forecast, risk limit, tax figure, order or final decision of its own. Before an answer is shown, every figure in it must appear in the episode (display rounding allowed), links and promises are rejected, citations are kept only for the episode and its recommendation ids with the engine's labels, and simulations whose figures are not in the episode are dropped. A rejected or missing model answer is replaced by the deterministic answer read from the same episode (for example the investable amount, or "non calculable" when the episode has none). Demo answers deterministically from the demo episode.
+
 ## Evals and learning
 
 Evals are deterministic review gates for grounding, causal claims, strategy quality, risk calibration, and execution vocabulary. Run them with:

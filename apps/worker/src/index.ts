@@ -1483,6 +1483,7 @@ const startAdvisorScheduler = () => {
   advisorSchedulerTimer = startDashboardAdvisorScheduler({
     externalIntegrationsSafeMode: env.EXTERNAL_INTEGRATIONS_SAFE_MODE,
     advisorEnabled: env.AI_ADVISOR_ENABLED,
+    legacyRecommendationsEnabled: env.LEGACY_ADVISOR_RECOMMENDATIONS_ENABLED,
     autoRunEnabled: env.AI_DAILY_AUTO_RUN_ENABLED,
     intervalMs: env.AI_DAILY_INTERVAL_MS,
     marketOpenWindowEnabled: env.AI_DAILY_MARKET_OPEN_WINDOW_ENABLED,

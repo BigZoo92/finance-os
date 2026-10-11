@@ -127,7 +127,7 @@ export interface TransactionLabelSuggestionDraft {
 export interface ChatGroundedAnswer {
   answer: string
   citations: Array<{
-    sourceType: 'recommendation' | 'brief' | 'snapshot' | 'signal' | 'assumption'
+    sourceType: 'decision_episode' | 'recommendation'
     sourceId: string
     label: string
   }>

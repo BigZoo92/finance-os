@@ -835,6 +835,14 @@ export const getApiEnv = () => {
       .string()
       .optional()
       .transform(value => (value === undefined ? false : toBooleanEnv(value))),
+    // Legacy recommendation channels (investment action plan, daily advisor
+    // recommendation run, legacy decision journal writes). Off by default: the
+    // decision system (/dashboard/intelligence/*) is the only source of current
+    // recommendations; legacy history stays readable. `true` is a rollback switch.
+    LEGACY_ADVISOR_RECOMMENDATIONS_ENABLED: z
+      .string()
+      .optional()
+      .transform(value => (value === undefined ? false : toBooleanEnv(value))),
     AI_POST_MORTEM_HORIZON_DAYS: z.coerce.number().int().positive().default(30),
     AI_POST_MORTEM_BATCH_LIMIT: z.coerce.number().int().positive().max(100).default(10),
     AI_POST_MORTEM_MODEL: z.string().min(1).default('claude-sonnet-4-6'),
@@ -1082,6 +1090,11 @@ export const getWorkerEnv = () =>
       .positive()
       .default(60 * 60 * 1000),
     AI_DAILY_AUTO_RUN_ENABLED: z
+      .string()
+      .optional()
+      .transform(value => (value === undefined ? false : toBooleanEnv(value))),
+    // Same switch as the API: while off, the legacy daily advisor run is not scheduled.
+    LEGACY_ADVISOR_RECOMMENDATIONS_ENABLED: z
       .string()
       .optional()
       .transform(value => (value === undefined ? false : toBooleanEnv(value))),

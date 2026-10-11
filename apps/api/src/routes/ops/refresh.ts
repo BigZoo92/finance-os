@@ -84,6 +84,7 @@ export const createOpsRefreshRoute = ({
     advisorEnabled: boolean
     socialEnabled: boolean
     assetValuationEnabled: boolean
+    legacyAdvisorRecommendationsEnabled: boolean
   }
 }) => {
   const registry = createRefreshJobRegistry({ runtime, config })

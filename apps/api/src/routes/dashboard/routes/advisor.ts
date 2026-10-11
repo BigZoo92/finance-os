@@ -4,7 +4,11 @@ import { requireAdmin, requireAdminOrServiceAccess } from '../../../auth/guard'
 import { hasServiceAccess } from '../../../auth/service-routes'
 import { logApiEvent } from '../../../observability/logger'
 import { getDashboardRuntime } from '../context'
-import { isDecisionJournalValidationError } from '../domain/advisor'
+import {
+  DECISION_SYSTEM_RESPONSE_PATH,
+  isDecisionJournalValidationError,
+  SUPERSEDED_BY_DECISION_SYSTEM,
+} from '../domain/advisor'
 import {
   dashboardAdvisorBehaviorAnalyticsQuerySchema,
   dashboardAdvisorChatBodySchema,
@@ -150,11 +154,14 @@ export const createAdvisorRoute = (
     adminOnly,
     chatEnabled,
     relabelEnabled,
+    legacyRecommendationsEnabled = false,
   }: {
     advisorEnabled: boolean
     adminOnly: boolean
     chatEnabled: boolean
     relabelEnabled: boolean
+    /** Rollback switch of the retired legacy channels (LEGACY_ADVISOR_RECOMMENDATIONS_ENABLED). */
+    legacyRecommendationsEnabled?: boolean
   } = {
     advisorEnabled: true,
     adminOnly: false,
@@ -990,6 +997,20 @@ export const createAdvisorRoute = (
         })
         if (adminError) {
           return adminError
+        }
+
+        // The legacy journal stays readable; answers to current recommendations
+        // are recorded by the decision system (owner response).
+        if (!legacyRecommendationsEnabled) {
+          return {
+            ...buildAdvisorRouteError({
+              context,
+              status: 410,
+              code: SUPERSEDED_BY_DECISION_SYSTEM,
+              message: `The legacy decision journal is read-only. Answer current recommendations with POST ${DECISION_SYSTEM_RESPONSE_PATH}.`,
+            }),
+            supersededBy: DECISION_SYSTEM_RESPONSE_PATH,
+          }
         }
 
         const dashboard = getDashboardRuntime(context)

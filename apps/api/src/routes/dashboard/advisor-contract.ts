@@ -399,10 +399,20 @@ export interface DashboardAdvisorOverviewResponse {
   }
   assumptionCount: number
   chatEnabled: boolean
+  /**
+   * Present while the legacy recommendation channels are retired: current
+   * recommendations live in the decision system (`supersededBy`), so
+   * `topRecommendations` is empty and any brief is history only.
+   */
+  superseded?: true
+  supersededBy?: string
 }
 
 export interface DashboardAdvisorRecommendationsResponse {
   items: DashboardAdvisorRecommendationResponse[]
+  /** Present while legacy recommendations are retired: `items` is then always empty. */
+  superseded?: true
+  supersededBy?: string
 }
 
 export interface DashboardAdvisorRunsResponse {
@@ -579,11 +589,25 @@ export interface DashboardAdvisorManualOperationResponse {
   outputDigest: Record<string, unknown> | null
 }
 
-export interface DashboardAdvisorRunDailyResponse {
+export interface DashboardAdvisorRunDailyExecutedResponse {
   ok: boolean
   requestId: string
   run: DashboardAdvisorRunSummaryResponse
 }
+
+/** The legacy daily run is retired: nothing was generated or stored (`run` is null). */
+export interface DashboardAdvisorRunDailySkippedResponse {
+  ok: true
+  requestId: string
+  status: 'skipped'
+  reason: 'superseded_by_decision_system'
+  supersededBy: string
+  run: null
+}
+
+export type DashboardAdvisorRunDailyResponse =
+  | DashboardAdvisorRunDailyExecutedResponse
+  | DashboardAdvisorRunDailySkippedResponse
 
 export interface DashboardAdvisorRelabelResponse {
   ok: boolean

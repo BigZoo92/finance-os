@@ -154,11 +154,24 @@ export const triggerDashboardAdvisorDailyRun = async ({
           throw new Error(`ADVISOR_DAILY_HTTP_${response.status}:${text.slice(0, 200)}`)
         }
 
+        // The API answers 200 with `status: 'skipped'` while the legacy run is
+        // retired (decision system): logged as such, never as a failure.
+        const body = (await response.json().catch(() => null)) as {
+          status?: unknown
+          reason?: unknown
+        } | null
+        const skippedReason =
+          body?.status === 'skipped' && typeof body.reason === 'string' ? body.reason : null
+
         log({
           level: 'info',
-          msg: 'worker advisor daily run triggered',
+          msg:
+            skippedReason === null
+              ? 'worker advisor daily run triggered'
+              : 'worker advisor daily run skipped by api',
           requestId,
           apiInternalUrl,
+          ...(skippedReason === null ? {} : { reason: skippedReason }),
         })
 
         return {
@@ -201,6 +214,7 @@ export const triggerDashboardAdvisorDailyRun = async ({
 export const startDashboardAdvisorScheduler = ({
   externalIntegrationsSafeMode,
   advisorEnabled,
+  legacyRecommendationsEnabled,
   autoRunEnabled,
   intervalMs,
   marketOpenWindowEnabled = true,
@@ -216,6 +230,8 @@ export const startDashboardAdvisorScheduler = ({
 }: {
   externalIntegrationsSafeMode: boolean
   advisorEnabled: boolean
+  /** LEGACY_ADVISOR_RECOMMENDATIONS_ENABLED: the legacy daily run is retired while false. */
+  legacyRecommendationsEnabled: boolean
   autoRunEnabled: boolean
   intervalMs: number
   marketOpenWindowEnabled?: boolean
@@ -243,6 +259,16 @@ export const startDashboardAdvisorScheduler = ({
       level: 'warn',
       msg: 'worker advisor scheduler disabled',
       reason: 'AI_ADVISOR_ENABLED=false',
+    })
+    return null
+  }
+
+  if (!legacyRecommendationsEnabled) {
+    log({
+      level: 'info',
+      msg: 'worker advisor scheduler disabled',
+      reason: 'LEGACY_ADVISOR_RECOMMENDATIONS_ENABLED=false',
+      supersededBy: 'decision-cycle scheduler',
     })
     return null
   }

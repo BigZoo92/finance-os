@@ -15,7 +15,7 @@ import type { FailsoftSource } from './domain/failsoft-policy'
 import { toDecisionGoals } from './domain/intelligence/build-decision-input'
 import { createIntelligenceUseCases } from './domain/intelligence/create-intelligence-use-cases'
 import { createLabUseCases } from './domain/intelligence/lab'
-import { NARRATIVE_SCHEMA, type NarrativeOutput } from './domain/intelligence/narrative'
+import type { NARRATIVE_SCHEMA, NarrativeOutput } from './domain/intelligence/narrative'
 import { createRegulatoryStatusEvaluator } from './domain/intelligence/regulatory-status'
 import { createSimulationUseCases } from './domain/simulation/create-simulation-use-cases'
 import { createDashboardOpsRefreshConfig } from './ops-refresh-config'
@@ -181,6 +181,7 @@ export const createDashboardRoutes = ({
   fxRatesStaleAfterSeconds,
   appCommitSha,
   decisionNarrativeEnabled,
+  legacyAdvisorRecommendationsEnabled,
 }: {
   db: ApiDb
   redisClient: RedisClient
@@ -309,6 +310,7 @@ export const createDashboardRoutes = ({
   fxRatesStaleAfterSeconds: number
   appCommitSha: string | undefined
   decisionNarrativeEnabled: boolean
+  legacyAdvisorRecommendationsEnabled: boolean
 }) => {
   const knowledgeConfig = {
     enabled: knowledgeServiceEnabled,
@@ -413,6 +415,10 @@ export const createDashboardRoutes = ({
     fxRatesEnabled,
     fxRatesEcbUrl,
     fxRatesStaleAfterSeconds,
+    legacyAdvisorRecommendationsEnabled,
+    // The advisor chat reads the latest stored decision episode through the
+    // decision system's own use case (declared below; called per request only).
+    getLatestDecisionView: () => intelligenceUseCases.getInvestmentsView(),
   })
 
   const ledger = createLedgerRepository(db)
@@ -500,9 +506,15 @@ export const createDashboardRoutes = ({
             adminOnly: aiAdvisorAdminOnly,
             chatEnabled: aiChatEnabled,
             relabelEnabled: aiRelabelEnabled,
+            legacyRecommendationsEnabled: legacyAdvisorRecommendationsEnabled,
           })
         )
-        .use(createInvestmentStrategyRoute({ advisorEnabled: aiAdvisorEnabled }))
+        .use(
+          createInvestmentStrategyRoute({
+            advisorEnabled: aiAdvisorEnabled,
+            legacyRecommendationsEnabled: legacyAdvisorRecommendationsEnabled,
+          })
+        )
         .use(
           createAdvisorKnowledgeRoute({
             advisorEnabled: aiAdvisorEnabled,
@@ -631,6 +643,7 @@ export const createDashboardRoutes = ({
           aiAdvisorEnabled,
           signalsSocialPollingEnabled,
           assetValuationEnabled,
+          legacyAdvisorRecommendationsEnabled,
         }),
       })
     )

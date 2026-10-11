@@ -1,122 +1,126 @@
-import {
-  DEFAULT_INFLATION_ASSUMPTION_PCT,
-  estimateCashOpportunityCost,
-  projectRecurringInvestment,
-  type AdvisorSnapshot,
-  type DeterministicRecommendation,
-} from '@finance-os/finance-engine'
+import type { ChatGroundedAnswer } from '@finance-os/ai'
+import type { InvestmentsDecisionView } from '@finance-os/api-contract/intelligence'
+import { decisionRecommendations } from './decision-chat-grounding'
 
-const euroAmountPattern = /(\d+(?:[.,]\d+)?)\s*(?:k|K|eur|euros?)/g
-const monthlyContributionPattern = /(\d+(?:[.,]\d+)?)\s*(?:eur|euros?)\s*\/?\s*(?:par\s*)?mois/i
+/**
+ * Deterministic chat answer, read from the latest stored decision episode:
+ * it restates what the decision engine recorded and never computes, projects
+ * or recommends anything of its own. Used when no model is configured, when
+ * the model fails, and when a model answer fails verification.
+ */
 
-const parseAmount = (value: string) => Number(value.replace(',', '.'))
-
-const formatAmount = (value: number, currency = 'EUR') =>
+const formatEur = (value: number) =>
   new Intl.NumberFormat('fr-FR', {
     style: 'currency',
-    currency,
+    currency: 'EUR',
     maximumFractionDigits: 0,
   }).format(value)
 
-export const buildAdvisorChatFallback = ({
+const formatDate = (isoDate: string) =>
+  new Intl.DateTimeFormat('fr-FR', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(`${isoDate.slice(0, 10)}T00:00:00.000Z`))
+
+const normalize = (text: string) =>
+  text
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+
+const CAPACITY_QUESTION =
+  /capacite|investissable|investir|placer|combien|excedent|surplus|disponible|tampon|precaution/
+
+const CAVEATS = [
+  'Réponse déterministe : elle reprend la décision enregistrée sans rien calculer de nouveau.',
+  'Aucune prévision de marché : c’est vous qui décidez et exécutez, ou non, chaque recommandation.',
+]
+
+/** "A. ; B." from sentences that already end with a period. */
+const listOf = (texts: string[]) => `${texts.map(text => text.replace(/\.\s*$/, '')).join(' ; ')}.`
+
+const withoutDecision = (answer: string): ChatGroundedAnswer => ({
+  answer,
+  citations: [],
+  assumptions: [],
+  caveats: CAVEATS,
+  simulations: [],
+})
+
+export const buildDecisionChatFallback = ({
   question,
-  snapshot,
-  recommendations,
+  view,
 }: {
   question: string
-  snapshot: AdvisorSnapshot
-  recommendations: DeterministicRecommendation[]
-}) => {
-  const lower = question.toLowerCase()
-  const citations: Array<{
-    sourceType: 'recommendation' | 'snapshot'
-    sourceId: string
-    label: string
-  }> = [
-    {
-      sourceType: 'snapshot',
-      sourceId: 'latest-snapshot',
-      label: `Snapshot ${snapshot.asOf}`,
-    },
+  view: InvestmentsDecisionView | null
+}): ChatGroundedAnswer => {
+  if (!view) {
+    return withoutDecision(
+      'Le système de décision est momentanément indisponible : sans la dernière décision enregistrée, je ne peux pas répondre. Réessayez plus tard ou ouvrez la page Investissements.'
+    )
+  }
+  const { episode } = view
+  if (view.status === 'no_episode' || !episode) {
+    return withoutDecision(
+      'Aucune décision n’a encore été enregistrée : lancez un premier cycle de décision depuis la page Investissements. Je ne produis aucune recommandation par moi-même.'
+    )
+  }
+
+  const decidedOn = formatDate(episode.asOf)
+  const open = decisionRecommendations(view).filter(item => item.status === 'open')
+  const issues = view.dataQuality.issues.slice(0, 3)
+  const citations: ChatGroundedAnswer['citations'] = [
+    { sourceType: 'decision_episode', sourceId: episode.id, label: `Décision du ${episode.asOf}` },
   ]
-  const assumptions = snapshot.assumptions.map(item => item.justification)
-  const caveats = ['Ce systeme ne predit pas le futur et travaille avec des hypotheses prudentes.']
-  const simulations: Array<{ label: string; value: string }> = []
-
-  if (lower.includes('500') || monthlyContributionPattern.test(lower)) {
-    const match = lower.match(monthlyContributionPattern)
-    const monthlyContribution = parseAmount(match?.[1] ?? '500')
-    const projections = projectRecurringInvestment({
-      monthlyContribution,
-      annualReturnPct: snapshot.metrics.expectedAnnualReturnPct,
-      inflationPct: DEFAULT_INFLATION_ASSUMPTION_PCT,
-      horizonsYears: [5, 10, 20],
-    })
-
-    for (const projection of projections) {
-      simulations.push({
-        label: `${projection.years} ans nominal`,
-        value: formatAmount(projection.nominalFutureValue, snapshot.currency),
-      })
-      simulations.push({
-        label: `${projection.years} ans reel`,
-        value: formatAmount(projection.realFutureValue, snapshot.currency),
-      })
+  const cite = (items: typeof open) => {
+    for (const item of items) {
+      citations.push({ sourceType: 'recommendation', sourceId: item.id, label: item.summary })
     }
+  }
 
+  if (CAPACITY_QUESTION.test(normalize(question))) {
+    const { investableEur, bufferTargetEur, bufferMonths } = view.capital
+    const allocation = open.filter(item => item.action === 'CONTRIBUTE' || item.action === 'BUY')
+    cite(allocation)
+    const parts = [
+      investableEur === null
+        ? `D’après la décision du ${decidedOn}, la capacité d’investissement est non calculable${issues.length > 0 ? ` (${issues.join(' ; ')})` : ''}. Complétez les données manquantes puis relancez un cycle de décision.`
+        : `D’après la décision du ${decidedOn}, la capacité d’investissement (excédent au-delà du tampon de sécurité) est de ${formatEur(investableEur)}.`,
+      bufferTargetEur === null
+        ? 'Le tampon de sécurité visé est non calculable.'
+        : `Le tampon de sécurité visé est de ${formatEur(bufferTargetEur)}${bufferMonths === null ? '' : ` (${bufferMonths} mois de dépenses essentielles)`}.`,
+      allocation.length > 0
+        ? `La décision répartit cet excédent ainsi : ${listOf(allocation.map(item => item.summary))}`
+        : 'La décision ne prévoit aucun versement en attente.',
+    ]
     return {
-      answer: `En prenant le rendement annuel attendu du snapshot comme hypothese de travail, investir ${formatAmount(monthlyContribution, snapshot.currency)} par mois augmente progressivement le capital projete. Le resultat depend surtout de l horizon, du rendement reel apres inflation et de votre discipline de versement.`,
+      answer: parts.join(' '),
       citations,
-      assumptions,
-      caveats,
-      simulations,
+      assumptions: [],
+      caveats: CAVEATS,
+      simulations: [],
     }
   }
 
-  if (lower.includes('compte courant') || lower.includes('cash')) {
-    const matches = [...lower.matchAll(euroAmountPattern)]
-    const raw = matches[0]?.[1]
-    const amount = raw ? parseAmount(raw) * (matches[0]?.[0].includes('k') ? 1000 : 1) : 20000
-    const opportunity = estimateCashOpportunityCost({
-      idleCashAmount: amount,
-      annualCashRatePct: 1.75,
-      annualPortfolioReturnPct: snapshot.metrics.expectedAnnualReturnPct,
-    })
-
-    simulations.push({
-      label: 'Cout d opportunite annuel',
-      value: formatAmount(opportunity.annualOpportunityCost, snapshot.currency),
-    })
-    simulations.push({
-      label: 'Ecart de rendement',
-      value: `${opportunity.gapPct.toFixed(2)}%/an`,
-    })
-
-    return {
-      answer: `Garder ${formatAmount(amount, snapshot.currency)} sur le compte courant preserve l optionalite et le confort psychologique, mais cree aussi un cout d opportunite si ce cash depasse votre bande cible. D apres le snapshot, ce manque a gagner potentiel reste surtout une question de cash drag, pas une certitude de performance future.`,
-      citations,
-      assumptions,
-      caveats,
-      simulations,
-    }
-  }
-
-  const topRecommendation = recommendations[0]
-  if (topRecommendation) {
-    citations.push({
-      sourceType: 'recommendation',
-      sourceId: topRecommendation.id,
-      label: topRecommendation.title,
-    })
-  }
-
+  const top = open.slice(0, 3)
+  cite(top)
+  const parts = [
+    `Décision du ${decidedOn} : ${view.headline.text}`,
+    top.length > 0
+      ? `Recommandations en attente : ${listOf(top.map(item => item.summary))}`
+      : 'Aucune recommandation n’est en attente.',
+    view.withdrawn.length > 0
+      ? `Retirées depuis la décision précédente : ${listOf(view.withdrawn.map(item => item.summary))}`
+      : null,
+    issues.length > 0 ? `Données à compléter : ${listOf(issues)}` : null,
+  ]
   return {
-    answer: topRecommendation
-      ? `La priorite actuelle ressort surtout autour de "${topRecommendation.title}". Elle est motivee par ${topRecommendation.whyNow.toLowerCase()}`
-      : 'Les artefacts actuels ne donnent pas assez de matiere pour une reponse forte. Lancez un run daily pour regenerer snapshot, brief et recommandations.',
+    answer: parts.filter((part): part is string => part !== null).join(' '),
     citations,
-    assumptions,
-    caveats,
-    simulations,
+    assumptions: [],
+    caveats: CAVEATS,
+    simulations: [],
   }
 }

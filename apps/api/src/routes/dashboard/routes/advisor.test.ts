@@ -551,4 +551,55 @@ describe('createAdvisorRoute', () => {
     expect(response.status).toBe(403)
     expect(payload.code).toBe('ADVISOR_ADMIN_ONLY')
   })
+
+  it('answers run-daily with 200 and an explicit skip when the legacy run is retired', async () => {
+    const skipped: DashboardAdvisorRunDailyResponse = {
+      ok: true,
+      requestId: 'req-advisor-test',
+      status: 'skipped',
+      reason: 'superseded_by_decision_system',
+      supersededBy: '/dashboard/intelligence/investments',
+      run: null,
+    }
+    const app = createAdvisorTestApp({
+      mode: 'admin',
+      runtime: createDashboardRuntime({ runAdvisorDaily: async () => skipped }),
+    })
+
+    const response = await app.handle(
+      new Request('http://finance-os.local/advisor/run-daily', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ trigger: 'scheduled' }),
+      })
+    )
+
+    // 200, not an error: the worker scheduler must not log a failure every day.
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual(skipped)
+  })
+
+  it('passes the superseded recommendations list through unchanged', async () => {
+    const app = createAdvisorTestApp({
+      mode: 'admin',
+      runtime: createDashboardRuntime({
+        getAdvisorRecommendations: async () => ({
+          items: [],
+          superseded: true,
+          supersededBy: '/dashboard/intelligence/investments',
+        }),
+      }),
+    })
+
+    const response = await app.handle(
+      new Request('http://finance-os.local/advisor/recommendations?limit=5')
+    )
+
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({
+      items: [],
+      superseded: true,
+      supersededBy: '/dashboard/intelligence/investments',
+    })
+  })
 })

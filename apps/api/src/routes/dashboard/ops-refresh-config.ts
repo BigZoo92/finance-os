@@ -8,6 +8,7 @@ export type DashboardOpsRefreshConfigInput = {
   aiAdvisorEnabled: boolean
   signalsSocialPollingEnabled: boolean
   assetValuationEnabled: boolean
+  legacyAdvisorRecommendationsEnabled: boolean
 }
 
 export const createDashboardOpsRefreshConfig = ({
@@ -20,6 +21,7 @@ export const createDashboardOpsRefreshConfig = ({
   aiAdvisorEnabled,
   signalsSocialPollingEnabled,
   assetValuationEnabled,
+  legacyAdvisorRecommendationsEnabled,
 }: DashboardOpsRefreshConfigInput) => ({
   externalInvestmentsEnabled,
   ibkrFlexEnabled,
@@ -29,4 +31,5 @@ export const createDashboardOpsRefreshConfig = ({
   advisorEnabled: aiAdvisorEnabled,
   socialEnabled: signalsSocialPollingEnabled,
   assetValuationEnabled,
+  legacyAdvisorRecommendationsEnabled,
 })

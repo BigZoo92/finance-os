@@ -273,10 +273,13 @@ const createApp = ({
   mode,
   runtime,
   internalAuth,
+  legacyRecommendationsEnabled = false,
 }: {
   mode: 'admin' | 'demo'
   runtime?: DashboardRouteRuntime
   internalAuth?: { hasValidToken: boolean; tokenSource: string | null }
+  /** Rollback switch; off by default like production (legacy journal read-only). */
+  legacyRecommendationsEnabled?: boolean
 }) =>
   new Elysia()
     .derive(() => ({
@@ -291,7 +294,15 @@ const createApp = ({
       },
     }))
     .use(createDashboardRuntimePlugin(runtime ?? createJournalRuntime()))
-    .use(createAdvisorRoute())
+    .use(
+      createAdvisorRoute({
+        advisorEnabled: true,
+        adminOnly: false,
+        chatEnabled: true,
+        relabelEnabled: true,
+        legacyRecommendationsEnabled,
+      })
+    )
 
 describe('createAdvisorRoute · decision journal', () => {
   it('lists demo journal entries in newest-first order', async () => {
@@ -352,9 +363,11 @@ describe('createAdvisorRoute · decision journal', () => {
       llm: 0,
       provider: 0,
     }
+    // Legacy write path, reachable only behind the rollback switch.
     const app = createApp({
       mode: 'admin',
       runtime: createJournalRuntime({ storeRef: store, calls }),
+      legacyRecommendationsEnabled: true,
     })
 
     const createResponse = await app.handle(
@@ -562,9 +575,11 @@ describe('createAdvisorRoute · decision journal', () => {
       llm: 0,
       provider: 0,
     }
+    // Legacy write path, reachable only behind the rollback switch.
     const app = createApp({
       mode: 'admin',
       runtime: createJournalRuntime({ calls }),
+      legacyRecommendationsEnabled: true,
     })
 
     const response = await app.handle(
@@ -589,9 +604,11 @@ describe('createAdvisorRoute · decision journal', () => {
 
   it('accepts a valid ISO expectedOutcomeAt on POST', async () => {
     const store: DashboardAdvisorDecisionJournalEntryResponse[] = []
+    // Legacy write path, reachable only behind the rollback switch.
     const app = createApp({
       mode: 'admin',
       runtime: createJournalRuntime({ storeRef: store }),
+      legacyRecommendationsEnabled: true,
     })
 
     const response = await app.handle(
@@ -683,5 +700,47 @@ describe('createAdvisorRoute · decision journal', () => {
     expect(response.status).toBe(403)
     expect(payload.code).toBe('DEMO_MODE_FORBIDDEN')
     expect(calls.outcome).toBe(0)
+  })
+
+  it('answers 410 SUPERSEDED on POST /advisor/journal in admin mode while the legacy channel is retired', async () => {
+    const calls: JournalCalls = {
+      list: 0,
+      getById: 0,
+      create: 0,
+      outcome: 0,
+      knowledge: 0,
+      llm: 0,
+      provider: 0,
+    }
+    const app = createApp({ mode: 'admin', runtime: createJournalRuntime({ calls }) })
+
+    const response = await app.handle(
+      new Request('http://finance-os.local/advisor/journal', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ decision: 'accepted', reasonCode: 'accepted' }),
+      })
+    )
+    const payload = (await response.json()) as {
+      ok: boolean
+      code: string
+      message: string
+      requestId: string
+      supersededBy: string
+    }
+
+    expect(response.status).toBe(410)
+    expect(payload).toMatchObject({
+      ok: false,
+      code: 'SUPERSEDED_BY_DECISION_SYSTEM',
+      requestId: 'req-journal-test',
+      supersededBy: '/dashboard/intelligence/recommendations/:recommendationId/response',
+    })
+    expect(payload.message).toContain('/dashboard/intelligence/recommendations/')
+    expect(calls.create).toBe(0)
+
+    // History stays readable.
+    const list = await app.handle(new Request('http://finance-os.local/advisor/journal'))
+    expect(list.status).toBe(200)
   })
 })

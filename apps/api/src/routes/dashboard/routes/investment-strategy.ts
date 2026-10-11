@@ -3,6 +3,11 @@ import { getAuth, getRequestMeta } from '../../../auth/context'
 import { requireAdminOrServiceAccess } from '../../../auth/guard'
 import { getDashboardRuntime } from '../context'
 import {
+  DECISION_SYSTEM_INVESTMENTS_PATH,
+  SUPERSEDED_BY_DECISION_SYSTEM,
+  SUPERSEDED_MARKER,
+} from '../domain/advisor'
+import {
   dashboardInvestmentActionPlanGenerateBodySchema,
   dashboardInvestmentAssetParamsSchema,
   dashboardInvestmentAssetSearchQuerySchema,
@@ -83,10 +88,25 @@ const getUseCase = <TValue>(
   })
 }
 
+/**
+ * While the legacy action plan is retired, stored plans stay readable as
+ * history and are marked as superseded by the decision system.
+ */
+const markHistory = (legacyRecommendationsEnabled: boolean, payload: unknown) =>
+  legacyRecommendationsEnabled ||
+  payload === null ||
+  typeof payload !== 'object' ||
+  Array.isArray(payload)
+    ? payload
+    : { ...payload, ...SUPERSEDED_MARKER }
+
 export const createInvestmentStrategyRoute = ({
   advisorEnabled = true,
+  legacyRecommendationsEnabled = false,
 }: {
   advisorEnabled?: boolean
+  /** Rollback switch of the retired legacy action plan (LEGACY_ADVISOR_RECOMMENDATIONS_ENABLED). */
+  legacyRecommendationsEnabled?: boolean
 } = {}) =>
   new Elysia()
     .get('/advisor/investment-strategy', async context => {
@@ -275,10 +295,13 @@ export const createInvestmentStrategyRoute = ({
       const useCase = getUseCase(context, runtime.useCases.latestInvestmentPlan, 'Investment plan')
       if (typeof useCase !== 'function') return useCase
 
-      return useCase({
-        mode: readMode(context),
-        requestId: getRequestMeta(context).requestId,
-      })
+      return markHistory(
+        legacyRecommendationsEnabled,
+        await useCase({
+          mode: readMode(context),
+          requestId: getRequestMeta(context).requestId,
+        })
+      )
     })
     .get('/advisor/investment-plan/latest', async context => {
       const enabledError = ensureEnabled({ context, advisorEnabled })
@@ -292,10 +315,13 @@ export const createInvestmentStrategyRoute = ({
       )
       if (typeof useCase !== 'function') return useCase
 
-      return useCase({
-        mode: readMode(context),
-        requestId: getRequestMeta(context).requestId,
-      })
+      return markHistory(
+        legacyRecommendationsEnabled,
+        await useCase({
+          mode: readMode(context),
+          requestId: getRequestMeta(context).requestId,
+        })
+      )
     })
     .post(
       '/advisor/investment-plan/generate',
@@ -305,6 +331,19 @@ export const createInvestmentStrategyRoute = ({
 
         const authError = ensureMutationAccess(context)
         if (authError) return authError
+
+        // Retired: only the decision system computes recommendations and amounts.
+        if (!legacyRecommendationsEnabled) {
+          return {
+            ...routeError({
+              context,
+              status: 410,
+              code: SUPERSEDED_BY_DECISION_SYSTEM,
+              message: `The legacy investment action plan is superseded by the decision system: read current recommendations at GET ${DECISION_SYSTEM_INVESTMENTS_PATH}.`,
+            }),
+            supersededBy: DECISION_SYSTEM_INVESTMENTS_PATH,
+          }
+        }
 
         const runtime = getDashboardRuntime(context)
         const useCase = getUseCase(
@@ -478,8 +517,11 @@ export const createInvestmentStrategyRoute = ({
       const useCase = getUseCase(context, runtime.useCases.getInvestmentStatus, 'Investment status')
       if (typeof useCase !== 'function') return useCase
 
-      return useCase({
-        mode: readMode(context),
-        requestId: getRequestMeta(context).requestId,
-      })
+      return markHistory(
+        legacyRecommendationsEnabled,
+        await useCase({
+          mode: readMode(context),
+          requestId: getRequestMeta(context).requestId,
+        })
+      )
     })

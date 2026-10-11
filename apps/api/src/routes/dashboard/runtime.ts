@@ -3,6 +3,7 @@ import {
   createAnthropicMessagesClient,
   createOpenAiResponsesClient,
 } from '@finance-os/ai/providers'
+import type { InvestmentsDecisionView } from '@finance-os/api-contract/intelligence'
 import { createExternalInvestmentsRepository } from '@finance-os/external-investments/repository'
 import { buildAdvisorKnowledgeContextQuery } from '@finance-os/finance-engine'
 import { computeProviderDiagnostics } from '@finance-os/provider-runtime'
@@ -177,6 +178,8 @@ export const createDashboardRouteRuntime = ({
   fxRatesEnabled,
   fxRatesEcbUrl,
   fxRatesStaleAfterSeconds,
+  legacyAdvisorRecommendationsEnabled,
+  getLatestDecisionView,
 }: {
   db: ApiDb
   redisClient: RedisClient
@@ -269,6 +272,9 @@ export const createDashboardRouteRuntime = ({
   fxRatesEnabled: boolean
   fxRatesEcbUrl: string
   fxRatesStaleAfterSeconds: number
+  legacyAdvisorRecommendationsEnabled: boolean
+  /** Latest stored decision episode (admin), from the decision system's use case. */
+  getLatestDecisionView: () => Promise<InvestmentsDecisionView>
 }): DashboardRouteRuntime => {
   // Shared secret for knowledge/quant calls; omitted (not `undefined`) when unset so
   // `exactOptionalPropertyTypes` stays satisfied at every config spread below.
@@ -616,6 +622,7 @@ export const createDashboardRouteRuntime = ({
       (await externalInvestments.getLatestContextBundle())?.bundle ?? null,
     getTransactions,
     getKnowledgeContextBundle,
+    getLatestDecisionView,
     config: {
       advisorEnabled: aiAdvisorEnabled,
       adminOnly: aiAdvisorAdminOnly,
@@ -624,6 +631,7 @@ export const createDashboardRouteRuntime = ({
       chatEnabled: aiChatEnabled,
       challengerEnabled: aiChallengerEnabled,
       relabelEnabled: aiRelabelEnabled,
+      legacyRecommendationsEnabled: legacyAdvisorRecommendationsEnabled,
       dailyBudgetUsd: aiBudgetDailyUsd,
       monthlyBudgetUsd: aiBudgetMonthlyUsd,
       challengerDisableRatio: aiBudgetDisableChallengerRatio,
@@ -989,12 +997,16 @@ export const createDashboardRouteRuntime = ({
       advisorDecisionJournal.listAdvisorDecisionJournal({ mode, requestId, limit }),
   })
 
-  // Macro Prompt 6 — Advisor replay. Read-only deterministic review.
+  // Macro Prompt 6 — Advisor replay. Read-only deterministic review. While the
+  // legacy channel is retired it reviews the stored recommendation history
+  // (never a live legacy recommendation).
   const advisorReplay = createAdvisorReplayUseCase({
     now: () => new Date(),
     getDataQuality: async ({ mode, requestId }) => getDataQuality({ mode, requestId }),
     getRecommendations: async ({ mode, requestId, limit }) =>
-      advisor.getAdvisorRecommendations({ mode, requestId, limit }),
+      legacyAdvisorRecommendationsEnabled || mode === 'demo'
+        ? advisor.getAdvisorRecommendations({ mode, requestId, limit })
+        : advisorRepository.listRecommendations(limit),
     listDecisionJournal: async ({ mode, requestId, limit }) =>
       advisorDecisionJournal.listAdvisorDecisionJournal({ mode, requestId, limit }),
     listPostMortems: async ({ mode, requestId, limit }) =>

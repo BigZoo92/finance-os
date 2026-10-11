@@ -19,6 +19,7 @@ import {
   createAnthropicMessagesClient,
   createOpenAiResponsesClient,
 } from '@finance-os/ai/providers'
+import type { InvestmentsDecisionView } from '@finance-os/api-contract/intelligence'
 import type { ExternalInvestmentBundle } from '@finance-os/external-investments'
 import {
   type AdvisorSnapshot,
@@ -28,6 +29,7 @@ import {
 } from '@finance-os/finance-engine'
 import { getDashboardSummaryMock } from '../../../../mocks/dashboardSummary.mock'
 import { getExternalInvestmentsBundleMock } from '../../../../mocks/externalInvestments.mock'
+import { logApiEvent } from '../../../../observability/logger'
 import type {
   DashboardAdvisorAssumptionsResponse,
   DashboardAdvisorChatPostResponse,
@@ -39,7 +41,8 @@ import type {
   DashboardAdvisorRecommendationResponse,
   DashboardAdvisorRecommendationsResponse,
   DashboardAdvisorRelabelResponse,
-  DashboardAdvisorRunDailyResponse,
+  DashboardAdvisorRunDailyExecutedResponse,
+  DashboardAdvisorRunDailySkippedResponse,
   DashboardAdvisorSignalsResponse,
   DashboardAdvisorSpendAnalyticsResponse,
 } from '../../advisor-contract'
@@ -50,15 +53,18 @@ import type {
   DashboardUseCases,
 } from '../../types'
 import { roundFiniteNumber, toFiniteNumberOrNull } from '../../utils/number-format'
+import { getDemoInvestmentsView } from '../intelligence/demo-decision'
 import type { NewsContextBundle } from '../news-types'
-import { buildAdvisorChatFallback } from './build-chat-fallback'
+import { buildDecisionChatFallback } from './build-chat-fallback'
 import { buildDeterministicBrief } from './build-deterministic-brief'
 import { buildDeterministicTransactionSuggestions } from './build-transaction-suggestions'
+import { toDecisionChatContext, verifyDecisionChatAnswer } from './decision-chat-grounding'
 import {
   buildAdvisorKnowledgeAnswer,
   buildAdvisorKnowledgeBrowseFallback,
   buildAdvisorKnowledgeTopics,
 } from './knowledge-pack'
+import { DECISION_SYSTEM_INVESTMENTS_PATH, SUPERSEDED_MARKER } from './legacy-superseded'
 import {
   mapNewsBundleToSignals,
   mapSummaryToFinanceEngineInput,
@@ -106,6 +112,12 @@ export interface DashboardAdvisorConfig {
   chatEnabled: boolean
   challengerEnabled: boolean
   relabelEnabled: boolean
+  /**
+   * Rollback switch of the retired legacy recommendation channels. When false
+   * (the default), no legacy recommendation is generated, stored, challenged
+   * or shown as current: the decision system is the only source.
+   */
+  legacyRecommendationsEnabled: boolean
   dailyBudgetUsd: number
   monthlyBudgetUsd: number
   challengerDisableRatio: number
@@ -263,6 +275,9 @@ const normalizeRecommendationChallenge = (
     },
   }
 }
+
+const DEMO_CHAT_ASSUMPTION =
+  'Mode démo : décision fictive et déterministe, sans appel au modèle ni écriture.'
 
 const renderPrompt = (template: { userPromptTemplate: string }, context: Record<string, unknown>) =>
   template.userPromptTemplate.replace('{{context_json}}', JSON.stringify(context))
@@ -733,6 +748,7 @@ const buildPreviewArtifacts = ({
   mode,
   requestId,
   chatEnabled,
+  legacyRecommendations,
 }: {
   summary: DashboardSummaryResponse
   goals: DashboardGoalResponse[]
@@ -742,6 +758,8 @@ const buildPreviewArtifacts = ({
   mode: 'demo' | 'admin'
   requestId: string
   chatEnabled: boolean
+  /** False while the legacy channel is retired: no recommendation is generated here. */
+  legacyRecommendations: boolean
 }): {
   overview: DashboardAdvisorOverviewResponse
   brief: DashboardAdvisorDailyBriefResponse
@@ -765,10 +783,14 @@ const buildPreviewArtifacts = ({
     ...(effectiveInvestmentBundle ? { investmentBundle: effectiveInvestmentBundle } : {}),
   })
   const snapshot = calculateAdvisorSnapshot(engineInput)
-  const deterministicRecommendations = generateAdvisorRecommendations({
-    snapshot,
-    signals: mapNewsBundleToSignals(newsBundle),
-  })
+  // Retired channel: only the decision system recommends; the brief then stays
+  // a snapshot narrative without legacy actions.
+  const deterministicRecommendations = legacyRecommendations
+    ? generateAdvisorRecommendations({
+        snapshot,
+        signals: mapNewsBundleToSignals(newsBundle),
+      })
+    : []
   const briefDraft = buildDeterministicBrief({
     snapshot,
     recommendations: deterministicRecommendations,
@@ -850,6 +872,7 @@ const buildPreviewArtifacts = ({
       },
       assumptionCount: assumptions.items.length,
       chatEnabled: mode === 'admin' ? chatEnabled : false,
+      ...(legacyRecommendations ? {} : SUPERSEDED_MARKER),
     },
     brief,
     recommendations,
@@ -935,6 +958,7 @@ export const createDashboardAdvisorUseCases = ({
   getInvestmentContextBundle,
   getTransactions,
   getKnowledgeContextBundle,
+  getLatestDecisionView,
   config,
   structuredClients,
 }: {
@@ -947,6 +971,12 @@ export const createDashboardAdvisorUseCases = ({
   }) => Promise<ExternalInvestmentBundle | null>
   getTransactions: DashboardUseCases['getTransactions']
   getKnowledgeContextBundle?: AdvisorKnowledgeContextFetcher
+  /**
+   * Latest stored decision episode, read through the decision system's own use
+   * case (admin). The chat is grounded on it; absent = chat answers that the
+   * decision system is unavailable.
+   */
+  getLatestDecisionView?: (input: { requestId: string }) => Promise<InvestmentsDecisionView>
   config: DashboardAdvisorConfig
   structuredClients?: {
     openAi?: StructuredClient | null
@@ -1192,17 +1222,36 @@ export const createDashboardAdvisorUseCases = ({
       mode: 'admin',
       requestId,
       chatEnabled: config.chatEnabled,
+      legacyRecommendations: config.legacyRecommendationsEnabled,
     })
   }
+
+  const buildDemoPreview = (requestId: string) =>
+    buildPreviewArtifacts({
+      summary: getDashboardSummaryMock('30d'),
+      goals: [],
+      spend: buildDemoSpend(config),
+      mode: 'demo',
+      requestId,
+      chatEnabled: false,
+      legacyRecommendations: config.legacyRecommendationsEnabled,
+    })
 
   const executeAdvisorPipeline = async ({
     requestId,
     triggerSource,
     runType,
+    legacyRecommendations,
   }: {
     requestId: string
     triggerSource: string
     runType: 'daily' | 'relabel'
+    /**
+     * False while the legacy channel is retired (relabel only): the run keeps
+     * its transaction suggestions but generates, challenges and stores no
+     * recommendation and no brief.
+     */
+    legacyRecommendations: boolean
   }) => {
     const spend = await repository.getSpendAnalytics(buildSpendInput(config))
     const budgetState = spend.summary
@@ -1273,9 +1322,12 @@ export const createDashboardAdvisorUseCases = ({
         mode: 'admin',
         requestId,
         chatEnabled: config.chatEnabled,
+        legacyRecommendations,
       })
 
-      let brief = preview.brief
+      let brief: DashboardAdvisorDailyBriefResponse | null = legacyRecommendations
+        ? preview.brief
+        : null
       const recommendations = preview.recommendations.items.map(item => ({ ...item }))
       let transactionSuggestions = buildDeterministicTransactionSuggestions(
         transactionsResponse.items
@@ -1313,18 +1365,22 @@ export const createDashboardAdvisorUseCases = ({
         },
       })
 
-      const dailyKnowledge = await resolveKnowledgeBundle({
-        requestId,
-        mode: 'admin',
-        snapshot: preview.snapshot,
-        recommendations: preview.deterministicRecommendations,
-        advisorTask: 'daily-brief',
-      })
+      const dailyKnowledge = legacyRecommendations
+        ? await resolveKnowledgeBundle({
+            requestId,
+            mode: 'admin',
+            snapshot: preview.snapshot,
+            recommendations: preview.deterministicRecommendations,
+            advisorTask: 'daily-brief',
+          })
+        : { bundle: null, degradedReason: null }
       if (dailyKnowledge.degradedReason) {
         addDegradedReason(dailyKnowledge.degradedReason)
       }
 
-      if (!config.forceLocalOnly && !budgetState.blocked && openAiClient) {
+      if (!brief) {
+        // Retired legacy channel: no brief, so no model call either.
+      } else if (!config.forceLocalOnly && !budgetState.blocked && openAiClient) {
         const llmBrief = await runStructuredStep<DailyBriefLlmDraft>({
           runId,
           stepKey: 'daily_brief_llm',
@@ -1390,23 +1446,33 @@ export const createDashboardAdvisorUseCases = ({
         recommendationCount: recommendations.length,
         investmentHealth,
       })
-      pipelineMetadata.challenger = {
-        status: challengerViability.allowed ? 'eligible' : 'skipped',
-        challengerSkipped: !challengerViability.allowed,
-        challengerSkipReason: challengerViability.allowed
-          ? null
-          : challengerViability.skipReasons.includes('investment_context_degraded')
-            ? 'investment_context_degraded'
-            : (challengerViability.skipReasons.find(reason =>
-                reason.startsWith('investment_context_')
-              ) ??
-              challengerViability.skipReasons[0] ??
-              'unknown'),
-        skipReasons: challengerViability.skipReasons,
-        details: challengerViability.details,
-      }
+      pipelineMetadata.challenger = legacyRecommendations
+        ? {
+            status: challengerViability.allowed ? 'eligible' : 'skipped',
+            challengerSkipped: !challengerViability.allowed,
+            challengerSkipReason: challengerViability.allowed
+              ? null
+              : challengerViability.skipReasons.includes('investment_context_degraded')
+                ? 'investment_context_degraded'
+                : (challengerViability.skipReasons.find(reason =>
+                    reason.startsWith('investment_context_')
+                  ) ??
+                  challengerViability.skipReasons[0] ??
+                  'unknown'),
+            skipReasons: challengerViability.skipReasons,
+            details: challengerViability.details,
+          }
+        : {
+            // No legacy recommendation, so no model may adjust a confidence.
+            status: 'skipped',
+            challengerSkipped: true,
+            challengerSkipReason: 'superseded_by_decision_system',
+            skipReasons: ['superseded_by_decision_system'],
+            details: {},
+          }
 
       if (
+        legacyRecommendations &&
         !config.forceLocalOnly &&
         config.challengerEnabled &&
         anthropicClient &&
@@ -1522,6 +1588,7 @@ export const createDashboardAdvisorUseCases = ({
           }
         }
       } else if (
+        legacyRecommendations &&
         !config.forceLocalOnly &&
         config.challengerEnabled &&
         anthropicClient &&
@@ -1603,13 +1670,17 @@ export const createDashboardAdvisorUseCases = ({
 
       const finalDegradedReasons = Array.from(new Set(degradedReasons))
 
-      const evalRun = runAdvisorEvals({
-        cases: DEFAULT_AI_EVAL_CASES,
-        snapshot: preview.snapshot,
-        recommendations: preview.deterministicRecommendations,
-        budgetState,
-        degraded: finalDegradedReasons.length > 0,
-      })
+      // The evals grade legacy recommendations; none exist while the channel is retired.
+      const evalRun = legacyRecommendations
+        ? runAdvisorEvals({
+            cases: DEFAULT_AI_EVAL_CASES,
+            snapshot: preview.snapshot,
+            recommendations: preview.deterministicRecommendations,
+            budgetState,
+            degraded: finalDegradedReasons.length > 0,
+          })
+        : null
+      const failedEvalCases = evalRun?.failedCases ?? 0
 
       await repository.saveDailyArtifacts({
         runId,
@@ -1635,19 +1706,21 @@ export const createDashboardAdvisorUseCases = ({
           value: item.value,
           justification: item.justification,
         })),
-        brief: {
-          title: brief.title,
-          summary: brief.summary,
-          keyFacts: brief.keyFacts,
-          opportunities: brief.opportunities,
-          risks: brief.risks,
-          watchItems: brief.watchItems,
-          recommendationNotes: brief.recommendationNotes,
-          ...(brief.provider ? { provider: brief.provider } : {}),
-          ...(brief.model ? { model: brief.model } : {}),
-          ...(brief.provider ? { promptTemplateKey: DAILY_BRIEF_PROMPT.key } : {}),
-          ...(brief.provider ? { promptTemplateVersion: DAILY_BRIEF_PROMPT.version } : {}),
-        },
+        brief: brief
+          ? {
+              title: brief.title,
+              summary: brief.summary,
+              keyFacts: brief.keyFacts,
+              opportunities: brief.opportunities,
+              risks: brief.risks,
+              watchItems: brief.watchItems,
+              recommendationNotes: brief.recommendationNotes,
+              ...(brief.provider ? { provider: brief.provider } : {}),
+              ...(brief.model ? { model: brief.model } : {}),
+              ...(brief.provider ? { promptTemplateKey: DAILY_BRIEF_PROMPT.key } : {}),
+              ...(brief.provider ? { promptTemplateVersion: DAILY_BRIEF_PROMPT.version } : {}),
+            }
+          : null,
         recommendations: recommendations.map(item => ({
           recommendationKey: item.recommendationKey,
           type: item.type,
@@ -1705,15 +1778,14 @@ export const createDashboardAdvisorUseCases = ({
           whyItMatters: item.whyItMatters,
         })),
         transactionSuggestions,
-        evalRun,
+        ...(evalRun ? { evalRun } : {}),
       })
 
       const finishedAt = new Date()
       await repository.updateRun({
         runId,
-        status:
-          finalDegradedReasons.length > 0 || evalRun.failedCases > 0 ? 'degraded' : 'completed',
-        degraded: finalDegradedReasons.length > 0 || evalRun.failedCases > 0,
+        status: finalDegradedReasons.length > 0 || failedEvalCases > 0 ? 'degraded' : 'completed',
+        degraded: finalDegradedReasons.length > 0 || failedEvalCases > 0,
         finishedAt,
         durationMs: finishedAt.getTime() - startedAt,
         fallbackReason: finalDegradedReasons[0] ?? null,
@@ -1737,7 +1809,7 @@ export const createDashboardAdvisorUseCases = ({
         ok: true,
         requestId,
         run,
-      } satisfies DashboardAdvisorRunDailyResponse
+      } satisfies DashboardAdvisorRunDailyExecutedResponse
     } catch (error) {
       const finishedAt = new Date()
       await repository.updateRun({
@@ -1760,39 +1832,25 @@ export const createDashboardAdvisorUseCases = ({
   return {
     getAdvisorOverview: async ({ mode, requestId }) => {
       if (mode === 'demo') {
-        return buildPreviewArtifacts({
-          summary: getDashboardSummaryMock('30d'),
-          goals: [],
-          spend: buildDemoSpend(config),
-          mode: 'demo',
-          requestId,
-          chatEnabled: false,
-        }).overview
+        return buildDemoPreview(requestId).overview
       }
 
-      return (
-        (await repository.getAdvisorOverview({
-          ...buildSpendInput(config),
-          chatEnabled: config.chatEnabled,
-        })) ??
-        (
-          await loadAdminPreview({
-            requestId,
-          })
-        ).overview
-      )
+      const persisted = await repository.getAdvisorOverview({
+        ...buildSpendInput(config),
+        chatEnabled: config.chatEnabled,
+      })
+      if (!persisted) {
+        return (await loadAdminPreview({ requestId })).overview
+      }
+      // Stored legacy recommendations are history: never shown as current.
+      return config.legacyRecommendationsEnabled
+        ? persisted
+        : { ...persisted, topRecommendations: [], ...SUPERSEDED_MARKER }
     },
 
     getAdvisorDailyBrief: async ({ mode, requestId }) => {
       if (mode === 'demo') {
-        return buildPreviewArtifacts({
-          summary: getDashboardSummaryMock('30d'),
-          goals: [],
-          spend: buildDemoSpend(config),
-          mode: 'demo',
-          requestId,
-          chatEnabled: false,
-        }).brief
+        return buildDemoPreview(requestId).brief
       }
 
       return (
@@ -1801,16 +1859,15 @@ export const createDashboardAdvisorUseCases = ({
     },
 
     getAdvisorRecommendations: async ({ mode, requestId, limit = 20 }) => {
+      // The decision system is the only source of current recommendations; no
+      // stored or live legacy recommendation is presented as current.
+      if (!config.legacyRecommendationsEnabled) {
+        return { items: [], ...SUPERSEDED_MARKER }
+      }
+
       if (mode === 'demo') {
         return {
-          items: buildPreviewArtifacts({
-            summary: getDashboardSummaryMock('30d'),
-            goals: [],
-            spend: buildDemoSpend(config),
-            mode: 'demo',
-            requestId,
-            chatEnabled: false,
-          }).recommendations.items.slice(0, limit),
+          items: buildDemoPreview(requestId).recommendations.items.slice(0, limit),
         }
       }
 
@@ -1826,14 +1883,7 @@ export const createDashboardAdvisorUseCases = ({
 
     getAdvisorAssumptions: async ({ mode, requestId, limit = 40 }) => {
       if (mode === 'demo') {
-        return buildPreviewArtifacts({
-          summary: getDashboardSummaryMock('30d'),
-          goals: [],
-          spend: buildDemoSpend(config),
-          mode: 'demo',
-          requestId,
-          chatEnabled: false,
-        }).assumptions
+        return buildDemoPreview(requestId).assumptions
       }
 
       const persisted = await repository.listAssumptions(limit)
@@ -1844,16 +1894,8 @@ export const createDashboardAdvisorUseCases = ({
 
     getAdvisorSignals: async ({ mode, requestId, limit = 20 }) => {
       if (mode === 'demo') {
-        const previewSignals = buildPreviewArtifacts({
-          summary: getDashboardSummaryMock('30d'),
-          goals: [],
-          spend: buildDemoSpend(config),
-          mode: 'demo',
-          requestId,
-          chatEnabled: false,
-        }).signals
         return applySocialSignalPolicy({
-          signals: previewSignals,
+          signals: buildDemoPreview(requestId).signals,
           mode: 'shadow',
           source: 'demo_fixture',
         })
@@ -1924,14 +1966,40 @@ export const createDashboardAdvisorUseCases = ({
       }
     },
 
-    runAdvisorDaily: async ({ requestId, triggerSource }) =>
-      executeAdvisorPipeline({ requestId, triggerSource, runType: 'daily' }),
+    runAdvisorDaily: async ({ requestId, triggerSource }) => {
+      if (config.legacyRecommendationsEnabled) {
+        return executeAdvisorPipeline({
+          requestId,
+          triggerSource,
+          runType: 'daily',
+          legacyRecommendations: true,
+        })
+      }
+      // Retired channel: nothing is generated, stored or challenged; callers
+      // (route, manual refresh, ops refresh, worker) get an explicit skip.
+      logApiEvent({
+        level: 'info',
+        msg: 'advisor legacy daily run skipped',
+        requestId,
+        triggerSource,
+        reason: 'superseded_by_decision_system',
+      })
+      return {
+        ok: true,
+        requestId,
+        status: 'skipped',
+        reason: 'superseded_by_decision_system',
+        supersededBy: DECISION_SYSTEM_INVESTMENTS_PATH,
+        run: null,
+      } satisfies DashboardAdvisorRunDailySkippedResponse
+    },
 
     relabelAdvisorTransactions: async ({ requestId, triggerSource }) => {
       const result = await executeAdvisorPipeline({
         requestId,
         triggerSource,
         runType: 'relabel',
+        legacyRecommendations: config.legacyRecommendationsEnabled,
       })
 
       return {
@@ -1965,6 +2033,12 @@ export const createDashboardAdvisorUseCases = ({
 
     postAdvisorChat: async ({ mode, requestId, threadKey, message }) => {
       if (mode === 'demo') {
+        // Same deterministic answer as admin, read from the demo decision episode.
+        const answer = buildDecisionChatFallback({
+          question: message,
+          view: getDemoInvestmentsView(),
+        })
+        const createdAt = new Date().toISOString()
         return {
           ok: true,
           requestId,
@@ -1982,20 +2056,19 @@ export const createDashboardAdvisorUseCases = ({
                 simulations: [],
                 provider: null,
                 model: null,
-                createdAt: new Date().toISOString(),
+                createdAt,
               },
               {
                 id: 2,
                 role: 'assistant',
-                content:
-                  'Mode demo: reponse deterministe uniquement. Passez en admin pour utiliser les artefacts persistants et les analyses LLM.',
-                citations: [],
-                assumptions: ['Mode demo sans persistence ni appel provider.'],
-                caveats: ['Aucune ecriture ni appel externe en mode demo.'],
-                simulations: [],
+                content: answer.answer,
+                citations: answer.citations,
+                assumptions: [DEMO_CHAT_ASSUMPTION, ...answer.assumptions],
+                caveats: answer.caveats,
+                simulations: answer.simulations,
                 provider: null,
                 model: null,
-                createdAt: new Date().toISOString(),
+                createdAt,
               },
             ],
           },
@@ -2014,71 +2087,62 @@ export const createDashboardAdvisorUseCases = ({
         degraded: false,
         budgetState: budgetState as unknown as Record<string, unknown>,
       })
+      const degradedReasons: string[] = []
 
-      const context =
-        (await repository.getAdvisorOverview({
-          ...buildSpendInput(config),
-          chatEnabled: config.chatEnabled,
-        })) ?? (await loadAdminPreview({ requestId })).overview
-      const previewForChat = await loadAdminPreview({ requestId })
-      const persistedRecommendations = await repository.listRecommendations(6)
+      // The chat reads the same stored decision episode as every other surface.
+      let view: InvestmentsDecisionView | null = null
+      try {
+        view = getLatestDecisionView ? await getLatestDecisionView({ requestId }) : null
+      } catch {
+        view = null
+      }
+      if (!view) degradedReasons.push('decision_context_unavailable')
 
-      let answer: ChatGroundedAnswer = buildAdvisorChatFallback({
-        question: message,
-        snapshot: previewForChat.snapshot,
-        recommendations: previewForChat.deterministicRecommendations,
-      })
+      let answer: ChatGroundedAnswer = buildDecisionChatFallback({ question: message, view })
+      let answeredBy: { provider: string; model: string } | null = null
+      const chatModel = config.openAi?.dailyModel ?? 'gpt-5.4-mini'
 
-      const chatKnowledge = await resolveKnowledgeBundle({
-        requestId,
-        mode: 'admin',
-        snapshot: previewForChat.snapshot,
-        recommendations: previewForChat.deterministicRecommendations,
-        advisorTask: `chat:${message.slice(0, 80)}`,
-      })
-
-      if (!config.forceLocalOnly && !budgetState.blocked && openAiClient) {
+      if (view?.episode && !config.forceLocalOnly && !budgetState.blocked && openAiClient) {
+        const decision = toDecisionChatContext(view)
+        const priorMessages =
+          (await repository.listChatMessages(threadKey ?? 'default', config.maxChatMessagesContext))
+            ?.messages ?? []
         const llmAnswer = await runStructuredStep<ChatGroundedAnswer>({
           runId,
           stepKey: 'grounded_chat_llm',
           feature: 'advisor_chat',
           provider: 'openai',
-          model: config.openAi?.dailyModel ?? 'gpt-5.4-mini',
+          model: chatModel,
           client: openAiClient,
           template: CHAT_GROUNDED_PROMPT,
           context: {
             question: message,
-            overview: context,
-            recommendations: persistedRecommendations.items,
-            assumptions: previewForChat.assumptions.items,
-            signals: previewForChat.signals.newsSignals.slice(0, 6),
-            socialSignals:
-              config.xSignalsMode !== 'off'
-                ? previewForChat.signals.socialSignals.included.slice(0, 3)
-                : [],
-            socialSignalCaveats:
-              config.xSignalsMode !== 'off'
-                ? [
-                    'Social signals are supplementary context. Always cite source and confidence.',
-                    'Never present social signal content as verified financial advice.',
-                  ]
-                : [],
-            priorMessages:
-              (
-                await repository.listChatMessages(
-                  threadKey ?? 'default',
-                  config.maxChatMessagesContext
-                )
-              )?.messages ?? [],
-            ...investmentContextForPrompt(previewForChat.investmentBundle),
-            ...knowledgeContextForPrompt(chatKnowledge.bundle),
+            decision,
+            priorMessages: priorMessages.map(item => ({ role: item.role, content: item.content })),
           },
           maxOutputTokens: 1200,
           reasoningEffort: budgetState.deepAnalysisAllowed ? 'medium' : 'low',
         })
 
-        if (llmAnswer) {
-          answer = llmAnswer
+        if (!llmAnswer) {
+          degradedReasons.push('chat_llm_failed')
+        } else {
+          const verification = verifyDecisionChatAnswer({ answer: llmAnswer, context: decision })
+          if (verification.ok) {
+            answer = verification.answer
+            answeredBy = { provider: 'openai', model: chatModel }
+          } else {
+            // The model wrote a figure, a link or a promise the episode does not
+            // support: the deterministic answer is shown instead (codes only, no text).
+            degradedReasons.push('chat_llm_unverified')
+            logApiEvent({
+              level: 'warn',
+              msg: 'advisor chat model answer rejected',
+              requestId,
+              runId,
+              violations: verification.violations,
+            })
+          }
         }
       }
 
@@ -2096,21 +2160,23 @@ export const createDashboardAdvisorUseCases = ({
           assumptions: answer.assumptions,
           caveats: answer.caveats,
           simulations: answer.simulations,
-          ...(!config.forceLocalOnly && !budgetState.blocked && openAiClient
-            ? {
-                provider: 'openai',
-                model: config.openAi?.dailyModel ?? 'gpt-5.4-mini',
-              }
-            : {}),
+          ...answeredBy,
         },
       })
 
       await repository.updateRun({
         runId,
-        status: 'completed',
-        degraded: false,
+        status: degradedReasons.length > 0 ? 'degraded' : 'completed',
+        degraded: degradedReasons.length > 0,
         finishedAt: new Date(),
         durationMs: Date.now() - chatStartedAt,
+        fallbackReason: degradedReasons[0] ?? null,
+        outputDigest: {
+          grounding: 'decision_episode',
+          episodeId: view?.episode?.id ?? null,
+          answeredBy: answeredBy ? 'model' : 'deterministic',
+          degradedReasons,
+        },
         budgetState: budgetState as unknown as Record<string, unknown>,
       })
 
