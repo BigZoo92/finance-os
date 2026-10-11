@@ -41,7 +41,7 @@ vi.mock('@tanstack/react-router', async importOriginal => ({
   ),
 }))
 
-import { Route } from './investissements'
+import { Route } from './investissements/index'
 
 afterEach(() => {
   cleanup()
@@ -383,6 +383,10 @@ describe('Investments decision in demo mode', () => {
     expect(screen.getByText(/Démo en lecture seule/)).toBeTruthy()
     expect(posts()).toHaveLength(0)
     expect(apiFetchMock).toHaveBeenCalledWith('/dashboard/intelligence/investments')
+    // The settings stay reachable read-only.
+    expect(screen.getByRole('link', { name: 'Réglages de décision' }).getAttribute('href')).toBe(
+      '/investissements/reglages'
+    )
   })
 })
 
@@ -464,6 +468,9 @@ describe('Investments decision in admin mode', () => {
     )
     renderPage(createQueryClient())
     await findVerdict()
+    expect(screen.getByRole('link', { name: 'Réglages de décision' }).getAttribute('href')).toBe(
+      '/investissements/reglages'
+    )
 
     fireEvent.click(screen.getByRole('button', { name: 'Lancer un cycle' }))
 

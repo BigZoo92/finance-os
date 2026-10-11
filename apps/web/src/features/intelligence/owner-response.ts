@@ -51,8 +51,11 @@ export const emptyOwnerResponseDraft = (response: OwnerResponseKind): OwnerRespo
 export const isExecutionResponse = (response: OwnerResponseKind) =>
   response === 'executed' || response === 'modified'
 
-// `1 234,5` and `1234.5` are the same number; an unreadable entry stays NaN and fails validation.
-const toNumber = (value: string) => {
+/**
+ * `1 234,5` and `1234.5` are the same number; an empty field is `undefined` and an unreadable
+ * entry stays NaN, so it fails the contract validation.
+ */
+export const parseDecimalInput = (value: string) => {
   const normalized = value.replace(/[\s  ]/g, '').replace(',', '.')
   return normalized.length === 0 ? undefined : Number(normalized)
 }
@@ -84,7 +87,7 @@ export const buildOwnerResponseBody = (
     if (draft.executedOn) candidate.executedAt = `${draft.executedOn}T12:00:00.000Z`
     if (tradeFields) {
       for (const field of ['quantity', 'unitPriceEur', 'amountEur'] as const) {
-        const value = toNumber(draft[field])
+        const value = parseDecimalInput(draft[field])
         if (value !== undefined) candidate[field] = value
       }
     }

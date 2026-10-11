@@ -599,3 +599,22 @@ export const monthlyReportSchema = z.object({
   notes: z.array(z.string()),
 })
 export type MonthlyReportDto = z.infer<typeof monthlyReportSchema>
+
+/** `POST .../settings/household`, 201. */
+export const householdDeclarationResultSchema = z.object({
+  ok: z.literal(true),
+  profileVersionId: z.number().nullable(),
+  requestId: z.string(),
+})
+export type HouseholdDeclarationResultDto = z.infer<typeof householdDeclarationResultSchema>
+
+/** `POST .../settings/policy`, 201. */
+export const policyApprovalResultSchema = z.object({
+  ok: z.literal(true),
+  policyVersionId: z.number().nullable(),
+  requestId: z.string(),
+})
+export type PolicyApprovalResultDto = z.infer<typeof policyApprovalResultSchema>
+
+export { coreClassSchema as coreAssetClassSchema }
+export type CoreAssetClassDto = z.infer<typeof coreClassSchema>

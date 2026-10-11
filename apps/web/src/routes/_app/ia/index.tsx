@@ -38,6 +38,7 @@ import {
   advisorFlashState,
   advisorPlanRows,
 } from '@/features/investment-strategy-view-model'
+import { prefetchPanelQuery } from '@/features/route-prefetch'
 import { formatDateTime } from '@/lib/format'
 import { pushToast } from '@/lib/toast-store'
 
@@ -52,11 +53,14 @@ export const Route = createFileRoute('/_app/ia/')({
     const visible = flags.enabled && (!flags.adminOnly || mode === 'admin')
     if (!visible) return
 
-    await Promise.allSettled([
-      context.queryClient.ensureQueryData(
+    // The page shows its own unavailable state; a failure never reaches the SSR payload.
+    await Promise.all([
+      prefetchPanelQuery(
+        context.queryClient,
         dashboardInvestmentStrategyQueryOptionsWithMode({ mode })
       ),
-      context.queryClient.ensureQueryData(
+      prefetchPanelQuery(
+        context.queryClient,
         dashboardInvestmentPlanLatestQueryOptionsWithMode({ mode })
       ),
     ])

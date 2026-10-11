@@ -1,0 +1,145 @@
+// @vitest-environment jsdom
+
+import { dehydrate, environmentManager, QueryClient } from '@tanstack/react-query'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ApiRequestError } from '@/lib/api'
+
+const { apiFetchMock } = vi.hoisted(() => ({ apiFetchMock: vi.fn() }))
+
+vi.mock('@/lib/api', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/lib/api')>()),
+  apiFetch: (...args: unknown[]) => apiFetchMock(...args),
+}))
+
+// Loaders run directly, without a router: a file route only needs to expose its options.
+vi.mock('@tanstack/react-router', async importOriginal => ({
+  ...(await importOriginal<typeof import('@tanstack/react-router')>()),
+  createFileRoute: () => (options: object) => ({ options }),
+}))
+
+import { authQueryKeys } from '@/features/auth-query-options'
+import { Route as CoutsRoute } from './couts'
+import { Route as ChatRoute } from './ia/chat'
+import { Route as AdvisorRoute } from './ia/index'
+import { Route as MemoireRoute } from './ia/memoire/index'
+import { Route as TradingLabRoute } from './ia/trading-lab'
+import { Route as SocialIntelligenceRoute } from './social-intelligence'
+
+const initialIsServer = environmentManager.isServer()
+
+afterEach(() => {
+  environmentManager.setIsServer(() => initialIsServer)
+})
+
+// What an SSR read failure carries: the internal API URL and a response preview, which must
+// never be serialized into the page through the dehydrated query cache.
+const failure = (path: string) =>
+  new ApiRequestError({
+    message: 'Database query failed',
+    status: 500,
+    code: 'DATABASE_ERROR',
+    url: `http://api-internal:3001${path}`,
+    path,
+    bodyPreview: '{"code":"DATABASE_ERROR","message":"relation does not exist"}',
+  })
+
+// Admin session whose every panel read fails.
+const respond = (path: string) => {
+  if (path === '/auth/me') {
+    return Promise.resolve({
+      mode: 'admin',
+      user: { email: 'owner@example.test', displayName: 'Owner' },
+    })
+  }
+  return Promise.reject(failure(path))
+}
+
+type PageCase = {
+  page: string
+  loader: unknown
+  /** Each panel endpoint the loader must have tried (prefix match). */
+  panels: string[]
+  /** The auth read stays strict and cached when the loader resolves the mode. */
+  readsAuth: boolean
+}
+
+const PAGES: PageCase[] = [
+  {
+    page: 'Coûts',
+    loader: CoutsRoute.options.loader,
+    panels: ['/dashboard/advisor/spend', '/dashboard/costs/overview'],
+    readsAuth: true,
+  },
+  {
+    page: 'IA (Advisor)',
+    loader: AdvisorRoute.options.loader,
+    panels: ['/dashboard/advisor/investment-strategy', '/dashboard/advisor/investment-plan/latest'],
+    readsAuth: true,
+  },
+  {
+    page: 'Chat',
+    loader: ChatRoute.options.loader,
+    panels: ['/dashboard/advisor?', '/dashboard/advisor/chat?'],
+    readsAuth: true,
+  },
+  {
+    page: 'Mémoire',
+    loader: MemoireRoute.options.loader,
+    panels: ['/dashboard/advisor/knowledge/graph'],
+    readsAuth: true,
+  },
+  {
+    page: 'Social Intelligence',
+    loader: SocialIntelligenceRoute.options.loader,
+    panels: ['/dashboard/signals/sources', '/dashboard/signals/items'],
+    readsAuth: true,
+  },
+  {
+    page: 'Trading Lab',
+    loader: TradingLabRoute.options.loader,
+    panels: [
+      '/dashboard/trading-lab/strategies',
+      '/dashboard/trading-lab/backtests',
+      '/dashboard/trading-lab/scenarios',
+      '/dashboard/trading-lab/capabilities',
+      '/dashboard/trading-lab/attention',
+    ],
+    readsAuth: false,
+  },
+]
+
+const runLoader = (loader: unknown, queryClient: QueryClient) => {
+  if (typeof loader !== 'function') throw new Error('The route has no loader function')
+  return (loader as (match: { context: { queryClient: QueryClient } }) => Promise<unknown>)({
+    context: { queryClient },
+  })
+}
+
+describe('fail-soft loaders on the server', () => {
+  beforeEach(() => {
+    apiFetchMock.mockReset()
+    apiFetchMock.mockImplementation(respond)
+    environmentManager.setIsServer(() => true)
+  })
+
+  it.each(PAGES)(
+    '$page resolves when its panels fail and dehydrates no failed query',
+    async ({ loader, panels, readsAuth }) => {
+      const queryClient = new QueryClient()
+
+      await expect(runLoader(loader, queryClient)).resolves.toBeUndefined()
+
+      const requested = apiFetchMock.mock.calls.map(([path]) => String(path))
+      for (const panel of panels) {
+        expect(requested.some(path => path.startsWith(panel))).toBe(true)
+      }
+      // The router SSR integration dehydrates every cached query, errored ones included.
+      const dehydrated = dehydrate(queryClient, { shouldDehydrateQuery: () => true })
+      expect(dehydrated.queries.filter(query => query.state.status === 'error')).toEqual([])
+      expect(JSON.stringify(dehydrated)).not.toMatch(/api-internal|DATABASE_ERROR/)
+      expect(dehydrated.queries.map(query => query.queryKey)).toEqual(
+        readsAuth ? [authQueryKeys.me()] : []
+      )
+    }
+  )
+})

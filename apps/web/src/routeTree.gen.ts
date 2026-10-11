@@ -20,7 +20,6 @@ import { Route as AppActualitesRouteImport } from './routes/_app/actualites'
 import { Route as AppCoutsRouteImport } from './routes/_app/couts'
 import { Route as AppDepensesRouteImport } from './routes/_app/depenses'
 import { Route as AppIntegrationsRouteImport } from './routes/_app/integrations'
-import { Route as AppInvestissementsRouteImport } from './routes/_app/investissements'
 import { Route as AppMarchesRouteImport } from './routes/_app/marches'
 import { Route as AppMemoireRouteImport } from './routes/_app/memoire'
 import { Route as AppObjectifsRouteImport } from './routes/_app/objectifs'
@@ -36,6 +35,8 @@ import { Route as AppIaChatRouteImport } from './routes/_app/ia/chat'
 import { Route as AppIaCoutsRouteImport } from './routes/_app/ia/couts'
 import { Route as AppIaStrategieInvestissementRouteImport } from './routes/_app/ia/strategie-investissement'
 import { Route as AppIaTradingLabRouteImport } from './routes/_app/ia/trading-lab'
+import { Route as AppInvestissementsIndexRouteImport } from './routes/_app/investissements/index'
+import { Route as AppInvestissementsReglagesRouteImport } from './routes/_app/investissements/reglages'
 import { Route as AppSignauxIndexRouteImport } from './routes/_app/signaux/index'
 import { Route as AppSignauxMarchesRouteImport } from './routes/_app/signaux/marches'
 import { Route as AppSignauxSocialRouteImport } from './routes/_app/signaux/social'
@@ -95,11 +96,6 @@ const AppDepensesRoute = AppDepensesRouteImport.update({
 const AppIntegrationsRoute = AppIntegrationsRouteImport.update({
   id: '/integrations',
   path: '/integrations',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppInvestissementsRoute = AppInvestissementsRouteImport.update({
-  id: '/investissements',
-  path: '/investissements',
   getParentRoute: () => AppRoute,
 } as any)
 const AppMarchesRoute = AppMarchesRouteImport.update({
@@ -178,6 +174,17 @@ const AppIaTradingLabRoute = AppIaTradingLabRouteImport.update({
   path: '/ia/trading-lab',
   getParentRoute: () => AppRoute,
 } as any)
+const AppInvestissementsIndexRoute = AppInvestissementsIndexRouteImport.update({
+  id: '/investissements/',
+  path: '/investissements/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppInvestissementsReglagesRoute =
+  AppInvestissementsReglagesRouteImport.update({
+    id: '/investissements/reglages',
+    path: '/investissements/reglages',
+    getParentRoute: () => AppRoute,
+  } as any)
 const AppSignauxIndexRoute = AppSignauxIndexRouteImport.update({
   id: '/signaux/',
   path: '/signaux/',
@@ -220,7 +227,6 @@ export interface FileRoutesByFullPath {
   '/couts': typeof AppCoutsRoute
   '/depenses': typeof AppDepensesRoute
   '/integrations': typeof AppIntegrationsRoute
-  '/investissements': typeof AppInvestissementsRoute
   '/marches': typeof AppMarchesRoute
   '/memoire': typeof AppMemoireRoute
   '/objectifs': typeof AppObjectifsRoute
@@ -235,10 +241,12 @@ export interface FileRoutesByFullPath {
   '/ia/couts': typeof AppIaCoutsRoute
   '/ia/strategie-investissement': typeof AppIaStrategieInvestissementRoute
   '/ia/trading-lab': typeof AppIaTradingLabRoute
+  '/investissements/reglages': typeof AppInvestissementsReglagesRoute
   '/signaux/marches': typeof AppSignauxMarchesRoute
   '/signaux/social': typeof AppSignauxSocialRoute
   '/signaux/x-twitter': typeof AppSignauxXTwitterRoute
   '/ia/': typeof AppIaIndexRoute
+  '/investissements/': typeof AppInvestissementsIndexRoute
   '/signaux/': typeof AppSignauxIndexRoute
   '/ia/memoire/graph': typeof AppIaMemoireGraphRoute
   '/ia/memoire/': typeof AppIaMemoireIndexRoute
@@ -253,7 +261,6 @@ export interface FileRoutesByTo {
   '/couts': typeof AppCoutsRoute
   '/depenses': typeof AppDepensesRoute
   '/integrations': typeof AppIntegrationsRoute
-  '/investissements': typeof AppInvestissementsRoute
   '/marches': typeof AppMarchesRoute
   '/memoire': typeof AppMemoireRoute
   '/objectifs': typeof AppObjectifsRoute
@@ -269,10 +276,12 @@ export interface FileRoutesByTo {
   '/ia/couts': typeof AppIaCoutsRoute
   '/ia/strategie-investissement': typeof AppIaStrategieInvestissementRoute
   '/ia/trading-lab': typeof AppIaTradingLabRoute
+  '/investissements/reglages': typeof AppInvestissementsReglagesRoute
   '/signaux/marches': typeof AppSignauxMarchesRoute
   '/signaux/social': typeof AppSignauxSocialRoute
   '/signaux/x-twitter': typeof AppSignauxXTwitterRoute
   '/ia': typeof AppIaIndexRoute
+  '/investissements': typeof AppInvestissementsIndexRoute
   '/signaux': typeof AppSignauxIndexRoute
   '/ia/memoire/graph': typeof AppIaMemoireGraphRoute
   '/ia/memoire': typeof AppIaMemoireIndexRoute
@@ -289,7 +298,6 @@ export interface FileRoutesById {
   '/_app/couts': typeof AppCoutsRoute
   '/_app/depenses': typeof AppDepensesRoute
   '/_app/integrations': typeof AppIntegrationsRoute
-  '/_app/investissements': typeof AppInvestissementsRoute
   '/_app/marches': typeof AppMarchesRoute
   '/_app/memoire': typeof AppMemoireRoute
   '/_app/objectifs': typeof AppObjectifsRoute
@@ -305,10 +313,12 @@ export interface FileRoutesById {
   '/_app/ia/couts': typeof AppIaCoutsRoute
   '/_app/ia/strategie-investissement': typeof AppIaStrategieInvestissementRoute
   '/_app/ia/trading-lab': typeof AppIaTradingLabRoute
+  '/_app/investissements/reglages': typeof AppInvestissementsReglagesRoute
   '/_app/signaux/marches': typeof AppSignauxMarchesRoute
   '/_app/signaux/social': typeof AppSignauxSocialRoute
   '/_app/signaux/x-twitter': typeof AppSignauxXTwitterRoute
   '/_app/ia/': typeof AppIaIndexRoute
+  '/_app/investissements/': typeof AppInvestissementsIndexRoute
   '/_app/signaux/': typeof AppSignauxIndexRoute
   '/_app/ia/memoire/graph': typeof AppIaMemoireGraphRoute
   '/_app/ia/memoire/': typeof AppIaMemoireIndexRoute
@@ -326,7 +336,6 @@ export interface FileRouteTypes {
     | '/couts'
     | '/depenses'
     | '/integrations'
-    | '/investissements'
     | '/marches'
     | '/memoire'
     | '/objectifs'
@@ -341,10 +350,12 @@ export interface FileRouteTypes {
     | '/ia/couts'
     | '/ia/strategie-investissement'
     | '/ia/trading-lab'
+    | '/investissements/reglages'
     | '/signaux/marches'
     | '/signaux/social'
     | '/signaux/x-twitter'
     | '/ia/'
+    | '/investissements/'
     | '/signaux/'
     | '/ia/memoire/graph'
     | '/ia/memoire/'
@@ -359,7 +370,6 @@ export interface FileRouteTypes {
     | '/couts'
     | '/depenses'
     | '/integrations'
-    | '/investissements'
     | '/marches'
     | '/memoire'
     | '/objectifs'
@@ -375,10 +385,12 @@ export interface FileRouteTypes {
     | '/ia/couts'
     | '/ia/strategie-investissement'
     | '/ia/trading-lab'
+    | '/investissements/reglages'
     | '/signaux/marches'
     | '/signaux/social'
     | '/signaux/x-twitter'
     | '/ia'
+    | '/investissements'
     | '/signaux'
     | '/ia/memoire/graph'
     | '/ia/memoire'
@@ -394,7 +406,6 @@ export interface FileRouteTypes {
     | '/_app/couts'
     | '/_app/depenses'
     | '/_app/integrations'
-    | '/_app/investissements'
     | '/_app/marches'
     | '/_app/memoire'
     | '/_app/objectifs'
@@ -410,10 +421,12 @@ export interface FileRouteTypes {
     | '/_app/ia/couts'
     | '/_app/ia/strategie-investissement'
     | '/_app/ia/trading-lab'
+    | '/_app/investissements/reglages'
     | '/_app/signaux/marches'
     | '/_app/signaux/social'
     | '/_app/signaux/x-twitter'
     | '/_app/ia/'
+    | '/_app/investissements/'
     | '/_app/signaux/'
     | '/_app/ia/memoire/graph'
     | '/_app/ia/memoire/'
@@ -507,13 +520,6 @@ declare module '@tanstack/react-router' {
       path: '/integrations'
       fullPath: '/integrations'
       preLoaderRoute: typeof AppIntegrationsRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/investissements': {
-      id: '/_app/investissements'
-      path: '/investissements'
-      fullPath: '/investissements'
-      preLoaderRoute: typeof AppInvestissementsRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/marches': {
@@ -621,6 +627,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppIaTradingLabRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/investissements/': {
+      id: '/_app/investissements/'
+      path: '/investissements'
+      fullPath: '/investissements/'
+      preLoaderRoute: typeof AppInvestissementsIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/investissements/reglages': {
+      id: '/_app/investissements/reglages'
+      path: '/investissements/reglages'
+      fullPath: '/investissements/reglages'
+      preLoaderRoute: typeof AppInvestissementsReglagesRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/signaux/': {
       id: '/_app/signaux/'
       path: '/signaux'
@@ -671,7 +691,6 @@ interface AppRouteChildren {
   AppCoutsRoute: typeof AppCoutsRoute
   AppDepensesRoute: typeof AppDepensesRoute
   AppIntegrationsRoute: typeof AppIntegrationsRoute
-  AppInvestissementsRoute: typeof AppInvestissementsRoute
   AppMarchesRoute: typeof AppMarchesRoute
   AppMemoireRoute: typeof AppMemoireRoute
   AppObjectifsRoute: typeof AppObjectifsRoute
@@ -685,10 +704,12 @@ interface AppRouteChildren {
   AppIaCoutsRoute: typeof AppIaCoutsRoute
   AppIaStrategieInvestissementRoute: typeof AppIaStrategieInvestissementRoute
   AppIaTradingLabRoute: typeof AppIaTradingLabRoute
+  AppInvestissementsReglagesRoute: typeof AppInvestissementsReglagesRoute
   AppSignauxMarchesRoute: typeof AppSignauxMarchesRoute
   AppSignauxSocialRoute: typeof AppSignauxSocialRoute
   AppSignauxXTwitterRoute: typeof AppSignauxXTwitterRoute
   AppIaIndexRoute: typeof AppIaIndexRoute
+  AppInvestissementsIndexRoute: typeof AppInvestissementsIndexRoute
   AppSignauxIndexRoute: typeof AppSignauxIndexRoute
   AppIaMemoireGraphRoute: typeof AppIaMemoireGraphRoute
   AppIaMemoireIndexRoute: typeof AppIaMemoireIndexRoute
@@ -699,7 +720,6 @@ const AppRouteChildren: AppRouteChildren = {
   AppCoutsRoute: AppCoutsRoute,
   AppDepensesRoute: AppDepensesRoute,
   AppIntegrationsRoute: AppIntegrationsRoute,
-  AppInvestissementsRoute: AppInvestissementsRoute,
   AppMarchesRoute: AppMarchesRoute,
   AppMemoireRoute: AppMemoireRoute,
   AppObjectifsRoute: AppObjectifsRoute,
@@ -713,10 +733,12 @@ const AppRouteChildren: AppRouteChildren = {
   AppIaCoutsRoute: AppIaCoutsRoute,
   AppIaStrategieInvestissementRoute: AppIaStrategieInvestissementRoute,
   AppIaTradingLabRoute: AppIaTradingLabRoute,
+  AppInvestissementsReglagesRoute: AppInvestissementsReglagesRoute,
   AppSignauxMarchesRoute: AppSignauxMarchesRoute,
   AppSignauxSocialRoute: AppSignauxSocialRoute,
   AppSignauxXTwitterRoute: AppSignauxXTwitterRoute,
   AppIaIndexRoute: AppIaIndexRoute,
+  AppInvestissementsIndexRoute: AppInvestissementsIndexRoute,
   AppSignauxIndexRoute: AppSignauxIndexRoute,
   AppIaMemoireGraphRoute: AppIaMemoireGraphRoute,
   AppIaMemoireIndexRoute: AppIaMemoireIndexRoute,

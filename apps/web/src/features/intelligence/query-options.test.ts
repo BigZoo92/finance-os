@@ -9,10 +9,18 @@ vi.mock('@/lib/api', async importOriginal => ({
   apiFetch: (...args: unknown[]) => apiFetchMock(...args),
 }))
 
-import { postDecisionCycle, postRecommendationResponse } from './api'
+import {
+  postDecisionCycle,
+  postHouseholdProfile,
+  postInstrumentClassification,
+  postInvestmentPolicy,
+  postRecommendationResponse,
+} from './api'
 import {
   decisionEpisodesQueryOptions,
+  decisionSettingsQueryOptions,
   decisionViewQueryOptions,
+  heldInstrumentsQueryOptions,
   intelligenceQueryKeys,
   retryTransient,
 } from './query-options'
@@ -136,6 +144,98 @@ describe('intelligence fetchers', () => {
       method: 'POST',
       body: JSON.stringify({ cadence: 'manual' }),
     })
+  })
+})
+
+describe('decision settings reads', () => {
+  const settings = (mode: 'demo' | 'admin') => ({ mode, household: null, policy: null })
+  const instruments = (mode: 'demo' | 'admin') => ({ mode, items: [] })
+
+  it('key the settings and instruments by mode, under the intelligence invalidation root', () => {
+    expect(decisionSettingsQueryOptions({ mode: 'admin' }).queryKey).toEqual([
+      'intelligence',
+      'settings',
+      'admin',
+    ])
+    expect(heldInstrumentsQueryOptions({ mode: 'demo' }).queryKey).toEqual([
+      'intelligence',
+      'instruments',
+      'demo',
+    ])
+    expect(decisionSettingsQueryOptions({ mode: undefined }).queryFn).toBe(skipToken)
+    expect(heldInstrumentsQueryOptions({ mode: undefined }).queryFn).toBe(skipToken)
+  })
+
+  it.each(['demo', 'admin'] as const)('reads the %s settings and instruments', async mode => {
+    apiFetchMock.mockResolvedValueOnce(settings(mode)).mockResolvedValueOnce(instruments(mode))
+    const queryClient = createQueryClient()
+
+    await expect(queryClient.fetchQuery(decisionSettingsQueryOptions({ mode }))).resolves.toEqual(
+      settings(mode)
+    )
+    await expect(queryClient.fetchQuery(heldInstrumentsQueryOptions({ mode }))).resolves.toEqual(
+      instruments(mode)
+    )
+    expect(apiFetchMock).toHaveBeenNthCalledWith(1, '/dashboard/intelligence/settings')
+    expect(apiFetchMock).toHaveBeenNthCalledWith(2, '/dashboard/intelligence/instruments')
+  })
+
+  it('refuses demo settings or instruments answered to an admin session', async () => {
+    apiFetchMock.mockResolvedValueOnce(settings('demo')).mockResolvedValueOnce(instruments('demo'))
+    const queryClient = createQueryClient()
+
+    await expect(
+      queryClient.fetchQuery(decisionSettingsQueryOptions({ mode: 'admin' }))
+    ).rejects.toMatchObject({ status: 401, code: 'MODE_MISMATCH' })
+    await expect(
+      queryClient.fetchQuery(heldInstrumentsQueryOptions({ mode: 'admin' }))
+    ).rejects.toMatchObject({ status: 401, code: 'MODE_MISMATCH' })
+  })
+})
+
+describe('decision settings mutations', () => {
+  it('posts a household version, a policy and an encoded instrument classification', async () => {
+    apiFetchMock.mockResolvedValue({ ok: true, requestId: 'req' })
+    const household = {
+      essentialMonthlySpendEur: 2_200,
+      monthlyNetIncomeEur: null,
+      incomeStability: 'stable' as const,
+      bufferMonthsOverride: null,
+      riskTolerance: null,
+      maxDrawdownTolerance: null,
+      marginalTaxRate: null,
+      taxParts: null,
+      lepEligible: null,
+    }
+    const policy = {
+      coreTargets: { equity: 1 },
+      bands: {},
+      singleLineCap: 0.1,
+      singleLineBand: 0.02,
+      cryptoCap: 0.05,
+      satelliteCap: 0 as const,
+      minActionGainEur: 20,
+      rationale: 'Tout en actions mondiales.',
+    }
+
+    await postHouseholdProfile(household)
+    await postInvestmentPolicy(policy)
+    await postInstrumentClassification({
+      instrumentId: 'isin:FR 0011/X',
+      body: { assetClass: 'equity', isBroadIndex: true },
+    })
+
+    expect(apiFetchMock.mock.calls).toEqual([
+      [
+        '/dashboard/intelligence/settings/household',
+        { method: 'POST', body: JSON.stringify(household) },
+      ],
+      ['/dashboard/intelligence/settings/policy', { method: 'POST', body: JSON.stringify(policy) }],
+      [
+        '/dashboard/intelligence/instruments/isin%3AFR%200011%2FX/classification',
+        { method: 'POST', body: JSON.stringify({ assetClass: 'equity', isBroadIndex: true }) },
+      ],
+    ])
   })
 })
 

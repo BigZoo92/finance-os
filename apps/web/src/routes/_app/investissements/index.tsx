@@ -24,7 +24,12 @@ import {
   Status,
   ValuationState,
 } from '@finance-os/ui/components'
-import { RefreshPixelIcon, SearchPixelIcon, TrendingPixelIcon } from '@finance-os/ui/icons/pixel'
+import {
+  CogPixelIcon,
+  RefreshPixelIcon,
+  SearchPixelIcon,
+  TrendingPixelIcon,
+} from '@finance-os/ui/icons/pixel'
 import { type UseQueryResult, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { useMemo, useRef, useState } from 'react'
@@ -102,7 +107,7 @@ const assetClassLabel = (assetClass: ExternalInvestmentAssetClass) => {
   return 'Non classé'
 }
 
-export const Route = createFileRoute('/_app/investissements')({
+export const Route = createFileRoute('/_app/investissements/')({
   validateSearch: search => searchSchema.parse(search),
   loaderDeps: ({ search }) => ({ range: resolveRange(search.range), decision: search.decision }),
   loader: async ({ context, deps }) => {
@@ -550,23 +555,30 @@ function InvestissementsPage() {
               status: <Badge variant="warning">Démo</Badge>,
             }
           : {})}
-        {...(isAdmin && decisionView?.status !== 'no_episode'
-          ? {
-              actions: (
-                <Button
-                  type="button"
-                  variant="outline"
-                  minH="11"
-                  sm={{ minH: '9' }}
-                  onClick={runCycle}
-                  disabled={cycleMutation.isPending}
-                >
-                  <RefreshPixelIcon size={14} aria-hidden="true" />
-                  {cycleMutation.isPending ? 'Cycle en cours' : 'Lancer un cycle'}
-                </Button>
-              ),
-            }
-          : {})}
+        actions={
+          <>
+            {/* Household, policy and instrument classes: read-only in demo. */}
+            <Button asChild variant="ghost" minH="11" sm={{ minH: '9' }}>
+              <Link to="/investissements/reglages">
+                <CogPixelIcon size={14} aria-hidden="true" />
+                Réglages de décision
+              </Link>
+            </Button>
+            {isAdmin && decisionView?.status !== 'no_episode' ? (
+              <Button
+                type="button"
+                variant="outline"
+                minH="11"
+                sm={{ minH: '9' }}
+                onClick={runCycle}
+                disabled={cycleMutation.isPending}
+              >
+                <RefreshPixelIcon size={14} aria-hidden="true" />
+                {cycleMutation.isPending ? 'Cycle en cours' : 'Lancer un cycle'}
+              </Button>
+            ) : null}
+          </>
+        }
       />
 
       {cycleResult ? (

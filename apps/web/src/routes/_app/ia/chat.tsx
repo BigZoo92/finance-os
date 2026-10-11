@@ -23,6 +23,7 @@ import {
   dashboardAdvisorChatQueryOptionsWithMode,
   dashboardAdvisorQueryOptionsWithMode,
 } from '@/features/dashboard-query-options'
+import { prefetchPanelQuery } from '@/features/route-prefetch'
 import { usePrefersReducedMotion } from '@/lib/use-prefers-reduced-motion'
 
 const advisorThreadKey = 'default'
@@ -43,11 +44,14 @@ export const Route = createFileRoute('/_app/ia/chat')({
     const visible = flags.enabled && (!flags.adminOnly || mode === 'admin')
     if (!visible) return
 
-    await Promise.allSettled([
-      context.queryClient.ensureQueryData(
+    // The conversation shows its own unavailable state; a failure never reaches the SSR payload.
+    await Promise.all([
+      prefetchPanelQuery(
+        context.queryClient,
         dashboardAdvisorQueryOptionsWithMode({ mode, range: '30d' })
       ),
-      context.queryClient.ensureQueryData(
+      prefetchPanelQuery(
+        context.queryClient,
         dashboardAdvisorChatQueryOptionsWithMode({ mode, threadKey: advisorThreadKey })
       ),
     ])

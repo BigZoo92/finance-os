@@ -1,9 +1,17 @@
 import type {
   DecisionCycleResponseDto,
   DecisionEpisodeListDto,
+  DecisionSettingsDto,
+  HeldInstrumentListDto,
+  HouseholdDeclarationResultDto,
+  HouseholdProfileInputDto,
+  InstrumentClassificationInputDto,
+  InstrumentClassificationResultDto,
   InvestmentsDecisionView,
   OwnerResponseInputDto,
   OwnerResponseResultDto,
+  PolicyApprovalResultDto,
+  PolicyInputDto,
 } from '@finance-os/api-contract/intelligence'
 import type { AuthMode } from '@/features/auth-types'
 import { ApiRequestError, apiFetch } from '@/lib/api'
@@ -77,3 +85,46 @@ export const postDecisionCycle = () =>
     method: 'POST',
     body: JSON.stringify({ cadence: 'manual' }),
   })
+
+/** Household profile and investment policy in force (the seed policy until the owner approves one). */
+export const fetchDecisionSettings = async (mode: AuthMode) => {
+  const path = `${BASE_PATH}/settings`
+  return expectMode(await apiFetch<DecisionSettingsDto>(path), mode, path)
+}
+
+/** Held instruments with the class the engine uses, unclassified ones first. */
+export const fetchHeldInstruments = async (mode: AuthMode) => {
+  const path = `${BASE_PATH}/instruments`
+  return expectMode(await apiFetch<HeldInstrumentListDto>(path), mode, path)
+}
+
+export type HouseholdProfileResult = HouseholdDeclarationResultDto
+export type PolicyApprovalResult = PolicyApprovalResultDto
+
+/*
+ * Admin only, append-only: each call records a new version effective today and never edits an
+ * earlier one. The API answers 403 in demo, and the pages never call these there.
+ */
+export const postHouseholdProfile = (body: HouseholdProfileInputDto) =>
+  apiFetch<HouseholdProfileResult>(`${BASE_PATH}/settings/household`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  })
+
+export const postInvestmentPolicy = (body: PolicyInputDto) =>
+  apiFetch<PolicyApprovalResult>(`${BASE_PATH}/settings/policy`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  })
+
+export const postInstrumentClassification = ({
+  instrumentId,
+  body,
+}: {
+  instrumentId: string
+  body: InstrumentClassificationInputDto
+}) =>
+  apiFetch<InstrumentClassificationResultDto>(
+    `${BASE_PATH}/instruments/${encodeURIComponent(instrumentId)}/classification`,
+    { method: 'POST', body: JSON.stringify(body) }
+  )

@@ -80,6 +80,7 @@ import { authMeQueryOptions } from '@/features/auth-query-options'
 import type { AuthMode } from '@/features/auth-types'
 import { resolveAuthViewState } from '@/features/auth-view-state'
 import { knowledgeGraphQueryOptionsWithMode } from '@/features/knowledge-query-options'
+import { prefetchPanelQuery } from '@/features/route-prefetch'
 import { useIsMobile } from '@/lib/use-is-mobile'
 import { usePrefersReducedMotion } from '@/lib/use-prefers-reduced-motion'
 
@@ -786,16 +787,16 @@ export const Route = createFileRoute('/_app/ia/memoire/')({
       auth.mode === 'admin' ? 'admin' : auth.mode === 'demo' ? 'demo' : undefined
     if (!mode) return
 
-    await Promise.allSettled([
-      context.queryClient.ensureQueryData(
-        knowledgeGraphQueryOptionsWithMode({
-          mode,
-          scope: 'overview',
-          includeExamples: false,
-          limit: GRAPH_LIMIT,
-        })
-      ),
-    ])
+    // The map degrades to an empty "unavailable" memory; a failure never reaches the SSR payload.
+    await prefetchPanelQuery(
+      context.queryClient,
+      knowledgeGraphQueryOptionsWithMode({
+        mode,
+        scope: 'overview',
+        includeExamples: false,
+        limit: GRAPH_LIMIT,
+      })
+    )
   },
   component: AdvisorMemoryPage,
 })

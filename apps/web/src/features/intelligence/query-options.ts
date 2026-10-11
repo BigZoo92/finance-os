@@ -1,11 +1,19 @@
 import { environmentManager, queryOptions, skipToken } from '@tanstack/react-query'
 import type { AuthMode } from '@/features/auth-types'
 import { ApiRequestError } from '@/lib/api'
-import { fetchDecisionEpisode, fetchDecisionEpisodes, fetchInvestmentsDecision } from './api'
+import {
+  fetchDecisionEpisode,
+  fetchDecisionEpisodes,
+  fetchDecisionSettings,
+  fetchHeldInstruments,
+  fetchInvestmentsDecision,
+} from './api'
 
 /*
  * Every key carries the mode, so the demo decision can never answer an admin read from cache.
- * `intelligenceQueryKeys.all` is the invalidation root for the owner response and the cycle.
+ * `intelligenceQueryKeys.all` is the invalidation root for the owner response, the cycle and the
+ * decision settings: a new household, policy or classification refreshes the settings, the
+ * instruments and the decision reads together.
  */
 export const intelligenceQueryKeys = {
   all: ['intelligence'] as const,
@@ -15,6 +23,10 @@ export const intelligenceQueryKeys = {
     [...intelligenceQueryKeys.all, 'episode', episodeId, ...(mode ? [mode] : [])] as const,
   episodes: (limit: number, mode?: AuthMode) =>
     [...intelligenceQueryKeys.all, 'episodes', limit, ...(mode ? [mode] : [])] as const,
+  settings: (mode?: AuthMode) =>
+    [...intelligenceQueryKeys.all, 'settings', ...(mode ? [mode] : [])] as const,
+  instruments: (mode?: AuthMode) =>
+    [...intelligenceQueryKeys.all, 'instruments', ...(mode ? [mode] : [])] as const,
 }
 
 export const DECISION_HISTORY_LIMIT = 12
@@ -69,6 +81,23 @@ export const decisionEpisodesQueryOptions = ({
   queryOptions({
     queryKey: intelligenceQueryKeys.episodes(limit, mode),
     queryFn: mode ? () => fetchDecisionEpisodes({ limit, mode }) : skipToken,
+    staleTime: staleTimeFor(mode),
+    retry: retryTransient,
+  })
+
+/** Household profile and investment policy the next decision cycle will use. */
+export const decisionSettingsQueryOptions = ({ mode }: { mode: AuthMode | undefined }) =>
+  queryOptions({
+    queryKey: intelligenceQueryKeys.settings(mode),
+    queryFn: mode ? () => fetchDecisionSettings(mode) : skipToken,
+    staleTime: staleTimeFor(mode),
+    retry: retryTransient,
+  })
+
+export const heldInstrumentsQueryOptions = ({ mode }: { mode: AuthMode | undefined }) =>
+  queryOptions({
+    queryKey: intelligenceQueryKeys.instruments(mode),
+    queryFn: mode ? () => fetchHeldInstruments(mode) : skipToken,
     staleTime: staleTimeFor(mode),
     retry: retryTransient,
   })
