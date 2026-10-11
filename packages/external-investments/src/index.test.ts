@@ -20,6 +20,13 @@ const SERVER_ONLY_EXPORTS: readonly string[] = [
   'createExternalInvestmentsRepository',
   // ./server-config
   'resolveExternalInvestmentServerConfig',
+  // data-preservation exports (node:crypto, node:fs)
+  'exportBinanceHistory',
+  'reconcileBinanceHistory',
+  'archiveIbkrFlexStatements',
+  'createFileSystemRawArtifactSink',
+  'createInMemoryRawArtifactSink',
+  'parseTradeRepublicCsv',
 ]
 
 const ISOMORPHIC_EXPORTS: readonly string[] = [

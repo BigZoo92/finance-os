@@ -28,6 +28,11 @@ const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
 
 const toIbkrProviderErrorCode = (errorCode: string, errorMessage: string | null) => {
   const signature = `${errorCode} ${errorMessage ?? ''}`
+  // 1018 "Too many requests have been made from this token" mentions the token
+  // but is pacing, not a credential problem.
+  if (errorCode === '1018' || /too many requests/i.test(signature)) {
+    return 'PROVIDER_RATE_LIMITED'
+  }
   if (/invalid|token|query|inactive|ip restriction/i.test(signature)) {
     return 'PROVIDER_CREDENTIALS_INVALID'
   }
@@ -118,6 +123,14 @@ export type IbkrFlexClientConfig = {
 
 type IbkrFlexEndpoint = 'SendRequest' | 'GetStatement'
 
+/**
+ * Inclusive `fd`/`td` override of a query's saved period, both `yyyymmdd`.
+ * IBKR accepts at most 365 days per request.
+ */
+export type IbkrFlexDateRange = { fromDate: string; toDate: string }
+
+const IBKR_FLEX_DATE_PATTERN = /^\d{8}$/
+
 const resolveIbkrEndpointPath = (baseUrl: string, endpoint: IbkrFlexEndpoint) => {
   const url = new URL(baseUrl)
   const normalizedPath = url.pathname.replace(/\/+$/, '')
@@ -194,7 +207,11 @@ export const createIbkrFlexClient = ({
     })
   }
 
-  const fetchXml = async (url: URL) =>
+  // Bodies are read as bytes so a statement can be archived exactly as served;
+  // decoding matches Response.text() (UTF-8, leading BOM dropped).
+  const utf8 = new TextDecoder()
+
+  const fetchFlexBody = async (url: URL) =>
     runProviderOperationOrThrow({
       provider: 'ibkr',
       operation: 'flex.fetch',
@@ -224,14 +241,25 @@ export const createIbkrFlexClient = ({
             statusCode: response.status,
           })
         }
-        return response.text()
+        return new Uint8Array(await response.arrayBuffer())
       },
     }).catch((error: unknown) => {
       throw toIbkrProviderError(error)
     })
 
-  const requestReport = async (queryId: string) => {
-    const xml = await fetchXml(
+  /** Starts report generation; `range` overrides the query's saved period (`fd`/`td`). */
+  const requestReport = async (queryId: string, range?: IbkrFlexDateRange) => {
+    if (
+      range &&
+      !(
+        IBKR_FLEX_DATE_PATTERN.test(range.fromDate) &&
+        IBKR_FLEX_DATE_PATTERN.test(range.toDate) &&
+        range.fromDate <= range.toDate
+      )
+    ) {
+      throw new RangeError('IBKR Flex date range must be yyyymmdd dates with fromDate <= toDate.')
+    }
+    const body = await fetchFlexBody(
       buildIbkrUrl({
         baseUrl,
         endpoint: 'SendRequest',
@@ -239,10 +267,11 @@ export const createIbkrFlexClient = ({
           t: token,
           q: queryId,
           v: '3',
+          ...(range ? { fd: range.fromDate, td: range.toDate } : {}),
         },
       })
     )
-    const parsed = parseIbkrFlexXml(xml)
+    const parsed = parseIbkrFlexXml(utf8.decode(body))
     if (parsed.kind !== 'request') {
       throw new ExternalInvestmentProviderError({
         provider: 'ibkr',
@@ -253,10 +282,11 @@ export const createIbkrFlexClient = ({
     return parsed.referenceCode
   }
 
-  const getStatement = async (referenceCode: string) => {
+  /** The parsed statement plus the exact response bytes, for raw archiving. */
+  const getStatementWithRaw = async (referenceCode: string) => {
     for (let attempt = 1; attempt <= statementMaxAttempts; attempt += 1) {
       try {
-        const xml = await fetchXml(
+        const body = await fetchFlexBody(
           buildIbkrUrl({
             baseUrl,
             endpoint: 'GetStatement',
@@ -267,7 +297,7 @@ export const createIbkrFlexClient = ({
             },
           })
         )
-        const parsed = parseIbkrFlexXml(xml)
+        const parsed = parseIbkrFlexXml(utf8.decode(body))
         if (parsed.kind !== 'statement') {
           throw new ExternalInvestmentProviderError({
             provider: 'ibkr',
@@ -276,7 +306,7 @@ export const createIbkrFlexClient = ({
             retryable: true,
           })
         }
-        return parsed.statement
+        return { statement: parsed.statement, body }
       } catch (error) {
         if (
           error instanceof ExternalInvestmentProviderError &&
@@ -297,9 +327,13 @@ export const createIbkrFlexClient = ({
     })
   }
 
+  const getStatement = async (referenceCode: string) =>
+    (await getStatementWithRaw(referenceCode)).statement
+
   return {
     requestReport,
     getStatement,
+    getStatementWithRaw,
     async runQuery(queryId: string) {
       const referenceCode = await requestReport(queryId)
       return getStatement(referenceCode)
