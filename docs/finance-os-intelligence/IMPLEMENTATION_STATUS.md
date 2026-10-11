@@ -21,16 +21,16 @@
 | Lot | Scope | Status |
 |---|---|---|
 | 0 | Status journal, local test infrastructure | done |
-| 1 | Security: SSR credentials (`513e61f`), SSR security and cache headers (`b8c67f5`), token only on declared service routes (`00d2052`), admin reads never fall back to demo data and failed SSR queries are not serialized (`efe81b8`), Powens sync errors no longer log or persist SQL parameters (`2d058ea`) | done for the web/API boundary; remaining loaders (Coûts, IA, Chat, Mémoire, Social, Trading Lab) being moved to fail-soft prefetch by the web agent |
+| 1 | Security: SSR credentials (`513e61f`), SSR security and cache headers (`b8c67f5`), token only on declared service routes (`00d2052`), admin reads never fall back to demo data and failed SSR queries are not serialized (`efe81b8`, `43c2fce`), Powens sync errors no longer log SQL parameters (`2d058ea`), branch security review fixes: simulation double fill, chain fork, DB error logging, token cadence (`c46e10f`) | done; remaining: a global server-side rule never to serialize errored queries (objectifs, orchestration still prefetch strictly) |
 | 2 | Data protection: provider history exporters and raw archive sink (`1034a85`); backup with verified restore (`d470ec2`); register snapshots with raw files (`97f9f2e`) | done locally; production runs blocked |
 | 3 | Point-in-time ledger core (`e093e77`), decision layer (`d0646ed`), research/graph journal/simulation schemas (`70a3c24`), read paths (`2b6d062`), double-write from every sync and gap-filling backfill (`2d058ea`), owner instrument classification (`bb1a0cc`), rule re-verification (`526c9e0`) | done |
-| 4 | Temporal graph: bake-off, projection, state-change detector, exposure and provenance queries | bake-off running; projection pending |
-| 5 | Core engine (`54f02da`), tax engine (`bf58f37`, `2ffc4d3`), decision cycle, Flash, outbox, endpoints, demo (`3884200`), allocation guard (`bb1a0cc`), regulatory evaluation (`97f9f2e`), household profile and policy (`8de4987`), reconciliation with ledger trades (`79f1ea6`), worker scheduling and Discord relay (`933dd41`) | done |
-| 6 | Evaluation library (`5109659`), household-flow forecasts with pre-registered comparison and Performance view (`45c265b`) | done; evidence accrues monthly |
-| 7 | Investments page (`8a5b2e9`), monthly report API (`20c808e`); settings, classification and lab UI in progress (web agent) | in progress |
+| 4 | Temporal graph: household graph journal following each decision (`7fe27ee`); bake-off; projection into the chosen engine; exposure and provenance queries | journal done; bake-off running; projection pending |
+| 5 | Core engine (`54f02da`), tax engine (`bf58f37`, `2ffc4d3`), decision cycle, Flash, outbox, endpoints, demo (`3884200`), allocation guard (`bb1a0cc`), regulatory evaluation (`97f9f2e`), household profile and policy (`8de4987`), reconciliation with ledger trades (`79f1ea6`), worker scheduling and Discord relay (`933dd41`), daily journal integrity notice (`f2f54a5`), guarded LLM narrative (`59f41c8`) | done |
+| 6 | Evaluation library (`5109659`), household-flow forecasts with pre-registered comparison and Performance view (`45c265b`), counterfactuals do-nothing vs followed (`1d8049f`) | done; evidence accrues monthly |
+| 7 | Investments page (`8a5b2e9`), monthly report API (`20c808e`), settings and classification UI (`43c2fce`), E2E in demo (`5b3d08a`); Performance, report, lab, Flash and simulation pages in progress (web agent) | in progress |
 | 8 | Shadow research lab: hypotheses scored as forecasts, theses, discarded opportunities (`a67d456`) | done (API) |
 | 9 | Automation foundations, simulation only (`9469594`) | done |
-| 10 | Retirement of superseded components, documentation, operations guide, final report | pending |
+| 10 | Operations guide (`744fd74`); retirement of the legacy recommendation channels (investment action plan, legacy advisor recommendations, home badge, chat grounding, legacy decision journal) mapped and scheduled; knowledge/quant services after the graph projection; final report | in progress |
 
 ## Decisions taken during implementation
 
