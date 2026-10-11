@@ -427,4 +427,25 @@ describe.skipIf(!baseUrl)('decision cycle against PostgreSQL', () => {
     const again = await useCases.runDecisionCycle({ cadence: 'daily', requestId: 'req-rec-2' })
     expect(again.reconciled).toBe(0)
   })
+
+  it('raises a system notice when a stored decision no longer matches its hash', async () => {
+    // Tamper through the audited maintenance escape, as an attacker with database access could.
+    await client.sql.begin(async tx => {
+      await tx.unsafe("set local finance_os.allow_ledger_mutation = 'on'")
+      await tx.unsafe(
+        `update decision_episode set decision = jsonb_set(decision, '{headline,text}', '"forged"') where id = (select id from decision_episode order by recorded_at limit 1)`
+      )
+    })
+    clock = new Date(clock.getTime() + DAY)
+    await useCases.runDecisionCycle({ cadence: 'daily', requestId: 'req-integrity' })
+    await useCases.runDecisionCycle({ cadence: 'daily', requestId: 'req-integrity-2' })
+    const notices = await client.sql<{ channel: string; payload: { text: string } }[]>`
+      select channel, payload from notification_outbox where channel = 'discord_system'
+    `
+    expect(notices).toHaveLength(1)
+    expect(notices[0]?.payload.text).toContain('anomalie')
+    expect(notices[0]?.payload.text).not.toMatch(/\d\s?€|forged/)
+    const history = await useCases.listDecisionEpisodes({ limit: 5 })
+    expect(history.chain.verified).toBe(false)
+  })
 })

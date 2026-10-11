@@ -225,12 +225,32 @@ export const createIntelligenceUseCases = (deps: IntelligenceUseCasesDeps) => {
     return matches.length
   }
 
+  /**
+   * Once a day, the whole decision journal is re-hashed; a broken link or an
+   * altered episode raises a system notice (no amount, no name).
+   */
+  const checkJournalIntegrity = async (now: Date) => {
+    const day = now.toISOString().slice(0, 10)
+    const chain = await deps.decision.verifyEpisodeChain()
+    if (chain.problems.length === 0) return 0
+    await deps.decision.enqueueNotification({
+      channel: 'discord_system',
+      privacyLevel: 'P1',
+      idempotencyKey: `system:journal-integrity:${day}`,
+      payload: {
+        text: `[SYSTÈME] Journal des décisions : ${chain.problems.length} anomalie${chain.problems.length > 1 ? 's' : ''} détectée${chain.problems.length > 1 ? 's' : ''} sur ${chain.checked} épisodes (chaînage des empreintes). Vérifiez l’historique dans Finance-OS.`,
+      },
+    })
+    return chain.problems.length
+  }
+
   const runDecisionCycle = async (input: {
     cadence: DecisionCadence
     requestId: string
   }): Promise<DecisionCycleResult> => {
     const now = deps.now()
     const reconciled = await reconcileRecentRecommendations(now)
+    await checkJournalIntegrity(now)
     const decisionInput = await buildDecisionInput(deps, {
       asOf: now,
       knownAt: now,
