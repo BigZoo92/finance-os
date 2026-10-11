@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { writeFile } from 'node:fs/promises'
 import { createServer, type Server } from 'node:http'
 import { createDbClient, schema } from '@finance-os/db'
+import { createLedgerRepository } from '@finance-os/db/ledger'
 import {
   EXTERNAL_INVESTMENTS_JOB_QUEUE_KEY,
   parseExternalInvestmentsJob,
@@ -35,12 +36,15 @@ import {
 import { env } from './env'
 import { createExternalInvestmentsSyncWorker } from './external-investments-sync'
 import { buildWorkerFeatureFlagsAudit } from './feature-flags-audit'
+import { mapPowensSync, type PowensLedgerTransactionRow } from './ledger/powens'
+import { createLedgerWriter } from './ledger/writer'
 import {
   startDashboardMarketsScheduler,
   triggerDashboardMarketsRefresh,
 } from './market-refresh-scheduler'
 import { startDashboardNewsScheduler, triggerDashboardNewsIngest } from './news-ingest-scheduler'
 import { logWorkerEvent } from './observability/logger'
+import { toSafeErrorMessage } from './observability/safe-error-message'
 import { startPostMortemScheduler, triggerAdvisorPostMortemRun } from './post-mortem-scheduler'
 import {
   collectNormalizedIbans,
@@ -82,6 +86,10 @@ const externalInvestmentsSyncWorker = createExternalInvestmentsSyncWorker({
   db: dbClient.db,
   redisClient: redisClient.client,
   env,
+  log: logWorkerEvent,
+})
+const ledgerWriter = createLedgerWriter({
+  ledger: createLedgerRepository(dbClient.db),
   log: logWorkerEvent,
 })
 
@@ -283,11 +291,6 @@ const toConnectionStatus = (error: unknown): 'error' | 'reconnect_required' => {
   }
 
   return 'error'
-}
-
-const toSafeErrorMessage = (error: unknown) => {
-  const raw = error instanceof Error ? error.message : String(error)
-  return raw.length > 2000 ? raw.slice(0, 2000) : raw
 }
 
 const toErrorFingerprint = (message: string) => {
@@ -891,6 +894,7 @@ const syncConnection = async (params: {
         provider: schema.powensConnection.provider,
         powensConnectionId: schema.powensConnection.powensConnectionId,
         providerConnectionId: schema.powensConnection.providerConnectionId,
+        providerInstitutionName: schema.powensConnection.providerInstitutionName,
         accessTokenEncrypted: schema.powensConnection.accessTokenEncrypted,
         lastSyncStatus: schema.powensConnection.lastSyncStatus,
         lastSyncReasonCode: schema.powensConnection.lastSyncReasonCode,
@@ -1013,6 +1017,8 @@ const syncConnection = async (params: {
     }
 
     const batchBuffer: TransactionInsert[] = []
+    // Every normalized transaction of this sync, for the ledger write after success.
+    const ledgerTransactions: PowensLedgerTransactionRow[] = []
     const rawImportBatchBuffer: ProviderRawImportInsert[] = []
     const bookingDatesByAccountId = new Map<string, string[]>()
     const transactionIntegrityObservations: Array<{
@@ -1033,6 +1039,7 @@ const syncConnection = async (params: {
         maxDate,
         limit: POWENS_TRANSACTION_PAGE_LIMIT,
       })
+      const transactionsFetchedAt = new Date()
 
       const fallbackCurrency = accountCurrencyById.get(account.powensAccountId) ?? 'EUR'
 
@@ -1081,6 +1088,7 @@ const syncConnection = async (params: {
         }
 
         batchBuffer.push(row)
+        ledgerTransactions.push({ ...row, availableAt: transactionsFetchedAt })
         const existingBookingDates = bookingDatesByAccountId.get(account.powensAccountId)
         if (existingBookingDates) {
           existingBookingDates.push(row.bookingDate)
@@ -1208,6 +1216,24 @@ const syncConnection = async (params: {
       transactionGapCount: transactionGaps.length,
       integrityIssueCount: integrityIssues.length,
     })
+
+    // Double write into the point-in-time ledger once the legacy writes have
+    // succeeded. Fail-soft: the writer catches and logs its own failures.
+    await ledgerWriter.ingest(
+      {
+        source: 'powens',
+        kind: 'powens.connection_sync',
+        ...(requestId ? { requestId } : {}),
+        logContext: { connectionId, syncId: runId },
+      },
+      () => [
+        mapPowensSync({
+          institution: connection.providerInstitutionName,
+          accounts: upsertedAccounts,
+          transactions: ledgerTransactions,
+        }),
+      ]
+    )
   } catch (error) {
     const failedAt = new Date()
     const failureStatus = toConnectionStatus(error)

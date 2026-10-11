@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto'
 import { type createDbClient, schema } from '@finance-os/db'
+import { createLedgerRepository } from '@finance-os/db/ledger'
 import type { getWorkerEnv } from '@finance-os/env'
 import {
   createBinanceUsdEurFxFetcher,
   createSnapshotFxFetcher,
   type ExternalInvestmentCredentialPayload,
+  type ExternalInvestmentNormalizedSnapshot,
   type ExternalInvestmentProvider,
   type ExternalInvestmentsJob,
   enrichBinanceValuations,
@@ -32,6 +34,9 @@ import {
 import { resolveExternalInvestmentServerConfig } from '@finance-os/external-investments/server-config'
 import { acquireRedisLock, type RedisLockClient } from '@finance-os/redis'
 import { eq, or } from 'drizzle-orm'
+import { mapBinanceSnapshot } from './ledger/binance'
+import { mapIbkrStatement, readIbkrStatementFacts } from './ledger/ibkr'
+import { createLedgerWriter } from './ledger/writer'
 
 type WorkerDb = ReturnType<typeof createDbClient>['db']
 type WorkerEnv = ReturnType<typeof getWorkerEnv>
@@ -52,6 +57,17 @@ type ExternalInvestmentEnvironmentRecord = {
 type WorkerLog = (
   event: Record<string, unknown> & { level: 'debug' | 'info' | 'warn' | 'error'; msg: string }
 ) => void
+/** What a successful sync persisted, kept for the ledger double write. */
+type LedgerSyncInput =
+  | {
+      provider: 'ibkr'
+      statements: Array<{
+        snapshot: ExternalInvestmentNormalizedSnapshot
+        statement: Record<string, unknown>
+        fetchedAt: Date
+      }>
+    }
+  | { provider: 'binance'; snapshot: ExternalInvestmentNormalizedSnapshot; fetchedAt: Date }
 
 const EXTERNAL_INVESTMENT_LOCK_TTL_SECONDS = 15 * 60
 const EXTERNAL_INVESTMENT_LOCK_PREFIX = 'external-investments:lock:connection:'
@@ -222,6 +238,27 @@ export const createExternalInvestmentsSyncWorker = ({
     staleAfterMinutes: env.EXTERNAL_INVESTMENTS_STALE_AFTER_MINUTES,
     providerConfigured: serverConfig.configured,
   })
+  const ledgerWriter = createLedgerWriter({ ledger: createLedgerRepository(db), log })
+
+  /** Double write into the point-in-time ledger; fail-soft, never throws. */
+  const writeLedger = (
+    input: LedgerSyncInput,
+    { connectionId, requestId }: { connectionId: number; requestId?: string }
+  ) =>
+    ledgerWriter.ingest(
+      {
+        source: input.provider,
+        kind: input.provider === 'ibkr' ? 'ibkr.flex_sync' : 'binance.spot_sync',
+        ...(requestId ? { requestId } : {}),
+        logContext: { connectionId },
+      },
+      () =>
+        input.provider === 'ibkr'
+          ? input.statements.map(({ snapshot, statement, fetchedAt }) =>
+              mapIbkrStatement({ snapshot, facts: readIbkrStatementFacts(statement), fetchedAt })
+            )
+          : [mapBinanceSnapshot({ snapshot: input.snapshot, fetchedAt: input.fetchedAt })]
+    )
 
   const acquireConnectionLock = (connectionId: number) =>
     acquireRedisLock({
@@ -302,10 +339,12 @@ export const createExternalInvestmentsSyncWorker = ({
      * to ingest.
      */
     let softSuccessCount = 0
+    const ledgerStatements: Extract<LedgerSyncInput, { provider: 'ibkr' }>['statements'] = []
 
     for (const queryId of payload.queryIds) {
       try {
         const statement = await client.runQuery(queryId)
+        const fetchedAt = new Date()
         let snapshot = normalizeIbkrFlexStatement({
           connectionId: String(connection.id),
           generatedAt,
@@ -347,6 +386,7 @@ export const createExternalInvestmentsSyncWorker = ({
         })
         rowCounts = aggregateCounts(rowCounts, counts)
         successCount += 1
+        ledgerStatements.push({ snapshot, statement, fetchedAt })
       } catch (error) {
         const code = toExternalInvestmentErrorCode(error)
         const soft = isSoftExternalInvestmentError(code)
@@ -398,6 +438,7 @@ export const createExternalInvestmentsSyncWorker = ({
     return {
       rowCounts,
       degradedReasons,
+      ledger: { provider: 'ibkr', statements: ledgerStatements } satisfies LedgerSyncInput,
     }
   }
 
@@ -521,6 +562,7 @@ export const createExternalInvestmentsSyncWorker = ({
       withdrawals,
       coins,
     })
+    const fetchedAt = new Date()
 
     let snapshot = baseSnapshot
     if (env.EXTERNAL_INVESTMENTS_BINANCE_VALUATION_ENABLED) {
@@ -564,25 +606,31 @@ export const createExternalInvestmentsSyncWorker = ({
       }
     }
 
+    const persistedSnapshot: ExternalInvestmentNormalizedSnapshot = {
+      ...snapshot,
+      degradedReasons: Array.from(new Set([...snapshot.degradedReasons, ...degradedReasons])),
+      warnings:
+        tradesResult.trades.length === 0
+          ? [
+              ...snapshot.warnings,
+              'Binance trade import found no valid pair history; cost basis remains unknown without supported trade history.',
+            ]
+          : snapshot.warnings,
+    }
     const rowCounts = await repository.upsertCanonicalSnapshot({
       connection,
-      snapshot: {
-        ...snapshot,
-        degradedReasons: Array.from(new Set([...snapshot.degradedReasons, ...degradedReasons])),
-        warnings:
-          tradesResult.trades.length === 0
-            ? [
-                ...snapshot.warnings,
-                'Binance trade import found no valid pair history; cost basis remains unknown without supported trade history.',
-              ]
-            : snapshot.warnings,
-      },
+      snapshot: persistedSnapshot,
       ...(requestId ? { requestId } : {}),
     })
 
     return {
       rowCounts,
       degradedReasons: Array.from(new Set([...snapshot.degradedReasons, ...degradedReasons])),
+      ledger: {
+        provider: 'binance',
+        snapshot: persistedSnapshot,
+        fetchedAt,
+      } satisfies LedgerSyncInput,
     }
   }
 
@@ -759,6 +807,12 @@ export const createExternalInvestmentsSyncWorker = ({
         durationMs,
         rowCounts: result.rowCounts,
         degradedReasons,
+      })
+
+      // Once the legacy writes have succeeded; the lock still covers it.
+      await writeLedger(result.ledger, {
+        connectionId: connection.id,
+        ...(requestId ? { requestId } : {}),
       })
     } catch (error) {
       const failure = providerFailureStatus(error)
