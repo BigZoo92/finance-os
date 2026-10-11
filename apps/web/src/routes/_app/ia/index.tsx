@@ -1,6 +1,7 @@
+import type { InvestmentsDecisionView } from '@finance-os/api-contract/intelligence'
 import { css, cva } from '@finance-os/styled-system/css'
 import { styled } from '@finance-os/styled-system/jsx'
-import { Badge, Button, CurrencyAmount, Progress, Status } from '@finance-os/ui/components'
+import { Badge, Button, CurrencyAmount, Status } from '@finance-os/ui/components'
 import {
   ChevronDownPixelIcon,
   CogPixelIcon,
@@ -8,11 +9,16 @@ import {
   RefreshPixelIcon,
   RobotPixelIcon,
 } from '@finance-os/ui/icons/pixel'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { createFileRoute } from '@tanstack/react-router'
+import { type UseQueryResult, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { createFileRoute, Link } from '@tanstack/react-router'
 import { useState } from 'react'
 import { AdvisorProfileDrawer } from '@/components/advisor/advisor-profile-drawer'
 import { PageHeader } from '@/components/surfaces/page-header'
+import { UnavailableState } from '@/components/surfaces/unavailable-state'
+import {
+  isSupersededByDecisionSystem,
+  SUPERSEDED_HISTORY_LABEL,
+} from '@/features/advisor-superseded'
 import { getAiAdvisorUiFlags } from '@/features/ai-advisor-config'
 import { authMeQueryOptions } from '@/features/auth-query-options'
 import type { AuthMode } from '@/features/auth-types'
@@ -27,17 +33,14 @@ import {
   dashboardInvestmentStrategyQueryOptionsWithMode,
   dashboardQueryKeys,
 } from '@/features/dashboard-query-options'
-import type {
-  DashboardAdvisorDecisionKind,
-  DashboardInvestmentActionPlan,
-} from '@/features/dashboard-types'
+import type { DashboardAdvisorDecisionKind } from '@/features/dashboard-types'
 import {
-  type AdvisorAllocationComparison,
-  type AdvisorPlanRow,
-  advisorAllocationComparison,
-  advisorFlashState,
-  advisorPlanRows,
-} from '@/features/investment-strategy-view-model'
+  openActionRecommendations,
+  openActionsLabel,
+} from '@/features/intelligence/decision-summary'
+import { VERDICT_VIEW } from '@/features/intelligence/labels'
+import { decisionViewQueryOptions } from '@/features/intelligence/query-options'
+import { type AdvisorPlanRow, advisorPlanRows } from '@/features/investment-strategy-view-model'
 import { prefetchPanelQuery } from '@/features/route-prefetch'
 import { formatDateTime } from '@/lib/format'
 import { pushToast } from '@/lib/toast-store'
@@ -53,12 +56,11 @@ export const Route = createFileRoute('/_app/ia/')({
     const visible = flags.enabled && (!flags.adminOnly || mode === 'admin')
     if (!visible) return
 
-    // The page shows its own unavailable state; a failure never reaches the SSR payload.
+    // The page shows its own unavailable state; a failure never reaches the SSR payload. The
+    // current decision leads; the legacy plan is read only as history (or, API rollback switch
+    // on, as the legacy channel).
     await Promise.all([
-      prefetchPanelQuery(
-        context.queryClient,
-        dashboardInvestmentStrategyQueryOptionsWithMode({ mode })
-      ),
+      prefetchPanelQuery(context.queryClient, decisionViewQueryOptions({ mode })),
       prefetchPanelQuery(
         context.queryClient,
         dashboardInvestmentPlanLatestQueryOptionsWithMode({ mode })
@@ -80,14 +82,6 @@ const formatPercent = (value: number | null) =>
     ? 'Indisponible'
     : `${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 }).format(value)} %`
 
-const bucketProgressTone = (
-  bucket: AdvisorAllocationComparison['rows'][number]['bucket']
-): 'brand' | 'positive' | 'warning' => {
-  if (bucket === 'core') return 'brand'
-  if (bucket === 'growth') return 'positive'
-  return 'warning'
-}
-
 const eyebrow = css({
   fontFamily: 'mono',
   fontSize: '10px',
@@ -96,32 +90,25 @@ const eyebrow = css({
   color: 'muted.foreground',
 })
 
-const titleRow = css({
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'space-between',
-  gap: '3',
-})
-
 const mutedText = css({ textStyle: 'sm', color: 'muted.foreground' })
 
 const mutedIcon = css({ color: 'muted.foreground' })
 
-const planTotalRow = css({
-  display: 'flex',
+const decisionLink = css({
+  display: 'inline-flex',
+  minH: '11',
   alignItems: 'center',
-  justifyContent: 'space-between',
-  borderTopWidth: '1px',
-  borderColor: 'border/70',
-  pt: '4',
-  fontFamily: 'mono',
-  fontSize: '11px',
-  textTransform: 'uppercase',
-  letterSpacing: '0.14em',
-  color: 'muted.foreground',
+  rounded: 'control',
+  textStyle: 'sm',
+  color: 'primary',
+  textUnderlineOffset: '4px',
+  outlineStyle: 'none',
+  _hover: { textDecorationLine: 'underline' },
+  _focusVisible: { boxShadow: '0 0 0 2px color-mix(in srgb, {colors.ring} 70%, transparent)' },
+  sm: { minH: '0' },
 })
 
-const journalSummary = css({
+const historySummary = css({
   display: 'flex',
   minH: '11',
   cursor: 'pointer',
@@ -137,7 +124,7 @@ const journalSummary = css({
 })
 
 // The chevron follows the open state of its `<details>` group.
-const journalChevron = css({
+const historyChevron = css({
   color: 'muted.foreground',
   transitionProperty: 'transform, translate, scale, rotate',
   transitionDuration: '150ms',
@@ -280,8 +267,18 @@ function AdvisorPage() {
   const advisorVisible = flags.enabled && (!flags.adminOnly || isAdmin)
   const modeOptions = advisorVisible && mode ? { mode } : {}
 
-  const strategyQuery = useQuery(dashboardInvestmentStrategyQueryOptionsWithMode(modeOptions))
+  // Current recommendations: the stored decision episode, the same read as /investissements.
+  const decisionQuery = useQuery(
+    decisionViewQueryOptions({ mode: advisorVisible ? mode : undefined })
+  )
   const planQuery = useQuery(dashboardInvestmentPlanLatestQueryOptionsWithMode(modeOptions))
+  // The legacy controls (profile, plan refresh) exist only while the API still serves the legacy
+  // plan as live, its rollback switch on. A pending or failed read counts as retired.
+  const legacyLive = planQuery.data !== undefined && planQuery.data.superseded !== true
+  const strategyQuery = useQuery({
+    ...dashboardInvestmentStrategyQueryOptionsWithMode(modeOptions),
+    enabled: legacyLive && mode !== undefined,
+  })
   const journalQuery = useQuery(
     dashboardAdvisorJournalQueryOptionsWithMode({
       ...modeOptions,
@@ -306,7 +303,15 @@ function AdvisorPage() {
         tone: 'success',
       })
     },
-    onError: () => {
+    onError: async error => {
+      // The API retired the plan meanwhile: the notice says where recommendations are read, and
+      // the plan is read again so it turns into history.
+      if (isSupersededByDecisionSystem(error)) {
+        await queryClient.invalidateQueries({
+          queryKey: dashboardQueryKeys.investmentPlanLatest(),
+        })
+        return
+      }
       pushToast({
         title: 'Actualisation impossible',
         description: 'Le plan actuel reste affiché sans modification.',
@@ -314,6 +319,7 @@ function AdvisorPage() {
       })
     },
   })
+  const planSuperseded = isSupersededByDecisionSystem(generatePlanMutation.error)
 
   const updateProfileMutation = useMutation({
     mutationFn: putDashboardInvestmentStrategy,
@@ -365,16 +371,9 @@ function AdvisorPage() {
     )
   }
 
-  const strategyResponse = strategyQuery.data
-  const strategy = strategyResponse?.strategy ?? null
-  const buckets = strategyResponse?.buckets ?? []
-  const planResponse = planQuery.data
-  const plan = planResponse?.plan ?? null
+  const plan = planQuery.data?.plan ?? null
   const rows = advisorPlanRows(plan)
-  const allocation = advisorAllocationComparison({ buckets, plan })
-  const flash = advisorFlashState()
-  const isLoading = strategyQuery.isPending || planQuery.isPending
-  const hasError = strategyQuery.isError || planQuery.isError
+  const canRefreshPlan = isAdmin && legacyLive && !planSuperseded
 
   return (
     <styled.div spaceY="7">
@@ -382,263 +381,242 @@ function AdvisorPage() {
         icon={<RobotPixelIcon size={13} />}
         eyebrow="IA"
         title="Advisor"
-        status={
-          <styled.div display="flex" flexWrap="wrap" alignItems="center" columnGap="4" rowGap="2">
-            <PlanStatus plan={plan} isLoading={isLoading} />
+        {...(isDemo ? { status: <Badge variant="warning">Démo déterministe</Badge> } : {})}
+        {...(legacyLive
+          ? {
+              actions: (
+                <Button
+                  type="button"
+                  variant="outline"
+                  minH="11"
+                  w="full"
+                  sm={{ minH: '9', w: 'auto' }}
+                  onClick={() => setProfileOpen(true)}
+                >
+                  <CogPixelIcon size={14} aria-hidden="true" />
+                  Profil
+                </Button>
+              ),
+            }
+          : {})}
+      />
+
+      <CurrentDecision query={decisionQuery} />
+
+      <styled.section spaceY="2" aria-labelledby="advisor-history-title">
+        <h2 id="advisor-history-title" className={eyebrow}>
+          {legacyLive ? 'Ancien canal de recommandations' : SUPERSEDED_HISTORY_LABEL}
+        </h2>
+        {planSuperseded ? <SupersededNotice /> : null}
+
+        <styled.details
+          data-group="disclosure"
+          borderBottomWidth="1px"
+          borderColor="border/60"
+          pb="4"
+        >
+          <summary className={historySummary}>
+            <RobotPixelIcon size={15} aria-hidden="true" className={mutedIcon} />
+            <styled.span flex="1">Plan d’investissement</styled.span>
             {plan?.generatedAt ? (
-              <styled.span fontFamily="mono" fontSize="11px" color="muted.foreground">
-                Mis à jour {formatDateTime(plan.generatedAt)}
-              </styled.span>
+              <styled.time
+                dateTime={plan.generatedAt}
+                fontFamily="mono"
+                fontSize="11px"
+                color="muted.foreground"
+              >
+                {formatDateTime(plan.generatedAt)}
+              </styled.time>
             ) : null}
-            {isDemo ? <Badge variant="warning">Démo déterministe</Badge> : null}
-          </styled.div>
-        }
-        actions={
-          <styled.div display="flex" w="full" gap="2" sm={{ w: 'auto' }}>
-            <Button
-              type="button"
-              variant="outline"
-              minH="11"
-              flex="1"
-              sm={{ minH: '9', flex: 'none' }}
-              onClick={() => setProfileOpen(true)}
-            >
-              <CogPixelIcon size={14} aria-hidden="true" />
-              Profil
-            </Button>
-            {isAdmin ? (
+            <ChevronDownPixelIcon size={14} aria-hidden="true" className={historyChevron} />
+          </summary>
+          <styled.div mt="2" pl="7">
+            {planQuery.isPending ? (
+              <PlanRowsLoading />
+            ) : planQuery.data === undefined ? (
+              <p className={mutedText}>Plan momentanément indisponible.</p>
+            ) : plan === null ? (
+              <p className={mutedText}>Aucun plan enregistré.</p>
+            ) : rows.length === 0 ? (
+              <p className={mutedText}>Aucune action dans ce plan.</p>
+            ) : (
+              <div>
+                {rows.map(row => (
+                  <AdvisorActionRow
+                    key={row.key}
+                    row={row}
+                    expanded={expandedRow === row.key}
+                    onToggle={() =>
+                      setExpandedRow(current => (current === row.key ? null : row.key))
+                    }
+                  />
+                ))}
+              </div>
+            )}
+            {canRefreshPlan ? (
               <Button
                 type="button"
                 variant="outline"
+                mt="4"
                 minH="11"
-                flex="1"
-                sm={{ minH: '9', flex: 'none' }}
+                sm={{ minH: '9' }}
                 onClick={() => generatePlanMutation.mutate()}
                 disabled={generatePlanMutation.isPending}
               >
                 <RefreshPixelIcon size={14} aria-hidden="true" />
-                {generatePlanMutation.isPending ? 'Calcul en cours' : 'Actualiser le plan'}
+                {generatePlanMutation.isPending ? 'Calcul en cours' : 'Actualiser l’ancien plan'}
               </Button>
             ) : null}
           </styled.div>
-        }
-      />
+        </styled.details>
 
-      {hasError ? (
-        <styled.output display="block" borderLeftWidth="2px" borderColor="warning" pl="3">
-          <Status tone="attention" label="Certaines données sont momentanément indisponibles" />
-        </styled.output>
-      ) : null}
-
-      <styled.section
-        display="grid"
-        borderYWidth="1px"
-        borderColor="border/70"
-        lg={{ gridTemplateColumns: 'minmax(0, 1.55fr) minmax(320px, 0.85fr)' }}
-        aria-labelledby="current-investment-plan"
-      >
-        <styled.div minW="0" py="7" lg={{ pr: '12' }}>
-          <styled.div
-            display="flex"
-            flexWrap="wrap"
-            alignItems="flex-end"
-            justifyContent="space-between"
-            gap="4"
-          >
-            <div>
-              <p className={eyebrow}>Plan d’investissement actuel</p>
-              <styled.h2
-                id="current-investment-plan"
-                mt="3"
-                display="flex"
-                flexWrap="wrap"
-                alignItems="baseline"
-                columnGap="3"
-                rowGap="1"
-              >
-                <CurrencyAmount
-                  value={allocation.plan.value}
-                  currency={allocation.plan.currency}
-                  decimals={0}
-                  unavailableLabel="Montant indisponible"
-                  textStyle="3xl"
-                  fontWeight="medium"
-                  sm={{ textStyle: '4xl' }}
-                />
-                {allocation.plan.value !== null ? (
-                  <styled.span
-                    fontFamily="mono"
-                    textStyle="sm"
-                    fontWeight="normal"
-                    color="muted.foreground"
-                    sm={{ textStyle: 'md' }}
-                  >
-                    à orienter
-                  </styled.span>
-                ) : null}
-              </styled.h2>
-              {allocation.plan.reason === 'mixed_currency' ? (
-                <styled.p mt="2" textStyle="xs" color="warning">
-                  Le total n’est pas affiché car plusieurs devises sont présentes.
-                </styled.p>
-              ) : null}
-            </div>
-            {plan ? (
-              <Badge variant={plan.dataQualityStatus === 'ready' ? 'positive' : 'warning'}>
-                {plan.dataQualityStatus === 'ready' ? 'Plan disponible' : 'Plan partiel'}
-              </Badge>
-            ) : null}
-          </styled.div>
-
-          <styled.div mt="7" borderTopWidth="1px" borderColor="border/70">
-            {isLoading ? (
-              <PlanRowsLoading />
-            ) : plan === null ? (
-              <EmptyPlan isAdmin={isAdmin} onGenerate={() => generatePlanMutation.mutate()} />
-            ) : rows.length === 0 ? (
-              <styled.p py="8" textStyle="sm" color="muted.foreground">
-                Aucune action n’est définie dans le plan actuel.
-              </styled.p>
+        <styled.details
+          data-group="disclosure"
+          borderBottomWidth="1px"
+          borderColor="border/60"
+          pb="4"
+        >
+          <summary className={historySummary}>
+            <NotebookPixelIcon size={15} aria-hidden="true" className={mutedIcon} />
+            <styled.span flex="1">Journal de décisions</styled.span>
+            <styled.span fontFamily="mono" fontSize="11px" color="muted.foreground">
+              {journalQuery.data?.items.length ?? 0}
+            </styled.span>
+            <ChevronDownPixelIcon size={14} aria-hidden="true" className={historyChevron} />
+          </summary>
+          <styled.div mt="3" spaceY="2" pl="7">
+            <p className={mutedText}>
+              Les réponses aux recommandations en cours s’enregistrent dans Investissements.
+            </p>
+            <Link to="/investissements" className={decisionLink}>
+              Répondre dans Investissements
+            </Link>
+            {journalQuery.isPending ? (
+              <p className={mutedText}>Chargement du journal…</p>
+            ) : journalQuery.isError ? (
+              <p className={mutedText}>Journal momentanément indisponible.</p>
+            ) : (journalQuery.data?.items.length ?? 0) === 0 ? (
+              <p className={mutedText}>Aucune décision enregistrée.</p>
             ) : (
-              rows.map(row => (
-                <AdvisorActionRow
-                  key={row.key}
-                  row={row}
-                  expanded={expandedRow === row.key}
-                  onToggle={() => setExpandedRow(current => (current === row.key ? null : row.key))}
-                />
+              journalQuery.data?.items.map(entry => (
+                <article key={entry.id} className={journalEntry}>
+                  <div>
+                    <styled.p textStyle="sm" color="foreground">
+                      {DECISION_LABEL[entry.decision]}
+                    </styled.p>
+                    {entry.freeNote ? (
+                      <styled.p mt="0.5" lineClamp="2" textStyle="xs" color="muted.foreground">
+                        {entry.freeNote}
+                      </styled.p>
+                    ) : null}
+                  </div>
+                  <styled.time
+                    dateTime={entry.decidedAt}
+                    flexShrink="0"
+                    fontFamily="mono"
+                    fontSize="10px"
+                    color="muted.foreground"
+                  >
+                    {formatDateTime(entry.decidedAt)}
+                  </styled.time>
+                </article>
               ))
             )}
           </styled.div>
-
-          {rows.length > 0 ? (
-            <div className={planTotalRow}>
-              <span>Total du plan</span>
-              <CurrencyAmount
-                value={allocation.plan.value}
-                currency={allocation.plan.currency}
-                decimals={0}
-                unavailable="dash"
-                textStyle="sm"
-                color="foreground"
-              />
-            </div>
-          ) : null}
-        </styled.div>
-
-        <styled.div
-          borderTopWidth="1px"
-          borderColor="border/70"
-          py="7"
-          lg={{ borderLeftWidth: '1px', borderTopWidth: '0', pl: '10' }}
-        >
-          <AllocationComparison comparison={allocation} />
-          <styled.section
-            mt="7"
-            borderTopWidth="1px"
-            borderColor="border/70"
-            pt="6"
-            aria-labelledby="flash-title"
-          >
-            <div className={titleRow}>
-              <h2 id="flash-title" className={eyebrow}>
-                Flash
-              </h2>
-              <styled.span aria-hidden="true" boxSize="1" rounded="full" bg="muted.foreground/45" />
-            </div>
-            {!flash.supported ? (
-              <styled.p mt="3" textStyle="sm" lineHeight="relaxed" color="muted.foreground">
-                {flash.message}
-              </styled.p>
-            ) : null}
-          </styled.section>
-        </styled.div>
+        </styled.details>
       </styled.section>
-
-      <styled.details
-        data-group="disclosure"
-        borderBottomWidth="1px"
-        borderColor="border/60"
-        pb="6"
-      >
-        <summary className={journalSummary}>
-          <NotebookPixelIcon size={15} aria-hidden="true" className={mutedIcon} />
-          <span>Journal de décisions</span>
-          <styled.span ml="auto" fontFamily="mono" fontSize="11px" color="muted.foreground">
-            {journalQuery.data?.items.length ?? 0}
-          </styled.span>
-          <ChevronDownPixelIcon size={14} aria-hidden="true" className={journalChevron} />
-        </summary>
-        <styled.div mt="3" spaceY="2" pl="7">
-          {journalQuery.isPending ? (
-            <p className={mutedText}>Chargement du journal…</p>
-          ) : journalQuery.isError ? (
-            <p className={mutedText}>Journal momentanément indisponible.</p>
-          ) : (journalQuery.data?.items.length ?? 0) === 0 ? (
-            <p className={mutedText}>Aucune décision enregistrée.</p>
-          ) : (
-            journalQuery.data?.items.map(entry => (
-              <article key={entry.id} className={journalEntry}>
-                <div>
-                  <styled.p textStyle="sm" color="foreground">
-                    {DECISION_LABEL[entry.decision]}
-                  </styled.p>
-                  {entry.freeNote ? (
-                    <styled.p mt="0.5" lineClamp="2" textStyle="xs" color="muted.foreground">
-                      {entry.freeNote}
-                    </styled.p>
-                  ) : null}
-                </div>
-                <styled.time
-                  dateTime={entry.decidedAt}
-                  flexShrink="0"
-                  fontFamily="mono"
-                  fontSize="10px"
-                  color="muted.foreground"
-                >
-                  {formatDateTime(entry.decidedAt)}
-                </styled.time>
-              </article>
-            ))
-          )}
-        </styled.div>
-      </styled.details>
 
       <styled.p maxW="3xl" textStyle="xs" lineHeight="relaxed" color="muted.foreground">
         Finance-OS prépare des recommandations. Il ne passe aucun ordre et ne transfère aucun fonds.
         Toute décision reste soumise à votre validation.
       </styled.p>
 
-      <AdvisorProfileDrawer
-        open={profileOpen}
-        onOpenChange={setProfileOpen}
-        profile={strategy}
-        buckets={buckets}
-        isAdmin={isAdmin}
-        isPending={updateProfileMutation.isPending}
-        mutationError={updateProfileMutation.isError}
-        onSubmit={input => updateProfileMutation.mutate(input)}
-      />
+      {legacyLive ? (
+        <AdvisorProfileDrawer
+          open={profileOpen}
+          onOpenChange={setProfileOpen}
+          profile={strategyQuery.data?.strategy ?? null}
+          buckets={strategyQuery.data?.buckets ?? []}
+          isAdmin={isAdmin}
+          isPending={updateProfileMutation.isPending}
+          mutationError={updateProfileMutation.isError}
+          onSubmit={input => updateProfileMutation.mutate(input)}
+        />
+      ) : null}
     </styled.div>
   )
 }
 
-function PlanStatus({
-  plan,
-  isLoading,
-}: {
-  plan: DashboardInvestmentActionPlan | null
-  isLoading: boolean
-}) {
-  if (isLoading) return <Status tone="progress" label="Chargement du plan" />
-  if (!plan) return <Status tone="neutral" label="Aucun plan actuel" />
-  if (plan.dataQualityStatus === 'ready') {
-    return <Status tone="positive" label="Plan actuel disponible" />
-  }
-  if (plan.dataQualityStatus === 'degraded') {
-    return <Status tone="attention" label="Plan actuel partiel" />
-  }
-  return <Status tone="attention" label="Données insuffisantes" />
+/** The current decision, read from the decision system: the only source of recommendations. */
+function CurrentDecision({ query }: { query: UseQueryResult<InvestmentsDecisionView> }) {
+  const view = query.data
+  const openCount = view ? openActionRecommendations(view).length : 0
+
+  return (
+    <styled.section
+      borderYWidth="1px"
+      borderColor="border/70"
+      py="7"
+      aria-labelledby="current-decision-title"
+    >
+      <h2 id="current-decision-title" className={eyebrow}>
+        Recommandations en cours
+      </h2>
+      <styled.div mt="4">
+        {view === undefined ? (
+          query.isError ? (
+            <UnavailableState label="Décision indisponible" onRetry={() => void query.refetch()} />
+          ) : (
+            <Status tone="progress" label="Chargement de la décision" />
+          )
+        ) : view.status === 'no_episode' ? (
+          <styled.p textStyle="md" fontWeight="medium">
+            Aucune décision calculée
+          </styled.p>
+        ) : (
+          <>
+            <Status
+              tone={VERDICT_VIEW[view.headline.verdict].tone}
+              label={VERDICT_VIEW[view.headline.verdict].label}
+            />
+            <styled.p mt="3" maxW="3xl" textStyle="lg" fontWeight="medium" lineHeight="snug">
+              {view.headline.text}
+            </styled.p>
+            <styled.div mt="3">
+              <Status
+                tone={openCount > 0 ? 'attention' : 'neutral'}
+                label={openActionsLabel(openCount)}
+              />
+            </styled.div>
+          </>
+        )}
+      </styled.div>
+      <styled.p mt="5" maxW="xl" textStyle="sm" lineHeight="relaxed" color="muted.foreground">
+        Le système de décision est la seule source des recommandations. Vos réponses s’y
+        enregistrent.
+      </styled.p>
+      <styled.div mt="4">
+        <Button asChild variant="outline" minH="11" sm={{ minH: '9' }}>
+          <Link to="/investissements">Ouvrir la décision</Link>
+        </Button>
+      </styled.div>
+    </styled.section>
+  )
+}
+
+/** The API answered 410: the legacy plan is retired, nothing failed. */
+function SupersededNotice() {
+  return (
+    <styled.div role="status" borderLeftWidth="2px" borderColor="border" pl="3" py="1">
+      <Status tone="neutral" label="Plan remplacé par le système de décision" />
+      <styled.p mt="1" textStyle="sm" color="muted.foreground">
+        Les recommandations en cours se lisent dans Investissements.
+      </styled.p>
+      <Link to="/investissements" className={decisionLink}>
+        Ouvrir la décision
+      </Link>
+    </styled.div>
+  )
 }
 
 function AdvisorActionRow({
@@ -743,70 +721,6 @@ function AdvisorActionRow({
         </div>
       ) : null}
     </article>
-  )
-}
-
-function AllocationComparison({ comparison }: { comparison: AdvisorAllocationComparison }) {
-  return (
-    <section aria-labelledby="allocation-comparison-title">
-      <div className={titleRow}>
-        <h2 id="allocation-comparison-title" className={eyebrow}>
-          Cible et plan actuel
-        </h2>
-        <Status
-          tone={comparison.targetIsValid ? 'positive' : 'attention'}
-          label={comparison.targetIsValid ? 'Cible complète' : 'Cible à vérifier'}
-        />
-      </div>
-      <styled.div mt="5" spaceY="5">
-        {comparison.rows.map(row => (
-          <div key={row.bucket}>
-            <styled.div
-              mb="2"
-              display="flex"
-              alignItems="baseline"
-              justifyContent="space-between"
-              gap="3"
-            >
-              <styled.p textStyle="xs" fontWeight="medium" color="foreground">
-                {row.label}
-              </styled.p>
-              <styled.p fontFamily="mono" fontSize="10px" color="muted.foreground">
-                cible {formatPercent(row.targetPct)}, plan {formatPercent(row.planPct)}
-              </styled.p>
-            </styled.div>
-            <Progress
-              value={row.planPct}
-              tone={bucketProgressTone(row.bucket)}
-              label={`${row.label}, part du plan actuel`}
-            />
-          </div>
-        ))}
-      </styled.div>
-      <styled.p mt="4" fontSize="11px" lineHeight="relaxed" color="muted.foreground">
-        La cible décrit le profil long terme. Le plan montre uniquement l’orientation proposée
-        maintenant.
-      </styled.p>
-    </section>
-  )
-}
-
-function EmptyPlan({ isAdmin, onGenerate }: { isAdmin: boolean; onGenerate: () => void }) {
-  return (
-    <styled.div py="8">
-      <styled.p textStyle="sm" fontWeight="medium" color="foreground">
-        Aucun plan d’investissement actuel
-      </styled.p>
-      <styled.p mt="1" maxW="lg" textStyle="sm" lineHeight="relaxed" color="muted.foreground">
-        Finance-OS n’affiche pas de recommandation chiffrée tant qu’aucun plan réel n’est
-        disponible.
-      </styled.p>
-      {isAdmin ? (
-        <Button type="button" variant="outline" mt="4" minH="11" onClick={onGenerate}>
-          Calculer un plan
-        </Button>
-      ) : null}
-    </styled.div>
   )
 }
 

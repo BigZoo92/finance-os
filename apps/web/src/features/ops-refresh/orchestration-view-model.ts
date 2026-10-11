@@ -12,9 +12,11 @@ export type OrchestrationHumanState =
   | 'attention'
   | 'failure'
   | 'unavailable'
+  | 'superseded'
 export type OrchestrationPrimaryAction =
   | { kind: 'run'; label: 'Lancer' | 'Relancer'; jobId: string }
   | { kind: 'navigate'; label: 'Gérer'; to: '/integrations' }
+  | { kind: 'navigate'; label: 'Voir la décision'; to: '/investissements' }
   | { kind: 'details'; label: 'Détails' }
   | { kind: 'none'; label: null }
 
@@ -92,7 +94,25 @@ const KNOWN_GROUPS: KnownGroup[] = [
   { id: 'advisor-context', label: 'Advisor', group: 'Calcul', memberIds: ['advisor-context'] },
 ]
 
-export const describeOrchestrationStatus = (status: RefreshJobStatus | null, enabled: boolean) => {
+/**
+ * A legacy recommendation job (action plan, Advisor) retired by the API: it is skipped with
+ * reason `superseded` because the decision system computes the recommendations. Not a failure.
+ */
+export const isSupersededJobResult = (result: Pick<RefreshJobRunResponse, 'status' | 'details'>) =>
+  result.status === 'skipped' && result.details?.reason === 'superseded'
+
+export const describeOrchestrationStatus = (
+  status: RefreshJobStatus | null,
+  enabled: boolean,
+  details?: RefreshJobRunResponse['details']
+) => {
+  if (status !== null && isSupersededJobResult({ status, details: details ?? null })) {
+    return {
+      state: 'superseded' as const,
+      label: 'Remplacé',
+      detail: 'Remplacé par le système de décision.',
+    }
+  }
   if (!enabled || status === 'disabled' || status === 'skipped_disabled') {
     return {
       state: 'unavailable' as const,
@@ -186,9 +206,16 @@ export const createOrchestrationJobs = ({
       currentResult && group.memberIds.includes(currentResult.jobId)
         ? currentResult
         : (history[0] ?? null)
-    const described = describeOrchestrationStatus(current?.status ?? null, enabled)
+    const described = describeOrchestrationStatus(
+      current?.status ?? null,
+      enabled,
+      current?.details ?? null
+    )
     let action: OrchestrationPrimaryAction = { kind: 'none', label: null }
-    if (isAdmin && group.actionOwner === 'integrations') {
+    if (described.state === 'superseded') {
+      // Running it again would only skip again: the recommendations live in the decision.
+      action = { kind: 'navigate', label: 'Voir la décision', to: '/investissements' }
+    } else if (isAdmin && group.actionOwner === 'integrations') {
       action = { kind: 'navigate', label: 'Gérer', to: '/integrations' }
     } else if (group.actionOwner === 'details') {
       action = isAdmin ? { kind: 'details', label: 'Détails' } : { kind: 'none', label: null }

@@ -1,6 +1,12 @@
+import { QueryClient } from '@tanstack/react-query'
 import { describe, expect, it } from 'vitest'
 import { OPS_CAPABILITY_DECISIONS } from './capability-decisions'
-import { createOrchestrationJobs, formatOpsDuration } from './orchestration-view-model'
+import {
+  createOrchestrationJobs,
+  describeOrchestrationStatus,
+  formatOpsDuration,
+} from './orchestration-view-model'
+import { opsRefreshStatusQueryOptionsWithMode } from './query-options'
 import type { RefreshJobDefinition, RefreshJobRunResponse, RefreshStatusResponse } from './types'
 
 const job = (overrides: Partial<RefreshJobDefinition>): RefreshJobDefinition => ({
@@ -156,5 +162,72 @@ describe('orchestration view model', () => {
       'knowledge-enrichment-ensure',
       'derived-recompute-post',
     ])
+  })
+
+  describe('legacy recommendation jobs retired by the decision system', () => {
+    const superseded = (jobId: string) =>
+      result({
+        jobId,
+        status: 'skipped',
+        message:
+          'Superseded by the decision system: legacy recommendations are no longer generated.',
+        details: { reason: 'superseded', supersededBy: '/dashboard/intelligence/investments' },
+      })
+    const legacyJobs = [
+      job({ id: 'investment-action-plan', label: 'Plan action investissement', domain: 'advisor' }),
+      job({ id: 'advisor-context', label: 'AI advisor context', domain: 'advisor' }),
+    ]
+
+    it('shows a superseded skip as replaced, never as a failure or as ready to run', () => {
+      const models = createOrchestrationJobs({
+        status: status(legacyJobs, [
+          superseded('investment-action-plan'),
+          superseded('advisor-context'),
+        ]),
+        isAdmin: true,
+        busy: false,
+      })
+
+      expect(models.map(model => [model.id, model.state, model.stateLabel])).toEqual([
+        ['investment-action-plan', 'superseded', 'Remplacé'],
+        ['advisor-context', 'superseded', 'Remplacé'],
+      ])
+      for (const model of models) {
+        expect(model.detail).toBe('Remplacé par le système de décision.')
+        expect(model.action).toEqual({
+          kind: 'navigate',
+          label: 'Voir la décision',
+          to: '/investissements',
+        })
+      }
+    })
+
+    it('describes a superseded history row with its reason and keeps other skips ready', () => {
+      expect(describeOrchestrationStatus('skipped', true, { reason: 'superseded' }).label).toBe(
+        'Remplacé'
+      )
+      expect(describeOrchestrationStatus('skipped', true, null).label).toBe('Prêt')
+      expect(describeOrchestrationStatus('skipped', true).label).toBe('Prêt')
+    })
+
+    it('keeps the run action while the latest result is not a superseded skip', () => {
+      const model = createOrchestrationJobs({
+        status: status(legacyJobs.slice(0, 1), [result({ jobId: 'investment-action-plan' })]),
+        isAdmin: true,
+        busy: false,
+      })[0]
+      expect(model?.state).toBe('success')
+      expect(model?.action).toMatchObject({ kind: 'run', label: 'Lancer' })
+    })
+
+    it('does not list the retired jobs in the demo registry', async () => {
+      const demo = await new QueryClient().fetchQuery(
+        opsRefreshStatusQueryOptionsWithMode({ mode: 'demo' })
+      )
+      const ids = demo.jobs.map(item => item.id)
+      expect(ids).not.toContain('investment-action-plan')
+      expect(ids).not.toContain('advisor-context')
+      expect(ids).toContain('investment-learning-review')
+    })
   })
 })

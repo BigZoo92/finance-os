@@ -994,6 +994,10 @@ const DEMO_INVESTMENT_PLAN_LATEST = {
     notes: 'Mode demo: aucun historique reel.',
   },
   warnings: ['demo_fixture', 'priceable_and_eligible_required'],
+  // History only, as the API serves it: the decision system is the source of current
+  // recommendations.
+  superseded: true,
+  supersededBy: '/dashboard/intelligence/investments',
 } satisfies DashboardInvestmentPlanResponse
 
 export const getDemoDashboardInvestmentStrategy = (): DashboardInvestmentStrategyResponse =>

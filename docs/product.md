@@ -6,7 +6,7 @@ Finance-OS is an advisory, read-only personal cockpit. It organizes financial da
 
 | Area | Current role |
 |---|---|
-| Cockpit | Net worth, expense structure, alerts, commitments, and high-level status |
+| Cockpit | Net worth, expense structure, alerts, commitments, high-level status, and the open actions of the current decision |
 | Expenses | Transaction exploration, categorization, enrichment, recurring costs, budgets |
 | Assets | Asset/position views, valuation, external investment snapshots |
 | Investments | Decision first: verdict, actions per account, explanations, decision history and owner responses, then observed performance and positions; sub-pages for the monthly report, forecasting performance, Flash, simulated execution, and decision settings (household, policy, instrument classes) |
@@ -14,12 +14,12 @@ Finance-OS is an advisory, read-only personal cockpit. It organizes financial da
 | Radar | Monitored markets, deterministic market signals, dated events, and freshness around the D3 Signal Field. Radar observes and never recommends |
 | Social Intelligence | Source library: who Finance-OS listens to (identity, tags, light status). Source management is Admin-only |
 | Integrations | Powens connection lifecycle plus read-only IBKR/Binance status and provider-owned sync |
-| Advisor | Monthly investment plan, allocation guidance, risk framing, and investment profile |
-| Chat | Focused financial conversation with evidence, assumptions, caveats, and hypothetical simulations |
+| Advisor | Pointer to the current decision (verdict, open actions), with the legacy investment plan and decision journal kept read-only as history |
+| Chat | Focused conversation grounded on the latest decision episode, with citations that open the decision, caveats, and a deterministic-answer label |
 | Mémoire | Immersive temporal memory map for concepts, evidence, and relationships |
 | Coûts | Fixed infrastructure estimates plus measured Social/X and Advisor spend, with provenance and partial coverage |
 | Santé | Human provider health, freshness, valuation coverage, and actionable recovery links |
-| Orchestration | Manual job runs, operation progress, recent results, and Social/X maintenance tools |
+| Orchestration | Manual job runs, operation progress, recent results (retired legacy jobs shown as replaced, not failed), and Social/X maintenance tools |
 | Laboratoire | Falsifiable hypotheses with calibration, versioned theses, and the opportunity log; isolated from every decision |
 | Trading Lab | Research scenarios and backtests only |
 
@@ -30,6 +30,8 @@ Primary navigation follows the canonical Command Pixel route map: Cockpit, Argen
 Radar lives at `/radar` and Social Intelligence at `/social-intelligence`, a separate canonical screen of the Radar product area reached from Radar, the command palette, and the mobile Plus drawer; both are normal product destinations available in demo and admin. The legacy `/signaux`, `/signaux/marches`, `/marches`, and `/actualites` routes redirect permanently to `/radar`; `/signaux/social` and `/signaux/x-twitter` redirect to `/social-intelligence`.
 
 Investissements (`/investissements`) leads with the current decision episode read from `/dashboard/intelligence/investments`: verdict, capital, actions per account, general and withdrawn recommendations, open Flash items, rejected candidates, risk gate, data quality, and provenance. Doing nothing is shown as a full decision, not an empty page. The decision history lists the episodes with the journal integrity check; `?decision=<episodeId>` opens one past episode as recorded, and the other search params keep the positions filters. Observed performance and the positions table follow the decision, with the engine's self-evaluation (no demonstrated predictive skill). Both modes read the same API: the demo decision is computed by the engine on fictional data, never by web fixtures, and an admin read that comes back in demo mode is refused rather than shown. Recording an owner response (done, modified, not followed, seen) and running a manual cycle are Admin-only; demo hides both controls and says so.
+
+One source of recommendations: every surface reads the same stored decision episodes, and no web surface presents the retired legacy channels (investment action plan, daily advisor recommendations, legacy decision journal writes) as current. The cockpit counts the open recommendations of the current decision that ask the owner to act (from `/dashboard/intelligence/investments`, both modes) and links to Investissements; it never reads `/dashboard/advisor/recommendations`. Advisor (`/ia`) leads with the current decision (verdict, headline, open actions, link to Investissements) and shows the last stored plan and the legacy journal under "Historique (remplacé par le système de décision)", read-only. While the API marks the plan `superseded` (default), the page offers no plan refresh and no legacy profile editor. With the API rollback switch on, they come back inside the legacy section, and a `410 SUPERSEDED_BY_DECISION_SYSTEM` answer to a refresh says the plan is replaced and points to Investissements instead of an error. Owner answers are recorded only on the decision page. The chat cites the decision episode and its recommendations, each opening `/investissements?decision=<episodeId>`. An answer without a provider is labelled "Réponse déterministe", and simulations appear only when the API keeps some. Orchestration shows the `investment-action-plan` and `advisor-context` jobs skipped with reason `superseded` as "Remplacé", with a link to the decision instead of a run button. The demo registry no longer lists them.
 
 Réglages de décision (`/investissements/reglages`, in the decision sub-navigation, no separate navigation entry) shows what the engine needs from the owner, each value with what it changes in the decision: the household profile from `/dashboard/intelligence/settings` (essential spending sets the safety buffer, and liquidity actions abstain until it is declared), the investment policy (core targets and bands, single-line cap, crypto budget, minimum gain, rationale, satellite fixed at 0; the default policy is shown as not approved), and the held instruments from `/dashboard/intelligence/instruments`, unclassified lines first and flagged since the engine proposes no allocation while material value is unclassified. Admin declares a new household version, approves a policy, or classifies an instrument; every write is a new append-only version validated against the shared contract, refreshes the settings, instruments, and decision reads, and applies from the next decision cycle, which the page offers to run. Demo shows the API demo settings read-only with one explanatory line and never calls a write; a failed admin read shows an unavailable state with a retry, never demo values.
 
@@ -56,7 +58,7 @@ Compatibility routes remain deliberately small and permanent for existing bookma
 | Goals/budgets/commitments | PostgreSQL domain tables | deterministic domain fixtures |
 | Financial calculations | `packages/finance-engine` over normalized input | same engine or versioned expected fixtures |
 | Investment decisions | append-only decision episodes and owner responses | API demo computed by the same engine on fictional data |
-| Advisor narrative | audited provider run over deterministic bundle | deterministic Advisor fixtures |
+| Advisor chat | latest stored decision episode, model answer verified against it or deterministic answer | API demo decision episode, deterministic answer |
 | Knowledge graph | internal derived service | deterministic graph fixtures |
 
 ## Never allowed

@@ -30,6 +30,7 @@ import {
   createOrchestrationJobs,
   describeOrchestrationStatus,
   formatOpsDuration,
+  isSupersededJobResult,
   type OrchestrationJobModel,
 } from '@/features/ops-refresh/orchestration-view-model'
 import { opsRefreshStatusQueryOptionsWithMode } from '@/features/ops-refresh/query-options'
@@ -179,7 +180,9 @@ function OrchestrationPage() {
       setFeedback(
         result.status === 'failed' || result.status === 'timed_out'
           ? 'Le job n’a pas abouti.'
-          : 'Le job a répondu.'
+          : isSupersededJobResult(result)
+            ? 'Job remplacé par le système de décision, rien n’a été calculé.'
+            : 'Le job a répondu.'
       )
       await refreshAfterMutation()
     },
@@ -412,7 +415,11 @@ function OrchestrationPage() {
                 ) : null}
                 {selectedJob.action.kind === 'navigate' ? (
                   <Button asChild variant="outline" size="sm">
-                    <Link to={selectedJob.action.to}>Gérer la connexion</Link>
+                    <Link to={selectedJob.action.to}>
+                      {selectedJob.action.to === '/investissements'
+                        ? 'Ouvrir la décision'
+                        : 'Gérer la connexion'}
+                    </Link>
                   </Button>
                 ) : null}
 
@@ -427,7 +434,7 @@ function OrchestrationPage() {
                   ) : (
                     <styled.div mt="2" borderYWidth="1px" borderColor="border/60">
                       {selectedJob.history.slice(0, 4).map(run => {
-                        const described = describeOrchestrationStatus(run.status, true)
+                        const described = describeOrchestrationStatus(run.status, true, run.details)
                         return (
                           <div
                             key={`${run.jobId}-${run.finishedAt}-${run.durationMs}`}

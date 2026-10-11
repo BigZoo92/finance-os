@@ -17,8 +17,6 @@ import type {
   DashboardAdvisorManualOperationResponse,
   DashboardAdvisorManualRefreshAndRunPostResponse,
   DashboardAdvisorOverviewResponse,
-  DashboardAdvisorRecommendationsResponse,
-  DashboardAdvisorRunDailyResponse,
   DashboardAdvisorRunsResponse,
   DashboardAdvisorSignalsResponse,
   DashboardAdvisorSpendAnalyticsResponse,
@@ -247,71 +245,9 @@ export const getDemoDashboardAdvisor = (
       model: null,
       createdAt: DEMO_ADVISOR_GENERATED_AT,
     },
-    topRecommendations: [
-      {
-        id: 1,
-        runId: 0,
-        recommendationKey: 'demo-cash-optimization',
-        type: 'allocation',
-        category: 'cash_optimization',
-        title: 'Reduire le cash qui dort',
-        description: 'Le mode demo suggere un arbitrage progressif du cash excedentaire.',
-        whyNow: 'Le cash drag penalise le rendement reel sur longue duree.',
-        evidence: [
-          `Balance totale: ${Math.round(summary.totals.balance)} EUR`,
-          `Cashflow net: ${Math.round(net)} EUR`,
-        ],
-        assumptions: ['Scenario demo uniquement', 'Pas de provider live'],
-        confidence: 0.66,
-        riskLevel: 'low',
-        expectedImpact: {
-          summary: 'Amelioration graduelle du rendement attendu',
-          value: 1.1,
-          unit: 'pct',
-        },
-        effort: 'low',
-        reversibility: 'high',
-        blockingFactors: [],
-        alternatives: ['DCA mensuel', 'Renforcer le fonds d urgence'],
-        deterministicMetricsUsed: ['totals.balance', 'totals.incomes', 'totals.expenses'],
-        llmModelsUsed: [],
-        challengerStatus: 'skipped',
-        priorityScore: 72,
-        expiresAt: null,
-        createdAt: DEMO_ADVISOR_GENERATED_AT,
-        challenge: null,
-      },
-      {
-        id: 2,
-        runId: 0,
-        recommendationKey: 'demo-spend-review',
-        type: 'spend_review',
-        category: 'spend_reduction',
-        title: 'Revoir le principal poste variable',
-        description: 'Le mode demo conseille une baisse progressive du premier poste variable.',
-        whyNow: 'C est l action la plus reversible si la marge se tend.',
-        evidence: [`Top depenses detectees: ${summary.topExpenseGroups.length}`],
-        assumptions: ['Pas de clustering marchand live'],
-        confidence: 0.61,
-        riskLevel: 'low',
-        expectedImpact: {
-          summary: 'Baisse potentielle des depenses mensuelles',
-          value: 60,
-          unit: 'eur_per_month',
-        },
-        effort: 'medium',
-        reversibility: 'high',
-        blockingFactors: [],
-        alternatives: ['Renegocier les abonnements'],
-        deterministicMetricsUsed: ['topExpenseGroups'],
-        llmModelsUsed: [],
-        challengerStatus: 'skipped',
-        priorityScore: 64,
-        expiresAt: null,
-        createdAt: DEMO_ADVISOR_GENERATED_AT,
-        challenge: null,
-      },
-    ],
+    // Legacy recommendations are retired, in demo too: the decision system is the only
+    // source of current recommendations (`/investissements`).
+    topRecommendations: [],
     snapshot: {
       id: 1,
       runId: 0,
@@ -349,14 +285,10 @@ export const getDemoDashboardAdvisor = (
     },
     assumptionCount: 2,
     chatEnabled: true,
+    superseded: true,
+    supersededBy: '/dashboard/intelligence/investments',
   }
 }
-
-export const getDemoDashboardAdvisorRecommendations = (
-  range: DashboardRange
-): DashboardAdvisorRecommendationsResponse => ({
-  items: getDemoDashboardAdvisor(range).topRecommendations,
-})
 
 export const getDemoDashboardAdvisorAssumptions = (): DashboardAdvisorAssumptionsResponse => ({
   items: [
@@ -849,13 +781,6 @@ export const fetchDashboardAdvisor = async (range: DashboardRange) => {
   return apiFetch<DashboardAdvisorOverviewResponse>(`/dashboard/advisor?${query}`)
 }
 
-export const fetchDashboardAdvisorRecommendations = async (limit = 12) => {
-  const query = toSearchParams({ limit })
-  return apiFetch<DashboardAdvisorRecommendationsResponse>(
-    `/dashboard/advisor/recommendations?${query}`
-  )
-}
-
 export const fetchDashboardAdvisorAssumptions = async (limit = 24) => {
   const query = toSearchParams({ limit })
   return apiFetch<DashboardAdvisorAssumptionsResponse>(`/dashboard/advisor/assumptions?${query}`)
@@ -1127,18 +1052,6 @@ export const fetchDashboardAdvisorKnowledgeAnswer = async (question: string) => 
   )
 }
 
-export const postDashboardAdvisorRunDaily = async () => {
-  return apiFetch<DashboardAdvisorRunDailyResponse>('/dashboard/advisor/run-daily', {
-    method: 'POST',
-    headers: {
-      'content-type': 'application/json',
-    },
-    body: JSON.stringify({
-      trigger: 'manual',
-    }),
-  })
-}
-
 export const postDashboardAdvisorManualRefreshAndRun = async () => {
   return apiFetch<DashboardAdvisorManualRefreshAndRunPostResponse>(
     '/dashboard/advisor/manual-refresh-and-run',
@@ -1307,8 +1220,6 @@ export const fetchDashboardDerivedRecomputeStatus = async () => {
 // ----------------------------------------------------------------------------------------------
 
 import type {
-  DashboardAdvisorDecisionJournalCreateInput,
-  DashboardAdvisorDecisionJournalEntryResponse,
   DashboardAdvisorDecisionJournalListResponse,
   DashboardAdvisorDecisionOutcomeCreateInput,
   DashboardAdvisorDecisionOutcomeResponse,
@@ -1348,15 +1259,8 @@ export const fetchAdvisorDecisionJournal = async (params?: {
   return apiFetch<DashboardAdvisorDecisionJournalListResponse>(path)
 }
 
-export const postAdvisorDecisionJournal = async (
-  input: DashboardAdvisorDecisionJournalCreateInput
-) => {
-  return apiFetch<DashboardAdvisorDecisionJournalEntryResponse>('/dashboard/advisor/journal', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(input),
-  })
-}
+// Legacy journal writes are retired (410 SUPERSEDED_BY_DECISION_SYSTEM): answers to current
+// recommendations are recorded on the decision page (`postRecommendationResponse`).
 
 export const postAdvisorDecisionOutcome = async (params: {
   decisionId: number

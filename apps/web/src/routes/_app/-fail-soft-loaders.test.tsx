@@ -78,7 +78,8 @@ const PAGES: PageCase[] = [
   {
     page: 'IA (Advisor)',
     loader: AdvisorRoute.options.loader,
-    panels: ['/dashboard/advisor/investment-strategy', '/dashboard/advisor/investment-plan/latest'],
+    // The current decision leads; the legacy plan is read as history (no strategy prefetch).
+    panels: ['/dashboard/intelligence/investments', '/dashboard/advisor/investment-plan/latest'],
     readsAuth: true,
   },
   {

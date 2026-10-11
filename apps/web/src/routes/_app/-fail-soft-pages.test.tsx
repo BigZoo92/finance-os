@@ -65,7 +65,10 @@ const respond = (path: string) => {
   if (path.startsWith('/dashboard/trading-lab/attention')) {
     return Promise.resolve({ ok: true, items: [], openCount: 0 })
   }
-  if (path.startsWith('/dashboard/advisor/recommendations')) return Promise.resolve({ items: [] })
+  // The cockpit counts open actions from the current decision (no legacy recommendation list).
+  if (path === '/dashboard/intelligence/investments') {
+    return Promise.resolve({ mode: 'admin', status: 'no_episode', accounts: [], general: [] })
+  }
   return Promise.reject(new Error(`Unexpected API call: ${path}`))
 }
 

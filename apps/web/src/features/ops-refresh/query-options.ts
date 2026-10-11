@@ -46,18 +46,8 @@ const DEMO_JOB_INPUTS: Array<
     domain: 'advisor',
     dependencies: ['market-data', 'external-investments'],
   },
-  {
-    id: 'investment-action-plan',
-    label: 'Plan d’investissement',
-    domain: 'advisor',
-    dependencies: ['investment-learning-review', 'market-data'],
-  },
-  {
-    id: 'advisor-context',
-    label: 'Advisor',
-    domain: 'advisor',
-    dependencies: ['transactions-categorization', 'news-finance', 'market-data'],
-  },
+  // The legacy recommendation jobs (investment action plan, Advisor) are retired by default:
+  // the decision system computes the recommendations, so the demo registry does not list them.
 ]
 
 const getDemoJobs = (): RefreshJobsResponse => ({

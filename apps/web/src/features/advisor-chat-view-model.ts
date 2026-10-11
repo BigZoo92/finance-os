@@ -1,4 +1,5 @@
 import type { DashboardAdvisorChatMessageResponse } from './dashboard-types'
+import { formatDecisionDate } from './intelligence/labels'
 
 const MAX_CITATION_LABEL_LENGTH = 180
 const MAX_DETAIL_LENGTH = 220
@@ -28,6 +29,11 @@ export type AdvisorChatAuthorViewModel =
 
 export type AdvisorChatCitationViewModel = Readonly<{
   label: string
+  /**
+   * The decision episode the citation belongs to: the chat is grounded on the stored decision,
+   * so its citations open that decision (`/investissements?decision=<id>`).
+   */
+  decisionEpisodeId?: string
 }>
 
 export type AdvisorChatSimulationViewModel = Readonly<{
@@ -54,6 +60,8 @@ export type AdvisorChatMessageDetailsViewModel = Readonly<{
 export type AdvisorChatMessageViewModel = Readonly<{
   author: AdvisorChatAuthorViewModel
   content: string
+  /** A Finance-OS answer read from the stored decision without any model (no provider). */
+  deterministic?: true
   details?: AdvisorChatMessageDetailsViewModel
 }>
 
@@ -104,9 +112,34 @@ const toCitationLabel = (value: unknown) => {
 
   const normalized = normalizeWhitespace(value)
   const snapshotMatch = /^snapshot\s+(.+)$/i.exec(normalized)
-  const humanLabel = snapshotMatch?.[1] ? `Données au ${snapshotMatch[1]}` : normalized
+  const decisionMatch = /^Décision du (\d{4}-\d{2}-\d{2})$/.exec(normalized)
+  const humanLabel = snapshotMatch?.[1]
+    ? `Données au ${snapshotMatch[1]}`
+    : decisionMatch?.[1]
+      ? `Décision du ${formatDecisionDate(decisionMatch[1])}`
+      : normalized
 
   return toDisplayText(humanLabel, MAX_CITATION_LABEL_LENGTH)
+}
+
+// Same bound as the `decision` search param of /investissements.
+const EPISODE_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/
+
+/**
+ * The decision episode a citation opens: the episode itself (`decision_episode`), or the
+ * episode prefix of a recommendation id (`<episodeId>:<subject>`). Legacy citation types
+ * (snapshot, brief, signal, assumption) open nothing.
+ */
+const toDecisionEpisodeId = (record: Record<string, unknown>) => {
+  const { sourceType, sourceId } = record
+  if (typeof sourceId !== 'string') return null
+  const episodeId =
+    sourceType === 'decision_episode'
+      ? sourceId
+      : sourceType === 'recommendation' && sourceId.includes(':')
+        ? sourceId.slice(0, sourceId.indexOf(':'))
+        : null
+  return episodeId !== null && EPISODE_ID_PATTERN.test(episodeId) ? episodeId : null
 }
 
 const uniqueByNormalizedText = <TValue extends { label: string }>(values: TValue[]) => {
@@ -125,8 +158,11 @@ const toCitations = (values: unknown) =>
     (Array.isArray(values) ? values : []).flatMap(value => {
       if (typeof value !== 'object' || value === null || Array.isArray(value)) return []
 
-      const label = toCitationLabel((value as Record<string, unknown>).label)
-      return label ? [{ label }] : []
+      const record = value as Record<string, unknown>
+      const label = toCitationLabel(record.label)
+      if (!label) return []
+      const decisionEpisodeId = toDecisionEpisodeId(record)
+      return [decisionEpisodeId ? { label, decisionEpisodeId } : { label }]
     })
   )
 
@@ -193,9 +229,14 @@ export const toAdvisorChatMessageViewModel = (
 
   const hasDetails = Object.keys(details).length > 0
 
+  const author = getAdvisorChatAuthor(message.role)
+  // No provider: the API answered deterministically from the stored decision.
+  const deterministic = author.kind === 'finance-os' && !message.provider
+
   return {
-    author: getAdvisorChatAuthor(message.role),
+    author,
     content: sanitizeMessageContent(message.content),
+    ...(deterministic ? { deterministic: true as const } : {}),
     ...(hasDetails ? { details } : {}),
   }
 }

@@ -14,7 +14,6 @@ import {
   fetchDashboardAdvisorManualOperationById,
   fetchDashboardAdvisorAssetsSearch,
   fetchDashboardAdvisorAssetWatchlist,
-  fetchDashboardAdvisorRecommendations,
   fetchDashboardAdvisorRuns,
   fetchDashboardAdvisorSignals,
   fetchDashboardAdvisorSpend,
@@ -38,7 +37,6 @@ import {
   getDemoDashboardAdvisorEvalsTrends,
   getDemoDashboardAdvisorKnowledgeTopics,
   getDemoDashboardManualAssets,
-  getDemoDashboardAdvisorRecommendations,
   getDemoDashboardAdvisorRuns,
   getDemoDashboardAdvisorSignals,
   getDemoDashboardAdvisorSpend,
@@ -103,8 +101,6 @@ export const dashboardQueryKeys = {
   advisor: (range: DashboardRange) => [...dashboardQueryKeys.all, 'advisor', range] as const,
   transactions: (params: { range: DashboardRange; limit: number }) =>
     [...dashboardQueryKeys.all, 'transactions', params.range, params.limit] as const,
-  advisorRecommendations: (limit: number) =>
-    [...dashboardQueryKeys.all, 'advisor-recommendations', limit] as const,
   advisorAssumptions: (limit: number) =>
     [...dashboardQueryKeys.all, 'advisor-assumptions', limit] as const,
   advisorSignals: (limit: number) => [...dashboardQueryKeys.all, 'advisor-signals', limit] as const,
@@ -315,28 +311,6 @@ export const dashboardAdvisorQueryOptionsWithMode = ({
       }
 
       return fetchDashboardAdvisor(range)
-    },
-    enabled: mode !== undefined,
-    staleTime: mode === 'demo' ? Number.POSITIVE_INFINITY : 15_000,
-  })
-
-export const dashboardAdvisorRecommendationsQueryOptionsWithMode = ({
-  mode,
-  range = '30d',
-  limit = 12,
-}: {
-  mode?: AuthMode
-  range?: DashboardRange
-  limit?: number
-}) =>
-  queryOptions({
-    queryKey: dashboardQueryKeys.advisorRecommendations(limit),
-    queryFn: () => {
-      if (mode === 'demo') {
-        return getDemoDashboardAdvisorRecommendations(range)
-      }
-
-      return fetchDashboardAdvisorRecommendations(limit)
     },
     enabled: mode !== undefined,
     staleTime: mode === 'demo' ? Number.POSITIVE_INFINITY : 15_000,

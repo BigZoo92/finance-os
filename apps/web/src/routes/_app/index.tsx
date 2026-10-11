@@ -11,22 +11,23 @@ import {
   ValuationState,
 } from '@finance-os/ui/components'
 import { useQuery } from '@tanstack/react-query'
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, Link } from '@tanstack/react-router'
 import { z } from 'zod'
 import { PageHeader } from '@/components/surfaces/page-header'
 import { Panel } from '@/components/surfaces/panel'
 import { UnavailableState } from '@/components/surfaces/unavailable-state'
-import { getAiAdvisorUiFlags } from '@/features/ai-advisor-config'
 import { authMeQueryOptions } from '@/features/auth-query-options'
 import type { AuthMode } from '@/features/auth-types'
 import { resolveAuthViewState } from '@/features/auth-view-state'
 import { buildCockpitViewModel } from '@/features/cockpit-view-model'
-import {
-  dashboardAdvisorRecommendationsQueryOptionsWithMode,
-  dashboardSummaryQueryOptionsWithMode,
-} from '@/features/dashboard-query-options'
+import { dashboardSummaryQueryOptionsWithMode } from '@/features/dashboard-query-options'
 import type { DashboardRange } from '@/features/dashboard-types'
 import { financialGoalsQueryOptionsWithMode } from '@/features/goals/query-options'
+import {
+  openActionRecommendations,
+  openActionsLabel,
+} from '@/features/intelligence/decision-summary'
+import { decisionViewQueryOptions } from '@/features/intelligence/query-options'
 import { powensStatusQueryOptionsWithMode } from '@/features/powens/query-options'
 import { prefetchPanelQuery } from '@/features/route-prefetch'
 import type { AttentionItem } from '@/features/trading-lab-api'
@@ -45,11 +46,9 @@ export const Route = createFileRoute('/_app/')({
       auth.mode === 'admin' ? 'admin' : auth.mode === 'demo' ? 'demo' : undefined
     if (!mode) return
 
-    const advisorFlags = getAiAdvisorUiFlags()
-    const advisorVisible = advisorFlags.enabled && (!advisorFlags.adminOnly || mode === 'admin')
     // Only the mode resolution above is critical: every panel below renders its own
     // unavailable state, so a failed read must not replace the cockpit with the route error.
-    const prefetches = [
+    await Promise.all([
       prefetchPanelQuery(
         context.queryClient,
         dashboardSummaryQueryOptionsWithMode({ range: deps.range, mode })
@@ -57,17 +56,9 @@ export const Route = createFileRoute('/_app/')({
       prefetchPanelQuery(context.queryClient, financialGoalsQueryOptionsWithMode({ mode })),
       prefetchPanelQuery(context.queryClient, powensStatusQueryOptionsWithMode({ mode })),
       prefetchPanelQuery(context.queryClient, attentionItemsQueryOptions({ status: 'open' })),
-    ]
-
-    if (advisorVisible) {
-      prefetches.push(
-        prefetchPanelQuery(
-          context.queryClient,
-          dashboardAdvisorRecommendationsQueryOptionsWithMode({ mode })
-        )
-      )
-    }
-    await Promise.all(prefetches)
+      // The open actions come from the current decision episode, the same read as /investissements.
+      prefetchPanelQuery(context.queryClient, decisionViewQueryOptions({ mode })),
+    ])
   },
   component: CockpitPage,
 })
@@ -128,6 +119,20 @@ const ledgerEmpty = css({
   color: 'muted.foreground',
 })
 
+const decisionLink = css({
+  display: 'inline-flex',
+  minH: '11',
+  alignItems: 'center',
+  rounded: 'control',
+  textStyle: 'sm',
+  color: 'primary',
+  textUnderlineOffset: '4px',
+  outlineStyle: 'none',
+  _hover: { textDecorationLine: 'underline' },
+  _focusVisible: { boxShadow: '0 0 0 2px color-mix(in srgb, {colors.ring} 70%, transparent)' },
+  sm: { minH: '0' },
+})
+
 const panelColumn = css({
   borderTopWidth: '1px',
   borderColor: 'border',
@@ -157,15 +162,8 @@ function CockpitPage() {
   const goalsQuery = useQuery(financialGoalsQueryOptionsWithMode({ mode: authMode }))
   const attentionQuery = useQuery(attentionItemsQueryOptions({ status: 'open' }))
 
-  const advisorFlags = getAiAdvisorUiFlags()
-  const advisorVisible =
-    advisorFlags.enabled && (!advisorFlags.adminOnly || authViewState === 'admin')
-  const recommendationsQuery = useQuery({
-    ...dashboardAdvisorRecommendationsQueryOptionsWithMode(
-      advisorVisible && authMode ? { mode: authMode } : {}
-    ),
-    enabled: advisorVisible && Boolean(authMode),
-  })
+  // The decision system is the only source of recommendations: no legacy list is counted here.
+  const decisionQuery = useQuery(decisionViewQueryOptions({ mode: authMode }))
 
   const viewModel = buildCockpitViewModel(summaryQuery.data)
   const activeGoals = (goalsQuery.data?.items ?? []).filter(goal => !goal.archivedAt)
@@ -177,11 +175,10 @@ function CockpitPage() {
   const lowProgressGoals = activeGoals.filter(
     goal => goal.targetAmount > 0 && goal.currentAmount / goal.targetAmount < 0.25
   ).length
-  const highRiskRecommendations = (recommendationsQuery.data?.items ?? []).filter(
-    recommendation => recommendation.riskLevel === 'high'
-  ).length
-  const attentionTotal =
-    attentionItems.length + connectionFailures + lowProgressGoals + highRiskRecommendations
+  const attentionTotal = attentionItems.length + connectionFailures + lowProgressGoals
+  const openDecisionActions = decisionQuery.data
+    ? openActionRecommendations(decisionQuery.data).length
+    : 0
 
   const staleSummary = summaryQuery.isError && summaryQuery.data !== undefined
   const summaryUnavailable = summaryQuery.isError && summaryQuery.data === undefined
@@ -191,7 +188,7 @@ function CockpitPage() {
     goalsUnavailable ||
     (statusQuery.isError && statusQuery.data === undefined) ||
     (attentionQuery.isError && attentionQuery.data === undefined) ||
-    (recommendationsQuery.isError && recommendationsQuery.data === undefined)
+    (decisionQuery.isError && decisionQuery.data === undefined)
   const knownBreakdowns = viewModel.breakdowns.filter(
     breakdown => breakdown.value !== null && breakdown.value > 0
   )
@@ -514,7 +511,7 @@ function CockpitPage() {
         </section>
       </Panel>
 
-      {attentionTotal > 0 || attentionIncomplete ? (
+      {attentionTotal > 0 || openDecisionActions > 0 || attentionIncomplete ? (
         <styled.div
           display="flex"
           flexWrap="wrap"
@@ -529,6 +526,14 @@ function CockpitPage() {
               tone="attention"
               label={`${attentionTotal} élément${attentionTotal > 1 ? 's' : ''} à vérifier`}
             />
+          ) : null}
+          {openDecisionActions > 0 ? (
+            <styled.span display="inline-flex" flexWrap="wrap" alignItems="center" gap="3">
+              <Status tone="attention" label={openActionsLabel(openDecisionActions)} />
+              <Link to="/investissements" className={decisionLink}>
+                Voir la décision
+              </Link>
+            </styled.span>
           ) : null}
           {attentionIncomplete ? <Status tone="neutral" label="Vérification incomplète" /> : null}
         </styled.div>

@@ -95,7 +95,7 @@ const INVESTISSEMENTS: NavLink = {
   label: 'Investissements',
   icon: TrendingPixelIcon,
   description: 'Positions et performance',
-  keywords: 'positions portfolio bourse invest ibkr binance',
+  keywords: 'positions portfolio bourse invest ibkr binance decision recommandations',
 }
 
 const OBJECTIFS: NavLink = {
@@ -110,8 +110,8 @@ const ADVISOR: NavLink = {
   to: '/ia',
   label: 'Advisor',
   icon: RobotPixelIcon,
-  description: 'Plan et recommandations',
-  keywords: 'advisor ia brief recommandations conseils plan investissement',
+  description: 'Décision en cours et historique',
+  keywords: 'advisor ia brief recommandations conseils plan investissement historique',
 }
 
 const CHAT: NavLink = {
