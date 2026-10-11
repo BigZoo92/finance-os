@@ -1174,6 +1174,14 @@ export const getWorkerEnv = () =>
       .int()
       .positive()
       .default(30 * 60),
+    // Regulatory registers (ESMA interim MiCA register, AMF PSAN/CASP export):
+    // daily download, snapshots and state-change detection. Off by default.
+    REGULATORY_REGISTERS_ENABLED: z
+      .string()
+      .optional()
+      .transform(value => (value === undefined ? false : toBooleanEnv(value))),
+    // Root of the content-addressed raw register files; unset = not kept on disk.
+    REGULATORY_REGISTERS_RAW_DIR: z.string().min(1).optional(),
     // PR7 — Advisor Post-Mortem worker scheduler. Off by default. The route + the LLM call
     // remain server-owned; the worker only sends an internal HTTP POST.
     AI_POST_MORTEM_AUTO_RUN_ENABLED: z

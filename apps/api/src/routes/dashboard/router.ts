@@ -8,6 +8,7 @@ import { createOpsSchedulerRoute } from '../ops/scheduler'
 import type { FailsoftSource } from './domain/failsoft-policy'
 import { toDecisionGoals } from './domain/intelligence/build-decision-input'
 import { createIntelligenceUseCases } from './domain/intelligence/create-intelligence-use-cases'
+import { createRegulatoryStatusEvaluator } from './domain/intelligence/regulatory-status'
 import { createDashboardOpsRefreshConfig } from './ops-refresh-config'
 import { createDashboardRuntimePlugin } from './plugin'
 import { createAdvisorRoute } from './routes/advisor'
@@ -402,13 +403,15 @@ export const createDashboardRoutes = ({
     fxRatesStaleAfterSeconds,
   })
 
+  const ledger = createLedgerRepository(db)
+  const decision = createDecisionRepository(db)
   const intelligenceUseCases = createIntelligenceUseCases({
-    ledger: createLedgerRepository(db),
-    decision: createDecisionRepository(db),
+    ledger,
+    decision,
     listGoals: async () => toDecisionGoals(await runtime.repositories.readModel.listGoals()),
-    // Until register snapshots are evaluated, every venue and token is reported
-    // as unknown (a data-quality issue), never as authorized.
-    evaluateRegulatoryStatus: async () => ({ venues: [], tokens: [] }),
+    // Register snapshots recorded by the worker; a missing or stale register
+    // reports "unknown", never "authorized".
+    evaluateRegulatoryStatus: createRegulatoryStatusEvaluator({ decision, ledger }),
     now: () => new Date(),
     newId: () => crypto.randomUUID(),
     codeCommit: appCommitSha ?? null,

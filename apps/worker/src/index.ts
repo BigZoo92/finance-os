@@ -1665,6 +1665,34 @@ const startXDailySyncSchedulerInstance = () => {
   })
 }
 
+let regulatoryRegistersJob: { stop: () => void } | null = null
+const startRegulatoryRegistersJob = async () => {
+  if (!env.REGULATORY_REGISTERS_ENABLED || env.EXTERNAL_INTEGRATIONS_SAFE_MODE) {
+    logWorkerEvent({
+      level: 'info',
+      msg: 'worker regulatory registers job disabled',
+      reason: env.REGULATORY_REGISTERS_ENABLED ? 'safe_mode' : 'env_off',
+    })
+    return
+  }
+  try {
+    // Loaded on demand so a worker with the job off never loads the register
+    // parsers; a failure to load is logged instead of stopping the worker.
+    const { startRegisterRefreshJobs } = await import('./registers/job')
+    regulatoryRegistersJob = startRegisterRefreshJobs({
+      db: dbClient.db,
+      rawDirectory: env.REGULATORY_REGISTERS_RAW_DIR ?? null,
+      log: logWorkerEvent,
+    })
+  } catch (error) {
+    logWorkerEvent({
+      level: 'error',
+      msg: 'worker regulatory registers job unavailable',
+      errMessage: toSafeErrorMessage(error),
+    })
+  }
+}
+
 const consumeJobs = async () => {
   // oxlint-disable-next-line eslint/no-unmodified-loop-condition -- the SIGTERM and SIGINT handlers flip keepRunning.
   while (keepRunning) {
@@ -1778,6 +1806,7 @@ const start = async () => {
   startSocialScheduler()
   startAttentionScheduler()
   startXDailySyncSchedulerInstance()
+  await startRegulatoryRegistersJob()
   await consumeJobs()
 }
 
@@ -1848,6 +1877,9 @@ const shutdown = async (signal: string) => {
     xDailySyncSchedulerTimer.stop()
     xDailySyncSchedulerTimer = null
   }
+
+  regulatoryRegistersJob?.stop()
+  regulatoryRegistersJob = null
 
   statusServer?.close()
   statusServer = null

@@ -557,6 +557,9 @@ services:
       DISCORD_WEBHOOK_FLASH_URL: ${DISCORD_WEBHOOK_FLASH_URL:-}
       DISCORD_WEBHOOK_MONTHLY_URL: ${DISCORD_WEBHOOK_MONTHLY_URL:-}
       DISCORD_WEBHOOK_SYSTEM_URL: ${DISCORD_WEBHOOK_SYSTEM_URL:-}
+      # Regulatory registers (ESMA, AMF): daily snapshots and state-change detection.
+      REGULATORY_REGISTERS_ENABLED: ${REGULATORY_REGISTERS_ENABLED:-false}
+      REGULATORY_REGISTERS_RAW_DIR: ${REGULATORY_REGISTERS_RAW_DIR:-/var/lib/finance-os/registers}
       AI_ADVISOR_ENABLED: ${AI_ADVISOR_ENABLED:-true}
       AI_ADVISOR_FORCE_LOCAL_ONLY: ${AI_ADVISOR_FORCE_LOCAL_ONLY:-false}
       AI_KNOWLEDGE_QA_RETRIEVAL_ENABLED: ${AI_KNOWLEDGE_QA_RETRIEVAL_ENABLED:-true}
@@ -603,6 +606,7 @@ services:
       - finance_os_internal
     volumes:
       - worker_run_v2:/var/run/finance-os
+      - regulatory_registers_raw:/var/lib/finance-os/registers
     healthcheck:
       test: ['CMD', 'bun', 'infra/docker/healthchecks/worker-heartbeat-healthcheck.mjs']
       interval: 20s
@@ -917,6 +921,7 @@ volumes:
   postgres_data:
   redis_data:
   worker_run_v2:
+  regulatory_registers_raw:
   knowledge_graph_data:
   knowledge_neo4j_data:
   knowledge_neo4j_logs:

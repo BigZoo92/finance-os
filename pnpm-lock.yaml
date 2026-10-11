@@ -283,12 +283,18 @@ importers:
       '@finance-os/external-investments':
         specifier: workspace:*
         version: link:../../packages/external-investments
+      '@finance-os/finance-engine':
+        specifier: workspace:*
+        version: link:../../packages/finance-engine
       '@finance-os/powens':
         specifier: workspace:*
         version: link:../../packages/powens
       '@finance-os/prelude':
         specifier: workspace:*
         version: link:../../packages/prelude
+      '@finance-os/provider-runtime':
+        specifier: workspace:*
+        version: link:../../packages/provider-runtime
       '@finance-os/redis':
         specifier: workspace:*
         version: link:../../packages/redis
