@@ -166,6 +166,10 @@ describe.skipIf(!databaseUrl)('decision repository against PostgreSQL', () => {
   })
 
   it('stores register content once, tracks every check and answers as of a watermark', async () => {
+    // Anchored to the real clock: other suites sharing the database (the worker's register
+    // snapshots) may already hold a snapshot of this register, and the latest one answers.
+    const firstCheck = new Date(Date.now() - 2_000)
+    const secondCheck = new Date(Date.now() - 1_000)
     const entries = [
       {
         entityName: `Trade Republic Bank GmbH ${run}`,
@@ -178,16 +182,16 @@ describe.skipIf(!databaseUrl)('decision repository against PostgreSQL', () => {
     const first = await repository.recordRegisterSnapshot({
       register: 'esma_casp_interim',
       sourceUrl: 'https://www.esma.europa.eu/',
-      retrievedAt: new Date('2026-10-07T06:00:00Z'),
-      availableAt: new Date('2026-10-07T06:00:00Z'),
+      retrievedAt: firstCheck,
+      availableAt: firstCheck,
       entries,
     })
     expect(first.created).toBe(true)
     const again = await repository.recordRegisterSnapshot({
       register: 'esma_casp_interim',
       sourceUrl: 'https://www.esma.europa.eu/',
-      retrievedAt: new Date('2026-10-08T06:00:00Z'),
-      availableAt: new Date('2026-10-08T06:00:00Z'),
+      retrievedAt: secondCheck,
+      availableAt: secondCheck,
       entries: [...entries].reverse(),
     })
     expect(again).toEqual({ ...first, created: false })
@@ -197,7 +201,7 @@ describe.skipIf(!databaseUrl)('decision repository against PostgreSQL', () => {
       knownAt: new Date(),
     })
     expect(current?.snapshotId).toBe(first.snapshotId)
-    expect(current?.lastCheckedAt.toISOString()).toBe('2026-10-08T06:00:00.000Z')
+    expect(current?.lastCheckedAt.toISOString()).toBe(secondCheck.toISOString())
     expect(
       current?.entries.some(
         entry => entry.entityNameNormalized === `interactive brokers ireland ${run}`
