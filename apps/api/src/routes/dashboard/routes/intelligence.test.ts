@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 import {
+  decisionCycleResponseSchema,
   decisionEpisodeListSchema,
   heldInstrumentListSchema,
   investmentsDecisionViewSchema,
@@ -191,6 +192,7 @@ describe('intelligence routes for the admin', () => {
     const app = createApp({ mode: 'admin', useCases })
     const response = await post(app, '/dashboard/intelligence/cycle', { cadence: 'manual' })
     expect(response.status).toBe(200)
+    expect(decisionCycleResponseSchema.parse(await response.json()).status).toBe('unchanged')
     expect(calls.runDecisionCycle).toBe(1)
   })
 })

@@ -9,6 +9,7 @@ Finance-OS is an advisory, read-only personal cockpit. It organizes financial da
 | Cockpit | Net worth, expense structure, alerts, commitments, and high-level status |
 | Expenses | Transaction exploration, categorization, enrichment, recurring costs, budgets |
 | Assets | Asset/position views, valuation, external investment snapshots |
+| Investments | Decision first: verdict, actions per account, explanations, decision history and owner responses, then observed performance and positions |
 | Goals | Personal financial goals and progress |
 | Radar | Monitored markets, deterministic market signals, dated events, and freshness around the D3 Signal Field. Radar observes and never recommends |
 | Social Intelligence | Source library: who Finance-OS listens to (identity, tags, light status). Source management is Admin-only |
@@ -27,6 +28,8 @@ Primary navigation follows the canonical Command Pixel route map: Cockpit, Argen
 
 Radar lives at `/radar` and Social Intelligence at `/social-intelligence`, a separate canonical screen of the Radar product area reached from Radar, the command palette, and the mobile Plus drawer; both are normal product destinations available in demo and admin. The legacy `/signaux`, `/signaux/marches`, `/marches`, and `/actualites` routes redirect permanently to `/radar`; `/signaux/social` and `/signaux/x-twitter` redirect to `/social-intelligence`.
 
+Investissements (`/investissements`) leads with the current decision episode read from `/dashboard/intelligence/investments`: verdict, capital, actions per account, general and withdrawn recommendations, open Flash items, rejected candidates, risk gate, data quality, and provenance. Doing nothing is shown as a full decision, not an empty page. The decision history lists the episodes with the journal integrity check; `?decision=<episodeId>` opens one past episode as recorded, and the other search params keep the positions filters. Observed performance and the positions table follow the decision, with the engine's self-evaluation (no demonstrated predictive skill). Both modes read the same API: the demo decision is computed by the engine on fictional data, never by web fixtures, and an admin read that comes back in demo mode is refused rather than shown. Recording an owner response (done, modified, not followed, seen) and running a manual cycle are Admin-only; demo hides both controls and says so.
+
 Ops uses four distinct canonical routes: `/couts` for cost visibility, `/sante` for system health, `/integrations` for provider lifecycle and provider-owned synchronization, and `/orchestration` for registered jobs and maintenance actions. The legacy `/ia/couts` route redirects permanently to `/couts`. Demo keeps all four routes deterministic and read-only.
 
 Compatibility routes remain deliberately small and permanent for existing bookmarks: `/transactions` redirects to `/depenses`, `/memoire` and `/ia/memoire/graph` redirect to `/ia/memoire`, and `/ia/strategie-investissement` redirects to `/investissements`. `/ia/trading-lab` is an Admin-only expert research route available through the command palette, not a primary navigation destination. `/health`, `/healthz`, `/version`, and `/powens/callback` are service or integration routes rather than product navigation.
@@ -40,6 +43,7 @@ Compatibility routes remain deliberately small and permanent for existing bookma
 | Markets/news/signals | provider cache/state and normalized tables | deterministic market/news fixtures |
 | Goals/budgets/commitments | PostgreSQL domain tables | deterministic domain fixtures |
 | Financial calculations | `packages/finance-engine` over normalized input | same engine or versioned expected fixtures |
+| Investment decisions | append-only decision episodes and owner responses | API demo computed by the same engine on fictional data |
 | Advisor narrative | audited provider run over deterministic bundle | deterministic Advisor fixtures |
 | Knowledge graph | internal derived service | deterministic graph fixtures |
 

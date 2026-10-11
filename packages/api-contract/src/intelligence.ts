@@ -308,3 +308,42 @@ export const instrumentClassificationInputSchema = z.object({
   note: z.string().max(280).optional(),
 })
 export type InstrumentClassificationInputDto = z.infer<typeof instrumentClassificationInputSchema>
+
+/** `POST /dashboard/intelligence/cycle` (admin, or the worker on its service route). */
+export const decisionCycleResponseSchema = z.discriminatedUnion('status', [
+  z.object({
+    ok: z.literal(true),
+    requestId: z.string(),
+    status: z.literal('appended'),
+    episodeId: z.string(),
+    hash: z.string(),
+    verdict: z.enum(['ACT', 'HOLD', 'ABSTAIN', 'URGENT']),
+    recommendations: z.number(),
+    withdrawn: z.number(),
+    flash: z.object({ emitted: z.number(), suppressed: z.number() }),
+    notifications: z.number(),
+  }),
+  z.object({
+    ok: z.literal(true),
+    requestId: z.string(),
+    status: z.literal('unchanged'),
+    episodeId: z.string(),
+  }),
+])
+export type DecisionCycleResponseDto = z.infer<typeof decisionCycleResponseSchema>
+
+/** `POST .../recommendations/:id/response`, 201. */
+export const ownerResponseResultSchema = z.object({
+  ok: z.literal(true),
+  responseId: z.number().nullable(),
+  requestId: z.string(),
+})
+export type OwnerResponseResultDto = z.infer<typeof ownerResponseResultSchema>
+
+/** `POST .../instruments/:id/classification`, 201. */
+export const instrumentClassificationResultSchema = z.object({
+  ok: z.literal(true),
+  classificationId: z.number().nullable(),
+  requestId: z.string(),
+})
+export type InstrumentClassificationResultDto = z.infer<typeof instrumentClassificationResultSchema>

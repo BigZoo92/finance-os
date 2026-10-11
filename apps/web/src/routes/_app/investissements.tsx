@@ -1,7 +1,9 @@
+import type { InvestmentsDecisionView } from '@finance-os/api-contract/intelligence'
 import { css } from '@finance-os/styled-system/css'
 import { styled } from '@finance-os/styled-system/jsx'
 import {
   Amount,
+  Badge,
   Button,
   Dialog,
   DialogClose,
@@ -22,14 +24,25 @@ import {
   Status,
   ValuationState,
 } from '@finance-os/ui/components'
-import { SearchPixelIcon, TrendingPixelIcon } from '@finance-os/ui/icons/pixel'
-import { useQuery } from '@tanstack/react-query'
-import { createFileRoute } from '@tanstack/react-router'
+import { RefreshPixelIcon, SearchPixelIcon, TrendingPixelIcon } from '@finance-os/ui/icons/pixel'
+import { type UseQueryResult, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { createFileRoute, Link } from '@tanstack/react-router'
 import { useMemo, useRef, useState } from 'react'
 import { z } from 'zod'
 import { PositionsTable } from '@/components/data/positions-table'
+import { DecisionHistory } from '@/components/investments/decision-history'
+import { CapitalStrip, DecisionVerdict } from '@/components/investments/decision-overview'
+import {
+  AccountActions,
+  DecisionMethod,
+  FlashPanel,
+  GeneralRecommendations,
+  SelfEvaluation,
+  WithdrawnList,
+} from '@/components/investments/decision-sections'
 import { PersonalEmptyState } from '@/components/personal/personal-ux'
 import { PageHeader } from '@/components/surfaces/page-header'
+import { UnavailableState } from '@/components/surfaces/unavailable-state'
 import { authMeQueryOptions } from '@/features/auth-query-options'
 import type { AuthMode } from '@/features/auth-types'
 import { resolveAuthViewState } from '@/features/auth-view-state'
@@ -40,11 +53,20 @@ import {
   externalInvestmentsSummaryQueryOptionsWithMode,
 } from '@/features/external-investments/query-options'
 import type { ExternalInvestmentAssetClass } from '@/features/external-investments/types'
+import { postDecisionCycle } from '@/features/intelligence/api'
+import { cycleResultView } from '@/features/intelligence/labels'
+import {
+  decisionEpisodesQueryOptions,
+  decisionViewQueryOptions,
+  intelligenceQueryKeys,
+} from '@/features/intelligence/query-options'
 import {
   buildInvestmentsViewModel,
   type InvestmentPositionRow,
 } from '@/features/investments/view-model'
 import { prefetchPanelQuery } from '@/features/route-prefetch'
+import { ApiRequestError } from '@/lib/api'
+import { toErrorMessage } from '@/lib/format'
 
 const searchSchema = z.object({
   range: z.enum(['7d', '30d', '90d']).optional(),
@@ -52,6 +74,8 @@ const searchSchema = z.object({
   account: z.string().optional(),
   assetClass: z.string().optional(),
   q: z.string().optional(),
+  /** Opened decision episode; absent means the current decision. */
+  decision: z.string().min(1).max(64).optional(),
 })
 
 const resolveRange = (value: string | undefined): DashboardRange => {
@@ -80,14 +104,20 @@ const assetClassLabel = (assetClass: ExternalInvestmentAssetClass) => {
 
 export const Route = createFileRoute('/_app/investissements')({
   validateSearch: search => searchSchema.parse(search),
-  loaderDeps: ({ search }) => ({ range: resolveRange(search.range) }),
+  loaderDeps: ({ search }) => ({ range: resolveRange(search.range), decision: search.decision }),
   loader: async ({ context, deps }) => {
     const auth = await context.queryClient.fetchQuery(authMeQueryOptions())
     const mode: AuthMode | undefined =
       auth.mode === 'admin' ? 'admin' : auth.mode === 'demo' ? 'demo' : undefined
     if (!mode) return
     // One source per query: a failing provider leaves the others visible, flagged as partial.
+    // The decision is read from the API in both modes (the demo is computed there).
     await Promise.all([
+      prefetchPanelQuery(
+        context.queryClient,
+        decisionViewQueryOptions({ mode, episodeId: deps.decision })
+      ),
+      prefetchPanelQuery(context.queryClient, decisionEpisodesQueryOptions({ mode })),
       prefetchPanelQuery(
         context.queryClient,
         dashboardSummaryQueryOptionsWithMode({ range: deps.range, mode })
@@ -144,12 +174,29 @@ const detailRow = css({
 
 const detailLabel = css({ color: 'muted.foreground' })
 
+// The decision leads the page: the known value stays prominent without a hero figure.
 const totalAmount = css({
   mt: '2',
   display: 'block',
-  textStyle: '4xl',
+  textStyle: '3xl',
   fontWeight: 'semibold',
-  sm: { textStyle: '5xl' },
+  sm: { textStyle: '4xl' },
+})
+
+const sectionHeading = css({ textStyle: 'lg', fontWeight: 'semibold' })
+
+const backLink = css({
+  display: 'inline-flex',
+  minH: '11',
+  alignItems: 'center',
+  rounded: 'control',
+  textStyle: 'sm',
+  color: 'primary',
+  textUnderlineOffset: '4px',
+  outlineStyle: 'none',
+  _hover: { textDecorationLine: 'underline' },
+  _focusVisible: { boxShadow: '0 0 0 2px color-mix(in srgb, {colors.ring} 70%, transparent)' },
+  sm: { minH: '0' },
 })
 
 const pnlAmount = css({ mt: '2', display: 'block', textStyle: '2xl', fontWeight: 'semibold' })
@@ -285,6 +332,102 @@ function PositionDetail({
   )
 }
 
+const isNotFound = (error: unknown) => error instanceof ApiRequestError && error.status === 404
+
+/** The decision of one episode: verdict, capital, actions, Flash and how it was reached. */
+function DecisionPanel({
+  viewQuery,
+  episodeId,
+  isAdmin,
+  onRunCycle,
+  cyclePending,
+}: {
+  viewQuery: UseQueryResult<InvestmentsDecisionView>
+  episodeId: string | undefined
+  isAdmin: boolean
+  onRunCycle: () => void
+  cyclePending: boolean
+}) {
+  const view = viewQuery.data
+  const retry = () => void viewQuery.refetch()
+
+  if (view === undefined) {
+    if (viewQuery.isError && episodeId && isNotFound(viewQuery.error)) {
+      return (
+        <PersonalEmptyState
+          title="Décision introuvable"
+          description="Cette décision n’existe pas dans le journal."
+          action={
+            <Button asChild variant="outline">
+              <Link to="/investissements" search={({ decision: _opened, ...rest }) => rest}>
+                Voir la décision en cours
+              </Link>
+            </Button>
+          }
+        />
+      )
+    }
+    // Admin or demo, a failed read never falls back to figures from elsewhere.
+    if (viewQuery.isError) {
+      return <UnavailableState label="Décision indisponible" onRetry={retry} />
+    }
+    return <Status tone="progress" label="Chargement de la décision" className={loadingStatus} />
+  }
+
+  if (view.status === 'no_episode') {
+    return (
+      <PersonalEmptyState
+        title="Aucune décision calculée"
+        description={
+          isAdmin
+            ? 'Un cycle de décision produit le verdict, les actions par compte et leurs explications.'
+            : 'Aucune décision n’est disponible pour le moment.'
+        }
+        {...(isAdmin
+          ? {
+              action: (
+                <Button type="button" onClick={onRunCycle} disabled={cyclePending}>
+                  <RefreshPixelIcon size={14} aria-hidden="true" />
+                  {cyclePending ? 'Cycle en cours' : 'Lancer un cycle de décision'}
+                </Button>
+              ),
+            }
+          : {})}
+      />
+    )
+  }
+
+  const canRespond = isAdmin && view.mode === 'admin'
+  return (
+    <styled.div spaceY="10">
+      {episodeId ? (
+        <Link
+          to="/investissements"
+          search={({ decision: _opened, ...rest }) => rest}
+          className={backLink}
+        >
+          Voir la décision en cours
+        </Link>
+      ) : null}
+      {viewQuery.isError ? (
+        <UnavailableState
+          label="Actualisation impossible, décision précédente affichée"
+          onRetry={retry}
+        />
+      ) : null}
+      <DecisionVerdict view={view} historical={episodeId !== undefined} />
+      <CapitalStrip capital={view.capital} />
+      <AccountActions accounts={view.accounts} canRespond={canRespond} />
+      <GeneralRecommendations recommendations={view.general} canRespond={canRespond} />
+      <styled.div display="grid" gap="10" lg={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
+        <WithdrawnList withdrawn={view.withdrawn} />
+        <FlashPanel flash={view.flash} />
+      </styled.div>
+      <DecisionMethod view={view} />
+    </styled.div>
+  )
+}
+
 function InvestissementsPage() {
   const {
     range: searchRange,
@@ -292,9 +435,11 @@ function InvestissementsPage() {
     account = 'all',
     assetClass = 'all',
     q = '',
+    decision,
   } = Route.useSearch()
   const range = resolveRange(searchRange)
   const navigate = Route.useNavigate()
+  const queryClient = useQueryClient()
   const [selectedPosition, setSelectedPosition] = useState<InvestmentPositionRow | null>(null)
   const positionTriggerRef = useRef<HTMLButtonElement | null>(null)
 
@@ -305,6 +450,18 @@ function InvestissementsPage() {
   })
   const authMode: AuthMode | undefined =
     authViewState === 'admin' ? 'admin' : authViewState === 'demo' ? 'demo' : undefined
+  const isAdmin = authMode === 'admin'
+
+  const decisionQuery = useQuery(decisionViewQueryOptions({ mode: authMode, episodeId: decision }))
+  const episodesQuery = useQuery(decisionEpisodesQueryOptions({ mode: authMode }))
+  // Admin only: the button is never rendered in demo, where the API refuses the cycle.
+  const cycleMutation = useMutation({
+    mutationFn: postDecisionCycle,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: intelligenceQueryKeys.all }),
+  })
+  const runCycle = () => cycleMutation.mutate()
+  const cycleResult = cycleMutation.data ? cycleResultView(cycleMutation.data) : null
+  const decisionView = decisionQuery.data
 
   const summaryQuery = useQuery(
     dashboardSummaryQueryOptionsWithMode({ range, ...(authMode ? { mode: authMode } : {}) })
@@ -355,6 +512,7 @@ function InvestissementsPage() {
         account: next.account ?? account,
         assetClass: next.assetClass ?? assetClass,
         q: next.q ?? q,
+        ...(decision ? { decision } : {}),
       },
     })
 
@@ -380,91 +538,163 @@ function InvestissementsPage() {
   }
 
   return (
-    <styled.div spaceY="8">
+    <styled.div spaceY="10">
       <PageHeader
         eyebrow="Portefeuille"
         icon={<TrendingPixelIcon size={12} />}
         title="Investissements"
-        status={
-          dataStatus?.status === 'degraded' ? (
-            <Status tone="attention" label="Données partielles" />
-          ) : hasError ? (
-            <Status tone="attention" label="Une source est indisponible" />
-          ) : isPending ? (
-            <Status tone="progress" label="Chargement" />
-          ) : (
-            <Status tone="positive" label="Portefeuille consolidé" />
-          )
-        }
-        actions={
-          hasError ? (
+        {...(authMode === 'demo'
+          ? {
+              description:
+                'Démo en lecture seule : répondre aux recommandations et lancer un cycle de décision sont réservés au mode admin.',
+              status: <Badge variant="warning">Démo</Badge>,
+            }
+          : {})}
+        {...(isAdmin && decisionView?.status !== 'no_episode'
+          ? {
+              actions: (
+                <Button
+                  type="button"
+                  variant="outline"
+                  minH="11"
+                  sm={{ minH: '9' }}
+                  onClick={runCycle}
+                  disabled={cycleMutation.isPending}
+                >
+                  <RefreshPixelIcon size={14} aria-hidden="true" />
+                  {cycleMutation.isPending ? 'Cycle en cours' : 'Lancer un cycle'}
+                </Button>
+              ),
+            }
+          : {})}
+      />
+
+      {cycleResult ? (
+        <styled.output display="block">
+          <Status tone={cycleResult.tone} label={cycleResult.label} />
+        </styled.output>
+      ) : null}
+      {cycleMutation.isError ? (
+        <styled.p textStyle="sm" color="negative" role="alert">
+          Cycle de décision impossible. {toErrorMessage(cycleMutation.error)}
+        </styled.p>
+      ) : null}
+
+      <DecisionPanel
+        viewQuery={decisionQuery}
+        episodeId={decision}
+        isAdmin={isAdmin}
+        onRunCycle={runCycle}
+        cyclePending={cycleMutation.isPending}
+      />
+
+      <DecisionHistory
+        list={episodesQuery.data}
+        isPending={episodesQuery.isPending}
+        isError={episodesQuery.isError}
+        onRetry={() => void episodesQuery.refetch()}
+        openedEpisodeId={decision}
+      />
+
+      <styled.section aria-labelledby="performance-title" spaceY="6">
+        <styled.div
+          display="flex"
+          flexDirection="column"
+          gap="3"
+          sm={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' }}
+        >
+          <div>
+            <h2 id="performance-title" className={sectionHeading}>
+              Performance
+            </h2>
+            <styled.div mt="2">
+              {dataStatus?.status === 'degraded' ? (
+                <Status tone="attention" label="Données partielles" />
+              ) : hasError ? (
+                <Status tone="attention" label="Une source est indisponible" />
+              ) : isPending ? (
+                <Status tone="progress" label="Chargement" />
+              ) : (
+                <Status tone="positive" label="Portefeuille consolidé" />
+              )}
+            </styled.div>
+          </div>
+          {hasError ? (
             <Button type="button" variant="outline" onClick={retryFailedSources}>
               Réessayer
             </Button>
-          ) : undefined
-        }
-      />
+          ) : null}
+        </styled.div>
 
-      <styled.section borderYWidth="1px" borderColor="border" py="6">
+        {decisionView?.status === 'ready' ? (
+          <SelfEvaluation selfEvaluation={decisionView.selfEvaluation} />
+        ) : null}
+
+        <styled.section borderYWidth="1px" borderColor="border" py="6">
+          <styled.div
+            display="grid"
+            gap="6"
+            md={{
+              gridTemplateColumns: 'minmax(0, 1.3fr) minmax(15rem, 0.7fr)',
+              alignItems: 'flex-end',
+            }}
+          >
+            <div>
+              <p className={eyebrow}>Valeur connue</p>
+              <Amount value={model.totalKnownValue} decimals={0} className={totalAmount} />
+              <styled.div mt="3" display="flex" flexWrap="wrap" columnGap="5" rowGap="2">
+                <Freshness asOf={externalSummaryQuery.data?.generatedAt} />
+                {sourceUnavailable && model.totalKnownValue !== null ? (
+                  <Status tone="attention" label="Total partiel" />
+                ) : null}
+                {model.unknownValueCount > 0 ? (
+                  <Status
+                    tone="attention"
+                    label={`${model.unknownValueCount} valorisation${model.unknownValueCount > 1 ? 's' : ''} inconnue${model.unknownValueCount > 1 ? 's' : ''}`}
+                  />
+                ) : null}
+              </styled.div>
+            </div>
+            <styled.div
+              borderLeftWidth="1px"
+              borderColor="border"
+              pl="5"
+              mdDown={{ borderLeftWidth: '0', borderTopWidth: '1px', pl: '0', pt: '5' }}
+            >
+              <styled.p textStyle="sm" color="muted.foreground">
+                P&amp;L calculable
+              </styled.p>
+              <Amount value={model.totalPnlKnown} signed decimals={0} className={pnlAmount} />
+              <styled.p mt="2" textStyle="xs" color="muted.foreground">
+                {sourceUnavailable
+                  ? 'Couverture partielle'
+                  : model.unknownPnlCount > 0
+                    ? `${model.unknownPnlCount} position${model.unknownPnlCount > 1 ? 's' : ''} sans P&L fiable`
+                    : 'Toutes les positions sont couvertes'}
+              </styled.p>
+            </styled.div>
+          </styled.div>
+        </styled.section>
+
         <styled.div
           display="grid"
-          gap="6"
-          md={{
-            gridTemplateColumns: 'minmax(0, 1.3fr) minmax(15rem, 0.7fr)',
-            alignItems: 'flex-end',
-          }}
+          gap="8"
+          lg={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}
         >
-          <div>
-            <p className={eyebrow}>Valeur connue</p>
-            <Amount value={model.totalKnownValue} decimals={0} className={totalAmount} />
-            <styled.div mt="3" display="flex" flexWrap="wrap" columnGap="5" rowGap="2">
-              <Freshness asOf={externalSummaryQuery.data?.generatedAt} />
-              {sourceUnavailable && model.totalKnownValue !== null ? (
-                <Status tone="attention" label="Total partiel" />
-              ) : null}
-              {model.unknownValueCount > 0 ? (
-                <Status
-                  tone="attention"
-                  label={`${model.unknownValueCount} valorisation${model.unknownValueCount > 1 ? 's' : ''} inconnue${model.unknownValueCount > 1 ? 's' : ''}`}
-                />
-              ) : null}
-            </styled.div>
-          </div>
-          <styled.div
-            borderLeftWidth="1px"
-            borderColor="border"
-            pl="5"
-            mdDown={{ borderLeftWidth: '0', borderTopWidth: '1px', pl: '0', pt: '5' }}
-          >
-            <styled.p textStyle="sm" color="muted.foreground">
-              P&amp;L calculable
-            </styled.p>
-            <Amount value={model.totalPnlKnown} signed decimals={0} className={pnlAmount} />
-            <styled.p mt="2" textStyle="xs" color="muted.foreground">
-              {sourceUnavailable
-                ? 'Couverture partielle'
-                : model.unknownPnlCount > 0
-                  ? `${model.unknownPnlCount} position${model.unknownPnlCount > 1 ? 's' : ''} sans P&L fiable`
-                  : 'Toutes les positions sont couvertes'}
-            </styled.p>
-          </styled.div>
+          <section>
+            <styled.h3 textStyle="md" fontWeight="semibold">
+              Par source
+            </styled.h3>
+            <AllocationList allocations={model.providerAllocation} />
+          </section>
+          <section>
+            <styled.h3 textStyle="md" fontWeight="semibold">
+              Par classe d’actifs
+            </styled.h3>
+            <AllocationList allocations={model.assetClassAllocation} />
+          </section>
         </styled.div>
       </styled.section>
-
-      <styled.div display="grid" gap="8" lg={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
-        <section>
-          <styled.h2 textStyle="md" fontWeight="semibold">
-            Par source
-          </styled.h2>
-          <AllocationList allocations={model.providerAllocation} />
-        </section>
-        <section>
-          <styled.h2 textStyle="md" fontWeight="semibold">
-            Par classe d’actifs
-          </styled.h2>
-          <AllocationList allocations={model.assetClassAllocation} />
-        </section>
-      </styled.div>
 
       <styled.section spaceY="4">
         <styled.div
