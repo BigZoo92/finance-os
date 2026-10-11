@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'bun:test'
+import { simulationStateSchema } from '@finance-os/api-contract/intelligence'
 import { Elysia } from 'elysia'
 import { DemoModeForbiddenError } from '../../../auth/guard'
 import type { SimulationUseCases } from '../domain/simulation/create-simulation-use-cases'
@@ -68,13 +69,10 @@ describe('simulation routes', () => {
   it('shows visitors an empty simulation and refuses every mutation', async () => {
     const { useCases, calls } = createUseCases()
     const app = createApp('demo', useCases)
-    const state = (await (
-      await app.handle(new Request('http://api.internal/dashboard/simulation/state'))
-    ).json()) as {
-      environment: string
-      intents: unknown[]
-    }
-    expect(state).toMatchObject({ environment: 'simulation', intents: [] })
+    const state = simulationStateSchema.parse(
+      await (await app.handle(new Request('http://api.internal/dashboard/simulation/state'))).json()
+    )
+    expect(state).toMatchObject({ environment: 'simulation', intents: [], killSwitch: null })
     expect(
       (await post(app, '/dashboard/simulation/kill-switch', { state: 'ARMED', reason: 'go now' }))
         .status

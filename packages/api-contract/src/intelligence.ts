@@ -618,3 +618,59 @@ export type PolicyApprovalResultDto = z.infer<typeof policyApprovalResultSchema>
 
 export { coreClassSchema as coreAssetClassSchema }
 export type CoreAssetClassDto = z.infer<typeof coreClassSchema>
+
+const intentStateSchema = z.enum([
+  'PROPOSED',
+  'RISK_REJECTED',
+  'AWAITING_APPROVAL',
+  'EXPIRED',
+  'APPROVED',
+  'SUBMITTING',
+  'SUBMITTED',
+  'PARTIALLY_FILLED',
+  'FILLED',
+  'CANCELLED',
+  'REJECTED',
+  'UNKNOWN',
+])
+
+/** `GET /dashboard/simulation/state`: simulated execution only, never a real order. */
+export const simulationStateSchema = z.object({
+  environment: z.literal('simulation'),
+  killSwitch: z.enum(['ARMED', 'TRIPPED', 'RECOVERY']).nullable(),
+  killSwitchReason: z.string().nullable(),
+  limits: z.object({
+    maxOrderEur: z.number(),
+    maxDailyEur: z.number(),
+    maxCollarPct: z.number(),
+    maxPriceAgeHours: z.number(),
+    approvalTtlMinutes: z.number(),
+    maxRejections: z.number(),
+    slippageBps: z.number(),
+    feeRate: z.number(),
+  }),
+  intents: z.array(
+    z.object({
+      id: z.string(),
+      state: intentStateSchema,
+      side: z.enum(['BUY', 'SELL']),
+      instrumentId: z.string(),
+      accountId: z.string(),
+      quantity: z.number(),
+      limitPrice: z.number(),
+      notionalEur: z.number(),
+      canonicalHash: z.string(),
+      recommendationId: z.string().nullable(),
+      createdAt: z.string(),
+      events: z.array(
+        z.object({ from: intentStateSchema.nullable(), to: intentStateSchema, at: z.string() })
+      ),
+      filledQuantity: z.number(),
+      reconciled: z.boolean(),
+    })
+  ),
+  shadowPositions: z.array(
+    z.object({ instrumentId: z.string(), quantity: z.number(), costEur: z.number() })
+  ),
+})
+export type SimulationStateDto = z.infer<typeof simulationStateSchema>
