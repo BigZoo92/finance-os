@@ -82,6 +82,36 @@ bun scripts/db-backup.ts verify --container=<postgres container> --user=finance_
 - Not yet in place, and blocked without production access: running the procedure on the production database, the offsite target, continuous WAL archiving for point-in-time recovery (pgBackRest or WAL-G), and a restore drill on a separate host.
 - Before any destructive migration or data retirement: run `backup` then `verify`, and keep the verified dump until the change is confirmed.
 
+## Decision system
+
+Design and status: `docs/finance-os-intelligence/` (`IMPLEMENTATION_STATUS.md` is the progress journal). Everything below is admin-only; visitors get deterministic demo answers.
+
+### First setup after deployment
+
+1. Apply migrations (the `migrate` service). Migrations 0039-0045 add the point-in-time ledger, the decision layer, the research registries, the graph journal and the simulation tables; they only create tables and triggers.
+2. Seed venues and rules once: `bun packages/db/src/seeds/intelligence-seeds.ts` with `DATABASE_URL` set (idempotent; rules carry their official source and verification date).
+3. Fill the ledger from the legacy tables: `bun scripts/ledger-backfill.ts --dry-run`, then without `--dry-run` (insert-only, never overwrites). Later syncs double-write by themselves.
+4. In `/investissements/reglages`: declare the household profile (essential spending sets the safety buffer), approve a policy (until then the seed policy is used and flagged), classify every held ETF or fund (allocation abstains while a material line is unclassified).
+5. Run a first decision cycle from the Investments page ("Lancer un cycle"), then enable `DECISION_CYCLE_ENABLED`, and when the Discord webhooks are set, `NOTIFICATION_RELAY_ENABLED`. `REGULATORY_REGISTERS_ENABLED` turns on the daily register snapshots; `FORECASTS_ENABLED` is on by default.
+
+### Routine checks
+
+- Decision history (Investments page): "Journal intègre" must show no anomaly. Each daily cycle re-hashes the whole journal and posts a system notice (Discord system channel, counts only) if an episode no longer matches its hash.
+- Data quality issues on the decision explain every abstention: unknown essential spending, unclassified lines, stale prices, stale or unknown register status, rules to re-verify.
+- `job_queue` health and `notification_outbox` dead letters: `select queue, status, count(*) from job_queue group by 1, 2` and `select channel, last_error_code, count(*) from notification_outbox where status = 'dead' group by 1, 2`. A `PRIVACY_GUARD` dead letter means a message with an amount was about to leave: treat it as a P1 defect.
+
+### Incidents
+
+- **Journal integrity notice**: episodes are append-only, so no write needs stopping; compare the stored rows with the last verified backup (`scripts/db-backup.ts verify` recomputes the chain on the restored copy) and find who used the maintenance escape (`finance_os.allow_ledger_mutation`). Never "fix" a hash.
+- **Flash storm or wrong Flash**: Flash has a monthly budget and a 30-day cooldown per subject; to silence Discord immediately set `NOTIFICATION_RELAY_ENABLED=false` (pending notifications stay in the outbox). Find the episode from the short id in the message.
+- **Register download broken** (format change, outage): the job keeps the last snapshot, refuses a snapshot under half the previous size, and venues turn `unknown` after 7 days, which blocks nothing but is reported. Fix the parser, rerun the job.
+- **Provider sync wrote nothing to the ledger**: check `ingest_run` (status, stats); ledger writes are fail-soft and never block the legacy sync.
+- **Simulation kill switch tripped** (`/dashboard/simulation/state`): repeated simulated rejections tripped it; inspect the intents' checks, then re-arm it with a reason. No real order exists anywhere in the system.
+
+### Rollback
+
+The decision system only adds tables; rolling the application image back leaves them in place and unread. Disable the schedulers (`DECISION_CYCLE_ENABLED`, `NOTIFICATION_RELAY_ENABLED`, `REGULATORY_REGISTERS_ENABLED`, `FORECASTS_ENABLED`) before rolling back to a version that predates them. Never drop the ledger or decision tables without a verified backup.
+
 ## Measured guardrails
 
 - `pnpm check:bundle-budget` measures the built web client (gzip and raw bytes, largest chunk) against `apps/web/bundle-budget.json`; CI fails when a budget is exceeded. Raise a budget only in the change that explains the growth.
