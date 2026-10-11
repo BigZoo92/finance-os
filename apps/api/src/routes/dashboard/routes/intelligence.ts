@@ -111,6 +111,30 @@ export const createIntelligenceRoute = ({
       },
       { params: t.Object({ episodeId: t.String({ minLength: 1, maxLength: 64 }) }) }
     )
+    .post(
+      '/intelligence/episodes/:episodeId/narrative',
+      async context => {
+        const { requestId } = getRequestMeta(context)
+        return demoOrReal({
+          context,
+          demo: () => {
+            context.set.status = 403
+            return forbidden(requestId)
+          },
+          real: async () => {
+            requireAdmin(context)
+            const result = await useCases.writeNarrative(context.params.episodeId)
+            if (!result.ok) {
+              context.set.status = result.code === 'NOT_FOUND' ? 404 : 409
+              return { ok: false as const, code: result.code, requestId }
+            }
+            context.set.status = 201
+            return { ...result, requestId }
+          },
+        })
+      },
+      { params: t.Object({ episodeId: t.String({ minLength: 1, maxLength: 64 }) }) }
+    )
     .get('/intelligence/flash', context =>
       demoOrReal({
         context,

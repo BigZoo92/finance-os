@@ -55,6 +55,13 @@ import {
   openManagedStatements,
 } from './graph-journal'
 import { buildMonthlyReport, pickMonthEpisode, previousMonthOf } from './monthly-report'
+import {
+  buildNarrativePrompt,
+  formatNarrative,
+  NARRATIVE_SCHEMA,
+  verifyNarrative,
+  type NarrativeOutput,
+} from './narrative'
 import { buildPerformanceView, householdFlowPerformance } from './performance'
 import { matchRecommendations } from './reconciliation'
 import { emptyInvestmentsView, toFlashItem, toInvestmentsView, type FlashRow } from './view'
@@ -99,6 +106,7 @@ export type IntelligenceUseCasesDeps = {
     | 'recordHouseholdProfile'
     | 'recordPolicy'
     | 'adherenceSummary'
+    | 'recordNarrative'
   >
   graph: Pick<GraphJournalRepository, 'recordEpisode' | 'assert' | 'assertionsAsOf'>
   research: Pick<
@@ -115,6 +123,12 @@ export type IntelligenceUseCasesDeps = {
   now: () => Date
   newId: () => string
   codeCommit: string | null
+  /** Language model used only to explain stored decisions; absent = feature off. */
+  narrator?: (input: {
+    systemPrompt: string
+    userPrompt: string
+    schema: typeof NARRATIVE_SCHEMA
+  }) => Promise<{ output: NarrativeOutput; model: string }>
 }
 
 export type DecisionCycleResult =
@@ -169,15 +183,24 @@ export const createIntelligenceUseCases = (deps: IntelligenceUseCasesDeps) => {
   const loadStored = async (episodeId: string): Promise<StoredDecision | null> => {
     const stored = await deps.decision.getEpisode(episodeId)
     if (!stored) return null
-    return fromEpisodeRows(
-      stored.episode,
-      stored.recommendations,
-      stored.responses.map(response => ({
-        recommendationId: response.recommendationId,
-        response: response.response,
-        recordedAt: response.recordedAt,
-      }))
-    )
+    const narrative = stored.narratives
+      .filter(row => row.numbersVerified)
+      .sort((left, right) => left.recordedAt.getTime() - right.recordedAt.getTime())
+      .at(-1)
+    return {
+      ...fromEpisodeRows(
+        stored.episode,
+        stored.recommendations,
+        stored.responses.map(response => ({
+          recommendationId: response.recommendationId,
+          response: response.response,
+          recordedAt: response.recordedAt,
+        }))
+      ),
+      narrative: narrative
+        ? { text: narrative.text, producer: narrative.producer, model: narrative.model }
+        : null,
+    }
   }
 
   /**
@@ -857,6 +880,35 @@ export const createIntelligenceUseCases = (deps: IntelligenceUseCasesDeps) => {
     return rows.reverse()
   }
 
+  /**
+   * Asks the configured language model to explain a stored decision, then
+   * verifies the text: a narrative with a figure, a sign, a link or a promise
+   * is recorded for audit but never shown.
+   */
+  const writeNarrative = async (
+    episodeId: string
+  ): Promise<
+    | { ok: true; verified: boolean; violations: string[] }
+    | { ok: false; code: 'NOT_FOUND' | 'NOT_CONFIGURED' }
+  > => {
+    if (!deps.narrator) return { ok: false, code: 'NOT_CONFIGURED' }
+    const stored = await loadStored(episodeId)
+    if (!stored) return { ok: false, code: 'NOT_FOUND' }
+    const prompt = buildNarrativePrompt(stored)
+    const result = await deps.narrator({ ...prompt, schema: NARRATIVE_SCHEMA })
+    const verification = verifyNarrative(result.output)
+    await deps.decision.recordNarrative({
+      episodeId,
+      locale: 'fr',
+      text: formatNarrative(result.output),
+      producer: 'llm',
+      model: result.model,
+      promptHash: sha256Hex(canonicalJson(prompt)),
+      numbersVerified: verification.ok,
+    })
+    return { ok: true, verified: verification.ok, violations: verification.violations }
+  }
+
   /** Forecast evaluation and decision adherence, from the registries. */
   const getPerformance = async (): Promise<PerformanceViewDto> => {
     const [forecasts, resolved, models, adherence] = await Promise.all([
@@ -902,6 +954,7 @@ export const createIntelligenceUseCases = (deps: IntelligenceUseCasesDeps) => {
   }
 
   return {
+    writeNarrative,
     getMonthlyReport,
     getPerformance,
     getSettings,

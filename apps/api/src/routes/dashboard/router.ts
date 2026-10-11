@@ -1,3 +1,4 @@
+import { createAnthropicMessagesClient } from '@finance-os/ai/providers'
 import { createDecisionRepository } from '@finance-os/db/decision'
 import { createLedgerRepository } from '@finance-os/db/ledger'
 import {
@@ -14,6 +15,7 @@ import type { FailsoftSource } from './domain/failsoft-policy'
 import { toDecisionGoals } from './domain/intelligence/build-decision-input'
 import { createIntelligenceUseCases } from './domain/intelligence/create-intelligence-use-cases'
 import { createLabUseCases } from './domain/intelligence/lab'
+import { NARRATIVE_SCHEMA, type NarrativeOutput } from './domain/intelligence/narrative'
 import { createRegulatoryStatusEvaluator } from './domain/intelligence/regulatory-status'
 import { createSimulationUseCases } from './domain/simulation/create-simulation-use-cases'
 import { createDashboardOpsRefreshConfig } from './ops-refresh-config'
@@ -178,6 +180,7 @@ export const createDashboardRoutes = ({
   fxRatesEcbUrl,
   fxRatesStaleAfterSeconds,
   appCommitSha,
+  decisionNarrativeEnabled,
 }: {
   db: ApiDb
   redisClient: RedisClient
@@ -305,6 +308,7 @@ export const createDashboardRoutes = ({
   fxRatesEcbUrl: string
   fxRatesStaleAfterSeconds: number
   appCommitSha: string | undefined
+  decisionNarrativeEnabled: boolean
 }) => {
   const knowledgeConfig = {
     enabled: knowledgeServiceEnabled,
@@ -427,6 +431,32 @@ export const createDashboardRoutes = ({
     now: () => new Date(),
     newId: () => crypto.randomUUID(),
     codeCommit: appCommitSha ?? null,
+    // The language model only explains stored decisions, and only when enabled.
+    ...(decisionNarrativeEnabled && aiAnthropicApiKey
+      ? {
+          narrator: async (input: {
+            systemPrompt: string
+            userPrompt: string
+            schema: typeof NARRATIVE_SCHEMA
+          }) => {
+            const client = createAnthropicMessagesClient({
+              apiKey: aiAnthropicApiKey,
+              ...(aiAnthropicBaseUrl ? { baseUrl: aiAnthropicBaseUrl } : {}),
+              usdToEurRate: aiUsdToEurRate,
+            })
+            const result = await client.runStructured<NarrativeOutput>({
+              model: aiAnthropicChallengerModel,
+              feature: 'decision_narrative',
+              systemPrompt: input.systemPrompt,
+              userPrompt: input.userPrompt,
+              schemaName: 'decision_narrative',
+              schema: input.schema,
+              maxOutputTokens: 800,
+            })
+            return { output: result.output, model: aiAnthropicChallengerModel }
+          },
+        }
+      : {}),
   })
 
   return new Elysia()

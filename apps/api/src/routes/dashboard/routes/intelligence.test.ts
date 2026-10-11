@@ -40,6 +40,7 @@ const createUseCases = () => {
     approvePolicy: 0,
     getPerformance: 0,
     getMonthlyReport: 0,
+    writeNarrative: 0,
   }
   const flash = { open: [], budgetUsedThisMonth: 0, budgetMonthly: 4 }
   const useCases: IntelligenceUseCases = {
@@ -98,6 +99,12 @@ const createUseCases = () => {
     getMonthlyReport: async ({ month }) => {
       calls.getMonthlyReport += 1
       return { ...getDemoMonthlyReport(month), mode: 'admin' }
+    },
+    writeNarrative: async episodeId => {
+      calls.writeNarrative += 1
+      return episodeId === 'missing'
+        ? { ok: false, code: 'NOT_FOUND' }
+        : { ok: true, verified: false, violations: ['contains a figure'] }
     },
   }
   return { useCases, calls }
@@ -506,5 +513,31 @@ describe('monthly report route', () => {
     expect(empty.status).toBe('no_episode')
     expect((await get(app, '/dashboard/intelligence/report?month=2025-1')).status).toBe(422)
     expect(calls.getMonthlyReport).toBe(0)
+  })
+})
+
+describe('narrative route', () => {
+  it('is admin only and reports verification', async () => {
+    const { useCases, calls } = createUseCases()
+    expect(
+      (
+        await post(
+          createApp({ mode: 'demo', useCases }),
+          '/dashboard/intelligence/episodes/e-1/narrative',
+          {}
+        )
+      ).status
+    ).toBe(403)
+    const app = createApp({ mode: 'admin', useCases })
+    const created = await post(app, '/dashboard/intelligence/episodes/e-1/narrative', {})
+    expect(created.status).toBe(201)
+    expect(await created.json()).toMatchObject({
+      verified: false,
+      violations: ['contains a figure'],
+    })
+    expect((await post(app, '/dashboard/intelligence/episodes/missing/narrative', {})).status).toBe(
+      404
+    )
+    expect(calls.writeNarrative).toBe(2)
   })
 })

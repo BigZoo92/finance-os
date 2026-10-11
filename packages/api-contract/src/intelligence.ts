@@ -226,6 +226,15 @@ export const investmentsDecisionViewSchema = z.object({
     budgetUsedThisMonth: z.number(),
     budgetMonthly: z.number(),
   }),
+  /** Plain-language explanation that passed verification (no figure, no name); absent when none. */
+  narrative: z
+    .object({
+      text: z.string(),
+      producer: z.enum(['template', 'llm']),
+      model: z.string().nullable(),
+    })
+    .nullable()
+    .optional(),
   selfEvaluation: z.object({
     edgeStatus: z.enum(['NO_DEMONSTRATED_EDGE', 'EDGE_DEMONSTRATED']),
     note: z.string(),

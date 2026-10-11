@@ -424,6 +424,7 @@ const registerAppRoutes = (app: Elysia) => {
         fxRatesEcbUrl: env.FX_RATES_ECB_URL,
         fxRatesStaleAfterSeconds: env.FX_RATES_STALE_AFTER_SECONDS,
         appCommitSha: env.APP_COMMIT_SHA,
+        decisionNarrativeEnabled: env.AI_DECISION_NARRATIVE_ENABLED,
       })
     )
     .use(

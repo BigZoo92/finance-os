@@ -107,6 +107,7 @@ export const toInvestmentsView = (input: {
       edgeStatus: 'NO_DEMONSTRATED_EDGE',
       note: 'Aucune compétence de prévision n’est démontrée : les décisions du cœur suivent la politique, la liquidité et la fiscalité, sans pari sur les marchés.',
     },
+    narrative: input.stored.narrative ?? null,
     provenance: {
       engineVersion: episode.decision.engineVersion,
       policyVersionId: episode.policyVersionId,

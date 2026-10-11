@@ -47,6 +47,8 @@ export type StoredDecision = {
   }
   recommendations: Recommendation[]
   responses: Array<{ recommendationId: string; response: string; recordedAt: Date }>
+  /** Latest narrative that passed verification, if any. */
+  narrative?: { text: string; producer: 'template' | 'llm'; model: string | null } | null
 }
 
 /** Engine subject id of a stored recommendation id (`<episode>:<subject>`). */
