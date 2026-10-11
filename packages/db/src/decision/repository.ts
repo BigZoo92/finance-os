@@ -680,16 +680,31 @@ export const createDecisionRepository = (db: LedgerDb) => {
       .select()
       .from(decisionNarrative)
       .where(eq(decisionNarrative.episodeId, id))
-    const responses = await db.execute(sql`
-      select r.* from owner_response r
-      join decision_recommendation d on d.id = r.recommendation_id
-      where d.episode_id = ${id}
-      order by r.recorded_at
-    `)
-    return { episode, recommendations, narratives, responses: [...responses] }
+    const responses = await db
+      .select({ response: ownerResponse })
+      .from(ownerResponse)
+      .innerJoin(
+        decisionRecommendation,
+        eq(decisionRecommendation.id, ownerResponse.recommendationId)
+      )
+      .where(eq(decisionRecommendation.episodeId, id))
+      .orderBy(ownerResponse.recordedAt, ownerResponse.id)
+    return { episode, recommendations, narratives, responses: responses.map(row => row.response) }
   }
 
-  const listEpisodes = async (input: { limit: number; before?: Date }) =>
+  const getRecommendation = async (id: string) => {
+    const [recommendation] = await db
+      .select()
+      .from(decisionRecommendation)
+      .where(eq(decisionRecommendation.id, id))
+    return recommendation ?? null
+  }
+
+  const listEpisodes = async (input: {
+    limit: number
+    before?: Date
+    kind?: 'cycle' | 'flash' | 'replay'
+  }) =>
     db
       .select({
         id: decisionEpisode.id,
@@ -699,8 +714,13 @@ export const createDecisionRepository = (db: LedgerDb) => {
         hash: decisionEpisode.hash,
       })
       .from(decisionEpisode)
-      .where(input.before ? sql`${decisionEpisode.decidedAt} < ${ts(input.before)}` : undefined)
-      .orderBy(desc(decisionEpisode.decidedAt))
+      .where(
+        and(
+          input.before ? sql`${decisionEpisode.decidedAt} < ${ts(input.before)}` : undefined,
+          input.kind ? eq(decisionEpisode.kind, input.kind) : undefined
+        )
+      )
+      .orderBy(desc(decisionEpisode.decidedAt), desc(decisionEpisode.recordedAt))
       .limit(input.limit)
 
   const recordNarrative = async (input: typeof decisionNarrative.$inferInsert) => {
@@ -812,6 +832,8 @@ export const createDecisionRepository = (db: LedgerDb) => {
     idempotencyKey: string
     payload: Record<string, unknown>
     status?: 'pending' | 'suppressed'
+    /** Earliest delivery time (quiet hours); immediate when absent. */
+    notBefore?: Date
   }) => {
     const inserted = await db
       .insert(notificationOutbox)
@@ -821,6 +843,7 @@ export const createDecisionRepository = (db: LedgerDb) => {
         idempotencyKey: input.idempotencyKey,
         payload: input.payload,
         status: input.status ?? 'pending',
+        ...(input.notBefore ? { nextAttemptAt: input.notBefore } : {}),
       })
       .onConflictDoNothing({ target: notificationOutbox.idempotencyKey })
       .returning({ id: notificationOutbox.id })
@@ -1024,6 +1047,7 @@ export const createDecisionRepository = (db: LedgerDb) => {
     verifyEpisodeChain,
     latestEpisode,
     getEpisode,
+    getRecommendation,
     listEpisodes,
     recordNarrative,
     recordOwnerResponse,

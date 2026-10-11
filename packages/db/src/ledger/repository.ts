@@ -407,18 +407,42 @@ export const createLedgerRepository = (db: LedgerDb) => {
     }
 
     if (aliases.length > 0) {
-      await db
-        .insert(ledgerInstrumentAlias)
-        .values(
-          aliases.map(alias => ({
-            instrumentId,
-            scheme: alias.scheme,
-            value: alias.value,
-            validFrom: alias.validFrom ?? null,
-            source: input.source,
-          }))
-        )
-        .onConflictDoNothing()
+      // The unique index treats a NULL `valid_from` as distinct, so ON CONFLICT
+      // alone would append the same alias again on every call: insert only the
+      // aliases this instrument does not carry yet. Concurrent writers can
+      // still race to a duplicate row, which lookups and conflict checks
+      // tolerate (they compare distinct instrument ids).
+      const known = await db
+        .select({
+          scheme: ledgerInstrumentAlias.scheme,
+          value: ledgerInstrumentAlias.value,
+          validFrom: ledgerInstrumentAlias.validFrom,
+        })
+        .from(ledgerInstrumentAlias)
+        .where(eq(ledgerInstrumentAlias.instrumentId, instrumentId))
+      const aliasKey = (alias: { scheme: string; value: string; validFrom?: string | null }) =>
+        `${alias.scheme}\u0000${alias.value}\u0000${alias.validFrom ?? ''}`
+      const seen = new Set(known.map(aliasKey))
+      const missing = aliases.filter(alias => {
+        const key = aliasKey(alias)
+        if (seen.has(key)) return false
+        seen.add(key)
+        return true
+      })
+      if (missing.length > 0) {
+        await db
+          .insert(ledgerInstrumentAlias)
+          .values(
+            missing.map(alias => ({
+              instrumentId,
+              scheme: alias.scheme,
+              value: alias.value,
+              validFrom: alias.validFrom ?? null,
+              source: input.source,
+            }))
+          )
+          .onConflictDoNothing()
+      }
     }
     return instrumentId
   }
@@ -799,6 +823,14 @@ export const createLedgerRepository = (db: LedgerDb) => {
 
   const listAccounts = () => db.select().from(ledgerAccount)
 
+  const getInstruments = async (ids: string[]) =>
+    ids.length === 0
+      ? []
+      : db
+          .select()
+          .from(ledgerInstrument)
+          .where(inArray(ledgerInstrument.id, [...new Set(ids)]))
+
   /** Identifiers that point at more than one instrument: duplicates to merge or review. */
   const listIdentityConflicts = async () => {
     const rows = await db.execute<{ scheme: string; value: string; instrument_ids: string[] }>(sql`
@@ -832,6 +864,7 @@ export const createLedgerRepository = (db: LedgerDb) => {
     pricesAsOf,
     fxRateAsOf,
     listAccounts,
+    getInstruments,
     listIdentityConflicts,
   }
 }

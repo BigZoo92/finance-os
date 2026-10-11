@@ -58,6 +58,32 @@ describe.skipIf(!databaseUrl)('ledger repository against PostgreSQL', () => {
     })
     expect(instrumentId).toBe('isin:IE00B4L5Y983')
 
+    // Re-ensuring the same instrument (every sync does) adds no alias rows. The
+    // shared ISIN may carry duplicates appended by older code in a reused
+    // database, so its count is compared before and after; the per-run
+    // contract id has exactly one row.
+    const aliasCounts = async () => {
+      const rows = await client.sql<{ scheme: string; n: number }[]>`
+        select scheme, count(*)::int as n from ledger_instrument_alias
+        where instrument_id = ${instrumentId}
+          and (scheme, value) in (('ISIN', 'IE00B4L5Y983'), ('IBKR_CONID', ${`${run}-1`}))
+        group by scheme
+      `
+      return Object.fromEntries(rows.map(row => [row.scheme, row.n]))
+    }
+    const before = await aliasCounts()
+    await ledger.ensureInstrument({
+      kind: 'etf',
+      name: 'World ETF',
+      isin: 'IE00B4L5Y983',
+      currency: 'EUR',
+      source: 'ibkr',
+      aliases: [{ scheme: 'IBKR_CONID', value: `${run}-1` }],
+    })
+    const after = await aliasCounts()
+    expect(after).toEqual(before)
+    expect(after.IBKR_CONID).toBe(1)
+
     const sourceKey = `ibkr:${run}:trade-1`
     const base = {
       sourceKey,

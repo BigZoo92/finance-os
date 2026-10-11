@@ -217,6 +217,13 @@ describe.skipIf(!databaseUrl)('decision repository against PostgreSQL', () => {
         source: 'owner',
       })
     ).toBeNumber()
+    const withResponse = await repository.getEpisode(`${run}-e3`)
+    expect(withResponse?.responses.map(row => [row.recommendationId, row.response])).toEqual([
+      [`${run}-e3:r1`, 'executed'],
+    ])
+    expect(withResponse?.responses[0]?.recordedAt).toBeInstanceOf(Date)
+    expect((await repository.getRecommendation(`${run}-e3:r1`))?.episodeId).toBe(`${run}-e3`)
+    expect(await repository.getRecommendation(`${run}-missing`)).toBeNull()
 
     await repository.recordFlash({
       id: `${run}-f1`,
@@ -256,12 +263,22 @@ describe.skipIf(!databaseUrl)('decision repository against PostgreSQL', () => {
         })
       ).created
     ).toBe(false)
+    // Quiet hours: a delayed notification is not claimable before its time.
+    const delayedKey = `flash:${run}:delayed`
+    await repository.enqueueNotification({
+      channel: 'discord_flash',
+      privacyLevel: 'P1',
+      idempotencyKey: delayedKey,
+      payload: { text: 'later' },
+      notBefore: new Date(Date.now() + 3_600_000),
+    })
 
     const now = new Date(Date.now() + 1_000)
     const claimed = await repository.claimDueNotifications({ limit: 50, now })
     const mine = claimed.find(row => row.idempotencyKey === key)
     expect(mine?.status).toBe('sending')
     expect(mine?.attempts).toBe(1)
+    expect(claimed.some(row => row.idempotencyKey === delayedKey)).toBe(false)
     expect(
       (await repository.claimDueNotifications({ limit: 50, now })).some(
         row => row.idempotencyKey === key

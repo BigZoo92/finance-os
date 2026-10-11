@@ -9,6 +9,7 @@
     "./schema": "./src/schema/index.ts",
     "./ledger": "./src/ledger/index.ts",
     "./decision": "./src/decision/index.ts",
+    "./migrate": "./src/migrate.ts",
     "./research": "./src/research/index.ts"
   },
   "scripts": {
