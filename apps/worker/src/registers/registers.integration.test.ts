@@ -24,7 +24,9 @@ import { REGISTER_SOURCES, runRegisterRefresh } from './run-registers'
 
 const databaseUrl = process.env.TEST_DATABASE_URL
 const run = `r${Date.now().toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}`
-const NOW = new Date('2026-10-10T09:00:00Z')
+// Anchored to the real clock: other suites sharing the database (the decision repository's
+// register test) may already hold register snapshots, and the latest one answers.
+const NOW = new Date(Date.now() - 1_000)
 const FAST_POLICY = {
   timeoutMs: 5_000,
   retry: { maxAttempts: 2, baseDelayMs: 1, maxDelayMs: 1, jitter: false },
