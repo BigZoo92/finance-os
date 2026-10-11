@@ -784,3 +784,139 @@ export const intentExecutionResultSchema = z.object({
   requestId: z.string(),
 })
 export type IntentExecutionResultDto = z.infer<typeof intentExecutionResultSchema>
+
+// ---------------------------------------------------------------------------
+// Temporal graph explorer (read-only projection of the assertion journal)
+// ---------------------------------------------------------------------------
+
+const epistemicStatusSchema = z.enum([
+  'AUTHORITATIVE_FACT',
+  'VERIFIED_FACT',
+  'REPORTED_CLAIM',
+  'HYPOTHESIS',
+  'RETRACTED',
+  'OUTDATED',
+])
+
+const graphEntityRefSchema = z.object({ type: z.string(), id: z.string() })
+
+/** One version of a statement, with when it was known and when it held. */
+export const graphStatementSchema = z.object({
+  assertionId: z.number(),
+  version: z.number(),
+  predicate: z.string(),
+  subject: graphEntityRefSchema,
+  object: graphEntityRefSchema,
+  status: epistemicStatusSchema,
+  method: z.string(),
+  confidence: z.number().nullable(),
+  validFrom: z.string().nullable(),
+  validTo: z.string().nullable(),
+  recordedFrom: z.string(),
+  recordedTo: z.string().nullable(),
+  episodeId: z.string(),
+  properties: z.record(z.string(), z.unknown()).nullable(),
+  change: z.enum(['added', 'ended', 'retracted', 'changed']),
+})
+export type GraphStatementDto = z.infer<typeof graphStatementSchema>
+
+/** `GET /dashboard/intelligence/graph/exposure`: the household as known at an instant. */
+export const graphExposureSchema = z.object({
+  mode: z.enum(['demo', 'admin']),
+  knownAt: z.string(),
+  day: z.string(),
+  accounts: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string().nullable(),
+      wrapper: z.string().nullable(),
+      venue: z
+        .object({
+          id: z.string(),
+          name: z.string().nullable(),
+          authorization: z.string().nullable(),
+          evidenceStatus: epistemicStatusSchema.nullable(),
+        })
+        .nullable(),
+      holdings: z.array(
+        z.object({
+          instrumentId: z.string(),
+          name: z.string().nullable(),
+          quantity: z.string().nullable(),
+          assetClass: z.string().nullable(),
+          classificationStatus: epistemicStatusSchema.nullable(),
+        })
+      ),
+    })
+  ),
+  venuesAtRisk: z.array(
+    z.object({
+      venueId: z.string(),
+      authorization: z.string(),
+      accountIds: z.array(z.string()),
+      instrumentIds: z.array(z.string()),
+    })
+  ),
+  unclassifiedInstrumentIds: z.array(z.string()),
+  statementCount: z.number(),
+})
+export type GraphExposureDto = z.infer<typeof graphExposureSchema>
+
+/** `GET /dashboard/intelligence/graph/entity`: an entity, its statement history, sources and reach. */
+export const graphEntitySchema = z.object({
+  mode: z.enum(['demo', 'admin']),
+  entity: z.object({
+    key: z.string(),
+    type: z.string(),
+    id: z.string(),
+    name: z.string().nullable(),
+  }),
+  statements: z.array(graphStatementSchema),
+  sources: z.array(
+    z.object({
+      id: z.string(),
+      sourceKind: z.string(),
+      title: z.string(),
+      url: z.string().nullable(),
+      availableAt: z.string(),
+    })
+  ),
+  knownAt: z.string(),
+  reach: z.array(z.object({ key: z.string(), type: z.string(), id: z.string(), hops: z.number() })),
+})
+export type GraphEntityDto = z.infer<typeof graphEntitySchema>
+
+/** `GET /dashboard/intelligence/graph/changes`: statement versions recorded in `(from, to]`. */
+export const graphChangesSchema = z.object({
+  mode: z.enum(['demo', 'admin']),
+  from: z.string(),
+  to: z.string(),
+  changes: z.array(graphStatementSchema),
+  truncated: z.boolean(),
+})
+export type GraphChangesDto = z.infer<typeof graphChangesSchema>
+
+/** `GET /dashboard/intelligence/graph/status`: how far the projection is behind the journal. */
+export const graphStatusSchema = z.object({
+  mode: z.enum(['demo', 'admin']),
+  engine: z.literal('neo4j'),
+  enabled: z.boolean(),
+  lastAssertionId: z.number(),
+  journalHeadId: z.number(),
+  lag: z.number(),
+  rebuildRequired: z.boolean(),
+  lastSnapshot: z
+    .object({
+      id: z.string(),
+      builtAt: z.string(),
+      status: z.enum(['ready', 'failed', 'retired']),
+      nodeCount: z.number(),
+      edgeCount: z.number(),
+      fingerprint: z.string(),
+    })
+    .nullable(),
+  entities: z.array(
+    z.object({ key: z.string(), type: z.string(), id: z.string(), name: z.string().nullable() })
+  ),
+})
+export type GraphStatusDto = z.infer<typeof graphStatusSchema>

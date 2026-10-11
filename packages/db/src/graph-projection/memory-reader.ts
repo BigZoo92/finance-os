@@ -1,0 +1,66 @@
+import {
+  assembleExposure,
+  byCodePoint,
+  changesBetween,
+  edgesAsKnownAt,
+  entityKey,
+  historyOf,
+  reachOf,
+  type GraphEdgeVersion,
+} from './model'
+import { MAX_REACH_HOPS, type GraphQueries } from './queries'
+
+/**
+ * The read questions of `queries.ts` answered from edge versions in memory, with the reference
+ * rules of `model.ts`. Used for the deterministic demo (no database) and as the oracle the Neo4j
+ * answers are compared with.
+ */
+export const createMemoryGraphReader = (input: {
+  edges: readonly GraphEdgeVersion[]
+}): GraphQueries => {
+  const { edges } = input
+  // Like the projector: an entity is named by the latest statement about it that carries a name.
+  const names = new Map<string, string>()
+  for (const edge of edges.toSorted((left, right) => left.assertionId - right.assertionId)) {
+    const name = edge.properties?.name
+    if (typeof name === 'string') names.set(entityKey(edge.subject), name)
+  }
+  const entityList = () => {
+    const entities = new Map<
+      string,
+      { key: string; type: string; id: string; name: string | null }
+    >()
+    for (const edge of edges) {
+      for (const ref of [edge.subject, edge.object]) {
+        const key = entityKey(ref)
+        if (!entities.has(key)) {
+          entities.set(key, { key, type: ref.type, id: ref.id, name: names.get(key) ?? null })
+        }
+      }
+    }
+    return [...entities.values()].toSorted(
+      (left, right) => byCodePoint(left.type, right.type) || byCodePoint(left.key, right.key)
+    )
+  }
+
+  return {
+    householdExposure: async ({ knownAt }) =>
+      assembleExposure({ knownAt, edges: edgesAsKnownAt(edges, knownAt) }),
+    changesBetween: async ({ from, to, limit }) =>
+      changesBetween(edges, { from, to }).slice(0, limit),
+    entityHistory: async ({ key }) => {
+      const entity = entityList().find(item => item.key === key)
+      return entity ? { entity, edges: historyOf(edges, key) } : null
+    },
+    reach: async ({ key, knownAt, maxHops }) =>
+      reachOf(
+        edgesAsKnownAt(edges, knownAt),
+        key,
+        Math.min(MAX_REACH_HOPS, Math.max(1, Math.trunc(maxHops)))
+      ),
+    entities: async ({ type, limit }) =>
+      entityList()
+        .filter(entity => type === undefined || entity.type === type)
+        .slice(0, limit),
+  }
+}

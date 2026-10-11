@@ -843,6 +843,13 @@ export const getApiEnv = () => {
       .string()
       .optional()
       .transform(value => (value === undefined ? false : toBooleanEnv(value))),
+    // Serving graph (Neo4j HTTP API, rebuildable projection of the assertion journal): read-only
+    // questions of the explorer. Credentials are NEO4J_USERNAME / NEO4J_PASSWORD.
+    GRAPH_PROJECTION_ENABLED: z
+      .string()
+      .optional()
+      .transform(value => (value === undefined ? false : toBooleanEnv(value))),
+    GRAPH_PROJECTION_HTTP_URL: urlEnv('GRAPH_PROJECTION_HTTP_URL').default('http://127.0.0.1:7474'),
     AI_POST_MORTEM_HORIZON_DAYS: z.coerce.number().int().positive().default(30),
     AI_POST_MORTEM_BATCH_LIMIT: z.coerce.number().int().positive().max(100).default(10),
     AI_POST_MORTEM_MODEL: z.string().min(1).default('claude-sonnet-4-6'),
@@ -1142,6 +1149,20 @@ export const getWorkerEnv = () =>
     DISCORD_WEBHOOK_FLASH_URL: z.url().optional(),
     DISCORD_WEBHOOK_MONTHLY_URL: z.url().optional(),
     DISCORD_WEBHOOK_SYSTEM_URL: z.url().optional(),
+    // Graph projection: projects new journal statements into Neo4j on each tick, verifies the
+    // projection against the journal once a day. Off by default.
+    GRAPH_PROJECTION_ENABLED: z
+      .string()
+      .optional()
+      .transform(value => (value === undefined ? false : toBooleanEnv(value))),
+    GRAPH_PROJECTION_INTERVAL_MS: z.coerce
+      .number()
+      .int()
+      .positive()
+      .default(5 * 60 * 1000),
+    GRAPH_PROJECTION_HTTP_URL: urlEnv('GRAPH_PROJECTION_HTTP_URL').default('http://127.0.0.1:7474'),
+    NEO4J_USERNAME: z.string().min(1).optional(),
+    NEO4J_PASSWORD: z.string().min(1).optional(),
     AI_DAILY_MARKET_OPEN_WINDOW_ENABLED: z
       .string()
       .optional()

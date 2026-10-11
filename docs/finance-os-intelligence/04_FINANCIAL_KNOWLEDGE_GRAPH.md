@@ -367,6 +367,12 @@ RETURN count(a) > 0 AS authorized, a.source_id, a.available_at
 5. **A priori déclaré** : Neo4j Community plafonné devrait gagner en expressivité et en maturité, FalkorDB en mémoire, LadybugDB perdre sur la gouvernance et l'opérateur récursif. Comme le graphe est une projection, l'absence de sauvegarde à chaud dans Neo4j Community ne compte pas : seule la reconstruction compte.
 6. **Réversibilité** : la suite du bake-off reste dans la CI et tourne contre le moteur retenu à chaque montée de version ; le changelog neutre (§3) permet de rejouer vers un autre moteur.
 
+**Résultat du bake-off (2026-10-11, machine de développement)** : harnais et chiffres dans `scripts/graph-bakeoff/RESULTS.md`.
+- **Aucun moteur ne passe la porte telle qu'écrite** : le critère 2 (p95 à l'échelle 40 sous 1 Go puis 1,5 Go) échoue pour les trois (Neo4j et FalkorDB tués en mémoire au chargement sous 1 Go ; Neo4j sous 1,5 Go manque les seuils de Q1, Q2, Q4 et Q5 ; LadybugDB ne charge pas ou épuise son buffer).
+- Sur tous les autres critères, Neo4j et FalkorDB passent ; LadybugDB échoue sur les résultats identiques, les paramètres dans les filtres récursifs et la santé du projet. L'égalité est tranchée par la règle pré-enregistrée (maturité et outillage) : **Neo4j Community 5.26 LTS, 1,5 Go (heap 512m, page cache 512m)**, valable jusqu'à environ 1,3 M d'arêtes ; FalkorDB 6.0 (1 Go, AOF activé) reste le second choix documenté.
+- **Décision d'implémentation** : la projection (`packages/db/src/graph-projection`) écrit dans le Neo4j déjà déployé pour le service de connaissance, sous le label `FoEntity`, par l'API HTTP (aucune nouvelle dépendance). Le graphe du foyer compte quelques centaines d'arêtes, très loin de l'échelle 4 ; la porte d'échelle 40 reste ouverte et devra être rejouée sur le VPS, avec la stabilité de 30 jours, avant d'y projeter la partition de recherche à grande échelle.
+- **Preuves fournies** : projection par lots atomiques avec point de reprise lié au journal, rejeu sans doublon après interruption, reconstruction identique (empreinte), test d'étanchéité temporelle (exposition « telle que connue » à quatre instants identique à la référence calculée depuis le journal, et échec du test quand on retire la borne de connaissance), vérification quotidienne avec instantané `graph_snapshot`.
+
 ## 17. Risques et parades
 
 | Risque | Parade |

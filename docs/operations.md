@@ -109,9 +109,18 @@ Design and status: `docs/finance-os-intelligence/` (`IMPLEMENTATION_STATUS.md` i
 - **Simulation kill switch tripped** (`/dashboard/simulation/state`): repeated simulated rejections tripped it; inspect the intents' checks, then re-arm it with a reason. No real order exists anywhere in the system.
 - **Hardening still to apply in production** (needs database administration): run the application with a role that cannot lift the append-only guard, and reserve `finance_os.allow_ledger_mutation` to a separate maintenance role. Until then, the chain head printed in the monthly Discord message and recorded in every backup manifest is the external anchor to compare with.
 
+### Graph projection (Neo4j)
+
+PostgreSQL holds the graph journal; Neo4j only serves a projection of it, so Neo4j needs no backup of its own: a lost or wrong projection is rebuilt from the journal.
+
+- Enable: set `GRAPH_PROJECTION_ENABLED=true` on the API and the worker (the `neo4j` service and `NEO4J_USERNAME`/`NEO4J_PASSWORD` already exist), then run the first build: `DATABASE_URL=... GRAPH_PROJECTION_HTTP_URL=http://neo4j:7474 NEO4J_USERNAME=... NEO4J_PASSWORD=... bun scripts/graph-projection.ts rebuild`.
+- Check: `bun scripts/graph-projection.ts status` (lag behind the journal, whether a rebuild is required) and `verify` (compares every edge and its temporal bounds with the journal and records a `graph_snapshot` row). The worker verifies once a day by itself; `select status, edge_count, built_at from graph_snapshot order by built_at desc limit 5` shows the history.
+- Incidents: Neo4j down or slow means the explorer answers `503 GRAPH_UNAVAILABLE`; decisions, Flash and reports do not read the graph and keep working. A failed daily verification is logged as an error and the worker rebuilds the projection; if it fails again, run `rebuild` by hand and compare the snapshot counts. A projection built from another database or a journal restored to an earlier point is detected (its checkpoint statement no longer matches) and must be rebuilt, never continued.
+- Sizing: the graph bake-off chose Neo4j Community 5.26 at 1.5 GB (heap 512m, page cache 512m) for up to about 1.3 M edges; the household projection is several orders of magnitude smaller. Keep the transaction-log retention bounded (`NEO4J_TX_LOG_RETENTION`).
+
 ### Rollback
 
-The decision system only adds tables; rolling the application image back leaves them in place and unread. Disable the schedulers (`DECISION_CYCLE_ENABLED`, `NOTIFICATION_RELAY_ENABLED`, `REGULATORY_REGISTERS_ENABLED`, `FORECASTS_ENABLED`) before rolling back to a version that predates them. Never drop the ledger or decision tables without a verified backup.
+The decision system only adds tables; rolling the application image back leaves them in place and unread. Disable the schedulers (`DECISION_CYCLE_ENABLED`, `NOTIFICATION_RELAY_ENABLED`, `REGULATORY_REGISTERS_ENABLED`, `FORECASTS_ENABLED`, `GRAPH_PROJECTION_ENABLED`) before rolling back to a version that predates them. Never drop the ledger or decision tables without a verified backup.
 
 ## Measured guardrails
 

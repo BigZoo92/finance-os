@@ -1,5 +1,10 @@
 import { createAnthropicMessagesClient } from '@finance-os/ai/providers'
 import { createDecisionRepository } from '@finance-os/db/decision'
+import {
+  createGraphProjector,
+  createGraphQueries,
+  createNeo4jHttpClient,
+} from '@finance-os/db/graph-projection'
 import { createLedgerRepository } from '@finance-os/db/ledger'
 import {
   createExecutionRepository,
@@ -14,6 +19,7 @@ import { createOpsSchedulerRoute } from '../ops/scheduler'
 import type { FailsoftSource } from './domain/failsoft-policy'
 import { toDecisionGoals } from './domain/intelligence/build-decision-input'
 import { createIntelligenceUseCases } from './domain/intelligence/create-intelligence-use-cases'
+import { createGraphExplorer } from './domain/intelligence/graph-explorer'
 import { createLabUseCases } from './domain/intelligence/lab'
 import type { NARRATIVE_SCHEMA, NarrativeOutput } from './domain/intelligence/narrative'
 import { createRegulatoryStatusEvaluator } from './domain/intelligence/regulatory-status'
@@ -32,6 +38,7 @@ import { createDerivedRecomputeRoute } from './routes/derived-recompute'
 import { createExternalInvestmentsDashboardRoute } from './routes/external-investments'
 import { createFreeFirehoseAdminRoute } from './routes/free-firehose'
 import { createGoalsRoute } from './routes/goals'
+import { createGraphRoute } from './routes/graph'
 import { createIntelligenceRoute } from './routes/intelligence'
 import { createInvestmentStrategyRoute } from './routes/investment-strategy'
 import { createManualAssetsRoute } from './routes/manual-assets'
@@ -181,6 +188,7 @@ export const createDashboardRoutes = ({
   fxRatesStaleAfterSeconds,
   appCommitSha,
   decisionNarrativeEnabled,
+  graphProjection,
   legacyAdvisorRecommendationsEnabled,
 }: {
   db: ApiDb
@@ -311,6 +319,8 @@ export const createDashboardRoutes = ({
   appCommitSha: string | undefined
   decisionNarrativeEnabled: boolean
   legacyAdvisorRecommendationsEnabled: boolean
+  /** Serving graph (Neo4j HTTP API); the explorer answers only when enabled and authenticated. */
+  graphProjection: { enabled: boolean; httpUrl: string; username?: string; password?: string }
 }) => {
   const knowledgeConfig = {
     enabled: knowledgeServiceEnabled,
@@ -425,11 +435,37 @@ export const createDashboardRoutes = ({
   const decision = createDecisionRepository(db)
   const research = createResearchRepository(db)
   const regulatoryStatus = createRegulatoryStatusEvaluator({ decision, ledger })
+  const graphJournal = createGraphJournalRepository(db)
+  const graphExplorer =
+    graphProjection.enabled && graphProjection.username && graphProjection.password
+      ? (() => {
+          const neo4j = createNeo4jHttpClient({
+            url: graphProjection.httpUrl,
+            username: graphProjection.username,
+            password: graphProjection.password,
+            timeoutMs: 10_000,
+          })
+          const projector = createGraphProjector({
+            neo4j,
+            journal: graphJournal,
+            now: () => new Date(),
+            newId: () => crypto.randomUUID(),
+          })
+          return createGraphExplorer({
+            mode: 'admin',
+            reader: createGraphQueries(neo4j),
+            sources: ids => graphJournal.episodesByIds(ids),
+            projectionStatus: () => projector.status(),
+            latestSnapshot: () => graphJournal.latestReadySnapshot(),
+            now: () => new Date(),
+          })
+        })()
+      : null
   const intelligenceUseCases = createIntelligenceUseCases({
     ledger,
     decision,
     research,
-    graph: createGraphJournalRepository(db),
+    graph: graphJournal,
     listGoals: async () => toDecisionGoals(await runtime.repositories.readModel.listGoals()),
     // Register snapshots recorded by the worker; a missing or stale register
     // reports "unknown", never "authorized".
@@ -479,6 +515,7 @@ export const createDashboardRoutes = ({
             }),
           })
         )
+        .use(createGraphRoute({ explorer: graphExplorer }))
         .use(
           createSimulationRoute({
             useCases: createSimulationUseCases({

@@ -24,6 +24,7 @@ import {
   HOUSEHOLD_FLOW_MODELS,
   scoreQuantileForecast,
 } from '@finance-os/finance-engine/forecast'
+import { createDemoGraphExplorer, createDemoGraphJournal } from './demo-graph'
 import {
   decisionFingerprintMaterial,
   fromEpisodeRows,
@@ -348,6 +349,7 @@ type DemoEpisode = {
 const buildDemo = () => {
   const episodes: DemoEpisode[] = []
   const flashHistory: FlashRow[] = []
+  const graph = createDemoGraphJournal()
   let prevHash: string | null = null
   let previous: StoredDecision | null = null
   for (const month of [SEPTEMBER, OCTOBER]) {
@@ -401,6 +403,12 @@ const buildDemo = () => {
       responses
     )
     const recommendations = stored.recommendations
+    graph.recordDecision({
+      episodeId: month.id,
+      at: new Date(month.decidedAt),
+      decision: input,
+      recommendations,
+    })
 
     const now = new Date(month.decidedAt)
     const recent: RecentFlash[] = [...flashHistory]
@@ -459,7 +467,7 @@ const buildDemo = () => {
     prevHash = hash
     previous = stored
   }
-  return { episodes, flashHistory }
+  return { episodes, flashHistory, graph: { rows: graph.rows(), sources: graph.sources() } }
 }
 
 let cached: ReturnType<typeof buildDemo> | null = null
@@ -736,3 +744,10 @@ export const getDemoMonthlyReport = (month: string): MonthlyReportDto => {
 }
 
 export const DEMO_REPORT_MONTH = OCTOBER.asOf.slice(0, 7)
+
+/** The demo graph explorer, read "now" one hour after the October decision was stated. */
+export const getDemoGraphExplorer = () =>
+  createDemoGraphExplorer({
+    ...demo().graph,
+    now: new Date(Date.parse(OCTOBER.decidedAt) + 60 * 60 * 1000),
+  })

@@ -425,6 +425,12 @@ const registerAppRoutes = (app: Elysia) => {
         fxRatesStaleAfterSeconds: env.FX_RATES_STALE_AFTER_SECONDS,
         appCommitSha: env.APP_COMMIT_SHA,
         decisionNarrativeEnabled: env.AI_DECISION_NARRATIVE_ENABLED,
+        graphProjection: {
+          enabled: env.GRAPH_PROJECTION_ENABLED,
+          httpUrl: env.GRAPH_PROJECTION_HTTP_URL,
+          ...(env.NEO4J_USERNAME ? { username: env.NEO4J_USERNAME } : {}),
+          ...(env.NEO4J_PASSWORD ? { password: env.NEO4J_PASSWORD } : {}),
+        },
         legacyAdvisorRecommendationsEnabled: env.LEGACY_ADVISOR_RECOMMENDATIONS_ENABLED,
       })
     )

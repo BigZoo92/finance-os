@@ -1,4 +1,4 @@
-import { and, desc, eq, sql } from 'drizzle-orm'
+import { and, desc, eq, inArray, sql } from 'drizzle-orm'
 import { canonicalJson, sha256Hex } from '../ledger/canonical'
 import type { LedgerDb } from '../ledger/repository'
 import {
@@ -579,6 +579,23 @@ export const createGraphJournalRepository = (db: LedgerDb) => {
       .orderBy(graphAssertion.id)
       .limit(input.limit)
 
+  /** Id of the latest journal version (0 when empty): how far a projection has to go. */
+  const headAssertionId = async () => {
+    const [row] = await db
+      .select({ id: sql<number | null>`max(${graphAssertion.id})` })
+      .from(graphAssertion)
+    return Number(row?.id ?? 0)
+  }
+
+  /** Source episodes of statements (provenance), by id. */
+  const episodesByIds = async (ids: readonly string[]) =>
+    ids.length === 0
+      ? []
+      : db
+          .select()
+          .from(graphEpisode)
+          .where(inArray(graphEpisode.id, [...new Set(ids)]))
+
   const recordSnapshot = async (input: typeof graphSnapshot.$inferInsert) => {
     await db.insert(graphSnapshot).values(input)
   }
@@ -598,6 +615,8 @@ export const createGraphJournalRepository = (db: LedgerDb) => {
     assert,
     assertionsAsOf,
     changelogSince,
+    headAssertionId,
+    episodesByIds,
     recordSnapshot,
     latestReadySnapshot,
   }
