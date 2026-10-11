@@ -819,6 +819,8 @@ services:
       NEO4J_server_memory_pagecache_size: ${NEO4J_PAGECACHE:-512m}
       # Bounded transaction logs: the default kept 0.8 to 5.9 GB in the graph bake-off.
       NEO4J_db_tx__log_rotation_retention__policy: ${NEO4J_TX_LOG_RETENTION:-512M size}
+      # Server-side ceiling for any transaction (an aborted HTTP call does not stop its query).
+      NEO4J_db_transaction_timeout: ${NEO4J_TX_TIMEOUT:-120s}
     expose:
       - '7474'
       - '7687'

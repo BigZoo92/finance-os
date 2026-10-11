@@ -58,7 +58,7 @@ import type { NewsContextBundle } from '../news-types'
 import { buildDecisionChatFallback } from './build-chat-fallback'
 import { buildDeterministicBrief } from './build-deterministic-brief'
 import { buildDeterministicTransactionSuggestions } from './build-transaction-suggestions'
-import { toDecisionChatContext, verifyDecisionChatAnswer } from './decision-chat-grounding'
+import { toDecisionChatGrounding, verifyDecisionChatAnswer } from './decision-chat-grounding'
 import {
   buildAdvisorKnowledgeAnswer,
   buildAdvisorKnowledgeBrowseFallback,
@@ -2103,7 +2103,7 @@ export const createDashboardAdvisorUseCases = ({
       const chatModel = config.openAi?.dailyModel ?? 'gpt-5.4-mini'
 
       if (view?.episode && !config.forceLocalOnly && !budgetState.blocked && openAiClient) {
-        const decision = toDecisionChatContext(view)
+        const grounding = toDecisionChatGrounding(view)
         const priorMessages =
           (await repository.listChatMessages(threadKey ?? 'default', config.maxChatMessagesContext))
             ?.messages ?? []
@@ -2117,7 +2117,7 @@ export const createDashboardAdvisorUseCases = ({
           template: CHAT_GROUNDED_PROMPT,
           context: {
             question: message,
-            decision,
+            decision: grounding.context,
             priorMessages: priorMessages.map(item => ({ role: item.role, content: item.content })),
           },
           maxOutputTokens: 1200,
@@ -2127,7 +2127,7 @@ export const createDashboardAdvisorUseCases = ({
         if (!llmAnswer) {
           degradedReasons.push('chat_llm_failed')
         } else {
-          const verification = verifyDecisionChatAnswer({ answer: llmAnswer, context: decision })
+          const verification = verifyDecisionChatAnswer({ answer: llmAnswer, grounding })
           if (verification.ok) {
             answer = verification.answer
             answeredBy = { provider: 'openai', model: chatModel }

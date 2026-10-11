@@ -12,13 +12,21 @@
  *
  * Commands: status (lag behind the journal), catch-up (project new statements),
  * verify (compare with the journal, record a snapshot), rebuild (from the journal, then verify).
- * Exit code: 0 succeeded, 1 failed or drifted, 2 misconfigured.
+ * catch-up and rebuild write the projection: they take the worker's Redis lock (REDIS_URL), so
+ * they never run while the worker projects; without REDIS_URL they require `--without-lock`,
+ * which states that the worker's projection is switched off (GRAPH_PROJECTION_ENABLED=false).
+ * Exit code: 0 succeeded, 1 failed, drifted or locked by the worker, 2 misconfigured.
  */
 import { randomUUID } from 'node:crypto'
+import {
+  GRAPH_PROJECTION_LOCK_KEY,
+  GRAPH_PROJECTION_LOCK_TTL_SECONDS,
+} from '../apps/worker/src/intelligence/graph-projection-job'
 import { createDbClient } from '../packages/db/src/client'
 import { createNeo4jHttpClient } from '../packages/db/src/graph-projection/neo4j-http'
 import { createGraphProjector } from '../packages/db/src/graph-projection/projector'
 import { createGraphJournalRepository } from '../packages/db/src/research/repository'
+import { createRedisClient, withRedisLock } from '../packages/redis/src/index'
 
 const COMMANDS = ['status', 'catch-up', 'verify', 'rebuild'] as const
 type Command = (typeof COMMANDS)[number]
@@ -34,7 +42,10 @@ const log = (event: Record<string, unknown> & { level: string; msg: string }) =>
 }
 
 const command = process.argv[2] as Command | undefined
-const { DATABASE_URL, GRAPH_PROJECTION_HTTP_URL, NEO4J_USERNAME, NEO4J_PASSWORD } = process.env
+const { DATABASE_URL, GRAPH_PROJECTION_HTTP_URL, NEO4J_USERNAME, NEO4J_PASSWORD, REDIS_URL } =
+  process.env
+const writes = command === 'catch-up' || command === 'rebuild'
+const withoutLock = process.argv.includes('--without-lock')
 if (!command || !COMMANDS.includes(command)) {
   log({
     level: 'error',
@@ -53,6 +64,16 @@ if (!DATABASE_URL || !GRAPH_PROJECTION_HTTP_URL || !NEO4J_USERNAME || !NEO4J_PAS
   process.exit(2)
 }
 
+if (writes && !REDIS_URL && !withoutLock) {
+  log({
+    level: 'error',
+    msg: 'graph projection aborted',
+    reason:
+      'catch-up and rebuild need REDIS_URL (worker lock), or --without-lock once GRAPH_PROJECTION_ENABLED=false on the worker',
+  })
+  process.exit(2)
+}
+
 const client = createDbClient(DATABASE_URL)
 const projector = createGraphProjector({
   neo4j: createNeo4jHttpClient({
@@ -66,33 +87,66 @@ const projector = createGraphProjector({
   newId: () => randomUUID(),
 })
 
+/** Runs a write under the worker's lock; `null` when the worker holds it. */
+const underWorkerLock = async <TValue>(run: () => Promise<TValue>): Promise<TValue | null> => {
+  if (!REDIS_URL || withoutLock) return run()
+  const redis = createRedisClient(REDIS_URL)
+  await redis.connect()
+  try {
+    const outcome = await withRedisLock(
+      {
+        client: redis.client,
+        key: GRAPH_PROJECTION_LOCK_KEY,
+        ttlSeconds: GRAPH_PROJECTION_LOCK_TTL_SECONDS,
+        log,
+      },
+      run
+    )
+    return outcome.status === 'skipped' ? null : outcome.value
+  } finally {
+    await redis.close()
+  }
+}
+
 let exitCode = 0
 try {
   if (command === 'status') {
     log({ level: 'info', msg: 'graph projection status', ...(await projector.status()) })
   } else if (command === 'catch-up') {
-    await projector.ensureSchema()
-    const result = await projector.catchUp()
-    log({
-      level: result.status === 'rebuild_required' ? 'warn' : 'info',
-      msg: 'graph projection caught up',
-      ...result,
+    const result = await underWorkerLock(async () => {
+      await projector.ensureSchema()
+      return projector.catchUp()
     })
-    if (result.status === 'rebuild_required') exitCode = 1
+    if (!result) {
+      log({ level: 'error', msg: 'graph projection locked by the worker, retry later' })
+      exitCode = 1
+    } else {
+      log({
+        level: result.status === 'rebuild_required' ? 'warn' : 'info',
+        msg: 'graph projection caught up',
+        ...result,
+      })
+      if (result.status === 'rebuild_required') exitCode = 1
+    }
   } else if (command === 'verify') {
     const result = await projector.verify()
     log({ level: result.ok ? 'info' : 'error', msg: 'graph projection verified', ...result })
     if (!result.ok) exitCode = 1
   } else {
-    const result = await projector.rebuild()
-    log({
-      level: result.verification.ok ? 'info' : 'error',
-      msg: 'graph projection rebuilt',
-      projected: result.projected,
-      lastAssertionId: result.lastAssertionId,
-      ...result.verification,
-    })
-    if (!result.verification.ok) exitCode = 1
+    const result = await underWorkerLock(() => projector.rebuild())
+    if (!result) {
+      log({ level: 'error', msg: 'graph projection locked by the worker, retry later' })
+      exitCode = 1
+    } else {
+      log({
+        level: result.verification.ok ? 'info' : 'error',
+        msg: 'graph projection rebuilt',
+        projected: result.projected,
+        lastAssertionId: result.lastAssertionId,
+        ...result.verification,
+      })
+      if (!result.verification.ok) exitCode = 1
+    }
   }
 } catch (error) {
   log({

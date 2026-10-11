@@ -8,7 +8,12 @@ import {
   reachOf,
   type GraphEdgeVersion,
 } from './model'
-import { MAX_REACH_HOPS, type GraphQueries } from './queries'
+import {
+  MAX_HISTORY_VERSIONS,
+  MAX_REACH_HOPS,
+  MAX_REACH_RESULTS,
+  type GraphQueries,
+} from './queries'
 
 /**
  * The read questions of `queries.ts` answered from edge versions in memory, with the reference
@@ -50,14 +55,14 @@ export const createMemoryGraphReader = (input: {
       changesBetween(edges, { from, to }).slice(0, limit),
     entityHistory: async ({ key }) => {
       const entity = entityList().find(item => item.key === key)
-      return entity ? { entity, edges: historyOf(edges, key) } : null
+      return entity ? { entity, edges: historyOf(edges, key).slice(-MAX_HISTORY_VERSIONS) } : null
     },
     reach: async ({ key, knownAt, maxHops }) =>
       reachOf(
         edgesAsKnownAt(edges, knownAt),
         key,
         Math.min(MAX_REACH_HOPS, Math.max(1, Math.trunc(maxHops)))
-      ),
+      ).slice(0, MAX_REACH_RESULTS),
     entities: async ({ type, limit }) =>
       entityList()
         .filter(entity => type === undefined || entity.type === type)

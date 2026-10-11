@@ -74,7 +74,12 @@ export const createNeo4jHttpClient = (config: Neo4jHttpConfig) => {
     if (!response.ok) {
       throw new GraphQueryError('GRAPH_HTTP', `Graph database answered ${response.status}`)
     }
-    const body = (await response.json()) as TransactionResponse
+    let body: TransactionResponse
+    try {
+      body = (await response.json()) as TransactionResponse
+    } catch {
+      throw new GraphQueryError('GRAPH_HTTP', 'Graph database answered an unreadable body')
+    }
     const [error] = body.errors ?? []
     if (error) {
       // Neo4j error messages can quote parameters: only the status code leaves this module.

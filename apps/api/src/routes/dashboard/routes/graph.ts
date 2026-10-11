@@ -1,4 +1,3 @@
-import { GraphQueryError } from '@finance-os/db/graph-projection'
 import { Elysia, t } from 'elysia'
 import { getRequestMeta } from '../../../auth/context'
 import { demoOrReal } from '../../../auth/demo-mode'
@@ -51,7 +50,8 @@ export const createGraphRoute = ({ explorer }: { explorer: GraphExplorer | null 
     try {
       return await read(explorer)
     } catch (error) {
-      if (!(error instanceof GraphQueryError)) throw error
+      // Neo4j or the journal (PostgreSQL) failing: the explorer is unavailable, the rest of the
+      // cockpit is not. Database messages are withheld from the log fields by the logger.
       logApiEvent({
         level: 'warn',
         msg: 'graph explorer unavailable',

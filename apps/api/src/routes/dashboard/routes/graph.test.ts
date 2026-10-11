@@ -52,7 +52,20 @@ const adminExplorer = (reader: GraphQueries) =>
 
 describe('graph routes in demo mode', () => {
   it('answers from the demo graph built from the demo decisions, without any graph database', async () => {
-    const app = createApp('demo', null)
+    // A configured admin explorer that would fail is never reached by visitors.
+    const unreachable = async () => {
+      throw new Error('the admin graph must not be read in demo')
+    }
+    const app = createApp(
+      'demo',
+      adminExplorer({
+        householdExposure: unreachable,
+        changesBetween: unreachable,
+        entityHistory: unreachable,
+        reach: unreachable,
+        entities: unreachable,
+      })
+    )
 
     const status = graphStatusSchema.parse((await get(app, '/intelligence/graph/status')).body)
     expect(status).toMatchObject({ mode: 'demo', enabled: true, lag: 0, engine: 'neo4j' })
@@ -131,6 +144,31 @@ describe('graph routes for the admin', () => {
     expect(
       graphExposureSchema.parse((await get(app, '/intelligence/graph/exposure')).body).mode
     ).toBe('admin')
+  })
+
+  it('answers 503 for any read failure, the journal included', async () => {
+    const app = createApp(
+      'admin',
+      adminExplorer({
+        ...createMemoryGraphReader({ edges: [] }),
+        householdExposure: async () => {
+          throw new Error('connection terminated unexpectedly')
+        },
+      })
+    )
+    const response = await get(app, '/intelligence/graph/exposure')
+    expect(response.status).toBe(503)
+    expect(response.body).toMatchObject({ code: 'GRAPH_UNAVAILABLE' })
+    expect(JSON.stringify(response.body)).not.toContain('connection terminated')
+  })
+
+  it('bounds the reach depth', async () => {
+    const app = createApp('admin', adminExplorer(createMemoryGraphReader({ edges: [] })))
+    for (const hops of ['0', '4', '1e1', 'NaN']) {
+      expect((await get(app, `/intelligence/graph/entity?key=Venue:x&hops=${hops}`)).status).toBe(
+        422
+      )
+    }
   })
 
   it('answers 503 without internal details when the graph database fails', async () => {

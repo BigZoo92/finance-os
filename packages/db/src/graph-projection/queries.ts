@@ -81,6 +81,9 @@ const rowsOf = (result: { columns: string[]; rows: unknown[][] } | undefined) =>
   )
 
 export const MAX_REACH_HOPS = 3
+/** Hard ceilings: an entity's history and its reach are bounded whatever the graph size. */
+export const MAX_REACH_RESULTS = 500
+export const MAX_HISTORY_VERSIONS = 500
 
 export const createGraphQueries = (neo4j: Neo4jHttpClient) => {
   const at = (knownAt: Date) => ({ knownAt: knownAt.toISOString(), day: utcDay(knownAt) })
@@ -155,12 +158,15 @@ export const createGraphQueries = (neo4j: Neo4jHttpClient) => {
         parameters: { key: input.key },
       },
       {
+        // The latest versions when an entity has more than the ceiling, returned oldest first.
         statement: `MATCH (:FoEntity {key: $key})-[r]-(:FoEntity)
           WITH DISTINCT r
+          ORDER BY r.recordedFrom DESC, r.assertionId DESC
+          LIMIT $limit
           WITH r, startNode(r) AS s, endNode(r) AS o
           RETURN ${EDGE_FIELDS}
           ORDER BY r.recordedFrom, r.assertionId`,
-        parameters: { key: input.key },
+        parameters: { key: input.key, limit: MAX_HISTORY_VERSIONS },
       },
     ])
     const [entity] = rowsOf(entityResult) as Array<{
@@ -186,8 +192,9 @@ export const createGraphQueries = (neo4j: Neo4jHttpClient) => {
       `MATCH path = (start:FoEntity {key: $key})-[*1..${hops}]-(other:FoEntity)
        WHERE other <> start AND all(r IN relationships(path) WHERE ${holdsAt('r')})
        RETURN other.key AS key, other.type AS type, other.id AS id, min(length(path)) AS hops
-       ORDER BY hops, key`,
-      { key: input.key, ...at(input.knownAt) }
+       ORDER BY hops, key
+       LIMIT $limit`,
+      { key: input.key, limit: MAX_REACH_RESULTS, ...at(input.knownAt) }
     )) as ReachedEntity[]
     return rows
   }
