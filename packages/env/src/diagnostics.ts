@@ -388,6 +388,10 @@ export const FORBIDDEN_KEYS_BY_SERVICE: Record<ServiceName, readonly string[]> =
     // token on the web container let anonymous renders read admin data.
     'PRIVATE_ACCESS_TOKEN',
     'API_INTERNAL_TOKEN',
+    // Discord webhook URLs carry their own token: worker only.
+    'DISCORD_WEBHOOK_FLASH_URL',
+    'DISCORD_WEBHOOK_MONTHLY_URL',
+    'DISCORD_WEBHOOK_SYSTEM_URL',
   ],
   'knowledge-service': [
     'AI_OPENAI_API_KEY',

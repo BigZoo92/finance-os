@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { writeFile } from 'node:fs/promises'
 import { createServer, type Server } from 'node:http'
 import { createDbClient, schema } from '@finance-os/db'
+import { createDecisionRepository } from '@finance-os/db/decision'
 import { createLedgerRepository } from '@finance-os/db/ledger'
 import {
   EXTERNAL_INVESTMENTS_JOB_QUEUE_KEY,
@@ -36,6 +37,11 @@ import {
 import { env } from './env'
 import { createExternalInvestmentsSyncWorker } from './external-investments-sync'
 import { buildWorkerFeatureFlagsAudit } from './feature-flags-audit'
+import {
+  startDecisionCycleScheduler,
+  triggerDecisionCycle,
+} from './intelligence/decision-cycle-scheduler'
+import { relayDueNotifications, startNotificationRelay } from './intelligence/notification-relay'
 import { mapPowensSync, type PowensLedgerTransactionRow } from './ledger/powens'
 import { createLedgerWriter } from './ledger/writer'
 import {
@@ -92,6 +98,7 @@ const ledgerWriter = createLedgerWriter({
   ledger: createLedgerRepository(dbClient.db),
   log: logWorkerEvent,
 })
+const decisionRepository = createDecisionRepository(dbClient.db)
 
 const TRANSACTION_BATCH_SIZE = 800
 const POWENS_TRANSACTION_PAGE_LIMIT = 250
@@ -132,6 +139,8 @@ let dailyIntelligenceSchedulerTimer: ReturnType<typeof setInterval> | null = nul
 let postMortemSchedulerTimer: ReturnType<typeof setInterval> | null = null
 let socialSchedulerTimer: ReturnType<typeof setInterval> | null = null
 let attentionSchedulerTimer: ReturnType<typeof setInterval> | null = null
+let decisionCycleTimer: ReturnType<typeof setInterval> | null = null
+let notificationRelayTimer: ReturnType<typeof setInterval> | null = null
 let statusServer: Server | null = null
 let keepRunning = true
 
@@ -1577,6 +1586,43 @@ const startAttentionScheduler = () => {
           : {}),
       }),
   })
+
+  decisionCycleTimer = startDecisionCycleScheduler({
+    enabled: env.DECISION_CYCLE_ENABLED,
+    intervalMs: env.DECISION_CYCLE_INTERVAL_MS,
+    trigger: () =>
+      triggerDecisionCycle({
+        redisClient: redisClient.client,
+        apiInternalUrl: env.API_INTERNAL_URL,
+        monthlyDay: env.DECISION_MONTHLY_DAY,
+        monthlyHour: env.DECISION_MONTHLY_HOUR,
+        log: logWorkerEvent,
+        ...(env.PRIVATE_ACCESS_TOKEN ? { privateAccessToken: env.PRIVATE_ACCESS_TOKEN } : {}),
+      }),
+    log: logWorkerEvent,
+  })
+
+  notificationRelayTimer = startNotificationRelay({
+    enabled: env.NOTIFICATION_RELAY_ENABLED,
+    intervalMs: env.NOTIFICATION_RELAY_INTERVAL_MS,
+    relay: () =>
+      relayDueNotifications({
+        decision: decisionRepository,
+        webhooks: {
+          ...(env.DISCORD_WEBHOOK_FLASH_URL
+            ? { discord_flash: env.DISCORD_WEBHOOK_FLASH_URL }
+            : {}),
+          ...(env.DISCORD_WEBHOOK_MONTHLY_URL
+            ? { discord_monthly: env.DISCORD_WEBHOOK_MONTHLY_URL }
+            : {}),
+          ...(env.DISCORD_WEBHOOK_SYSTEM_URL
+            ? { discord_system: env.DISCORD_WEBHOOK_SYSTEM_URL }
+            : {}),
+        },
+        log: logWorkerEvent,
+      }),
+    log: logWorkerEvent,
+  })
 }
 
 const startSocialScheduler = () => {
@@ -1786,6 +1832,16 @@ const shutdown = async (signal: string) => {
   if (attentionSchedulerTimer) {
     clearInterval(attentionSchedulerTimer)
     attentionSchedulerTimer = null
+  }
+
+  if (decisionCycleTimer) {
+    clearInterval(decisionCycleTimer)
+    decisionCycleTimer = null
+  }
+
+  if (notificationRelayTimer) {
+    clearInterval(notificationRelayTimer)
+    notificationRelayTimer = null
   }
 
   if (xDailySyncSchedulerTimer) {

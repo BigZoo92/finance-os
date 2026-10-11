@@ -274,6 +274,14 @@ describe.skipIf(!databaseUrl)('decision repository against PostgreSQL', () => {
     })
 
     const now = new Date(Date.now() + 1_000)
+    // A relay only claims the channels it can deliver.
+    const otherChannel = await repository.claimDueNotifications({
+      limit: 50,
+      now,
+      channels: ['discord_monthly'],
+    })
+    expect(otherChannel.some(row => row.idempotencyKey === key)).toBe(false)
+    expect(await repository.claimDueNotifications({ limit: 50, now, channels: [] })).toEqual([])
     const claimed = await repository.claimDueNotifications({ limit: 50, now })
     const mine = claimed.find(row => row.idempotencyKey === key)
     expect(mine?.status).toBe('sending')

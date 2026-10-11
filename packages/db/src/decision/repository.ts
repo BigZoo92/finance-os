@@ -851,11 +851,26 @@ export const createDecisionRepository = (db: LedgerDb) => {
   }
 
   /** Claims due notifications with SKIP LOCKED so two relays never send one twice at once. */
-  const claimDueNotifications = async (input: { limit: number; now: Date }) =>
+  const claimDueNotifications = async (input: {
+    limit: number
+    now: Date
+    /** Only these channels (the relay claims what it can deliver). */
+    channels?: NotificationChannel[]
+  }) =>
     db.transaction(async tx => {
+      const channelFilter =
+        input.channels === undefined
+          ? sql``
+          : input.channels.length === 0
+            ? sql`and false`
+            : sql`and channel in (${sql.join(
+                input.channels.map(channel => sql`${channel}`),
+                sql`, `
+              )})`
       const rows = await tx.execute<{ id: number }>(sql`
         select id from notification_outbox
         where status in ('pending', 'failed') and next_attempt_at <= ${ts(input.now)}
+          ${channelFilter}
         order by next_attempt_at, id
         limit ${input.limit}
         for update skip locked

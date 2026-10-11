@@ -1098,6 +1098,32 @@ export const getWorkerEnv = () =>
       .int()
       .positive()
       .default(10 * 60 * 1000),
+    // Decision cycle: hourly checks (an episode is appended only on change),
+    // one monthly cycle after DECISION_MONTHLY_DAY at DECISION_MONTHLY_HOUR (Paris).
+    DECISION_CYCLE_ENABLED: z
+      .string()
+      .optional()
+      .transform(value => (value === undefined ? false : toBooleanEnv(value))),
+    DECISION_CYCLE_INTERVAL_MS: z.coerce
+      .number()
+      .int()
+      .positive()
+      .default(60 * 60 * 1000),
+    DECISION_MONTHLY_DAY: z.coerce.number().int().min(1).max(28).default(1),
+    DECISION_MONTHLY_HOUR: z.coerce.number().int().min(0).max(23).default(8),
+    // Notification outbox relay to Discord. Webhook URLs are secrets (worker only).
+    NOTIFICATION_RELAY_ENABLED: z
+      .string()
+      .optional()
+      .transform(value => (value === undefined ? false : toBooleanEnv(value))),
+    NOTIFICATION_RELAY_INTERVAL_MS: z.coerce
+      .number()
+      .int()
+      .positive()
+      .default(60 * 1000),
+    DISCORD_WEBHOOK_FLASH_URL: z.url().optional(),
+    DISCORD_WEBHOOK_MONTHLY_URL: z.url().optional(),
+    DISCORD_WEBHOOK_SYSTEM_URL: z.url().optional(),
     AI_DAILY_MARKET_OPEN_WINDOW_ENABLED: z
       .string()
       .optional()

@@ -39,6 +39,8 @@ Use `.env.production.local` only for local production-like validation; productio
 | model/provider keys | API/worker only | prompts/logs contain no key or raw sensitive payload |
 | knowledge/quant service config and `INTERNAL_SERVICE_TOKEN` | API and Python services | internal network only; the API sends the shared token as `x-internal-service-token`, the Python services require it on every route except `/health` and `/version` once set, and production sets `INTERNAL_SERVICE_AUTH_REQUIRED=true` so they refuse to start without it |
 | `ALERTS_*` webhook settings | ops-alerts only | webhook URL/headers remain secret |
+| `DECISION_CYCLE_ENABLED`, `DECISION_CYCLE_INTERVAL_MS`, `DECISION_MONTHLY_DAY`, `DECISION_MONTHLY_HOUR` | worker | off by default; each tick asks the API (`POST /dashboard/intelligence/cycle`, service route) for a daily check that only records a decision when something changed; the first tick after the monthly day and hour (Paris time) runs the monthly cycle once per month |
+| `NOTIFICATION_RELAY_ENABLED`, `NOTIFICATION_RELAY_INTERVAL_MS`, `DISCORD_WEBHOOK_FLASH_URL`, `DISCORD_WEBHOOK_MONTHLY_URL`, `DISCORD_WEBHOOK_SYSTEM_URL` | worker only | off by default; delivers the notification outbox to the configured channels only; webhook URLs are secrets (forbidden on web, never logged); P0/P1 messages containing an amount are dead-lettered instead of sent |
 | `VITE_*` | browser bundle | public flags and display values only |
 
 The external-investment credential names are `BINANCE_SPOT_API_KEY`, `BINANCE_SPOT_API_SECRET`, `IBKR_FLEX_TOKEN`, and `IBKR_FLEX_QUERY_IDS`.
