@@ -75,15 +75,51 @@ describe.skipIf(!databaseUrl)('decision repository against PostgreSQL', () => {
     await client?.close()
   })
 
+  it('refreshes the verification of an unchanged rule without a new version', async () => {
+    const ruleKey = `fr.ldds.cap.${run}`
+    const rule = { ...baseRule, ruleKey, value: { amount: 12_000 }, ttlDays: 7 }
+    await repository.recordRule(rule)
+    const staleOn = '2026-10-20'
+    const before = await repository.rulesInForce({
+      date: staleOn,
+      knownAt: new Date(),
+      keys: [ruleKey],
+    })
+    expect(before.map(row => row.stale)).toEqual([true])
+
+    const checkedAgain = new Date('2026-10-18T08:00:00Z')
+    expect(await repository.recordRule({ ...rule, verifiedAt: checkedAgain })).toEqual({
+      version: 1,
+      created: false,
+      reverified: true,
+    })
+    // A check older than the last one adds nothing.
+    const older = await repository.recordRule({
+      ...rule,
+      verifiedAt: new Date('2026-10-12T08:00:00Z'),
+    })
+    expect(older.reverified).toBe(false)
+    const after = await repository.rulesInForce({
+      date: staleOn,
+      knownAt: new Date(),
+      keys: [ruleKey],
+    })
+    expect(after.map(row => [row.version, row.stale, row.verifiedAt.toISOString()])).toEqual([
+      [1, false, checkedAgain.toISOString()],
+    ])
+  })
+
   it('versions rules and answers what was in force at a date as known at a watermark', async () => {
     const ruleKey = `fr.livret_a.rate.${run}`
     expect(await repository.recordRule({ ...baseRule, ruleKey, value: { rate: 0.017 } })).toEqual({
       version: 1,
       created: true,
+      reverified: false,
     })
     expect(await repository.recordRule({ ...baseRule, ruleKey, value: { rate: 0.017 } })).toEqual({
       version: 1,
       created: false,
+      reverified: false,
     })
     const beforeRevision = new Date()
     await pause(25)

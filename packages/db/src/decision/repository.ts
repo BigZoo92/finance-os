@@ -21,6 +21,7 @@ import {
   regRegisterEntry,
   regRegisterSnapshot,
   regRule,
+  regRuleVerification,
   stateChangeEvent,
   venue,
   type DecisionAction,
@@ -250,13 +251,43 @@ export const createDecisionRepository = (db: LedgerDb) => {
     }
     const hash = contentHash(material)
     const [latest] = await db
-      .select({ version: regRule.version, contentHash: regRule.contentHash })
+      .select({
+        version: regRule.version,
+        contentHash: regRule.contentHash,
+        verifiedAt: regRule.verifiedAt,
+      })
       .from(regRule)
       .where(eq(regRule.ruleKey, input.ruleKey))
       .orderBy(desc(regRule.version))
       .limit(1)
     if (latest?.contentHash === hash) {
-      return { version: latest.version, created: false }
+      // Unchanged content checked again later: a verification fact, not a version.
+      const [lastCheck] = await db
+        .select({ verifiedAt: regRuleVerification.verifiedAt })
+        .from(regRuleVerification)
+        .where(
+          and(
+            eq(regRuleVerification.ruleKey, input.ruleKey),
+            eq(regRuleVerification.version, latest.version)
+          )
+        )
+        .orderBy(desc(regRuleVerification.verifiedAt))
+        .limit(1)
+      const lastVerifiedAt = Math.max(
+        latest.verifiedAt.getTime(),
+        lastCheck?.verifiedAt.getTime() ?? 0
+      )
+      if (input.verifiedAt.getTime() <= lastVerifiedAt) {
+        return { version: latest.version, created: false, reverified: false }
+      }
+      await db.insert(regRuleVerification).values({
+        ruleKey: input.ruleKey,
+        version: latest.version,
+        verifiedAt: input.verifiedAt,
+        sourceUrl: input.sourceUrl,
+        verifiedBy: input.approvedBy === 'owner' ? 'owner' : 'job',
+      })
+      return { version: latest.version, created: false, reverified: true }
     }
     const version = (latest?.version ?? 0) + 1
     await db.insert(regRule).values({
@@ -286,7 +317,7 @@ export const createDecisionRepository = (db: LedgerDb) => {
       approvedBy: input.approvedBy,
       contentHash: hash,
     })
-    return { version, created: true }
+    return { version, created: true, reverified: false }
   }
 
   /**
@@ -320,9 +351,16 @@ export const createDecisionRepository = (db: LedgerDb) => {
       stage: string | null
       source_url: string
       verified_at: string | Date
+      last_verified_at: string | Date
       ttl_days: number
     }>(sql`
-      select latest.* from (
+      select latest.*, greatest(
+        latest.verified_at,
+        (select max(v.verified_at) from reg_rule_verification v
+          where v.rule_key = latest.rule_key and v.version = latest.version
+            and v.recorded_at <= ${ts(input.knownAt)})
+      ) as last_verified_at
+      from (
         select distinct on (r.rule_key, r.valid_from) r.*
         from reg_rule r
         where r.recorded_at <= ${ts(input.knownAt)} ${keyFilter}
@@ -335,7 +373,7 @@ export const createDecisionRepository = (db: LedgerDb) => {
     `)
     const reference = new Date(`${input.date}T00:00:00Z`)
     return [...rows].map(row => {
-      const verifiedAt = new Date(row.verified_at)
+      const verifiedAt = new Date(row.last_verified_at)
       const ttlDays = row.ttl_days
       return {
         ruleKey: row.rule_key,

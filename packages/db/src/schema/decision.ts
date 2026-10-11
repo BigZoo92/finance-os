@@ -68,6 +68,23 @@ export const regRule = pgTable(
   ]
 )
 
+// A later check of an unchanged rule against its source. Append-only: staleness
+// uses the latest verification known at the decision's watermark, so a
+// re-verified rule stops being stale without inventing a new version.
+export const regRuleVerification = pgTable(
+  'reg_rule_verification',
+  {
+    id: integer('id').primaryKey().generatedAlwaysAsIdentity(),
+    ruleKey: text('rule_key').notNull(),
+    version: integer('version').notNull(),
+    verifiedAt: timestamp('verified_at', { withTimezone: true }).notNull(),
+    sourceUrl: text('source_url').notNull(),
+    verifiedBy: text('verified_by').notNull().$type<'seed' | 'owner' | 'job'>(),
+    recordedAt: recordedAt(),
+  },
+  table => [index('reg_rule_verification_rule_idx').on(table.ruleKey, table.version)]
+)
+
 export type RegisterName =
   | 'esma_casp_interim'
   | 'esma_emt'
