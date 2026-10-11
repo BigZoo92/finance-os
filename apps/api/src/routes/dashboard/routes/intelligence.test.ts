@@ -273,6 +273,12 @@ describe('intelligence routes and the private token', () => {
     const cycle = await post(app, '/dashboard/intelligence/cycle', { cadence: 'daily' })
     expect(cycle.status).toBe(200)
     expect(calls.runDecisionCycle).toBe(1)
+    // Without the owner, the token cannot force a manual cycle (always a new episode).
+    expect((await post(app, '/dashboard/intelligence/cycle', { cadence: 'manual' })).status).toBe(
+      403
+    )
+    expect((await post(app, '/dashboard/intelligence/cycle', {})).status).toBe(403)
+    expect(calls.runDecisionCycle).toBe(1)
     // The token is not an admin session: private reads stay on the demo.
     const view = await readView(await get(app, '/dashboard/intelligence/investments'))
     expect(view.mode).toBe('demo')

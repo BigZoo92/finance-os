@@ -107,6 +107,7 @@ Design and status: `docs/finance-os-intelligence/` (`IMPLEMENTATION_STATUS.md` i
 - **Register download broken** (format change, outage): the job keeps the last snapshot, refuses a snapshot under half the previous size, and venues turn `unknown` after 7 days, which blocks nothing but is reported. Fix the parser, rerun the job.
 - **Provider sync wrote nothing to the ledger**: check `ingest_run` (status, stats); ledger writes are fail-soft and never block the legacy sync.
 - **Simulation kill switch tripped** (`/dashboard/simulation/state`): repeated simulated rejections tripped it; inspect the intents' checks, then re-arm it with a reason. No real order exists anywhere in the system.
+- **Hardening still to apply in production** (needs database administration): run the application with a role that cannot lift the append-only guard, and reserve `finance_os.allow_ledger_mutation` to a separate maintenance role. Until then, the chain head printed in the monthly Discord message and recorded in every backup manifest is the external anchor to compare with.
 
 ### Rollback
 

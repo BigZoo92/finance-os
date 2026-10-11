@@ -16,6 +16,7 @@ const manifest = (
   migrations: { count: 44, lastHash: 'h' },
   appendOnlyTriggers: 33,
   decisionEpisodes: 0,
+  decisionChainHead: null,
 })
 
 describe('db backup verification', () => {

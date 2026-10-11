@@ -272,4 +272,78 @@ describe.skipIf(!baseUrl)('simulated execution against PostgreSQL', () => {
     expect((await execution.killSwitchState())?.state).toBe('TRIPPED')
     expect((await execution.killSwitchState())?.actor).toBe('circuit_breaker')
   })
+
+  it('fills once under concurrent execution, counts in-flight orders in the daily cap, freezes orders', async () => {
+    venueStatus = 'authorized'
+    await simulation.setKillSwitch({ state: 'ARMED', reason: 'second scenario' })
+    const decision = createDecisionRepository(client.db)
+    const execution = createExecutionRepository(client.db)
+    const ids = ['c1', 'c2', 'c3'].map(suffix => `ep-cap:${suffix}`)
+    await decision.appendEpisode({
+      id: 'ep-cap',
+      kind: 'cycle',
+      trigger: { cadence: 'manual' },
+      decidedAt: new Date(),
+      knowledgeWatermark: new Date(),
+      engineVersion: 'test',
+      rules: [],
+      inputs: {},
+      candidates: [],
+      decision: {},
+      riskGate: {},
+      dataQuality: {},
+      recommendations: ids.map((id, index) => ({
+        id,
+        book: 'core' as const,
+        action: 'BUY' as const,
+        wrapper: 'CTO',
+        accountId: 'cto',
+        instrumentId: 'isin:IE00B4L5Y983',
+        amountEur: String(1_900 + index),
+        priority: 40,
+        payload: recommendation(id, 1_900 + index),
+      })),
+    })
+    const first = await simulation.proposeFromRecommendation(ids[0] ?? '')
+    const second = await simulation.proposeFromRecommendation(ids[1] ?? '')
+    if (!first.ok || !second.ok) throw new Error('proposals failed')
+    for (const proposal of [first, second]) {
+      expect(
+        (
+          await simulation.approve({
+            intentId: proposal.intentId,
+            challengeHash: proposal.canonicalHash,
+          })
+        ).ok
+      ).toBe(true)
+    }
+    // Two approved orders already commit about 3 800 €: a third 1 900 € order breaks the 5 000 € cap.
+    const third = await simulation.proposeFromRecommendation(ids[2] ?? '')
+    expect(third).toMatchObject({ ok: true, state: 'RISK_REJECTED' })
+    expect(JSON.stringify(third)).toContain('daily_limit')
+    // That rejection, with the earlier ones, trips the breaker: the owner re-arms it.
+    expect((await execution.killSwitchState())?.state).toBe('TRIPPED')
+    await simulation.setKillSwitch({ state: 'ARMED', reason: 'reviewed the rejections' })
+
+    // A double click: two executions of the same approved order race.
+    const results = await Promise.all([
+      simulation.execute(first.intentId),
+      simulation.execute(first.intentId),
+    ])
+    expect(results.filter(result => result.ok && result.state === 'FILLED')).toHaveLength(1)
+    const fills = await client.sql<{ n: number }[]>`
+      select count(*)::int as n from exec_sim_fill where intent_id = ${first.intentId}
+    `
+    expect(fills[0]?.n).toBe(1)
+
+    // The stored order cannot be edited after creation, only its state moves.
+    let code = 'succeeded'
+    try {
+      await client.sql`update exec_intent set quantity = 999 where id = ${second.intentId}`
+    } catch (error) {
+      code = (error as { code?: string }).code ?? 'unknown'
+    }
+    expect(code).toBe('23001')
+    expect((await execution.getIntent(second.intentId))?.intent.state).toBe('APPROVED')
+  })
 })

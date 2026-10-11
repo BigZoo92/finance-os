@@ -142,6 +142,29 @@ export const createJsonLogger = ({ service }: { service: string }): JsonLogger =
   }
 }
 
+/** SQLSTATE-carrying error in the cause chain (postgres.js, wrapped by Drizzle). */
+const databaseCause = (error: unknown) => {
+  let cause: unknown = error
+  for (let depth = 0; cause && typeof cause === 'object' && depth < 4; depth += 1) {
+    const record = cause as Record<string, unknown>
+    if (typeof record.code === 'string' && /^[0-9A-Z]{5}$/.test(record.code)) return record
+    cause = record.cause
+  }
+  return null
+}
+
+/**
+ * Database errors embed the SQL and its parameters (amounts, labels, IBANs)
+ * in their message and stack: only identifiers safe to log are kept.
+ */
+export const isDatabaseError = (error: unknown) =>
+  error instanceof Error &&
+  ('query' in error ||
+    'params' in error ||
+    error.message.startsWith('Failed query') ||
+    error.name === 'PostgresError' ||
+    databaseCause(error) !== null)
+
 export const toErrorLogFields = ({
   error,
   includeStack,
@@ -150,6 +173,18 @@ export const toErrorLogFields = ({
   includeStack: boolean
 }) => {
   const err = error instanceof Error ? error : new Error(String(error))
+  if (isDatabaseError(err)) {
+    const cause = databaseCause(err)
+    const text = (key: string) =>
+      cause && typeof cause[key] === 'string' ? { [key]: cause[key] as string } : {}
+    return {
+      errName: err.name,
+      errMessage: 'database error (message withheld: it can carry query parameters)',
+      ...(cause && typeof cause.code === 'string' ? { errCode: cause.code } : {}),
+      ...text('table_name'),
+      ...text('constraint_name'),
+    }
+  }
 
   const fields = {
     errName: err.name,

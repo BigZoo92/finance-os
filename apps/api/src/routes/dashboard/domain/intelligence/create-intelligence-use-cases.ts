@@ -512,6 +512,7 @@ export const createIntelligenceUseCases = (deps: IntelligenceUseCasesDeps) => {
             decidedAt: now,
             recommendations: output.recommendations,
             episodeId,
+            chainHead: appended.hash,
           }),
         },
       })

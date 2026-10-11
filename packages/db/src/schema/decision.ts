@@ -9,6 +9,7 @@ import {
   pgTable,
   text,
   timestamp,
+  unique,
   uniqueIndex,
 } from 'drizzle-orm/pg-core'
 import { ledgerAccount, ledgerInstrument, rawArtifact } from './ledger'
@@ -315,6 +316,8 @@ export const decisionEpisode = pgTable(
   },
   table => [
     uniqueIndex('decision_episode_hash_unique').on(table.hash),
+    // A chain cannot fork: two episodes never point to the same predecessor.
+    unique('decision_episode_prev_hash_unique').on(table.prevHash).nullsNotDistinct(),
     index('decision_episode_decided_idx').on(table.decidedAt),
     index('decision_episode_kind_idx').on(table.kind, table.decidedAt),
   ]

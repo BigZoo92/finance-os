@@ -126,7 +126,9 @@ export const deriveInstrumentId = (input: EnsureInstrumentInput): string => {
   if (input.fallbackKey) {
     return `prov:${input.source}:${input.fallbackKey}`
   }
-  throw new Error(`cannot derive an instrument id for ${input.name}`)
+  throw new Error(
+    `cannot derive an instrument id (source ${input.source}, no ISIN or fallback key)`
+  )
 }
 
 // ---------------------------------------------------------------------------
@@ -240,7 +242,7 @@ const holdingMaterial = (input: LedgerHoldingSnapshotInput) => {
   const lines = [...input.lines]
     .map(line => {
       if (seen.has(line.instrumentId)) {
-        throw new Error(`duplicate holding line for ${line.instrumentId}`)
+        throw new Error('duplicate holding line in one snapshot')
       }
       seen.add(line.instrumentId)
       return {

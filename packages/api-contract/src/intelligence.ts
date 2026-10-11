@@ -269,9 +269,9 @@ export type DecisionEpisodeListDto = z.infer<typeof decisionEpisodeListSchema>
 export const ownerResponseInputSchema = z.object({
   response: ownerResponseKindSchema,
   executedAt: z.string().datetime().optional(),
-  quantity: z.number().positive().optional(),
-  unitPriceEur: z.number().positive().optional(),
-  amountEur: z.number().positive().optional(),
+  quantity: z.number().positive().max(1e12).optional(),
+  unitPriceEur: z.number().positive().max(1e9).optional(),
+  amountEur: z.number().positive().max(1e12).optional(),
   reasonCode: z.enum(['disagree', 'liquidity', 'forgot', 'other']).optional(),
   note: z.string().max(480).optional(),
 })
@@ -361,6 +361,9 @@ export const instrumentClassificationResultSchema = z.object({
 export type InstrumentClassificationResultDto = z.infer<typeof instrumentClassificationResultSchema>
 
 const rate = z.number().min(0).max(1)
+
+/** A real calendar date `YYYY-MM-DD` (a regex alone accepts 2026-13-45). */
+const isoDate = z.iso.date()
 
 /** What the owner declares about the household; null = not declared. */
 export const householdProfileInputSchema = z.object({
@@ -503,7 +506,7 @@ export const hypothesisInputSchema = z.object({
   falsification: z.string().min(10).max(1000),
   /** Probability the statement turns out true at `resolvesOn`. */
   probability: z.number().min(0.01).max(0.99),
-  resolvesOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  resolvesOn: isoDate,
   resolutionCriterion: z.string().min(10).max(500),
 })
 export type HypothesisInputDto = z.infer<typeof hypothesisInputSchema>
@@ -519,14 +522,10 @@ export const thesisInputSchema = z.object({
   subject: z.string().min(2).max(200),
   assumptions: z.array(z.string().min(3).max(300)).min(1).max(10),
   invalidation: z.array(z.string().min(3).max(300)).min(1).max(10),
-  catalysts: z
-    .array(
-      z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), label: z.string().min(3).max(200) })
-    )
-    .max(10),
+  catalysts: z.array(z.object({ date: isoDate, label: z.string().min(3).max(200) })).max(10),
   evidenceFor: z.array(z.string().min(3).max(500)).max(10),
   evidenceAgainst: z.array(z.string().min(3).max(500)).max(10),
-  reviewBy: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  reviewBy: isoDate,
 })
 export type ThesisInputDto = z.infer<typeof thesisInputSchema>
 

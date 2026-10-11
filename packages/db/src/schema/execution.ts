@@ -115,5 +115,6 @@ export const execSimFill = pgTable(
     fees: numeric('fees', { precision: 28, scale: 10 }).notNull(),
     recordedAt: recordedAt(),
   },
-  table => [index('exec_sim_fill_intent_idx').on(table.intentId)]
+  // One simulated fill per intent: a retried or concurrent execution cannot fill twice.
+  table => [uniqueIndex('exec_sim_fill_intent_unique').on(table.intentId)]
 )

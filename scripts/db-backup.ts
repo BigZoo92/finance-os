@@ -51,6 +51,8 @@ export type BackupManifest = {
   migrations: { count: number; lastHash: string | null }
   appendOnlyTriggers: number
   decisionEpisodes: number
+  /** Hash of the latest decision episode: an anchor of the journal outside the database. */
+  decisionChainHead: string | null
 }
 
 export type VerifyCheck = { check: string; passed: boolean; detail: string }
@@ -135,7 +137,7 @@ export const parseCounts = (output: string): TableCounts =>
   )
 
 const readState = async (container: string, user: string, database: string) => {
-  const [counts, migrations, triggers, version] = await Promise.all([
+  const [counts, migrations, triggers, version, chainHead] = await Promise.all([
     psql(container, user, database, COUNTS_SQL),
     psql(
       container,
@@ -150,6 +152,12 @@ const readState = async (container: string, user: string, database: string) => {
       `select count(*) from pg_trigger where not tgisinternal and tgname like '%\\_append\\_only' escape '\\'`
     ),
     psql(container, user, database, 'show server_version'),
+    psql(
+      container,
+      user,
+      database,
+      "select coalesce((select hash from decision_episode order by recorded_at desc, id desc limit 1), '')"
+    ).catch(() => ''),
   ])
   const [migrationCount, lastHash] = migrations.split('|')
   return {
@@ -157,6 +165,7 @@ const readState = async (container: string, user: string, database: string) => {
     migrations: { count: Number(migrationCount), lastHash: lastHash ? lastHash : null },
     appendOnlyTriggers: Number(triggers),
     serverVersion: version,
+    chainHead: chainHead ? chainHead : null,
   }
 }
 
@@ -214,6 +223,7 @@ export const backup = async (input: {
     migrations: after.migrations,
     appendOnlyTriggers: after.appendOnlyTriggers,
     decisionEpisodes: after.counts['public.decision_episode'] ?? 0,
+    decisionChainHead: after.chainHead,
   }
   await writePrivateFile(directory, `${dumpName}.sha256`, `${sha256}  ${dumpName}\n`)
   await writePrivateFile(
@@ -400,6 +410,11 @@ export const verify = async (input: {
         check: 'append_only_triggers',
         passed: restored.appendOnlyTriggers === manifest.appendOnlyTriggers,
         detail: `${restored.appendOnlyTriggers} restored, ${manifest.appendOnlyTriggers} expected`,
+      })
+      checks.push({
+        check: 'decision_chain_head',
+        passed: restored.chainHead === (manifest.decisionChainHead ?? null),
+        detail: `head ${restored.chainHead?.slice(0, 12) ?? 'none'}, manifest ${manifest.decisionChainHead?.slice(0, 12) ?? 'none'}`,
       })
       const chain = await verifyRestoredChain(input.container, input.user, scratch)
       checks.push({

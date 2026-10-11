@@ -8,6 +8,7 @@ import {
   simulateFill,
   type AutomationLimits,
   type IntentState,
+  type SimulatedIntent,
 } from '@finance-os/finance-engine/automation'
 import type { Recommendation } from '@finance-os/finance-engine/decision'
 import type { RegulatoryStatusEvaluator } from '../intelligence/regulatory-status'
@@ -55,11 +56,57 @@ export const createSimulationUseCases = (deps: SimulationDeps) => {
   const startOfDay = (now: Date) =>
     new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()))
 
-  const todayNotionalEur = async (now: Date) =>
-    (await deps.execution.fillsSince(startOfDay(now))).reduce(
+  const IN_FLIGHT = new Set(['APPROVED', 'SUBMITTING', 'SUBMITTED', 'UNKNOWN'])
+
+  /**
+   * Today's committed notional: filled orders plus orders approved or in
+   * flight, so several proposals cannot each pass the daily cap on its own.
+   */
+  const todayNotionalEur = async (now: Date, excludeIntentId?: string) => {
+    const filled = (await deps.execution.fillsSince(startOfDay(now))).reduce(
       (sum, fill) => sum + Number(fill.price) * Number(fill.quantity),
       0
     )
+    const inFlight = (await deps.execution.listIntents({ limit: 200 }))
+      .filter(
+        intent =>
+          intent.id !== excludeIntentId &&
+          IN_FLIGHT.has(intent.state) &&
+          intent.createdAt.getTime() >= startOfDay(now).getTime()
+      )
+      .reduce((sum, intent) => sum + Number(intent.notionalEur), 0)
+    return filled + inFlight
+  }
+
+  /** The canonical material an approval is bound to, rebuilt from the stored order. */
+  const canonicalHashOf = (intent: {
+    recommendationId: string | null
+    venueId: string
+    accountId: string
+    instrumentId: string
+    side: 'BUY' | 'SELL'
+    quantity: string | number
+    limitPrice: string | number
+    currency: string
+    timeInForce: string
+  }) =>
+    sha256Hex(
+      canonicalJson({
+        environment: 'simulation',
+        recommendationId: intent.recommendationId,
+        venueId: intent.venueId,
+        accountId: intent.accountId,
+        instrumentId: intent.instrumentId,
+        side: intent.side,
+        quantity: Number(intent.quantity),
+        limitPrice: Number(intent.limitPrice),
+        currency: intent.currency,
+        timeInForce: intent.timeInForce,
+      })
+    )
+
+  /** A proposal left unapproved for a day expires: its price is no longer current. */
+  const PROPOSAL_TTL_HOURS = 24
 
   const tripIfNeeded = async (now: Date) => {
     const recent = (await deps.execution.listIntents({ limit: 50 })).filter(
@@ -187,8 +234,7 @@ export const createSimulationUseCases = (deps: SimulationDeps) => {
       4
     )
     const quantity = round(recommendation.amountEur / reference, 6)
-    const material = {
-      environment: 'simulation',
+    const order = {
       recommendationId,
       venueId: account.venueId,
       accountId: account.id,
@@ -199,32 +245,24 @@ export const createSimulationUseCases = (deps: SimulationDeps) => {
       currency: 'EUR',
       timeInForce: 'DAY',
     }
-    const canonicalHash = sha256Hex(canonicalJson(material))
+    const canonicalHash = canonicalHashOf(order)
     const intentId = deps.newId()
     const notionalEur = round(quantity * limitPrice, 2)
     const created = await deps.execution.createIntent({
       id: intentId,
-      recommendationId,
       episodeId: row.episodeId,
-      venueId: account.venueId,
-      accountId: account.id,
-      instrumentId: recommendation.instrument.id,
-      side,
+      ...order,
       quantity: String(quantity),
       limitPrice: String(limitPrice),
-      currency: 'EUR',
       notionalEur: String(notionalEur),
       timeInForce: 'DAY',
       canonicalHash,
     })
     if (!created.created) return { ok: false, code: 'DUPLICATE' }
 
-    const [killSwitch, regulatory, today] = await Promise.all([
-      deps.execution.killSwitchState(),
-      deps.evaluateRegulatoryStatus({ knownAt: now, venueIds: [account.venueId], symbols: [] }),
-      todayNotionalEur(now),
-    ])
-    const checks = preTradeChecks({
+    const checks = await runChecks({
+      now,
+      intentId,
       intent: {
         side,
         instrumentId: recommendation.instrument.id,
@@ -233,23 +271,48 @@ export const createSimulationUseCases = (deps: SimulationDeps) => {
         limitPrice,
         notionalEur,
       },
-      killSwitch: killSwitch?.state ?? null,
-      venueAuthorization:
-        regulatory.venues.find(venue => venue.id === account.venueId)?.authorization ?? 'unknown',
       referencePriceEur: reference,
-      priceAgeHours: (now.getTime() - Date.parse(`${guard.asOf}T00:00:00Z`)) / HOUR_MS,
-      todayNotionalEur: today,
-      limits,
+      priceAsOf: guard.asOf,
     })
     const state: IntentState = checks.passed ? 'AWAITING_APPROVAL' : 'RISK_REJECTED'
     await deps.execution.transitionIntent({
       id: intentId,
       from: 'PROPOSED',
       to: state,
-      detail: { checks: checks.checks, referencePriceEur: reference },
+      detail: { checks: checks.checks, referencePriceEur: reference, priceAsOf: guard.asOf },
     })
     if (!checks.passed) await tripIfNeeded(now)
     return { ok: true, intentId, state, canonicalHash, checks: checks.checks }
+  }
+
+  /** Pre-trade controls with current data: at proposal and again at execution. */
+  const runChecks = async (input: {
+    now: Date
+    intentId: string
+    intent: SimulatedIntent
+    referencePriceEur: number
+    priceAsOf: string
+  }) => {
+    const [killSwitch, regulatory, today] = await Promise.all([
+      deps.execution.killSwitchState(),
+      deps.evaluateRegulatoryStatus({
+        knownAt: input.now,
+        venueIds: [input.intent.venueId],
+        symbols: [],
+      }),
+      todayNotionalEur(input.now, input.intentId),
+    ])
+    return preTradeChecks({
+      intent: input.intent,
+      killSwitch: killSwitch?.state ?? null,
+      venueAuthorization:
+        regulatory.venues.find(venue => venue.id === input.intent.venueId)?.authorization ??
+        'unknown',
+      referencePriceEur: input.referencePriceEur,
+      priceAgeHours: (input.now.getTime() - Date.parse(`${input.priceAsOf}T00:00:00Z`)) / HOUR_MS,
+      todayNotionalEur: today,
+      limits,
+    })
   }
 
   /** The owner approves the exact order: the challenge must be its canonical hash. */
@@ -257,31 +320,48 @@ export const createSimulationUseCases = (deps: SimulationDeps) => {
     intentId: string
     challengeHash: string
   }): Promise<
-    { ok: true; expiresAt: string } | Failure<'NOT_FOUND' | 'WRONG_STATE' | 'HASH_MISMATCH'>
+    | { ok: true; expiresAt: string }
+    | Failure<'NOT_FOUND' | 'WRONG_STATE' | 'HASH_MISMATCH' | 'EXPIRED'>
   > => {
     const now = deps.now()
     const detail = await deps.execution.getIntent(input.intentId)
     if (!detail) return { ok: false, code: 'NOT_FOUND' }
     if (detail.intent.state !== 'AWAITING_APPROVAL') return { ok: false, code: 'WRONG_STATE' }
+    if (now.getTime() - detail.intent.createdAt.getTime() > PROPOSAL_TTL_HOURS * HOUR_MS) {
+      await deps.execution.transitionIntent({
+        id: input.intentId,
+        from: 'AWAITING_APPROVAL',
+        to: 'EXPIRED',
+        detail: { reason: 'proposal older than a day' },
+      })
+      return { ok: false, code: 'EXPIRED' }
+    }
     if (detail.intent.canonicalHash !== input.challengeHash)
       return { ok: false, code: 'HASH_MISMATCH' }
     const expiresAt = new Date(now.getTime() + limits.approvalTtlMinutes * 60_000)
-    await deps.execution.recordApproval({
+    const recorded = await deps.execution.recordApproval({
       intentId: input.intentId,
       challengeHash: input.challengeHash,
       method: 'admin_session',
       approvedAt: now,
       expiresAt,
     })
-    await deps.execution.transitionIntent({
+    const moved = await deps.execution.transitionIntent({
       id: input.intentId,
       from: 'AWAITING_APPROVAL',
       to: 'APPROVED',
       detail: { method: 'admin_session' },
     })
+    if (!recorded.created || !moved) return { ok: false, code: 'WRONG_STATE' }
     return { ok: true, expiresAt: expiresAt.toISOString() }
   }
 
+  /**
+   * Executes an approved simulated order once. Every transition is
+   * conditional on the previous state, so a retried or concurrent call stops
+   * at the first transition it loses and never fills twice (the database also
+   * refuses a second fill for the same intent).
+   */
   const execute = async (
     intentId: string
   ): Promise<{ ok: true; state: IntentState } | Failure<'NOT_FOUND' | 'WRONG_STATE'>> => {
@@ -291,38 +371,52 @@ export const createSimulationUseCases = (deps: SimulationDeps) => {
     if (detail.intent.state !== 'APPROVED') return { ok: false, code: 'WRONG_STATE' }
     const move = (from: IntentState, to: IntentState, info: Record<string, unknown> = {}) =>
       deps.execution.transitionIntent({ id: intentId, from, to, detail: info })
+    const lost = { ok: false as const, code: 'WRONG_STATE' as const }
 
     if (!detail.approval || detail.approval.expiresAt.getTime() < now.getTime()) {
-      await move('APPROVED', 'EXPIRED', { reason: 'approval expired' })
-      return { ok: true, state: 'EXPIRED' }
+      return (await move('APPROVED', 'EXPIRED', { reason: 'approval expired' }))
+        ? { ok: true, state: 'EXPIRED' }
+        : lost
     }
-    // The kill switch is checked again at submission time.
-    const killSwitch = await deps.execution.killSwitchState()
-    if (killSwitch?.state !== 'ARMED') {
-      await move('APPROVED', 'RISK_REJECTED', {
-        reason: `kill switch ${killSwitch?.state ?? 'never armed'}`,
-      })
-      await tripIfNeeded(now)
-      return { ok: true, state: 'RISK_REJECTED' }
+    // The approval is bound to the order as stored now, not as it was displayed.
+    if (canonicalHashOf(detail.intent) !== detail.approval.challengeHash) {
+      return (await move('APPROVED', 'RISK_REJECTED', {
+        reason: 'order differs from its approval',
+      }))
+        ? { ok: true, state: 'RISK_REJECTED' }
+        : lost
     }
     const proposal = detail.events.find(event => event.fromState === 'PROPOSED')
-    const reference = Number(
-      (proposal?.detail as { referencePriceEur?: unknown } | undefined)?.referencePriceEur
-    )
-    await move('APPROVED', 'SUBMITTING')
-    await move('SUBMITTING', 'SUBMITTED', { adapter: 'simulator' })
-    const fill = simulateFill({
-      intent: {
-        side: detail.intent.side,
-        instrumentId: detail.intent.instrumentId,
-        venueId: detail.intent.venueId,
-        quantity: Number(detail.intent.quantity),
-        limitPrice: Number(detail.intent.limitPrice),
-        notionalEur: Number(detail.intent.notionalEur),
-      },
+    const proposalDetail = (proposal?.detail ?? {}) as {
+      referencePriceEur?: unknown
+      priceAsOf?: unknown
+    }
+    const reference = Number(proposalDetail.referencePriceEur)
+    const intent: SimulatedIntent = {
+      side: detail.intent.side,
+      instrumentId: detail.intent.instrumentId,
+      venueId: detail.intent.venueId,
+      quantity: Number(detail.intent.quantity),
+      limitPrice: Number(detail.intent.limitPrice),
+      notionalEur: Number(detail.intent.notionalEur),
+    }
+    // Controls are checked again with today's kill switch, venue status, cap and price age.
+    const checks = await runChecks({
+      now,
+      intentId,
+      intent,
       referencePriceEur: reference,
-      limits,
+      priceAsOf:
+        typeof proposalDetail.priceAsOf === 'string' ? proposalDetail.priceAsOf : '1970-01-01',
     })
+    if (!checks.passed) {
+      const rejected = await move('APPROVED', 'RISK_REJECTED', { checks: checks.checks })
+      if (rejected) await tripIfNeeded(now)
+      return rejected ? { ok: true, state: 'RISK_REJECTED' } : lost
+    }
+    if (!(await move('APPROVED', 'SUBMITTING'))) return lost
+    if (!(await move('SUBMITTING', 'SUBMITTED', { adapter: 'simulator' }))) return lost
+    const fill = simulateFill({ intent, referencePriceEur: reference, limits })
     if (!fill.filled) {
       await move('SUBMITTED', 'REJECTED', { reason: fill.reason })
       await tripIfNeeded(now)

@@ -655,6 +655,9 @@ export const createDecisionRepository = (db: LedgerDb) => {
         dataQuality: input.dataQuality,
         prevHash,
         hash,
+        // Taken after the chain lock: recording order is chain order even when
+        // two transactions started in the opposite order.
+        recordedAt: sql`clock_timestamp()`,
       })
       if (input.recommendations.length > 0) {
         await tx.insert(decisionRecommendation).values(

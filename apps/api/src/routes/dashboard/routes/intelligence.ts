@@ -394,10 +394,13 @@ export const createIntelligenceRoute = ({
           },
           real: async () => {
             requireAdminOrServiceAccess(context)
-            const result = await useCases.runDecisionCycle({
-              cadence: context.body?.cadence ?? 'manual',
-              requestId,
-            })
+            const cadence = context.body?.cadence ?? 'manual'
+            // The worker token only schedules: a manual cycle (always a new episode) needs the owner.
+            if (getAuth(context).mode !== 'admin' && cadence === 'manual') {
+              context.set.status = 403
+              return forbidden(requestId)
+            }
+            const result = await useCases.runDecisionCycle({ cadence, requestId })
             return { ok: true as const, requestId, ...result }
           },
         })

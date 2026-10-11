@@ -240,6 +240,31 @@ describe.skipIf(!databaseUrl)('decision repository against PostgreSQL', () => {
     expect((await repository.verifyEpisodeChain()).problems).toEqual([])
   })
 
+  it('keeps one unforked chain when episodes are appended concurrently', async () => {
+    await Promise.all(
+      Array.from({ length: 5 }, (_, index) =>
+        repository.appendEpisode(episode(`${run}-c${index}`, String(100 + index)))
+      )
+    )
+    expect((await repository.verifyEpisodeChain()).problems).toEqual([])
+    // A second episode claiming the same predecessor is refused by the database.
+    const [latest] = await client.sql<{ hash: string }[]>`
+      select hash from decision_episode order by recorded_at desc limit 1
+    `
+    let code = 'succeeded'
+    try {
+      await client.sql`
+        insert into decision_episode (id, kind, trigger, decided_at, knowledge_watermark, engine_version,
+          rules, inputs, candidates, decision, risk_gate, data_quality, prev_hash, hash)
+        values (${`${run}-fork-a`}, 'cycle', '{}', now(), now(), 't', '[]', '{}', '[]', '{}', '{}', '{}', ${latest?.hash ?? ''}, ${`${run}-fork-a`}),
+               (${`${run}-fork-b`}, 'cycle', '{}', now(), now(), 't', '[]', '{}', '[]', '{}', '{}', '{}', ${latest?.hash ?? ''}, ${`${run}-fork-b`})
+      `
+    } catch (error) {
+      code = (error as { code?: string }).code ?? 'unknown'
+    }
+    expect(code).toBe('23505')
+  })
+
   it('records owner responses and Flash transitions', async () => {
     await repository.appendEpisode(episode(`${run}-e3`, '500'))
     expect(
