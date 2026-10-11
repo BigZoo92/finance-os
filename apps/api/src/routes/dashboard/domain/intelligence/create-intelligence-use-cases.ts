@@ -89,7 +89,10 @@ export type IntelligenceUseCasesDeps = {
     | 'recordPolicy'
     | 'adherenceSummary'
   >
-  research: Pick<ResearchRepository, 'listForecasts' | 'resolvedForecasts' | 'listModels'>
+  research: Pick<
+    ResearchRepository,
+    'listForecasts' | 'resolvedForecasts' | 'listModels' | 'recordOpportunity'
+  >
   listGoals: () => Promise<DecisionGoal[]>
   evaluateRegulatoryStatus: BuildDecisionInputDeps['evaluateRegulatoryStatus']
   buildSaleTaxContext?: (input: {
@@ -218,6 +221,27 @@ export const createIntelligenceUseCases = (deps: IntelligenceUseCasesDeps) => {
         taxRuleSetId: FRENCH_TAX_RULES_2026.id,
       })
     )
+
+    // Candidates the engine rejected are logged in the research lab, so the
+    // rejections can be scored later; the log never feeds a decision.
+    for (const [index, candidate] of output.candidates.entries()) {
+      if (candidate.accepted) continue
+      await deps.research.recordOpportunity({
+        id: `${episodeId}:candidate:${index}`,
+        detectedAt: now,
+        knowledgeWatermark: now,
+        scanner: 'core_candidates',
+        subject: { label: candidate.subject, action: candidate.action },
+        rationale: {
+          reason: candidate.reason,
+          deltaCeNetEur: candidate.deltaCeNetEur,
+          thresholdEur: candidate.thresholdEur,
+        },
+        disposition: 'discarded',
+        forecastIds: [],
+        thesisId: null,
+      })
+    }
 
     // Flash: budget, cooldown and quiet hours decide what interrupts the owner.
     const existing = await recentFlash(now)

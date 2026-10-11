@@ -469,3 +469,90 @@ export const performanceViewSchema = z.object({
   notes: z.array(z.string()),
 })
 export type PerformanceViewDto = z.infer<typeof performanceViewSchema>
+
+/** A falsifiable hypothesis the owner registers in the research lab (never read by the core). */
+export const hypothesisInputSchema = z.object({
+  title: z.string().min(3).max(160),
+  statement: z.string().min(10).max(1000),
+  /** How it would be shown wrong, written before the outcome is known. */
+  falsification: z.string().min(10).max(1000),
+  /** Probability the statement turns out true at `resolvesOn`. */
+  probability: z.number().min(0.01).max(0.99),
+  resolvesOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  resolutionCriterion: z.string().min(10).max(500),
+})
+export type HypothesisInputDto = z.infer<typeof hypothesisInputSchema>
+
+export const hypothesisResolutionInputSchema = z.object({
+  occurred: z.boolean(),
+  evidence: z.string().min(3).max(1000),
+})
+export type HypothesisResolutionInputDto = z.infer<typeof hypothesisResolutionInputSchema>
+
+export const thesisInputSchema = z.object({
+  claim: z.string().min(10).max(1000),
+  subject: z.string().min(2).max(200),
+  assumptions: z.array(z.string().min(3).max(300)).min(1).max(10),
+  invalidation: z.array(z.string().min(3).max(300)).min(1).max(10),
+  catalysts: z
+    .array(
+      z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), label: z.string().min(3).max(200) })
+    )
+    .max(10),
+  evidenceFor: z.array(z.string().min(3).max(500)).max(10),
+  evidenceAgainst: z.array(z.string().min(3).max(500)).max(10),
+  reviewBy: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+})
+export type ThesisInputDto = z.infer<typeof thesisInputSchema>
+
+export const labViewSchema = z.object({
+  mode: z.enum(['demo', 'admin']),
+  /** The lab never influences the core decision. */
+  isolation: z.string(),
+  hypotheses: z.array(
+    z.object({
+      hypothesisId: z.string(),
+      version: z.number(),
+      title: z.string(),
+      statement: z.string(),
+      falsification: z.string(),
+      status: z.enum(['open', 'testing', 'supported', 'refuted', 'abandoned']),
+      probability: z.number().nullable(),
+      resolvesOn: z.string().nullable(),
+      outcome: z.boolean().nullable(),
+      brier: z.number().nullable(),
+    })
+  ),
+  calibration: z.object({
+    resolved: z.number(),
+    meanBrier: z.number().nullable(),
+    referenceBrier: z.number(),
+  }),
+  theses: z.array(
+    z.object({
+      thesisId: z.string(),
+      version: z.number(),
+      book: z.enum(['core', 'satellite', 'research']),
+      subject: z.string(),
+      claim: z.string(),
+      assumptions: z.array(z.string()),
+      invalidation: z.array(z.string()),
+      catalysts: z.array(z.object({ date: z.string(), label: z.string() })),
+      evidenceFor: z.array(z.string()),
+      evidenceAgainst: z.array(z.string()),
+      status: z.enum(['ACTIVE', 'WEAKENED', 'INVALIDATED', 'EXPIRED', 'RESOLVED']),
+      reviewBy: z.string(),
+    })
+  ),
+  opportunities: z.array(
+    z.object({
+      id: z.string(),
+      detectedAt: z.string(),
+      scanner: z.string(),
+      subject: z.string(),
+      disposition: z.enum(['discarded', 'watch', 'shadow_position']),
+      reason: z.string(),
+    })
+  ),
+})
+export type LabViewDto = z.infer<typeof labViewSchema>

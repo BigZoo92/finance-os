@@ -1,8 +1,11 @@
 import {
   householdProfileInputSchema,
+  hypothesisInputSchema,
+  hypothesisResolutionInputSchema,
   instrumentClassificationInputSchema,
   ownerResponseInputSchema,
   policyInputSchema,
+  thesisInputSchema,
 } from '@finance-os/api-contract/intelligence'
 import { Elysia, t } from 'elysia'
 import { getAuth, getRequestMeta } from '../../../auth/context'
@@ -20,9 +23,11 @@ import {
   getDemoFlashList,
   getDemoHeldInstruments,
   getDemoInvestmentsView,
+  getDemoLab,
   getDemoPerformance,
   getDemoSettings,
 } from '../domain/intelligence/demo-decision'
+import type { LabUseCases } from '../domain/intelligence/lab'
 
 /**
  * Decision system endpoints. Visitors read a deterministic demo computed by
@@ -51,7 +56,13 @@ const notFound = (requestId: string, message: string) => ({
   requestId,
 })
 
-export const createIntelligenceRoute = ({ useCases }: { useCases: IntelligenceUseCases }) =>
+export const createIntelligenceRoute = ({
+  useCases,
+  lab,
+}: {
+  useCases: IntelligenceUseCases
+  lab: LabUseCases
+}) =>
   new Elysia()
     .get('/intelligence/investments', context =>
       demoOrReal({
@@ -118,6 +129,92 @@ export const createIntelligenceRoute = ({ useCases }: { useCases: IntelligenceUs
         },
       })
     )
+    .get('/intelligence/lab', context =>
+      demoOrReal({
+        context,
+        demo: () => getDemoLab(),
+        real: () => {
+          requireAdmin(context)
+          return lab.getLab()
+        },
+      })
+    )
+    .post('/intelligence/lab/hypotheses', async context => {
+      const { requestId } = getRequestMeta(context)
+      return demoOrReal({
+        context,
+        demo: () => {
+          context.set.status = 403
+          return forbidden(requestId)
+        },
+        real: async () => {
+          requireAdmin(context)
+          const parsed = hypothesisInputSchema.safeParse(context.body)
+          if (!parsed.success) {
+            context.set.status = 400
+            return invalidBody(requestId, 'Invalid hypothesis')
+          }
+          const result = await lab.registerHypothesis(parsed.data)
+          if (!result.ok) {
+            context.set.status = 400
+            return invalidBody(requestId, 'The resolution date must be in the future')
+          }
+          context.set.status = 201
+          return { ...result, requestId }
+        },
+      })
+    })
+    .post(
+      '/intelligence/lab/hypotheses/:hypothesisId/resolution',
+      async context => {
+        const { requestId } = getRequestMeta(context)
+        return demoOrReal({
+          context,
+          demo: () => {
+            context.set.status = 403
+            return forbidden(requestId)
+          },
+          real: async () => {
+            requireAdmin(context)
+            const parsed = hypothesisResolutionInputSchema.safeParse(context.body)
+            if (!parsed.success) {
+              context.set.status = 400
+              return invalidBody(requestId, 'Invalid resolution')
+            }
+            const result = await lab.resolveHypothesis({
+              hypothesisId: context.params.hypothesisId,
+              body: parsed.data,
+            })
+            if (!result.ok) {
+              context.set.status = result.code === 'NOT_FOUND' ? 404 : 409
+              return { ok: false as const, code: result.code, requestId }
+            }
+            return { ...result, requestId }
+          },
+        })
+      },
+      { params: t.Object({ hypothesisId: t.String({ minLength: 1, maxLength: 64 }) }) }
+    )
+    .post('/intelligence/lab/theses', async context => {
+      const { requestId } = getRequestMeta(context)
+      return demoOrReal({
+        context,
+        demo: () => {
+          context.set.status = 403
+          return forbidden(requestId)
+        },
+        real: async () => {
+          requireAdmin(context)
+          const parsed = thesisInputSchema.safeParse(context.body)
+          if (!parsed.success) {
+            context.set.status = 400
+            return invalidBody(requestId, 'Invalid thesis')
+          }
+          context.set.status = 201
+          return { ...(await lab.addThesis(parsed.data)), requestId }
+        },
+      })
+    })
     .get('/intelligence/settings', context =>
       demoOrReal({
         context,

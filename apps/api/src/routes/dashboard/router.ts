@@ -9,6 +9,7 @@ import { createOpsSchedulerRoute } from '../ops/scheduler'
 import type { FailsoftSource } from './domain/failsoft-policy'
 import { toDecisionGoals } from './domain/intelligence/build-decision-input'
 import { createIntelligenceUseCases } from './domain/intelligence/create-intelligence-use-cases'
+import { createLabUseCases } from './domain/intelligence/lab'
 import { createRegulatoryStatusEvaluator } from './domain/intelligence/regulatory-status'
 import { createDashboardOpsRefreshConfig } from './ops-refresh-config'
 import { createDashboardRuntimePlugin } from './plugin'
@@ -406,10 +407,11 @@ export const createDashboardRoutes = ({
 
   const ledger = createLedgerRepository(db)
   const decision = createDecisionRepository(db)
+  const research = createResearchRepository(db)
   const intelligenceUseCases = createIntelligenceUseCases({
     ledger,
     decision,
-    research: createResearchRepository(db),
+    research,
     listGoals: async () => toDecisionGoals(await runtime.repositories.readModel.listGoals()),
     // Register snapshots recorded by the worker; a missing or stale register
     // reports "unknown", never "authorized".
@@ -423,7 +425,16 @@ export const createDashboardRoutes = ({
     .use(
       new Elysia({ prefix: '/dashboard' })
         .use(createDashboardRuntimePlugin(runtime))
-        .use(createIntelligenceRoute({ useCases: intelligenceUseCases }))
+        .use(
+          createIntelligenceRoute({
+            useCases: intelligenceUseCases,
+            lab: createLabUseCases({
+              research,
+              now: () => new Date(),
+              newId: () => crypto.randomUUID(),
+            }),
+          })
+        )
         .use(createSummaryRoute())
         .use(createNewsRoute())
         .use(

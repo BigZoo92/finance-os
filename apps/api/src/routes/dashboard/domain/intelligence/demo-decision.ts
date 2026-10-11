@@ -4,6 +4,7 @@ import type {
   FlashItemDto,
   HeldInstrumentListDto,
   InvestmentsDecisionView,
+  LabViewDto,
   PerformanceViewDto,
 } from '@finance-os/api-contract/intelligence'
 import { computeEpisodeHash } from '@finance-os/db/decision'
@@ -32,6 +33,7 @@ import {
   type StoredDecision,
 } from './episode-record'
 import { decideFlash, summarizeFlash, type RecentFlash } from './flash-policy'
+import { LAB_ISOLATION } from './lab'
 import {
   buildPerformanceView,
   householdFlowPerformance,
@@ -664,3 +666,69 @@ export const getDemoPerformance = (): PerformanceViewDto => {
     adherence: { episodes: 2, actionableRecommendations: 9, responses: { executed: 1 } },
   })
 }
+
+/** Fictional lab content; the rejected candidates come from the demo decisions themselves. */
+export const getDemoLab = (): LabViewDto => ({
+  mode: 'demo',
+  isolation: LAB_ISOLATION,
+  hypotheses: [
+    {
+      hypothesisId: 'demo-h1',
+      version: 2,
+      title: 'Taux du Livret A (fictif)',
+      statement: 'Le taux fictif du livret baisse à la prochaine révision.',
+      falsification: 'Le taux publié à la révision est égal ou supérieur au taux actuel.',
+      status: 'supported',
+      probability: 0.7,
+      resolvesOn: '2026-08-01',
+      outcome: true,
+      brier: 0.09,
+    },
+    {
+      hypothesisId: 'demo-h2',
+      version: 1,
+      title: 'Stablecoin fictif USDX',
+      statement:
+        'L’émetteur fictif d’USDX obtient une autorisation avant la fin de la période transitoire.',
+      falsification: 'Le registre fictif ne liste toujours pas USDX à la date limite.',
+      status: 'testing',
+      probability: 0.2,
+      resolvesOn: '2026-12-31',
+      outcome: null,
+      brier: null,
+    },
+  ],
+  calibration: { resolved: 1, meanBrier: 0.09, referenceBrier: 0.25 },
+  theses: [
+    {
+      thesisId: 'demo-t1',
+      version: 1,
+      book: 'research',
+      subject: 'Plateformes crypto fictives',
+      claim:
+        'La concentration des plateformes autorisées réduit les frais de conversion d’ici un an.',
+      assumptions: ['Les autorisations se poursuivent au rythme actuel.'],
+      invalidation: ['Moins de trois plateformes fictives autorisées au prochain relevé.'],
+      catalysts: [{ date: '2026-12-31', label: 'Fin de la période transitoire (fictive)' }],
+      evidenceFor: ['Deux plateformes fictives autorisées ce trimestre.'],
+      evidenceAgainst: ['Les frais affichés n’ont pas baissé depuis six mois.'],
+      status: 'ACTIVE',
+      reviewBy: '2027-01-15',
+    },
+  ],
+  opportunities: demo()
+    .episodes.flatMap(({ stored }) =>
+      stored.episode.candidates
+        .map((candidate, index) => ({ candidate, index }))
+        .filter(({ candidate }) => !candidate.accepted)
+        .map(({ candidate, index }) => ({
+          id: `${stored.episode.id}:candidate:${index}`,
+          detectedAt: stored.episode.decidedAt.toISOString(),
+          scanner: 'core_candidates',
+          subject: candidate.subject,
+          disposition: 'discarded' as const,
+          reason: candidate.reason,
+        }))
+    )
+    .reverse(),
+})

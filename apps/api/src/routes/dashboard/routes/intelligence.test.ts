@@ -6,6 +6,7 @@ import {
   heldInstrumentListSchema,
   performanceViewSchema,
   investmentsDecisionViewSchema,
+  labViewSchema,
 } from '@finance-os/api-contract/intelligence'
 import { Elysia } from 'elysia'
 import { DemoModeForbiddenError, InvalidCredentialsError } from '../../../auth/guard'
@@ -13,8 +14,10 @@ import type { IntelligenceUseCases } from '../domain/intelligence/create-intelli
 import {
   getDemoEpisodeList,
   getDemoInvestmentsView,
+  getDemoLab,
   getDemoPerformance,
 } from '../domain/intelligence/demo-decision'
+import type { LabUseCases } from '../domain/intelligence/lab'
 import { emptyInvestmentsView } from '../domain/intelligence/view'
 import { createIntelligenceRoute } from './intelligence'
 
@@ -93,10 +96,36 @@ const createUseCases = () => {
   return { useCases, calls }
 }
 
+const createLab = () => {
+  const labCalls = { getLab: 0, registerHypothesis: 0, resolveHypothesis: 0, addThesis: 0 }
+  const lab: LabUseCases = {
+    getLab: async () => {
+      labCalls.getLab += 1
+      return getDemoLab()
+    },
+    registerHypothesis: async body => {
+      labCalls.registerHypothesis += 1
+      return body.resolvesOn < '2026-10-11'
+        ? { ok: false, code: 'DATE_NOT_IN_FUTURE' }
+        : { ok: true, hypothesisId: 'h-1' }
+    },
+    resolveHypothesis: async ({ hypothesisId }) => {
+      labCalls.resolveHypothesis += 1
+      return hypothesisId === 'early' ? { ok: false, code: 'TOO_EARLY' } : { ok: true, brier: 0.09 }
+    },
+    addThesis: async () => {
+      labCalls.addThesis += 1
+      return { ok: true, thesisId: 't-1' }
+    },
+  }
+  return { lab, labCalls }
+}
+
 const createApp = (input: {
   mode: 'admin' | 'demo'
   token?: 'valid' | 'invalid'
   useCases: IntelligenceUseCases
+  lab?: LabUseCases
 }) =>
   new Elysia({ prefix: '/dashboard' })
     .derive(() => ({
@@ -121,7 +150,7 @@ const createApp = (input: {
       }
       return undefined
     })
-    .use(createIntelligenceRoute({ useCases: input.useCases }))
+    .use(createIntelligenceRoute({ useCases: input.useCases, lab: input.lab ?? createLab().lab }))
 
 const get = (app: ReturnType<typeof createApp>, path: string) =>
   app.handle(new Request(`http://api.internal${path}`))
@@ -398,5 +427,57 @@ describe('performance route', () => {
     const app = createApp({ mode: 'admin', useCases })
     expect((await get(app, '/dashboard/intelligence/performance')).status).toBe(200)
     expect(calls.getPerformance).toBe(1)
+  })
+})
+
+describe('research lab routes', () => {
+  const hypothesis = {
+    title: 'Taux du livret',
+    statement: 'Le taux du livret baisse à la prochaine révision.',
+    falsification: 'Le taux publié est égal ou supérieur au taux actuel.',
+    probability: 0.6,
+    resolvesOn: '2027-02-01',
+    resolutionCriterion: 'Taux publié au Journal officiel à la révision de février.',
+  }
+
+  it('shows the demo lab and refuses changes to visitors', async () => {
+    const { useCases } = createUseCases()
+    const { lab, labCalls } = createLab()
+    const app = createApp({ mode: 'demo', useCases, lab })
+    const body: unknown = await (await get(app, '/dashboard/intelligence/lab')).json()
+    const view = labViewSchema.parse(body)
+    expect(view.isolation).toContain('n’influence aucune décision')
+    expect((await post(app, '/dashboard/intelligence/lab/hypotheses', hypothesis)).status).toBe(403)
+    expect(labCalls.getLab + labCalls.registerHypothesis).toBe(0)
+  })
+
+  it('validates hypotheses, refuses past dates and early resolutions', async () => {
+    const { useCases } = createUseCases()
+    const { lab, labCalls } = createLab()
+    const app = createApp({ mode: 'admin', useCases, lab })
+    expect(
+      (await post(app, '/dashboard/intelligence/lab/hypotheses', { ...hypothesis, probability: 1 }))
+        .status
+    ).toBe(400)
+    expect(
+      (
+        await post(app, '/dashboard/intelligence/lab/hypotheses', {
+          ...hypothesis,
+          resolvesOn: '2026-01-01',
+        })
+      ).status
+    ).toBe(400)
+    expect((await post(app, '/dashboard/intelligence/lab/hypotheses', hypothesis)).status).toBe(201)
+    const early = await post(app, '/dashboard/intelligence/lab/hypotheses/early/resolution', {
+      occurred: true,
+      evidence: 'Publication officielle',
+    })
+    expect(early.status).toBe(409)
+    const resolved = await post(app, '/dashboard/intelligence/lab/hypotheses/h-1/resolution', {
+      occurred: true,
+      evidence: 'Publication officielle',
+    })
+    expect(resolved.status).toBe(200)
+    expect(labCalls.registerHypothesis).toBe(2)
   })
 })

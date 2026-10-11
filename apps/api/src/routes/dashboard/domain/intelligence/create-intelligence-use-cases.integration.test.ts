@@ -14,6 +14,7 @@ import {
   createIntelligenceUseCases,
   type IntelligenceUseCases,
 } from './create-intelligence-use-cases'
+import { createLabUseCases } from './lab'
 
 const baseUrl = process.env.TEST_DATABASE_URL
 const run = `i${Date.now().toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}`
@@ -317,5 +318,50 @@ describe.skipIf(!baseUrl)('decision cycle against PostgreSQL', () => {
     expect(performance.forecasting[0]?.comparison.rounds).toBe(0)
     expect(performance.decisions.episodes).toBeGreaterThanOrEqual(3)
     expect(performance.decisions.acknowledged).toBe(1)
+  })
+
+  it('scores lab hypotheses only once their date has come, isolated from the core', async () => {
+    const lab = createLabUseCases({
+      research: createResearchRepository(client.db),
+      now: () => clock,
+      newId: () => `${run}-lab-${(ids += 1)}`,
+    })
+    const resolvesOn = new Date(clock.getTime() + 10 * DAY).toISOString().slice(0, 10)
+    const registered = await lab.registerHypothesis({
+      title: 'Taux du livret',
+      statement: 'Le taux du livret baisse à la prochaine révision.',
+      falsification: 'Le taux publié est égal ou supérieur au taux actuel.',
+      probability: 0.7,
+      resolvesOn,
+      resolutionCriterion: 'Taux publié au Journal officiel.',
+    })
+    expect(registered.ok).toBe(true)
+    if (!registered.ok) return
+    const body = { occurred: true, evidence: 'Publication officielle' }
+    expect(await lab.resolveHypothesis({ hypothesisId: registered.hypothesisId, body })).toEqual({
+      ok: false,
+      code: 'TOO_EARLY',
+    })
+    clock = new Date(clock.getTime() + 11 * DAY)
+    expect(await lab.resolveHypothesis({ hypothesisId: registered.hypothesisId, body })).toEqual({
+      ok: true,
+      brier: 0.09,
+    })
+    expect(await lab.resolveHypothesis({ hypothesisId: registered.hypothesisId, body })).toEqual({
+      ok: false,
+      code: 'ALREADY_RESOLVED',
+    })
+    const view = await lab.getLab()
+    expect(
+      view.hypotheses.find(item => item.hypothesisId === registered.hypothesisId)
+    ).toMatchObject({
+      status: 'supported',
+      outcome: true,
+      brier: 0.09,
+      version: 2,
+    })
+    expect(view.calibration).toMatchObject({ resolved: 1, meanBrier: 0.09, referenceBrier: 0.25 })
+    // The decision cycles logged their rejected candidates as discarded opportunities.
+    expect(view.opportunities.every(item => item.disposition === 'discarded')).toBe(true)
   })
 })
