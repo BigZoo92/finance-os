@@ -10,7 +10,8 @@
     "./investments": "./src/investments.ts",
     "./markets": "./src/markets.ts",
     "./valuation": "./src/valuation.ts",
-    "./goals": "./src/goals.ts"
+    "./goals": "./src/goals.ts",
+    "./intelligence": "./src/intelligence.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",

@@ -1,0 +1,269 @@
+import { z } from 'zod'
+
+/*
+ * Decision system transport contract (docs/finance-os-intelligence/05 §11-§12,
+ * 07 §2-§7). Every surface reads the same decision episode; null means
+ * unknown and is never coerced to 0.
+ */
+
+export const decisionActionSchema = z.enum([
+  'CONTRIBUTE',
+  'BUY',
+  'ADD',
+  'HOLD',
+  'WAIT',
+  'REDUCE',
+  'SELL',
+  'REBALANCE',
+  'DE_RISK',
+  'RAISE_CASH',
+  'PARK',
+  'MOVE',
+  'HARVEST',
+  'ABSTAIN',
+  'REVIEW',
+  'CANCEL',
+])
+export type DecisionActionDto = z.infer<typeof decisionActionSchema>
+
+export const wrapperSchema = z.enum([
+  'PEA',
+  'PEA_PME',
+  'CTO',
+  'CRYPTO',
+  'LIVRET_A',
+  'LDDS',
+  'LEP',
+  'ASSURANCE_VIE',
+  'PER',
+  'CURRENT',
+  'SAVINGS_OTHER',
+  'OTHER',
+])
+export type WrapperDto = z.infer<typeof wrapperSchema>
+
+export const flashClassSchema = z.enum([
+  'RISK',
+  'LIQUIDITY',
+  'REGULATORY',
+  'PLATFORM',
+  'THESIS',
+  'CANCEL',
+  'SURPLUS',
+  'OPPORTUNITY',
+])
+
+export const recommendationSchema = z.object({
+  id: z.string(),
+  book: z.enum(['core', 'satellite']),
+  action: decisionActionSchema,
+  priority: z.number(),
+  accountId: z.string().nullable(),
+  wrapper: wrapperSchema.nullable(),
+  instrument: z
+    .object({ id: z.string(), name: z.string(), isin: z.string().nullable() })
+    .nullable(),
+  amountEur: z.number().nullable(),
+  sizing: z
+    .object({ fromWeight: z.number(), toWeight: z.number(), bandEdge: z.number() })
+    .nullable(),
+  timing: z.object({
+    mode: z.enum(['now', 'staged', 'on_condition', 'on_date']),
+    notAfter: z.string().nullable(),
+    condition: z.string().nullable(),
+  }),
+  priceGuard: z
+    .object({ referenceEur: z.number(), collarPct: z.number(), asOf: z.string() })
+    .nullable(),
+  executionMode: z.enum(['human', 'simulation']),
+  summary: z.string(),
+  why: z.array(z.string()),
+  attribution: z.array(z.object({ driver: z.string(), deltaCeEur: z.number() })),
+  expectedImpact: z.object({
+    deltaCeNetEur: z.number(),
+    deltaCeSeEur: z.number(),
+    taxEur: z.number().nullable(),
+    feesEur: z.number(),
+  }),
+  confidence: z.object({ kind: z.literal('not_applicable') }),
+  risks: z.array(z.string()),
+  invalidation: z.array(z.object({ predicate: z.string(), description: z.string() })),
+  alternativesRejected: z.array(
+    z.object({ action: z.string(), deltaCeNetEur: z.number().nullable(), reason: z.string() })
+  ),
+  abstentionCode: z.string().nullable(),
+  reviewAt: z.string(),
+  flash: z
+    .object({
+      flashClass: flashClassSchema,
+      severity: z.enum(['info', 'important', 'critical']),
+      dedupeKey: z.string(),
+      deadline: z.string().nullable(),
+    })
+    .nullable(),
+})
+export type RecommendationDto = z.infer<typeof recommendationSchema>
+
+export const ownerResponseKindSchema = z.enum([
+  'executed',
+  'not_followed',
+  'modified',
+  'acknowledged',
+])
+
+export const recommendationViewSchema = recommendationSchema.extend({
+  status: z.enum(['open', 'executed', 'not_followed', 'modified', 'acknowledged', 'expired']),
+  lastResponseAt: z.string().nullable(),
+})
+export type RecommendationViewDto = z.infer<typeof recommendationViewSchema>
+
+export const candidateSchema = z.object({
+  action: decisionActionSchema,
+  subject: z.string(),
+  deltaCeNetEur: z.number().nullable(),
+  thresholdEur: z.number(),
+  accepted: z.boolean(),
+  reason: z.string(),
+})
+
+export const gateCheckSchema = z.object({
+  check: z.string(),
+  passed: z.boolean(),
+  detail: z.string(),
+})
+
+export const venueStatusSchema = z.enum(['authorized', 'struck_off', 'not_listed', 'unknown'])
+
+export const investmentsAccountViewSchema = z.object({
+  accountId: z.string(),
+  wrapper: wrapperSchema,
+  displayName: z.string(),
+  venueName: z.string().nullable(),
+  venueStatus: venueStatusSchema.nullable(),
+  executionMode: z.literal('human'),
+  valueEur: z.number().nullable(),
+  recommendations: z.array(recommendationViewSchema),
+})
+
+export const flashItemSchema = z.object({
+  id: z.string(),
+  flashClass: flashClassSchema,
+  severity: z.enum(['info', 'important', 'critical']),
+  state: z.string(),
+  title: z.string(),
+  deadline: z.string().nullable(),
+  createdAt: z.string(),
+  episodeId: z.string().nullable(),
+  suppressionReason: z.string().nullable(),
+})
+export type FlashItemDto = z.infer<typeof flashItemSchema>
+
+export const investmentsDecisionViewSchema = z.object({
+  mode: z.enum(['demo', 'admin']),
+  status: z.enum(['ready', 'no_episode']),
+  episode: z
+    .object({
+      id: z.string(),
+      hash: z.string(),
+      kind: z.enum(['cycle', 'flash', 'replay']),
+      decidedAt: z.string(),
+      asOf: z.string(),
+      knowledgeWatermark: z.string(),
+    })
+    .nullable(),
+  nextReview: z.string().nullable(),
+  headline: z.object({
+    verdict: z.enum(['ACT', 'HOLD', 'ABSTAIN', 'URGENT']),
+    text: z.string(),
+  }),
+  capital: z.object({
+    financialWealthEur: z.number(),
+    liquidEur: z.number(),
+    bufferTargetEur: z.number().nullable(),
+    bufferMonths: z.number().nullable(),
+    investableEur: z.number().nullable(),
+    deficitEur: z.number().nullable(),
+  }),
+  accounts: z.array(investmentsAccountViewSchema),
+  general: z.array(recommendationViewSchema),
+  /** Open recommendations of the previous decision that no longer hold (CANCEL). */
+  withdrawn: z.array(
+    z.object({
+      recommendationId: z.string(),
+      action: decisionActionSchema,
+      summary: z.string(),
+      reason: z.string(),
+    })
+  ),
+  exposures: z.object({
+    byWrapper: z.array(z.object({ wrapper: wrapperSchema, valueEur: z.number() })),
+    byAssetClass: z.array(
+      z.object({
+        assetClass: z.string(),
+        valueEur: z.number(),
+        weightOfCore: z.number().nullable(),
+      })
+    ),
+    cryptoWeight: z.number(),
+    largestLines: z.array(
+      z.object({
+        instrumentId: z.string(),
+        name: z.string(),
+        weight: z.number(),
+        capped: z.boolean(),
+      })
+    ),
+  }),
+  notRecommended: z.array(candidateSchema),
+  riskGate: z.object({ passed: z.boolean(), checks: z.array(gateCheckSchema) }),
+  dataQuality: z.object({
+    score: z.number(),
+    issues: z.array(z.string()),
+    staleRules: z.array(z.string()),
+  }),
+  flash: z.object({
+    open: z.array(flashItemSchema),
+    budgetUsedThisMonth: z.number(),
+    budgetMonthly: z.number(),
+  }),
+  selfEvaluation: z.object({
+    edgeStatus: z.enum(['NO_DEMONSTRATED_EDGE', 'EDGE_DEMONSTRATED']),
+    note: z.string(),
+  }),
+  provenance: z.object({
+    engineVersion: z.string(),
+    policyVersionId: z.number().nullable(),
+    policyApprovedBy: z.enum(['owner', 'seed']).nullable(),
+    rules: z.array(z.object({ ruleKey: z.string(), version: z.number() })),
+  }),
+})
+export type InvestmentsDecisionView = z.infer<typeof investmentsDecisionViewSchema>
+
+export const decisionEpisodeSummarySchema = z.object({
+  id: z.string(),
+  kind: z.enum(['cycle', 'flash', 'replay']),
+  decidedAt: z.string(),
+  verdict: z.enum(['ACT', 'HOLD', 'ABSTAIN', 'URGENT']),
+  headline: z.string(),
+  recommendationCount: z.number(),
+  hash: z.string(),
+})
+export type DecisionEpisodeSummaryDto = z.infer<typeof decisionEpisodeSummarySchema>
+
+export const decisionEpisodeListSchema = z.object({
+  mode: z.enum(['demo', 'admin']),
+  items: z.array(decisionEpisodeSummarySchema),
+  chain: z.object({ verified: z.boolean(), checked: z.number(), problems: z.number() }),
+})
+export type DecisionEpisodeListDto = z.infer<typeof decisionEpisodeListSchema>
+
+export const ownerResponseInputSchema = z.object({
+  response: ownerResponseKindSchema,
+  executedAt: z.string().datetime().optional(),
+  quantity: z.number().positive().optional(),
+  unitPriceEur: z.number().positive().optional(),
+  amountEur: z.number().positive().optional(),
+  reasonCode: z.enum(['disagree', 'liquidity', 'forgot', 'other']).optional(),
+  note: z.string().max(480).optional(),
+})
+export type OwnerResponseInputDto = z.infer<typeof ownerResponseInputSchema>

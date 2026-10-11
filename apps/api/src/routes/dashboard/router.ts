@@ -1,9 +1,13 @@
+import { createDecisionRepository } from '@finance-os/db/decision'
+import { createLedgerRepository } from '@finance-os/db/ledger'
 import { Elysia } from 'elysia'
 import { createOpsEnvDiagnosticsRoute } from '../ops/env-diagnostics'
 import { createOpsKnowledgeEnrichmentStatusRoute } from '../ops/knowledge-enrichment-status'
 import { createOpsRefreshRoute } from '../ops/refresh'
 import { createOpsSchedulerRoute } from '../ops/scheduler'
 import type { FailsoftSource } from './domain/failsoft-policy'
+import { toDecisionGoals } from './domain/intelligence/build-decision-input'
+import { createIntelligenceUseCases } from './domain/intelligence/create-intelligence-use-cases'
 import { createDashboardOpsRefreshConfig } from './ops-refresh-config'
 import { createDashboardRuntimePlugin } from './plugin'
 import { createAdvisorRoute } from './routes/advisor'
@@ -18,6 +22,7 @@ import { createDerivedRecomputeRoute } from './routes/derived-recompute'
 import { createExternalInvestmentsDashboardRoute } from './routes/external-investments'
 import { createFreeFirehoseAdminRoute } from './routes/free-firehose'
 import { createGoalsRoute } from './routes/goals'
+import { createIntelligenceRoute } from './routes/intelligence'
 import { createInvestmentStrategyRoute } from './routes/investment-strategy'
 import { createManualAssetsRoute } from './routes/manual-assets'
 import { createMarketsRoute } from './routes/markets'
@@ -163,6 +168,7 @@ export const createDashboardRoutes = ({
   fxRatesEnabled,
   fxRatesEcbUrl,
   fxRatesStaleAfterSeconds,
+  appCommitSha,
 }: {
   db: ApiDb
   redisClient: RedisClient
@@ -289,6 +295,7 @@ export const createDashboardRoutes = ({
   fxRatesEnabled: boolean
   fxRatesEcbUrl: string
   fxRatesStaleAfterSeconds: number
+  appCommitSha: string | undefined
 }) => {
   const knowledgeConfig = {
     enabled: knowledgeServiceEnabled,
@@ -395,10 +402,23 @@ export const createDashboardRoutes = ({
     fxRatesStaleAfterSeconds,
   })
 
+  const intelligenceUseCases = createIntelligenceUseCases({
+    ledger: createLedgerRepository(db),
+    decision: createDecisionRepository(db),
+    listGoals: async () => toDecisionGoals(await runtime.repositories.readModel.listGoals()),
+    // Until register snapshots are evaluated, every venue and token is reported
+    // as unknown (a data-quality issue), never as authorized.
+    evaluateRegulatoryStatus: async () => ({ venues: [], tokens: [] }),
+    now: () => new Date(),
+    newId: () => crypto.randomUUID(),
+    codeCommit: appCommitSha ?? null,
+  })
+
   return new Elysia()
     .use(
       new Elysia({ prefix: '/dashboard' })
         .use(createDashboardRuntimePlugin(runtime))
+        .use(createIntelligenceRoute({ useCases: intelligenceUseCases }))
         .use(createSummaryRoute())
         .use(createNewsRoute())
         .use(

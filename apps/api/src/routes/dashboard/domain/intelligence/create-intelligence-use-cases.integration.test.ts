@@ -1,0 +1,236 @@
+/**
+ * Decision cycle against a real PostgreSQL (TEST_DATABASE_URL), in a database
+ * created for this run: the "latest decision" is global, so another run's
+ * episodes must not be visible. Skipped without TEST_DATABASE_URL.
+ */
+import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
+import { investmentsDecisionViewSchema } from '@finance-os/api-contract/intelligence'
+import { createDbClient } from '@finance-os/db'
+import { createDecisionRepository, type DecisionRepository } from '@finance-os/db/decision'
+import { createLedgerRepository, type LedgerRepository } from '@finance-os/db/ledger'
+import { runMigrations } from '@finance-os/db/migrate'
+import {
+  createIntelligenceUseCases,
+  type IntelligenceUseCases,
+} from './create-intelligence-use-cases'
+
+const baseUrl = process.env.TEST_DATABASE_URL
+const run = `i${Date.now().toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}`
+const databaseName = `finance_os_intel_${run}`
+
+describe.skipIf(!baseUrl)('decision cycle against PostgreSQL', () => {
+  let admin: ReturnType<typeof createDbClient>
+  let client: ReturnType<typeof createDbClient>
+  let ledger: LedgerRepository
+  let decision: DecisionRepository
+  let useCases: IntelligenceUseCases
+  // The ledger hides rows recorded after the decision's knowledge watermark,
+  // so the decision clock runs after the real time the fixtures are recorded.
+  const t0 = Date.now()
+  const DAY = 86_400_000
+  let clock = new Date(t0 + 60_000)
+  let ids = 0
+
+  const snapshot = async (input: { current: number; stock: number; observedAt: Date }) => {
+    const { observedAt } = input
+    await ledger.recordHoldingSnapshot({
+      accountId: 'current',
+      observedAt,
+      availableAt: observedAt,
+      source: 'powens',
+      isComplete: true,
+      includesCash: true,
+      lines: [{ instrumentId: 'cash:EUR', quantity: String(input.current) }],
+    })
+    await ledger.recordHoldingSnapshot({
+      accountId: 'cto',
+      observedAt,
+      availableAt: observedAt,
+      source: 'ibkr',
+      isComplete: true,
+      lines: [
+        {
+          instrumentId: 'isin:FR0000120073',
+          quantity: String(input.stock / 150),
+          costBasis: '2000',
+          costBasisCurrency: 'EUR',
+        },
+        { instrumentId: 'isin:IE00B4L5Y983', quantity: '300' },
+      ],
+    })
+    await ledger.recordPrices([
+      {
+        instrumentId: 'isin:FR0000120073',
+        priceType: 'CLOSE_RAW',
+        priceAt: observedAt,
+        value: '150',
+        currency: 'EUR',
+        source: 'ibkr',
+        availableAt: observedAt,
+      },
+      {
+        instrumentId: 'isin:IE00B4L5Y983',
+        priceType: 'CLOSE_RAW',
+        priceAt: observedAt,
+        value: '100',
+        currency: 'EUR',
+        source: 'ibkr',
+        availableAt: observedAt,
+      },
+    ])
+  }
+
+  beforeAll(async () => {
+    if (!baseUrl) return
+    admin = createDbClient(baseUrl)
+    await admin.sql.unsafe(`create database "${databaseName}"`)
+    const url = new URL(baseUrl)
+    url.pathname = `/${databaseName}`
+    await runMigrations({ databaseUrl: url.toString() })
+    client = createDbClient(url.toString())
+    ledger = createLedgerRepository(client.db)
+    decision = createDecisionRepository(client.db)
+
+    await ledger.upsertAccount({
+      id: 'current',
+      wrapper: 'CURRENT',
+      displayName: 'Compte courant',
+      currency: 'EUR',
+      source: 'powens',
+    })
+    await ledger.upsertAccount({
+      id: 'cto',
+      wrapper: 'CTO',
+      displayName: 'Compte-titres',
+      currency: 'EUR',
+      source: 'ibkr',
+    })
+    await ledger.ensureInstrument({
+      kind: 'cash',
+      name: 'Euros',
+      currency: 'EUR',
+      source: 'manual',
+      fallbackKey: 'EUR',
+    })
+    await ledger.ensureInstrument({
+      kind: 'equity',
+      name: 'Air Liquide',
+      isin: 'FR0000120073',
+      currency: 'EUR',
+      source: 'ibkr',
+    })
+    await ledger.ensureInstrument({
+      kind: 'etf',
+      name: 'ETF actions monde',
+      isin: 'IE00B4L5Y983',
+      currency: 'EUR',
+      source: 'ibkr',
+    })
+    await decision.recordHouseholdProfile({
+      effectiveFrom: '2020-01-01',
+      essentialMonthlySpend: '2000',
+      monthlyNetIncome: '3500',
+      incomeStability: 'stable',
+      declaredBy: 'owner',
+    })
+    // 6 000 € cash = exactly the buffer; the single stock weighs 9 000 / 45 000 = 20 %.
+    await snapshot({ current: 6_000, stock: 9_000, observedAt: new Date(t0 - DAY) })
+
+    useCases = createIntelligenceUseCases({
+      ledger,
+      decision,
+      listGoals: async () => [],
+      evaluateRegulatoryStatus: async () => ({ venues: [], tokens: [] }),
+      now: () => clock,
+      newId: () => `${run}-${(ids += 1)}`,
+      codeCommit: 'test',
+    })
+  })
+
+  afterAll(async () => {
+    await client?.close()
+    if (admin) {
+      await admin.sql.unsafe(`drop database if exists "${databaseName}" with (force)`)
+      await admin.close()
+    }
+  })
+
+  it('stores a hash-chained decision, raises a Flash and queues P1 notifications', async () => {
+    const result = await useCases.runDecisionCycle({ cadence: 'monthly', requestId: 'req-1' })
+    expect(result.status).toBe('appended')
+    if (result.status !== 'appended') return
+    const view = await useCases.getInvestmentsView()
+    expect(result.flash.emitted).toBeGreaterThanOrEqual(1)
+    // An ETF without a declared asset class is reported, never guessed.
+    expect(view.dataQuality.issues).toContain('classe d’actif inconnue : ETF actions monde')
+
+    expect(investmentsDecisionViewSchema.parse(view)).toEqual(view)
+    expect(view.episode?.id).toBe(result.episodeId)
+    const cto = view.accounts.find(account => account.accountId === 'cto')
+    const reduce = cto?.recommendations.find(rec => rec.action === 'REDUCE')
+    expect(reduce?.instrument?.id).toBe('isin:FR0000120073')
+    // No trade history in the ledger: the labelled broker-cost approximation prices the sale.
+    expect(reduce?.expectedImpact.taxEur ?? 0).toBeGreaterThan(0)
+    expect(reduce?.why.join(' ')).toContain('Approximation')
+    expect(view.flash.open.some(item => item.flashClass === 'RISK')).toBe(true)
+
+    // Notifications carry no amount and no instrument name (P1).
+    const outbox = await client.sql<{ channel: string; payload: { text: string } }[]>`
+      select channel, payload from notification_outbox order by id
+    `
+    expect(outbox.map(row => row.channel).sort()).toEqual(['discord_flash', 'discord_monthly'])
+    for (const row of outbox) {
+      expect(row.payload.text).not.toMatch(/\d\s?€|Air Liquide|FR0000120073/)
+    }
+
+    const history = await useCases.listDecisionEpisodes({ limit: 10 })
+    expect(history.chain).toEqual({ verified: true, checked: 1, problems: 0 })
+  })
+
+  it('does not append a daily episode when nothing the owner would be told changed', async () => {
+    clock = new Date(t0 + DAY)
+    const result = await useCases.runDecisionCycle({ cadence: 'daily', requestId: 'req-2' })
+    expect(result.status).toBe('unchanged')
+  })
+
+  it('records the owner response and closes the matching Flash', async () => {
+    const view = await useCases.getInvestmentsView()
+    const target = view.accounts
+      .flatMap(account => account.recommendations)
+      .find(rec => rec.flash !== null)
+    expect(target).toBeDefined()
+    if (!target) return
+    const recorded = await useCases.recordRecommendationResponse({
+      recommendationId: target.id,
+      body: { response: 'acknowledged' },
+    })
+    expect(recorded.ok).toBe(true)
+    const after = await useCases.getInvestmentsView()
+    const updated = after.accounts
+      .flatMap(account => account.recommendations)
+      .find(rec => rec.id === target.id)
+    expect(updated?.status).toBe('acknowledged')
+    expect(after.flash.open.some(item => item.title === target.summary)).toBe(false)
+    expect(
+      await useCases.recordRecommendationResponse({
+        recommendationId: `${run}-missing`,
+        body: { response: 'executed' },
+      })
+    ).toEqual({ ok: false, code: 'NOT_FOUND' })
+  })
+
+  it('withdraws an open recommendation once its condition is gone and keeps the chain valid', async () => {
+    // The stock falls back under the cap and cash rises above the buffer.
+    clock = new Date(t0 + 2 * DAY)
+    await snapshot({ current: 9_000, stock: 2_400, observedAt: new Date(t0) })
+    const result = await useCases.runDecisionCycle({ cadence: 'daily', requestId: 'req-3' })
+    expect(result.status).toBe('appended')
+    const view = await useCases.getInvestmentsView()
+    expect(
+      view.accounts.flatMap(account => account.recommendations).some(rec => rec.action === 'REDUCE')
+    ).toBe(false)
+    const history = await useCases.listDecisionEpisodes({ limit: 10 })
+    expect(history.items).toHaveLength(2)
+    expect(history.chain).toEqual({ verified: true, checked: 2, problems: 0 })
+  })
+})

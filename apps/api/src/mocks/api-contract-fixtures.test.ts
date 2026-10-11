@@ -8,7 +8,16 @@ import {
   valuationStatusResponseSchema,
   valuationUnresolvedResponseSchema,
 } from '@finance-os/api-contract'
+import {
+  decisionEpisodeListSchema,
+  investmentsDecisionViewSchema,
+} from '@finance-os/api-contract/intelligence'
 import { mapSummaryToAnalyticsContract } from '../routes/dashboard/domain/analytics-contract'
+import {
+  getDemoEpisodeList,
+  getDemoEpisodeView,
+  getDemoInvestmentsView,
+} from '../routes/dashboard/domain/intelligence/demo-decision'
 import { getDashboardMarketsFixture } from '../routes/dashboard/domain/market-fixture-pack'
 import { getDashboardAnalyticsMockTransactions } from './dashboardAnalytics.mock'
 import { getDashboardGoalsMock } from './dashboardGoals.mock'
@@ -62,5 +71,15 @@ describe('API demo fixtures match the shared contract', () => {
 
     expect(valuationStatusResponseSchema.parse(status)).toEqual(status)
     expect(valuationUnresolvedResponseSchema.parse(unresolved)).toEqual(unresolved)
+  })
+
+  it('decision system views', () => {
+    const view = getDemoInvestmentsView()
+    const september = getDemoEpisodeView('demo-2026-09')
+    const episodes = getDemoEpisodeList(24)
+
+    expect(investmentsDecisionViewSchema.parse(view)).toEqual(view)
+    expect(september && investmentsDecisionViewSchema.parse(september)).toEqual(september)
+    expect(decisionEpisodeListSchema.parse(episodes)).toEqual(episodes)
   })
 })

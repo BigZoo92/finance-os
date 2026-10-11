@@ -30,6 +30,11 @@ export const SERVICE_TOKEN_ROUTES = [
     path: '/dashboard/signals/x-twitter/daily-previous-day-sync',
     caller: 'worker X daily sync scheduler',
   },
+  {
+    method: 'POST',
+    path: '/dashboard/intelligence/cycle',
+    caller: 'worker decision-cycle scheduler',
+  },
 ] as const
 
 const API_MOUNT_PREFIX = '/api'

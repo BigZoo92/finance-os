@@ -1,0 +1,449 @@
+import type {
+  DecisionEpisodeListDto,
+  FlashItemDto,
+  InvestmentsDecisionView,
+  OwnerResponseInputDto,
+} from '@finance-os/api-contract/intelligence'
+import type { DecisionRepository } from '@finance-os/db/decision'
+import { canonicalJson, sha256Hex } from '@finance-os/db/ledger'
+import type { LedgerRepository } from '@finance-os/db/ledger'
+import {
+  createSaleTaxEstimator,
+  runCoreDecision,
+  type DecisionGoal,
+  type DecisionOutput,
+  type SaleTaxContext,
+} from '@finance-os/finance-engine/decision'
+import { FRENCH_TAX_RULES_2026 } from '@finance-os/finance-engine/tax'
+import { buildDecisionInput, type BuildDecisionInputDeps } from './build-decision-input'
+import { buildSaleTaxContext } from './build-sale-tax-context'
+import {
+  decisionFingerprintMaterial,
+  fromEpisodeRows,
+  isActionable,
+  toEpisodeRecord,
+  withdrawnRecommendations,
+  type StoredDecision,
+} from './episode-record'
+import {
+  decideFlash,
+  flashNotificationText,
+  monthlyNotificationText,
+  quietHoursRelease,
+  summarizeFlash,
+  type RecentFlash,
+} from './flash-policy'
+import { emptyInvestmentsView, toFlashItem, toInvestmentsView, type FlashRow } from './view'
+
+/**
+ * Decision cycle orchestration (docs/finance-os-intelligence/05 §11, 07 §5):
+ * ledger snapshot → deterministic engine → hash-chained episode → Flash and
+ * notification outbox. Every surface reads the stored episode; no channel
+ * computes its own recommendation.
+ */
+
+export type DecisionCadence = 'monthly' | 'daily' | 'manual'
+
+export type IntelligenceUseCasesDeps = {
+  ledger: Pick<
+    LedgerRepository,
+    | 'listAccounts'
+    | 'holdingsAsOf'
+    | 'pricesAsOf'
+    | 'fxRateAsOf'
+    | 'getInstruments'
+    | 'transactionsAsOf'
+  >
+  decision: Pick<
+    DecisionRepository,
+    | 'rulesInForce'
+    | 'policyAsOf'
+    | 'householdProfileAsOf'
+    | 'listVenues'
+    | 'appendEpisode'
+    | 'getEpisode'
+    | 'getRecommendation'
+    | 'listEpisodes'
+    | 'verifyEpisodeChain'
+    | 'recordOwnerResponse'
+    | 'recordFlash'
+    | 'transitionFlash'
+    | 'listFlashSince'
+    | 'enqueueNotification'
+  >
+  listGoals: () => Promise<DecisionGoal[]>
+  evaluateRegulatoryStatus: BuildDecisionInputDeps['evaluateRegulatoryStatus']
+  buildSaleTaxContext?: (input: {
+    decision: Parameters<typeof buildSaleTaxContext>[1]['decision']
+    asOf: Date
+    knownAt: Date
+  }) => Promise<SaleTaxContext>
+  now: () => Date
+  newId: () => string
+  codeCommit: string | null
+}
+
+export type DecisionCycleResult =
+  | {
+      status: 'appended'
+      episodeId: string
+      hash: string
+      verdict: DecisionOutput['headline']['verdict']
+      recommendations: number
+      withdrawn: number
+      flash: { emitted: number; suppressed: number }
+      notifications: number
+    }
+  | { status: 'unchanged'; episodeId: string }
+
+const FLASH_LOOKBACK_DAYS = 45
+const DAY_MS = 86_400_000
+
+const RESPONSE_TO_FLASH_STATE = {
+  executed: 'acted',
+  modified: 'acted',
+  not_followed: 'ignored',
+  acknowledged: 'acknowledged',
+} as const
+
+const asFlashRow = (row: Awaited<ReturnType<DecisionRepository['listFlashSince']>>[number]) =>
+  row satisfies FlashRow
+
+export const createIntelligenceUseCases = (deps: IntelligenceUseCasesDeps) => {
+  const taxContextOf =
+    deps.buildSaleTaxContext ??
+    ((input: Parameters<typeof buildSaleTaxContext>[1]) => buildSaleTaxContext(deps, input))
+
+  const recentFlash = async (now: Date) =>
+    (
+      await deps.decision.listFlashSince(new Date(now.getTime() - FLASH_LOOKBACK_DAYS * DAY_MS))
+    ).map(asFlashRow)
+
+  const flashSummary = (rows: FlashRow[], now: Date): InvestmentsDecisionView['flash'] => {
+    const summary = summarizeFlash(rows, now)
+    return {
+      open: summary.open.map(toFlashItem),
+      budgetUsedThisMonth: summary.budgetUsedThisMonth,
+      budgetMonthly: summary.budgetMonthly,
+    }
+  }
+
+  const latestCycleId = async () =>
+    (await deps.decision.listEpisodes({ limit: 1, kind: 'cycle' }))[0]?.id ?? null
+
+  const loadStored = async (episodeId: string): Promise<StoredDecision | null> => {
+    const stored = await deps.decision.getEpisode(episodeId)
+    if (!stored) return null
+    return fromEpisodeRows(
+      stored.episode,
+      stored.recommendations,
+      stored.responses.map(response => ({
+        recommendationId: response.recommendationId,
+        response: response.response,
+        recordedAt: response.recordedAt,
+      }))
+    )
+  }
+
+  const runDecisionCycle = async (input: {
+    cadence: DecisionCadence
+    requestId: string
+  }): Promise<DecisionCycleResult> => {
+    const now = deps.now()
+    const decisionInput = await buildDecisionInput(deps, {
+      asOf: now,
+      knownAt: now,
+      decidedAt: now,
+    })
+    const taxContext = await taxContextOf({ decision: decisionInput, asOf: now, knownAt: now })
+    const output = runCoreDecision(decisionInput, {
+      estimateSaleTax: createSaleTaxEstimator(taxContext),
+    })
+    const fingerprint = sha256Hex(canonicalJson(decisionFingerprintMaterial(output)))
+
+    const latestId = await latestCycleId()
+    const previous = latestId ? await loadStored(latestId) : null
+    // A daily check only becomes an episode when something the owner would be told changed.
+    if (
+      input.cadence === 'daily' &&
+      previous &&
+      previous.episode.decision.fingerprint === fingerprint
+    ) {
+      return { status: 'unchanged', episodeId: previous.episode.id }
+    }
+
+    const withdrawn = withdrawnRecommendations(previous, output)
+    const episodeId = deps.newId()
+    const [rulesInForce, profile] = await Promise.all([
+      deps.decision.rulesInForce({
+        date: decisionInput.asOf,
+        knownAt: now,
+        includeProposed: false,
+      }),
+      deps.decision.householdProfileAsOf({ date: decisionInput.asOf, knownAt: now }),
+    ])
+    const appended = await deps.decision.appendEpisode(
+      toEpisodeRecord({
+        id: episodeId,
+        kind: 'cycle',
+        trigger: { cadence: input.cadence, requestId: input.requestId },
+        input: decisionInput,
+        output,
+        rules: rulesInForce
+          .map(rule => ({ ruleKey: rule.ruleKey, version: rule.version }))
+          .sort((left, right) => left.ruleKey.localeCompare(right.ruleKey)),
+        householdProfileVersionId: profile?.id ?? null,
+        codeCommit: deps.codeCommit,
+        withdrawn,
+        fingerprint,
+        taxRuleSetId: FRENCH_TAX_RULES_2026.id,
+      })
+    )
+
+    // Flash: budget, cooldown and quiet hours decide what interrupts the owner.
+    const existing = await recentFlash(now)
+    const recent: RecentFlash[] = [...existing]
+    let emitted = 0
+    let suppressed = 0
+    let notifications = 0
+    const raise = async (flash: {
+      flashClass: FlashRow['flashClass']
+      severity: FlashRow['severity']
+      dedupeKey: string
+      deadline: string | null
+      text: string
+      payload: Record<string, unknown>
+    }) => {
+      const verdict = decideFlash({
+        flashClass: flash.flashClass,
+        dedupeKey: flash.dedupeKey,
+        now,
+        recent,
+      })
+      const flashId = deps.newId()
+      await deps.decision.recordFlash({
+        id: flashId,
+        episodeId,
+        flashClass: flash.flashClass,
+        dedupeKey: flash.dedupeKey,
+        severity: flash.severity,
+        state: verdict.state,
+        suppressionReason: verdict.reason,
+        payload: { ...flash.payload, text: flash.text },
+        deadline: flash.deadline ? new Date(`${flash.deadline}T23:59:59.000Z`) : null,
+      })
+      recent.unshift({
+        dedupeKey: flash.dedupeKey,
+        flashClass: flash.flashClass,
+        state: verdict.state,
+        createdAt: now,
+      })
+      if (verdict.state === 'suppressed') {
+        suppressed += 1
+        return
+      }
+      emitted += 1
+      const release = quietHoursRelease(now, flash.severity)
+      const queued = await deps.decision.enqueueNotification({
+        channel: 'discord_flash',
+        privacyLevel: 'P1',
+        idempotencyKey: `flash:${flashId}`,
+        payload: { text: flash.text, severity: flash.severity, flashClass: flash.flashClass },
+        ...(release ? { notBefore: release } : {}),
+      })
+      if (queued.created) notifications += 1
+    }
+
+    for (const recommendation of output.recommendations) {
+      if (!recommendation.flash || !isActionable(recommendation)) continue
+      await raise({
+        ...recommendation.flash,
+        text: flashNotificationText(recommendation, episodeId),
+        payload: {
+          recommendationId: `${episodeId}:${recommendation.id}`,
+          action: recommendation.action,
+          wrapper: recommendation.wrapper,
+          summary: recommendation.summary,
+        },
+      })
+    }
+    // A withdrawn recommendation that had interrupted the owner is cancelled the same way.
+    const flashedRecommendations = new Set(
+      existing
+        .filter(flash => flash.state === 'emitted' || flash.state === 'acknowledged')
+        .flatMap(flash =>
+          typeof flash.payload.recommendationId === 'string' ? [flash.payload.recommendationId] : []
+        )
+    )
+    for (const item of withdrawn) {
+      if (!flashedRecommendations.has(item.recommendationId)) continue
+      await raise({
+        flashClass: 'CANCEL',
+        severity: 'important',
+        dedupeKey: `cancel:${item.recommendationId}`,
+        deadline: null,
+        text: flashNotificationText(
+          {
+            action: 'CANCEL',
+            wrapper:
+              previous?.recommendations.find(rec => rec.id === item.recommendationId)?.wrapper ??
+              null,
+            flash: { flashClass: 'CANCEL', deadline: null },
+          },
+          episodeId
+        ),
+        payload: {
+          recommendationId: item.recommendationId,
+          action: 'CANCEL',
+          summary: `Annulé : ${item.summary}`,
+        },
+      })
+    }
+
+    if (input.cadence === 'monthly') {
+      const month = now.toISOString().slice(0, 7)
+      const queued = await deps.decision.enqueueNotification({
+        channel: 'discord_monthly',
+        privacyLevel: 'P1',
+        idempotencyKey: `monthly:${month}`,
+        payload: {
+          text: monthlyNotificationText({
+            decidedAt: now,
+            recommendations: output.recommendations,
+            episodeId,
+          }),
+        },
+      })
+      if (queued.created) notifications += 1
+    }
+
+    return {
+      status: 'appended',
+      episodeId,
+      hash: appended.hash,
+      verdict: output.headline.verdict,
+      recommendations: output.recommendations.length,
+      withdrawn: withdrawn.length,
+      flash: { emitted, suppressed },
+      notifications,
+    }
+  }
+
+  const getInvestmentsView = async (): Promise<InvestmentsDecisionView> => {
+    const now = deps.now()
+    const [latestId, flashRows] = await Promise.all([latestCycleId(), recentFlash(now)])
+    const flash = flashSummary(flashRows, now)
+    const stored = latestId ? await loadStored(latestId) : null
+    if (!stored) return emptyInvestmentsView('admin', flash)
+    return toInvestmentsView({
+      mode: 'admin',
+      stored,
+      flash,
+      today: now.toISOString().slice(0, 10),
+    })
+  }
+
+  const getEpisodeView = async (episodeId: string): Promise<InvestmentsDecisionView | null> => {
+    const now = deps.now()
+    const stored = await loadStored(episodeId)
+    if (!stored) return null
+    const rows = (await deps.decision.listFlashSince(stored.episode.decidedAt)).map(asFlashRow)
+    const summary = flashSummary(rows, now)
+    return toInvestmentsView({
+      mode: 'admin',
+      stored,
+      flash: {
+        ...summary,
+        open: summary.open.filter(item => item.episodeId === episodeId),
+      },
+      today: now.toISOString().slice(0, 10),
+    })
+  }
+
+  const listDecisionEpisodes = async (input: {
+    limit: number
+  }): Promise<DecisionEpisodeListDto> => {
+    const [items, chain] = await Promise.all([
+      deps.decision.listEpisodes({ limit: input.limit }),
+      deps.decision.verifyEpisodeChain(),
+    ])
+    return {
+      mode: 'admin',
+      items: items.map(item => {
+        const decision = item.decision as Partial<StoredDecision['episode']['decision']>
+        return {
+          id: item.id,
+          kind: item.kind,
+          decidedAt: item.decidedAt.toISOString(),
+          verdict: decision.headline?.verdict ?? 'ABSTAIN',
+          headline: decision.headline?.text ?? '',
+          recommendationCount: decision.recommendationCount ?? 0,
+          hash: item.hash,
+        }
+      }),
+      chain: {
+        verified: chain.problems.length === 0,
+        checked: chain.checked,
+        problems: chain.problems.length,
+      },
+    }
+  }
+
+  const listFlash = async (): Promise<{
+    items: FlashItemDto[]
+    budgetUsedThisMonth: number
+    budgetMonthly: number
+  }> => {
+    const now = deps.now()
+    const rows = await recentFlash(now)
+    const summary = summarizeFlash(rows, now)
+    return {
+      items: rows.map(toFlashItem),
+      budgetUsedThisMonth: summary.budgetUsedThisMonth,
+      budgetMonthly: summary.budgetMonthly,
+    }
+  }
+
+  const recordRecommendationResponse = async (input: {
+    recommendationId: string
+    body: OwnerResponseInputDto
+  }): Promise<{ ok: true; responseId: number | null } | { ok: false; code: 'NOT_FOUND' }> => {
+    const recommendation = await deps.decision.getRecommendation(input.recommendationId)
+    if (!recommendation) return { ok: false, code: 'NOT_FOUND' }
+    const { body } = input
+    const responseId = await deps.decision.recordOwnerResponse({
+      recommendationId: input.recommendationId,
+      response: body.response,
+      executedAt: body.executedAt ? new Date(body.executedAt) : null,
+      quantity: body.quantity === undefined ? null : String(body.quantity),
+      unitPrice: body.unitPriceEur === undefined ? null : String(body.unitPriceEur),
+      amountEur: body.amountEur === undefined ? null : String(body.amountEur),
+      reasonCode: body.reasonCode ?? null,
+      note: body.note ?? null,
+      source: 'owner',
+    })
+    const now = deps.now()
+    const open = (await recentFlash(now)).filter(
+      row => row.state === 'emitted' && row.payload.recommendationId === input.recommendationId
+    )
+    for (const flash of open) {
+      await deps.decision.transitionFlash({
+        id: flash.id,
+        toState: RESPONSE_TO_FLASH_STATE[body.response],
+        reason: 'owner_response',
+      })
+    }
+    return { ok: true, responseId }
+  }
+
+  return {
+    runDecisionCycle,
+    getInvestmentsView,
+    getEpisodeView,
+    listDecisionEpisodes,
+    listFlash,
+    recordRecommendationResponse,
+  }
+}
+
+export type IntelligenceUseCases = ReturnType<typeof createIntelligenceUseCases>

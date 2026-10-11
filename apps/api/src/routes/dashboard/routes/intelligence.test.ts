@@ -1,0 +1,226 @@
+import { describe, expect, it } from 'bun:test'
+import {
+  decisionEpisodeListSchema,
+  investmentsDecisionViewSchema,
+} from '@finance-os/api-contract/intelligence'
+import { Elysia } from 'elysia'
+import { DemoModeForbiddenError, InvalidCredentialsError } from '../../../auth/guard'
+import type { IntelligenceUseCases } from '../domain/intelligence/create-intelligence-use-cases'
+import { getDemoEpisodeList, getDemoInvestmentsView } from '../domain/intelligence/demo-decision'
+import { emptyInvestmentsView } from '../domain/intelligence/view'
+import { createIntelligenceRoute } from './intelligence'
+
+type Calls = Record<keyof IntelligenceUseCases, number>
+
+const createUseCases = () => {
+  const calls: Calls = {
+    runDecisionCycle: 0,
+    getInvestmentsView: 0,
+    getEpisodeView: 0,
+    listDecisionEpisodes: 0,
+    listFlash: 0,
+    recordRecommendationResponse: 0,
+  }
+  const flash = { open: [], budgetUsedThisMonth: 0, budgetMonthly: 4 }
+  const useCases: IntelligenceUseCases = {
+    runDecisionCycle: async () => {
+      calls.runDecisionCycle += 1
+      return { status: 'unchanged', episodeId: 'e-1' }
+    },
+    getInvestmentsView: async () => {
+      calls.getInvestmentsView += 1
+      return emptyInvestmentsView('admin', flash)
+    },
+    getEpisodeView: async () => {
+      calls.getEpisodeView += 1
+      return null
+    },
+    listDecisionEpisodes: async () => {
+      calls.listDecisionEpisodes += 1
+      return { mode: 'admin', items: [], chain: { verified: true, checked: 0, problems: 0 } }
+    },
+    listFlash: async () => {
+      calls.listFlash += 1
+      return { items: [], budgetUsedThisMonth: 0, budgetMonthly: 4 }
+    },
+    recordRecommendationResponse: async ({ recommendationId }) => {
+      calls.recordRecommendationResponse += 1
+      return recommendationId === 'missing'
+        ? { ok: false, code: 'NOT_FOUND' }
+        : { ok: true, responseId: 7 }
+    },
+  }
+  return { useCases, calls }
+}
+
+const createApp = (input: {
+  mode: 'admin' | 'demo'
+  token?: 'valid' | 'invalid'
+  useCases: IntelligenceUseCases
+}) =>
+  new Elysia({ prefix: '/dashboard' })
+    .derive(() => ({
+      auth: { mode: input.mode },
+      internalAuth:
+        input.token === undefined
+          ? { hasValidToken: false, tokenSource: null }
+          : {
+              hasValidToken: input.token === 'valid',
+              tokenSource: 'authorization' as const,
+            },
+      requestMeta: { requestId: 'req-intelligence', startedAtMs: 0 },
+    }))
+    .onError(({ error, set }) => {
+      if (error instanceof DemoModeForbiddenError) {
+        set.status = 403
+        return { code: error.code }
+      }
+      if (error instanceof InvalidCredentialsError) {
+        set.status = 401
+        return { code: error.code }
+      }
+      return undefined
+    })
+    .use(createIntelligenceRoute({ useCases: input.useCases }))
+
+const get = (app: ReturnType<typeof createApp>, path: string) =>
+  app.handle(new Request(`http://api.internal${path}`))
+
+const readView = async (response: Response) =>
+  investmentsDecisionViewSchema.parse(await response.json())
+
+const post = (app: ReturnType<typeof createApp>, path: string, body: unknown) =>
+  app.handle(
+    new Request(`http://api.internal${path}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+  )
+
+describe('intelligence routes in demo mode', () => {
+  it('serves the deterministic demo decision without touching the use cases', async () => {
+    const { useCases, calls } = createUseCases()
+    const app = createApp({ mode: 'demo', useCases })
+    const firstBody: unknown = await (await get(app, '/dashboard/intelligence/investments')).json()
+    const first = investmentsDecisionViewSchema.parse(firstBody)
+    const second = await readView(await get(app, '/dashboard/intelligence/investments'))
+    expect(first).toEqual(second)
+    expect(first).toEqual(firstBody as typeof first)
+    expect(first.mode).toBe('demo')
+    expect(Object.values(calls).every(count => count === 0)).toBe(true)
+  })
+
+  it('lists the demo episodes with a verified chain and serves each of them', async () => {
+    const { useCases } = createUseCases()
+    const app = createApp({ mode: 'demo', useCases })
+    const listBody: unknown = await (
+      await get(app, '/dashboard/intelligence/episodes?limit=5')
+    ).json()
+    const list = decisionEpisodeListSchema.parse(listBody)
+    expect(list).toEqual(listBody as typeof list)
+    expect(list.items.map(item => item.id)).toEqual(['demo-2026-10', 'demo-2026-09'])
+    const september = await get(app, '/dashboard/intelligence/episodes/demo-2026-09')
+    expect(september.status).toBe(200)
+    expect((await readView(september)).episode?.id).toBe('demo-2026-09')
+    expect((await get(app, '/dashboard/intelligence/episodes/unknown')).status).toBe(404)
+  })
+
+  it('refuses owner responses and cycles to visitors', async () => {
+    const { useCases, calls } = createUseCases()
+    const app = createApp({ mode: 'demo', useCases })
+    const response = await post(
+      app,
+      '/dashboard/intelligence/recommendations/demo-2026-10:x/response',
+      { response: 'executed' }
+    )
+    expect(response.status).toBe(403)
+    const cycle = await post(app, '/dashboard/intelligence/cycle', { cadence: 'manual' })
+    expect(cycle.status).toBe(403)
+    expect(calls.recordRecommendationResponse + calls.runDecisionCycle).toBe(0)
+  })
+})
+
+describe('intelligence routes for the admin', () => {
+  it('reads the stored decision through the use cases', async () => {
+    const { useCases, calls } = createUseCases()
+    const app = createApp({ mode: 'admin', useCases })
+    const view = await readView(await get(app, '/dashboard/intelligence/investments'))
+    expect(view.status).toBe('no_episode')
+    expect(calls.getInvestmentsView).toBe(1)
+    expect((await get(app, '/dashboard/intelligence/episodes/e-404')).status).toBe(404)
+    expect(calls.getEpisodeView).toBe(1)
+  })
+
+  it('validates and records an owner response', async () => {
+    const { useCases, calls } = createUseCases()
+    const app = createApp({ mode: 'admin', useCases })
+    const invalid = await post(app, '/dashboard/intelligence/recommendations/r-1/response', {
+      response: 'sold-everything',
+    })
+    expect(invalid.status).toBe(400)
+    const created = await post(app, '/dashboard/intelligence/recommendations/r-1/response', {
+      response: 'executed',
+      amountEur: 1200,
+      executedAt: '2026-10-08T09:30:00.000Z',
+    })
+    expect(created.status).toBe(201)
+    expect(((await created.json()) as { responseId: number }).responseId).toBe(7)
+    const missing = await post(app, '/dashboard/intelligence/recommendations/missing/response', {
+      response: 'acknowledged',
+    })
+    expect(missing.status).toBe(404)
+    expect(calls.recordRecommendationResponse).toBe(2)
+  })
+
+  it('runs a decision cycle on demand', async () => {
+    const { useCases, calls } = createUseCases()
+    const app = createApp({ mode: 'admin', useCases })
+    const response = await post(app, '/dashboard/intelligence/cycle', { cadence: 'manual' })
+    expect(response.status).toBe(200)
+    expect(calls.runDecisionCycle).toBe(1)
+  })
+})
+
+describe('intelligence routes and the private token', () => {
+  it('lets the worker token run the cycle on its service route only', async () => {
+    const { useCases, calls } = createUseCases()
+    const app = createApp({ mode: 'demo', token: 'valid', useCases })
+    const cycle = await post(app, '/dashboard/intelligence/cycle', { cadence: 'daily' })
+    expect(cycle.status).toBe(200)
+    expect(calls.runDecisionCycle).toBe(1)
+    // The token is not an admin session: private reads stay on the demo.
+    const view = await readView(await get(app, '/dashboard/intelligence/investments'))
+    expect(view.mode).toBe('demo')
+    expect(calls.getInvestmentsView).toBe(0)
+    const response = await post(app, '/dashboard/intelligence/recommendations/r-1/response', {
+      response: 'executed',
+    })
+    expect(response.status).toBe(403)
+  })
+
+  it('rejects an invalid token on the cycle route instead of falling back to the demo', async () => {
+    const { useCases, calls } = createUseCases()
+    const app = createApp({ mode: 'demo', token: 'invalid', useCases })
+    const cycle = await post(app, '/dashboard/intelligence/cycle', {})
+    expect(cycle.status).toBe(401)
+    expect(calls.runDecisionCycle).toBe(0)
+  })
+})
+
+describe('demo decision content', () => {
+  it('shows a regulatory exit, a concentration review priced with the PMP, and a cancelled de-risking', () => {
+    const view = getDemoInvestmentsView()
+    const all = [...view.general, ...view.accounts.flatMap(account => account.recommendations)]
+    const move = all.find(rec => rec.action === 'MOVE')
+    expect(move?.flash?.severity).toBe('critical')
+    const reduce = all.find(rec => rec.action === 'REDUCE')
+    expect(reduce?.why.join(' ')).toContain('prix moyen pondéré')
+    expect(view.withdrawn.map(item => item.action)).toContain('DE_RISK')
+    expect(view.flash.open.some(item => item.flashClass === 'CANCEL')).toBe(true)
+    // Both monthly REDUCE and MOVE were already flashed in September: no repeat.
+    expect(view.flash.open.filter(item => item.flashClass === 'REGULATORY')).toHaveLength(1)
+    expect(view.selfEvaluation.edgeStatus).toBe('NO_DEMONSTRATED_EDGE')
+    expect(getDemoEpisodeList(1).items).toHaveLength(1)
+  })
+})
