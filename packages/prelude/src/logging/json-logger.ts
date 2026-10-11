@@ -176,7 +176,7 @@ export const toErrorLogFields = ({
   if (isDatabaseError(err)) {
     const cause = databaseCause(err)
     const text = (key: string) =>
-      cause && typeof cause[key] === 'string' ? { [key]: cause[key] as string } : {}
+      cause && typeof cause[key] === 'string' ? { [key]: cause[key] } : {}
     return {
       errName: err.name,
       errMessage: 'database error (message withheld: it can carry query parameters)',
