@@ -1,0 +1,82 @@
+import { expect, test } from '@playwright/test'
+
+/**
+ * Decision system in demo mode, end to end: the API answers through the web
+ * proxy with the deterministic demo computed by the engine, the pages render
+ * it, every mutation is refused, and the SSR HTML carries no internal URL or
+ * server credential.
+ */
+
+const APP_ERRORS = /Internal Server Error|Application Error|Cannot GET|Unhandled/i
+
+test.describe('decision system (demo)', () => {
+  test('the API serves the same deterministic demo decision through the proxy', async ({
+    request,
+  }) => {
+    const first = await request.get('/api/dashboard/intelligence/investments')
+    expect(first.status()).toBe(200)
+    expect(first.headers()['cache-control']).toContain('no-store')
+    const view = await first.json()
+    expect(view).toMatchObject({ mode: 'demo', status: 'ready', headline: { verdict: 'URGENT' } })
+    expect(view.selfEvaluation.edgeStatus).toBe('NO_DEMONSTRATED_EDGE')
+    const second = await (await request.get('/api/dashboard/intelligence/investments')).json()
+    expect(second).toEqual(view)
+
+    const episodes = await (await request.get('/api/dashboard/intelligence/episodes')).json()
+    expect(episodes.chain).toMatchObject({ verified: true, problems: 0 })
+    for (const path of ['performance', 'report', 'lab', 'flash', 'settings', 'instruments']) {
+      const response = await request.get(`/api/dashboard/intelligence/${path}`)
+      expect(response.status(), path).toBe(200)
+    }
+    const simulation = await (await request.get('/api/dashboard/simulation/state')).json()
+    expect(simulation).toMatchObject({ environment: 'simulation', intents: [] })
+  })
+
+  test('visitors cannot run a cycle, answer, classify, or simulate', async ({ request }) => {
+    const origin = { origin: 'http://127.0.0.1:3000' }
+    for (const [path, body] of [
+      ['/api/dashboard/intelligence/cycle', { cadence: 'manual' }],
+      [
+        '/api/dashboard/intelligence/recommendations/demo-2026-10:x/response',
+        { response: 'executed' },
+      ],
+      ['/api/dashboard/intelligence/settings/household', {}],
+      ['/api/dashboard/simulation/kill-switch', { state: 'ARMED', reason: 'go now' }],
+    ] as const) {
+      const response = await request.post(path, { data: body, headers: origin })
+      expect([401, 403], path).toContain(response.status())
+    }
+  })
+
+  test('the Investments page leads with the decision and hides admin controls', async ({
+    page,
+  }) => {
+    const response = await page.goto('/investissements', { waitUntil: 'domcontentloaded' })
+    expect(response?.status()).toBe(200)
+    const headers = response?.headers() ?? {}
+    expect(headers['x-frame-options']).toBe('DENY')
+    expect(headers['x-content-type-options']).toBe('nosniff')
+    expect(headers['cache-control']).toContain('no-store')
+    const html = (await response?.text()) ?? ''
+    for (const leak of [
+      '127.0.0.1:3001',
+      'x-internal-token',
+      'PRIVATE_ACCESS_TOKEN',
+      'API_INTERNAL_URL',
+    ]) {
+      expect(html, leak).not.toContain(leak)
+    }
+
+    await expect(page.locator('#main-content')).toBeVisible()
+    await expect(page.locator('body')).not.toContainText(APP_ERRORS)
+    await expect(page.locator('body')).toContainText('USDX')
+    await expect(page.getByRole('button', { name: /Lancer un cycle/i })).toHaveCount(0)
+  })
+
+  test('the settings page is read-only for visitors', async ({ page }) => {
+    await page.goto('/investissements/reglages', { waitUntil: 'domcontentloaded' })
+    await expect(page.locator('#main-content')).toBeVisible()
+    await expect(page.locator('body')).not.toContainText(APP_ERRORS)
+    await expect(page.getByRole('button', { name: /Déclarer|Approuver|Classer/i })).toHaveCount(0)
+  })
+})
