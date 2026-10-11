@@ -692,14 +692,17 @@ const saleRecommendation = (
     summary: input.summary,
     why: [
       ...input.why,
-      ...(input.tax.status === 'ok'
-        ? [
-            input.tax.taxEur < 0
-              ? `Économie d’impôt estimée : ${formatEur(-input.tax.taxEur)}.`
-              : `Impôt estimé : ${formatEur(input.tax.taxEur)}.`,
-            ...input.tax.lines,
-          ]
-        : [`Impôt non chiffrable : ${input.tax.reason.replace(/\.?$/, '.')}`]),
+      // A regulatory exit explains its own tax paths (conversion vs sale) in `why`.
+      ...(input.action === 'MOVE'
+        ? []
+        : input.tax.status === 'ok'
+          ? [
+              input.tax.taxEur < 0
+                ? `Économie d’impôt estimée : ${formatEur(-input.tax.taxEur)}.`
+                : `Impôt estimé : ${formatEur(input.tax.taxEur)}.`,
+              ...input.tax.lines,
+            ]
+          : [`Impôt non chiffrable : ${input.tax.reason.replace(/\.?$/, '.')}`]),
       ...(taxUnknown && fresh
         ? ['Vente à confirmer : chiffrez l’impôt avant de passer l’ordre.']
         : []),

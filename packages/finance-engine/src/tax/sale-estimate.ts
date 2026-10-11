@@ -266,9 +266,13 @@ const assertHistoryBefore = (
   }
 }
 
-const formatQuantity = (quantity: number): string => String(quantity).replace('.', ',')
+/** Display only: up to 6 decimals (fractional shares, crypto units), French comma. */
+const trimDecimals = (value: number, digits: number): string =>
+  String(Number(value.toFixed(digits))).replace('.', ',')
 
-const formatUnitEur = (value: number): string => `${String(value).replace('.', ',')} €`
+const formatQuantity = (quantity: number): string => trimDecimals(quantity, 6)
+
+const formatUnitEur = (value: number): string => `${trimDecimals(value, 4)} €`
 
 /** Change of a year's tax caused by the sale, in cents. */
 const yearTaxDelta = (withSale: AnnualGainTax, withoutSale: AnnualGainTax | null) => ({
