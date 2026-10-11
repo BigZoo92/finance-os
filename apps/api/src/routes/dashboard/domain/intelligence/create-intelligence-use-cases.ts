@@ -14,11 +14,12 @@ import type {
 import type { DecisionRepository } from '@finance-os/db/decision'
 import { canonicalJson, sha256Hex } from '@finance-os/db/ledger'
 import type { LedgerRepository } from '@finance-os/db/ledger'
-import type { ResearchRepository } from '@finance-os/db/research'
+import type { GraphJournalRepository, ResearchRepository } from '@finance-os/db/research'
 import {
   createSaleTaxEstimator,
   runCoreDecision,
   type DecisionGoal,
+  type DecisionInput,
   type DecisionOutput,
   type Recommendation,
   type SaleTaxContext,
@@ -47,6 +48,11 @@ import {
   summarizeFlash,
   type RecentFlash,
 } from './flash-policy'
+import {
+  buildHouseholdAssertions,
+  householdFactsFromDecision,
+  openManagedStatements,
+} from './graph-journal'
 import { buildMonthlyReport, pickMonthEpisode, previousMonthOf } from './monthly-report'
 import { buildPerformanceView, householdFlowPerformance } from './performance'
 import { matchRecommendations } from './reconciliation'
@@ -93,6 +99,7 @@ export type IntelligenceUseCasesDeps = {
     | 'recordPolicy'
     | 'adherenceSummary'
   >
+  graph: Pick<GraphJournalRepository, 'recordEpisode' | 'assert' | 'assertionsAsOf'>
   research: Pick<
     ResearchRepository,
     'listForecasts' | 'resolvedForecasts' | 'listModels' | 'recordOpportunity'
@@ -244,6 +251,50 @@ export const createIntelligenceUseCases = (deps: IntelligenceUseCasesDeps) => {
     return chain.problems.length
   }
 
+  const syncGraphJournal = async (input: {
+    now: Date
+    episodeId: string
+    decisionInput: DecisionInput
+    output: DecisionOutput
+  }) => {
+    const graphEpisodeId = `decision:${input.episodeId}`
+    await deps.graph.recordEpisode({
+      id: graphEpisodeId,
+      sourceKind: 'ledger',
+      sourceRef: input.episodeId,
+      title: `Décision du ${input.decisionInput.asOf}`,
+      url: null,
+      publishedAt: null,
+      availableAt: input.now,
+      firstSeenAt: input.now,
+      rawArtifactSha256: null,
+      independenceGroup: 'ledger',
+      reliability: null,
+      partition: 'household',
+    })
+    const open = openManagedStatements(
+      await deps.graph.assertionsAsOf({ knownAt: input.now, partition: 'household' })
+    )
+    const assertions = buildHouseholdAssertions(
+      householdFactsFromDecision({
+        decision: input.decisionInput,
+        episodeId: input.episodeId,
+        recommendations: input.output.recommendations.map(recommendation => ({
+          id: `${input.episodeId}:${recommendation.id}`,
+          action: recommendation.action,
+          instrumentId: recommendation.instrument?.id ?? null,
+          accountId: recommendation.accountId,
+        })),
+        openStatements: open,
+      })
+    )
+    let written = 0
+    for (const assertion of assertions) {
+      if ((await deps.graph.assert(assertion)).created) written += 1
+    }
+    return written
+  }
+
   const runDecisionCycle = async (input: {
     cadence: DecisionCadence
     requestId: string
@@ -300,6 +351,10 @@ export const createIntelligenceUseCases = (deps: IntelligenceUseCasesDeps) => {
         taxRuleSetId: FRENCH_TAX_RULES_2026.id,
       })
     )
+
+    // The household graph journal follows each decision: what the decision saw
+    // becomes the graph's current statements; what stopped being true is closed.
+    await syncGraphJournal({ now, episodeId, decisionInput, output })
 
     // Candidates the engine rejected are logged in the research lab, so the
     // rejections can be scored later; the log never feeds a decision.

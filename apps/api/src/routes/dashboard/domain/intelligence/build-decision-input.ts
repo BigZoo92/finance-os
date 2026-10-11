@@ -306,6 +306,7 @@ export const buildDecisionInput = async (
       assetClass: resolved.assetClass,
       isBroadIndex: resolved.isBroadIndex,
       peaEligible: resolved.peaEligible,
+      classificationSource: resolved.source,
       quantity,
       valueEur: valueEur === null ? null : Math.round(valueEur * 100) / 100,
       costBasisEur: costBasisEur === null ? null : Math.round(costBasisEur * 100) / 100,

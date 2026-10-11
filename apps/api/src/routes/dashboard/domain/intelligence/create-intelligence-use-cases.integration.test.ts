@@ -9,7 +9,7 @@ import { createDbClient } from '@finance-os/db'
 import { createDecisionRepository, type DecisionRepository } from '@finance-os/db/decision'
 import { createLedgerRepository, type LedgerRepository } from '@finance-os/db/ledger'
 import { runMigrations } from '@finance-os/db/migrate'
-import { createResearchRepository } from '@finance-os/db/research'
+import { createGraphJournalRepository, createResearchRepository } from '@finance-os/db/research'
 import {
   createIntelligenceUseCases,
   type IntelligenceUseCases,
@@ -142,6 +142,7 @@ describe.skipIf(!baseUrl)('decision cycle against PostgreSQL', () => {
       ledger,
       decision,
       research: createResearchRepository(client.db),
+      graph: createGraphJournalRepository(client.db),
       listGoals: async () => [],
       evaluateRegulatoryStatus: async () => ({ venues: [], tokens: [] }),
       now: () => clock,
@@ -447,5 +448,28 @@ describe.skipIf(!baseUrl)('decision cycle against PostgreSQL', () => {
     expect(notices[0]?.payload.text).not.toMatch(/\d\s?€|forged/)
     const history = await useCases.listDecisionEpisodes({ limit: 5 })
     expect(history.chain.verified).toBe(false)
+  })
+
+  it('keeps the household graph journal in step with the decisions, closing instead of deleting', async () => {
+    const graph = createGraphJournalRepository(client.db)
+    const current = await graph.assertionsAsOf({ knownAt: new Date(), partition: 'household' })
+    const classOf = current.filter(
+      row => row.subjectId === 'isin:IE00B4L5Y983' && row.predicate === 'HAS_ASSET_CLASS'
+    )
+    expect(classOf.map(row => [row.objectId, row.status, row.method]).sort()).toEqual([
+      ['equity', 'VERIFIED_FACT', 'owner'],
+      ['unclassified', 'OUTDATED', 'ledger'],
+    ])
+    expect(
+      current.some(
+        row =>
+          row.subjectId === 'cto' &&
+          row.predicate === 'HOLDS' &&
+          row.objectId === 'isin:FR0000120073'
+      )
+    ).toBe(true)
+    // Cash is not a graph entity.
+    expect(current.some(row => row.objectId === 'cash:EUR')).toBe(false)
+    expect(current.some(row => row.predicate === 'RECOMMENDS')).toBe(true)
   })
 })

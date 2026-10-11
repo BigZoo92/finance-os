@@ -84,6 +84,8 @@ export type DecisionHolding = {
   costBasisEur: number | null
   unitPriceEur: number | null
   priceAsOf: string | null
+  /** Who declared the asset class (absent in fixtures); informational, never read by the engine. */
+  classificationSource?: 'owner' | 'provider' | 'seed' | 'inferred'
 }
 
 export type DecisionGoal = {
