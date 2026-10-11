@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import {
   decisionEpisodeListSchema,
+  heldInstrumentListSchema,
   investmentsDecisionViewSchema,
 } from '@finance-os/api-contract/intelligence'
 import { Elysia } from 'elysia'
@@ -20,6 +21,8 @@ const createUseCases = () => {
     listDecisionEpisodes: 0,
     listFlash: 0,
     recordRecommendationResponse: 0,
+    listHeldInstruments: 0,
+    classifyInstrument: 0,
   }
   const flash = { open: [], budgetUsedThisMonth: 0, budgetMonthly: 4 }
   const useCases: IntelligenceUseCases = {
@@ -48,6 +51,16 @@ const createUseCases = () => {
       return recommendationId === 'missing'
         ? { ok: false, code: 'NOT_FOUND' }
         : { ok: true, responseId: 7 }
+    },
+    listHeldInstruments: async () => {
+      calls.listHeldInstruments += 1
+      return { mode: 'admin', items: [] }
+    },
+    classifyInstrument: async ({ instrumentId }) => {
+      calls.classifyInstrument += 1
+      return instrumentId === 'missing'
+        ? { ok: false, code: 'NOT_FOUND' }
+        : { ok: true, classificationId: 3 }
     },
   }
   return { useCases, calls }
@@ -222,5 +235,48 @@ describe('demo decision content', () => {
     expect(view.flash.open.filter(item => item.flashClass === 'REGULATORY')).toHaveLength(1)
     expect(view.selfEvaluation.edgeStatus).toBe('NO_DEMONSTRATED_EDGE')
     expect(getDemoEpisodeList(1).items).toHaveLength(1)
+  })
+})
+
+describe('instrument classification routes', () => {
+  it('lists the demo instruments and refuses classification to visitors', async () => {
+    const { useCases, calls } = createUseCases()
+    const app = createApp({ mode: 'demo', useCases })
+    const body: unknown = await (await get(app, '/dashboard/intelligence/instruments')).json()
+    const list = heldInstrumentListSchema.parse(body)
+    expect(list.mode).toBe('demo')
+    expect(list.items.some(item => item.assetClass === 'unclassified')).toBe(false)
+    const refused = await post(
+      app,
+      '/dashboard/intelligence/instruments/demo:etf-world/classification',
+      {
+        assetClass: 'equity',
+        isBroadIndex: true,
+      }
+    )
+    expect(refused.status).toBe(403)
+    expect(calls.classifyInstrument + calls.listHeldInstruments).toBe(0)
+  })
+
+  it('validates and records the owner classification', async () => {
+    const { useCases, calls } = createUseCases()
+    const app = createApp({ mode: 'admin', useCases })
+    const invalid = await post(app, '/dashboard/intelligence/instruments/isin:X/classification', {
+      assetClass: 'gold',
+      isBroadIndex: true,
+    })
+    expect(invalid.status).toBe(400)
+    const created = await post(app, '/dashboard/intelligence/instruments/isin:X/classification', {
+      assetClass: 'equity',
+      isBroadIndex: true,
+      peaEligible: true,
+    })
+    expect(created.status).toBe(201)
+    const missing = await post(app, '/dashboard/intelligence/instruments/missing/classification', {
+      assetClass: 'bond',
+      isBroadIndex: true,
+    })
+    expect(missing.status).toBe(404)
+    expect(calls.classifyInstrument).toBe(2)
   })
 })

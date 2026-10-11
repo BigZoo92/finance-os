@@ -377,6 +377,38 @@ describe('core decision engine', () => {
     expect(staleRec?.abstentionCode).toBe('DATA_QUALITY_TOO_LOW')
   })
 
+  it('abstains on allocation when a material core line is unclassified or unvalued', () => {
+    const unclassified = baseInput()
+    unclassified.holdings[2] = {
+      ...(unclassified.holdings[2] as DecisionHolding),
+      assetClass: 'unclassified',
+    }
+    const output = runCoreDecision(unclassified)
+    expect(
+      output.recommendations.some(rec => rec.action === 'BUY' || rec.action === 'REBALANCE')
+    ).toBe(false)
+    const abstain = output.recommendations.find(rec => rec.id === 'ABSTAIN:-:-:allocation')
+    expect(abstain?.abstentionCode).toBe('DATA_QUALITY_TOO_LOW')
+    expect(abstain?.summary).toContain('ETF monde PEA')
+
+    const unvalued = baseInput()
+    unvalued.holdings[3] = { ...(unvalued.holdings[3] as DecisionHolding), valueEur: null }
+    expect(
+      runCoreDecision(unvalued).recommendations.some(rec => rec.id === 'ABSTAIN:-:-:allocation')
+    ).toBe(true)
+
+    // A small unclassified line (under 2 % of the core) does not block the plan.
+    const small = baseInput()
+    small.holdings.push({
+      ...(small.holdings[3] as DecisionHolding),
+      instrumentId: 'isin:LU0000000001',
+      name: 'Petit fonds',
+      assetClass: 'unclassified',
+      valueEur: 500,
+    })
+    expect(runCoreDecision(small).recommendations.some(rec => rec.action === 'BUY')).toBe(true)
+  })
+
   it('is deterministic', () => {
     expect(JSON.stringify(runCoreDecision(baseInput()))).toBe(
       JSON.stringify(runCoreDecision(baseInput()))

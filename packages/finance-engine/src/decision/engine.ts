@@ -344,6 +344,66 @@ const bestExistingInstrument = (
         valueOf(right) - valueOf(left) || left.instrumentId.localeCompare(right.instrumentId)
     )[0]
 
+/**
+ * Allocation decisions (contributions split by class, rebalancing sales) need
+ * every core line classified and valued. Material unclassified value, or any
+ * core line without a value, blocks them: the engine abstains and names the
+ * lines to fix instead of sizing orders on a partial picture.
+ */
+const allocationBlocker = (ctx: Context) => {
+  const core = coreHoldings(ctx)
+  const unvalued = core.filter(holding => holding.valueEur === null)
+  const unclassified = core.filter(
+    holding => holding.assetClass === 'unclassified' && holding.valueEur !== null
+  )
+  const coreTotal = core.reduce((sum, holding) => sum + valueOf(holding), 0)
+  const unclassifiedValue = unclassified.reduce((sum, holding) => sum + valueOf(holding), 0)
+  const material = unclassifiedValue > Math.max(ctx.assumptions.minimumOrderEur, 0.02 * coreTotal)
+  if (unvalued.length === 0 && !material) return null
+  return [...unvalued, ...(material ? unclassified : [])]
+    .map(holding => holding.name)
+    .sort((left, right) => left.localeCompare(right))
+}
+
+const abstainOnAllocation = (ctx: Context, lines: string[]) => {
+  ctx.candidates.push({
+    action: 'CONTRIBUTE',
+    subject: 'répartition du cœur',
+    deltaCeNetEur: null,
+    thresholdEur: 0,
+    accepted: false,
+    reason: `DATA_QUALITY_TOO_LOW : lignes non classées ou sans valeur (${lines.join(', ')})`,
+  })
+  ctx.recommendations.push({
+    id: recommendationId('ABSTAIN', null, null, 'allocation'),
+    book: 'core',
+    action: 'ABSTAIN',
+    priority: 45,
+    accountId: null,
+    wrapper: null,
+    instrument: null,
+    amountEur: null,
+    sizing: null,
+    timing: { mode: 'on_condition', notAfter: null, condition: 'lignes classées et valorisées' },
+    priceGuard: null,
+    executionMode: 'human',
+    summary: `Pas d’apport ni de rééquilibrage tant que ces lignes ne sont pas classées et valorisées : ${lines.join(', ')}.`,
+    why: [
+      'La répartition actions / obligations du cœur serait calculée sur une image incomplète : les montants pourraient être faux.',
+      'Les limites de risque (concentration, crypto) et les sorties réglementaires restent appliquées.',
+    ],
+    attribution: [],
+    expectedImpact: { deltaCeNetEur: 0, deltaCeSeEur: 0, taxEur: null, feesEur: 0 },
+    confidence: { kind: 'not_applicable' },
+    risks: [],
+    invalidation: [],
+    alternativesRejected: [],
+    abstentionCode: 'DATA_QUALITY_TOO_LOW',
+    reviewAt: addDays(ctx.input.asOf, 7),
+    flash: null,
+  })
+}
+
 const planContributions = (ctx: Context, investableEur: number) => {
   const { policy } = ctx.input
   if (investableEur < ctx.assumptions.minimumOrderEur) return
@@ -1164,8 +1224,13 @@ export const runCoreDecision = (
     const currentAfterInvesting = Math.max(0, currentCash - investable)
     const idleCurrent = Math.max(0, currentAfterInvesting - buffer.operating)
     planDefensiveLadder(ctx, idleCurrent)
-    planContributions(ctx, investable)
-    planRebalancing(ctx, investable)
+    const blocked = allocationBlocker(ctx)
+    if (blocked) {
+      abstainOnAllocation(ctx, blocked)
+    } else {
+      planContributions(ctx, investable)
+      planRebalancing(ctx, investable)
+    }
   }
 
   const riskGate = runRiskGate(ctx, { investable, current: currentCash })

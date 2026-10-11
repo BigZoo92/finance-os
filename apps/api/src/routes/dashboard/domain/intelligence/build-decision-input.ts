@@ -1,5 +1,5 @@
 import type { DecisionRepository } from '@finance-os/db/decision'
-import type { LedgerRepository } from '@finance-os/db/ledger'
+import type { ClassificationRow, LedgerRepository } from '@finance-os/db/ledger'
 import type {
   AssetClass,
   DecisionAccount,
@@ -78,7 +78,12 @@ export const SEED_POLICY: PolicyInput = {
 export type BuildDecisionInputDeps = {
   ledger: Pick<
     LedgerRepository,
-    'listAccounts' | 'holdingsAsOf' | 'pricesAsOf' | 'fxRateAsOf' | 'getInstruments'
+    | 'listAccounts'
+    | 'holdingsAsOf'
+    | 'pricesAsOf'
+    | 'fxRateAsOf'
+    | 'getInstruments'
+    | 'classificationsAsOf'
   >
   decision: Pick<
     DecisionRepository,
@@ -136,17 +141,42 @@ const KIND_TO_CLASS: Record<string, AssetClass> = {
   euro_fund: 'euro_fund',
 }
 
-const resolveAssetClass = (kind: string, metadata: Record<string, unknown> | null): AssetClass => {
-  const declared = metadata?.assetClass
-  if (typeof declared === 'string' && declared.length > 0) return declared as AssetClass
-  return KIND_TO_CLASS[kind] ?? 'unclassified'
+export type ResolvedClassification = {
+  assetClass: AssetClass
+  isBroadIndex: boolean
+  peaEligible: boolean | null
+  source: 'owner' | 'provider' | 'seed' | 'inferred'
 }
 
-const resolveBroadIndex = (kind: string, metadata: Record<string, unknown> | null) => {
-  const declared = metadata?.isBroadIndex
-  if (typeof declared === 'boolean') return declared
+/**
+ * Classification the engine uses for an instrument: a declaration in force
+ * (owner first) over provider metadata over the instrument kind. An ETF or a
+ * fund without a declared class stays `unclassified`: it could hold bonds.
+ */
+export const resolveInstrumentClassification = (input: {
+  kind: string
+  metadata: Record<string, unknown> | null
+  peaEligible: boolean | null
+  classification: ClassificationRow | undefined
+}): ResolvedClassification => {
+  const { kind, metadata, classification } = input
+  const declaredClass = metadata?.assetClass
+  const declaredBroad = metadata?.isBroadIndex
+  const metadataClass =
+    typeof declaredClass === 'string' && declaredClass.length > 0
+      ? (declaredClass as AssetClass)
+      : null
   // Funds and ETFs are diversified by default; a single stock is not.
-  return kind === 'etf' || kind === 'fund' || kind === 'euro_fund'
+  const inferredBroad = kind === 'etf' || kind === 'fund' || kind === 'euro_fund'
+  return {
+    assetClass:
+      classification?.assetClass ?? metadataClass ?? KIND_TO_CLASS[kind] ?? 'unclassified',
+    isBroadIndex:
+      classification?.isBroadIndex ??
+      (typeof declaredBroad === 'boolean' ? declaredBroad : inferredBroad),
+    peaEligible: classification?.peaEligible ?? input.peaEligible,
+    source: classification?.source ?? (metadataClass ? 'provider' : 'inferred'),
+  }
 }
 
 const ruleNumber = (value: unknown, field: 'rate' | 'amount'): number | null => {
@@ -202,9 +232,10 @@ export const buildDecisionInput = async (
       }))
     )
   const instrumentIds = [...new Set(lines.map(line => line.instrumentId))]
-  const [instruments, prices] = await Promise.all([
+  const [instruments, prices, classifications] = await Promise.all([
     deps.ledger.getInstruments(instrumentIds),
     deps.ledger.pricesAsOf({ asOf: input.asOf, knownAt: input.knownAt, instrumentIds }),
+    deps.ledger.classificationsAsOf({ asOf: input.asOf, knownAt: input.knownAt, instrumentIds }),
   ])
   const instrumentsById = new Map(instruments.map(instrument => [instrument.id, instrument]))
 
@@ -230,6 +261,12 @@ export const buildDecisionInput = async (
     const instrument = instrumentsById.get(line.instrumentId)
     const kind = instrument?.kind ?? 'other'
     const metadata = instrument?.metadata ?? null
+    const resolved = resolveInstrumentClassification({
+      kind,
+      metadata,
+      peaEligible: instrument?.peaEligible ?? null,
+      classification: classifications.get(line.instrumentId),
+    })
     const quantity = Number(line.quantity)
     let valueEur: number | null = null
     let unitPriceEur: number | null = null
@@ -266,9 +303,9 @@ export const buildDecisionInput = async (
       instrumentId: line.instrumentId,
       name: instrument?.name ?? line.instrumentId,
       isin: instrument?.isin ?? null,
-      assetClass: resolveAssetClass(kind, metadata),
-      isBroadIndex: resolveBroadIndex(kind, metadata),
-      peaEligible: instrument?.peaEligible ?? null,
+      assetClass: resolved.assetClass,
+      isBroadIndex: resolved.isBroadIndex,
+      peaEligible: resolved.peaEligible,
       quantity,
       valueEur: valueEur === null ? null : Math.round(valueEur * 100) / 100,
       costBasisEur: costBasisEur === null ? null : Math.round(costBasisEur * 100) / 100,

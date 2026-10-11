@@ -9,9 +9,11 @@ import {
   ledgerHoldingSnapshot,
   ledgerInstrument,
   ledgerInstrumentAlias,
+  ledgerInstrumentClassification,
   ledgerPrice,
   ledgerTransaction,
   rawArtifact,
+  type InstrumentAssetClass,
   type LedgerAliasScheme,
   type LedgerInstrumentKind,
   type LedgerSource,
@@ -203,6 +205,13 @@ export type LedgerFxRateInput = {
 
 /** Point-in-time coordinates: world time `asOf`, knowledge watermark `knownAt`. */
 export type AsOf = { asOf: Date; knownAt: Date }
+
+export type ClassificationRow = {
+  assetClass: InstrumentAssetClass
+  isBroadIndex: boolean | null
+  peaEligible: boolean | null
+  source: 'owner' | 'provider' | 'seed'
+}
 
 const transactionMaterial = (input: LedgerTransactionInput) => ({
   accountId: input.accountId,
@@ -831,6 +840,70 @@ export const createLedgerRepository = (db: LedgerDb) => {
           .from(ledgerInstrument)
           .where(inArray(ledgerInstrument.id, [...new Set(ids)]))
 
+  /** Appends a classification declaration (a correction is a new row). */
+  const recordClassification = async (input: {
+    instrumentId: string
+    assetClass: InstrumentAssetClass
+    isBroadIndex?: boolean | null
+    peaEligible?: boolean | null
+    source: 'owner' | 'provider' | 'seed'
+    note?: string | null
+    validFrom: string
+  }) => {
+    const [row] = await db
+      .insert(ledgerInstrumentClassification)
+      .values({
+        instrumentId: input.instrumentId,
+        assetClass: input.assetClass,
+        isBroadIndex: input.isBroadIndex ?? null,
+        peaEligible: input.peaEligible ?? null,
+        source: input.source,
+        note: input.note ?? null,
+        validFrom: input.validFrom,
+      })
+      .returning({ id: ledgerInstrumentClassification.id })
+    return row?.id ?? null
+  }
+
+  /**
+   * The declaration in force per instrument: valid at `asOf`, recorded by
+   * `knownAt`; an owner declaration wins over provider and seed ones.
+   */
+  const classificationsAsOf = async (point: AsOf & { instrumentIds: string[] }) => {
+    if (point.instrumentIds.length === 0) return new Map<string, ClassificationRow>()
+    const rows = await db.execute<{
+      instrument_id: string
+      asset_class: InstrumentAssetClass
+      is_broad_index: boolean | null
+      pea_eligible: boolean | null
+      source: 'owner' | 'provider' | 'seed'
+    }>(sql`
+      select distinct on (c.instrument_id)
+        c.instrument_id, c.asset_class, c.is_broad_index, c.pea_eligible, c.source
+      from ledger_instrument_classification c
+      where c.instrument_id in (${sql.join(
+        [...new Set(point.instrumentIds)].map(id => sql`${id}`),
+        sql`, `
+      )})
+        and c.valid_from <= ${point.asOf.toISOString().slice(0, 10)}::date
+        and c.recorded_at <= ${ts(point.knownAt)}
+      order by c.instrument_id,
+        case c.source when 'owner' then 0 when 'provider' then 1 else 2 end,
+        c.valid_from desc, c.recorded_at desc, c.id desc
+    `)
+    return new Map(
+      [...rows].map(row => [
+        row.instrument_id,
+        {
+          assetClass: row.asset_class,
+          isBroadIndex: row.is_broad_index,
+          peaEligible: row.pea_eligible,
+          source: row.source,
+        } satisfies ClassificationRow,
+      ])
+    )
+  }
+
   /** Identifiers that point at more than one instrument: duplicates to merge or review. */
   const listIdentityConflicts = async () => {
     const rows = await db.execute<{ scheme: string; value: string; instrument_ids: string[] }>(sql`
@@ -865,6 +938,8 @@ export const createLedgerRepository = (db: LedgerDb) => {
     fxRateAsOf,
     listAccounts,
     getInstruments,
+    recordClassification,
+    classificationsAsOf,
     listIdentityConflicts,
   }
 }

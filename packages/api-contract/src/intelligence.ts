@@ -267,3 +267,44 @@ export const ownerResponseInputSchema = z.object({
   note: z.string().max(480).optional(),
 })
 export type OwnerResponseInputDto = z.infer<typeof ownerResponseInputSchema>
+
+export const instrumentAssetClassSchema = z.enum([
+  'equity',
+  'bond',
+  'money_market',
+  'euro_fund',
+  'cash',
+  'crypto',
+  'stablecoin',
+  'real_estate',
+  'other',
+])
+
+/** A held instrument and the classification the decision engine uses for it. */
+export const heldInstrumentSchema = z.object({
+  instrumentId: z.string(),
+  name: z.string(),
+  isin: z.string().nullable(),
+  kind: z.string(),
+  assetClass: z.union([instrumentAssetClassSchema, z.literal('unclassified')]),
+  isBroadIndex: z.boolean(),
+  peaEligible: z.boolean().nullable(),
+  /** Where the class comes from: an explicit declaration, or inferred from the instrument kind. */
+  source: z.enum(['owner', 'provider', 'seed', 'inferred']),
+  accountIds: z.array(z.string()),
+})
+export type HeldInstrumentDto = z.infer<typeof heldInstrumentSchema>
+
+export const heldInstrumentListSchema = z.object({
+  mode: z.enum(['demo', 'admin']),
+  items: z.array(heldInstrumentSchema),
+})
+export type HeldInstrumentListDto = z.infer<typeof heldInstrumentListSchema>
+
+export const instrumentClassificationInputSchema = z.object({
+  assetClass: instrumentAssetClassSchema,
+  isBroadIndex: z.boolean(),
+  peaEligible: z.boolean().nullable().optional(),
+  note: z.string().max(280).optional(),
+})
+export type InstrumentClassificationInputDto = z.infer<typeof instrumentClassificationInputSchema>

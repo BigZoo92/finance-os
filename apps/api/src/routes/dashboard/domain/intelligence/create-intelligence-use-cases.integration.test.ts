@@ -233,4 +233,36 @@ describe.skipIf(!baseUrl)('decision cycle against PostgreSQL', () => {
     expect(history.items).toHaveLength(2)
     expect(history.chain).toEqual({ verified: true, checked: 2, problems: 0 })
   })
+
+  it('uses the owner classification from the next cycle on', async () => {
+    const before = await useCases.listHeldInstruments()
+    expect(before.items[0]).toMatchObject({
+      instrumentId: 'isin:IE00B4L5Y983',
+      assetClass: 'unclassified',
+      source: 'inferred',
+    })
+    expect(
+      await useCases.classifyInstrument({
+        instrumentId: 'isin:IE00B4L5Y983',
+        body: { assetClass: 'equity', isBroadIndex: true, peaEligible: false },
+      })
+    ).toMatchObject({ ok: true })
+    const after = await useCases.listHeldInstruments()
+    expect(after.items.find(item => item.instrumentId === 'isin:IE00B4L5Y983')).toMatchObject({
+      assetClass: 'equity',
+      source: 'owner',
+    })
+    clock = new Date(t0 + 3 * DAY)
+    expect(
+      (await useCases.runDecisionCycle({ cadence: 'manual', requestId: 'req-4' })).status
+    ).toBe('appended')
+    const view = await useCases.getInvestmentsView()
+    expect(view.dataQuality.issues.some(issue => issue.includes('ETF actions monde'))).toBe(false)
+    expect(
+      await useCases.classifyInstrument({
+        instrumentId: 'isin:XX0000000000',
+        body: { assetClass: 'bond', isBroadIndex: true },
+      })
+    ).toEqual({ ok: false, code: 'NOT_FOUND' })
+  })
 })

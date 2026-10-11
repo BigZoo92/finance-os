@@ -309,6 +309,13 @@
       "when": 1791641374520,
       "tag": "0043_automation_simulation_only",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1791740530374,
+      "tag": "0044_intelligence_instrument_classification",
+      "breakpoints": true
     }
   ]
 }

@@ -1,6 +1,8 @@
 import type {
   DecisionEpisodeListDto,
   FlashItemDto,
+  HeldInstrumentListDto,
+  InstrumentClassificationInputDto,
   InvestmentsDecisionView,
   OwnerResponseInputDto,
 } from '@finance-os/api-contract/intelligence'
@@ -15,7 +17,11 @@ import {
   type SaleTaxContext,
 } from '@finance-os/finance-engine/decision'
 import { FRENCH_TAX_RULES_2026 } from '@finance-os/finance-engine/tax'
-import { buildDecisionInput, type BuildDecisionInputDeps } from './build-decision-input'
+import {
+  buildDecisionInput,
+  resolveInstrumentClassification,
+  type BuildDecisionInputDeps,
+} from './build-decision-input'
 import { buildSaleTaxContext } from './build-sale-tax-context'
 import {
   decisionFingerprintMaterial,
@@ -52,6 +58,8 @@ export type IntelligenceUseCasesDeps = {
     | 'pricesAsOf'
     | 'fxRateAsOf'
     | 'getInstruments'
+    | 'classificationsAsOf'
+    | 'recordClassification'
     | 'transactionsAsOf'
   >
   decision: Pick<
@@ -436,6 +444,75 @@ export const createIntelligenceUseCases = (deps: IntelligenceUseCasesDeps) => {
     return { ok: true, responseId }
   }
 
+  /** Held instruments with the classification the engine uses, unclassified first. */
+  const listHeldInstruments = async (): Promise<HeldInstrumentListDto> => {
+    const now = deps.now()
+    const holdings = await deps.ledger.holdingsAsOf({ asOf: now, knownAt: now })
+    const accountsByInstrument = new Map<string, Set<string>>()
+    for (const holding of holdings) {
+      for (const line of holding.lines) {
+        if (line.instrumentId.startsWith('cash:')) continue
+        const accounts = accountsByInstrument.get(line.instrumentId) ?? new Set<string>()
+        accounts.add(holding.accountId)
+        accountsByInstrument.set(line.instrumentId, accounts)
+      }
+    }
+    const instrumentIds = [...accountsByInstrument.keys()]
+    const [instruments, classifications] = await Promise.all([
+      deps.ledger.getInstruments(instrumentIds),
+      deps.ledger.classificationsAsOf({ asOf: now, knownAt: now, instrumentIds }),
+    ])
+    const items = instruments.map(instrument => {
+      const resolved = resolveInstrumentClassification({
+        kind: instrument.kind,
+        metadata: instrument.metadata,
+        peaEligible: instrument.peaEligible,
+        classification: classifications.get(instrument.id),
+      })
+      return {
+        instrumentId: instrument.id,
+        name: instrument.name,
+        isin: instrument.isin,
+        kind: instrument.kind,
+        assetClass:
+          resolved.assetClass === 'unclassified' ? ('unclassified' as const) : resolved.assetClass,
+        isBroadIndex: resolved.isBroadIndex,
+        peaEligible: resolved.peaEligible,
+        source: resolved.source,
+        accountIds: [...(accountsByInstrument.get(instrument.id) ?? [])].sort(),
+      }
+    })
+    items.sort(
+      (left, right) =>
+        Number(right.assetClass === 'unclassified') - Number(left.assetClass === 'unclassified') ||
+        left.name.localeCompare(right.name)
+    )
+    return { mode: 'admin', items }
+  }
+
+  /**
+   * The owner declares what an instrument is. The nature of an instrument is
+   * not dated (valid from 1970); what a past decision knew is still governed
+   * by the recording time.
+   */
+  const classifyInstrument = async (input: {
+    instrumentId: string
+    body: InstrumentClassificationInputDto
+  }): Promise<{ ok: true; classificationId: number | null } | { ok: false; code: 'NOT_FOUND' }> => {
+    const [instrument] = await deps.ledger.getInstruments([input.instrumentId])
+    if (!instrument) return { ok: false, code: 'NOT_FOUND' }
+    const classificationId = await deps.ledger.recordClassification({
+      instrumentId: input.instrumentId,
+      assetClass: input.body.assetClass,
+      isBroadIndex: input.body.isBroadIndex,
+      peaEligible: input.body.peaEligible ?? null,
+      source: 'owner',
+      note: input.body.note ?? null,
+      validFrom: '1970-01-01',
+    })
+    return { ok: true, classificationId }
+  }
+
   return {
     runDecisionCycle,
     getInvestmentsView,
@@ -443,6 +520,8 @@ export const createIntelligenceUseCases = (deps: IntelligenceUseCasesDeps) => {
     listDecisionEpisodes,
     listFlash,
     recordRecommendationResponse,
+    listHeldInstruments,
+    classifyInstrument,
   }
 }
 

@@ -1,4 +1,7 @@
-import { ownerResponseInputSchema } from '@finance-os/api-contract/intelligence'
+import {
+  instrumentClassificationInputSchema,
+  ownerResponseInputSchema,
+} from '@finance-os/api-contract/intelligence'
 import { Elysia, t } from 'elysia'
 import { getAuth, getRequestMeta } from '../../../auth/context'
 import { demoOrReal } from '../../../auth/demo-mode'
@@ -13,6 +16,7 @@ import {
   getDemoEpisodeList,
   getDemoEpisodeView,
   getDemoFlashList,
+  getDemoHeldInstruments,
   getDemoInvestmentsView,
 } from '../domain/intelligence/demo-decision'
 
@@ -92,6 +96,53 @@ export const createIntelligenceRoute = ({ useCases }: { useCases: IntelligenceUs
           return useCases.listFlash()
         },
       })
+    )
+    .get('/intelligence/instruments', context =>
+      demoOrReal({
+        context,
+        demo: () => getDemoHeldInstruments(),
+        real: () => {
+          requireAdmin(context)
+          return useCases.listHeldInstruments()
+        },
+      })
+    )
+    .post(
+      '/intelligence/instruments/:instrumentId/classification',
+      async context => {
+        const { requestId } = getRequestMeta(context)
+        return demoOrReal({
+          context,
+          demo: () => {
+            context.set.status = 403
+            return forbidden(requestId)
+          },
+          real: async () => {
+            requireAdmin(context)
+            const parsed = instrumentClassificationInputSchema.safeParse(context.body)
+            if (!parsed.success) {
+              context.set.status = 400
+              return {
+                ok: false as const,
+                code: 'INVALID_BODY' as const,
+                message: 'Invalid classification',
+                requestId,
+              }
+            }
+            const result = await useCases.classifyInstrument({
+              instrumentId: context.params.instrumentId,
+              body: parsed.data,
+            })
+            if (!result.ok) {
+              context.set.status = 404
+              return notFound(requestId, 'Instrument not found')
+            }
+            context.set.status = 201
+            return { ok: true as const, classificationId: result.classificationId, requestId }
+          },
+        })
+      },
+      { params: t.Object({ instrumentId: t.String({ minLength: 1, maxLength: 128 }) }) }
     )
     .post(
       '/intelligence/recommendations/:recommendationId/response',

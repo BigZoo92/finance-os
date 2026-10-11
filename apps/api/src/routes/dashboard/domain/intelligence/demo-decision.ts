@@ -1,6 +1,7 @@
 import type {
   DecisionEpisodeListDto,
   FlashItemDto,
+  HeldInstrumentListDto,
   InvestmentsDecisionView,
 } from '@finance-os/api-contract/intelligence'
 import { computeEpisodeHash } from '@finance-os/db/decision'
@@ -515,5 +516,37 @@ export const getDemoFlashList = (): {
     items: flashHistory.map(toFlashItem),
     budgetUsedThisMonth: summary.budgetUsedThisMonth,
     budgetMonthly: summary.budgetMonthly,
+  }
+}
+
+export const getDemoHeldInstruments = (): HeldInstrumentListDto => {
+  const input = demoInput(OCTOBER)
+  const byInstrument = new Map<string, DecisionHolding[]>()
+  for (const holding of input.holdings) {
+    if (holding.assetClass === 'cash') continue
+    byInstrument.set(holding.instrumentId, [
+      ...(byInstrument.get(holding.instrumentId) ?? []),
+      holding,
+    ])
+  }
+  return {
+    mode: 'demo',
+    items: [...byInstrument.values()]
+      .map(holdings => {
+        const [first] = holdings as [DecisionHolding, ...DecisionHolding[]]
+        return {
+          instrumentId: first.instrumentId,
+          name: first.name,
+          isin: first.isin,
+          kind: first.isBroadIndex ? 'etf' : first.assetClass,
+          assetClass:
+            first.assetClass === 'unclassified' ? ('unclassified' as const) : first.assetClass,
+          isBroadIndex: first.isBroadIndex,
+          peaEligible: first.peaEligible,
+          source: 'owner' as const,
+          accountIds: holdings.map(holding => holding.accountId).sort(),
+        }
+      })
+      .sort((left, right) => left.name.localeCompare(right.name)),
   }
 }

@@ -393,3 +393,38 @@ export const ledgerFxRate = pgTable(
     index('ledger_fx_rate_lookup_idx').on(table.baseCurrency, table.quoteCurrency, table.rateDate),
   ]
 )
+
+export type InstrumentAssetClass =
+  | 'equity'
+  | 'bond'
+  | 'money_market'
+  | 'euro_fund'
+  | 'cash'
+  | 'crypto'
+  | 'stablecoin'
+  | 'real_estate'
+  | 'other'
+
+// Declared classification of an instrument (asset class, broad index, PEA
+// eligibility). Append-only and point in time: a decision reads the
+// declaration in force at its knowledge watermark; the owner's word overrides
+// provider metadata.
+export const ledgerInstrumentClassification = pgTable(
+  'ledger_instrument_classification',
+  {
+    id: integer('id').primaryKey().generatedAlwaysAsIdentity(),
+    instrumentId: text('instrument_id')
+      .notNull()
+      .references(() => ledgerInstrument.id),
+    assetClass: text('asset_class').notNull().$type<InstrumentAssetClass>(),
+    isBroadIndex: boolean('is_broad_index'),
+    peaEligible: boolean('pea_eligible'),
+    source: text('source').notNull().$type<'owner' | 'provider' | 'seed'>(),
+    note: text('note'),
+    validFrom: date('valid_from').notNull(),
+    recordedAt: recordedAt(),
+  },
+  table => [
+    index('ledger_instrument_classification_lookup_idx').on(table.instrumentId, table.recordedAt),
+  ]
+)

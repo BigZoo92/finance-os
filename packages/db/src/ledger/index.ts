@@ -11,6 +11,7 @@ export {
   deriveInstrumentId,
   transactionContentHash,
   type AsOf,
+  type ClassificationRow,
   type EnsureInstrumentInput,
   type LedgerAccountInput,
   type LedgerDb,

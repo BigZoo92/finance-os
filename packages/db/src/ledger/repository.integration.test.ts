@@ -423,4 +423,62 @@ describe.skipIf(!databaseUrl)('ledger repository against PostgreSQL', () => {
       })
     ).toBeNull()
   })
+
+  it('resolves instrument classification point in time, owner first, append-only', async () => {
+    const instrumentId = await ledger.ensureInstrument({
+      kind: 'etf',
+      name: 'Classified ETF',
+      currency: 'EUR',
+      source: 'ibkr',
+      fallbackKey: `${run}-classified`,
+    })
+    await ledger.recordClassification({
+      instrumentId,
+      assetClass: 'bond',
+      source: 'provider',
+      validFrom: '2026-01-01',
+    })
+    const beforeOwner = new Date()
+    await pause(25)
+    await ledger.recordClassification({
+      instrumentId,
+      assetClass: 'equity',
+      isBroadIndex: true,
+      peaEligible: false,
+      source: 'owner',
+      note: 'MSCI World',
+      validFrom: '2026-01-01',
+    })
+    const at = async (knownAt: Date) =>
+      (
+        await ledger.classificationsAsOf({
+          asOf: new Date('2026-10-01T00:00:00Z'),
+          knownAt,
+          instrumentIds: [instrumentId],
+        })
+      ).get(instrumentId)
+    expect((await at(beforeOwner))?.assetClass).toBe('bond')
+    expect(await at(new Date())).toEqual({
+      assetClass: 'equity',
+      isBroadIndex: true,
+      peaEligible: false,
+      source: 'owner',
+    })
+    expect(
+      (
+        await ledger.classificationsAsOf({
+          asOf: new Date('2025-12-31T00:00:00Z'),
+          knownAt: new Date(),
+          instrumentIds: [instrumentId],
+        })
+      ).size
+    ).toBe(0)
+    let code = 'succeeded'
+    try {
+      await client.sql`update ledger_instrument_classification set asset_class = 'bond' where instrument_id = ${instrumentId}`
+    } catch (error) {
+      code = (error as { code?: string }).code ?? 'unknown'
+    }
+    expect(code).toBe('23001')
+  })
 })
