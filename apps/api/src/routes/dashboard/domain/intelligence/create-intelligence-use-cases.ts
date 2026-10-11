@@ -17,6 +17,7 @@ import type { LedgerRepository } from '@finance-os/db/ledger'
 import type { GraphJournalRepository, ResearchRepository } from '@finance-os/db/research'
 import {
   createSaleTaxEstimator,
+  evaluateCounterfactual,
   runCoreDecision,
   type DecisionGoal,
   type DecisionInput,
@@ -773,6 +774,89 @@ export const createIntelligenceUseCases = (deps: IntelligenceUseCasesDeps) => {
     return { ok: true as const, policyVersionId: id }
   }
 
+  const COUNTERFACTUAL_HORIZON_DAYS = 30
+  const PRICE_TOLERANCE_DAYS = 7
+
+  /**
+   * Counterfactual of each month's reference decision whose horizon has
+   * passed: do nothing vs every recommendation followed, priced from the
+   * ledger at the horizon in EUR (a price further than a week from the
+   * horizon counts as missing).
+   */
+  const counterfactuals = async (now: Date): Promise<PerformanceViewDto['counterfactuals']> => {
+    const horizonMs = COUNTERFACTUAL_HORIZON_DAYS * DAY_MS
+    const episodes = (await deps.decision.listEpisodes({ limit: 400, kind: 'cycle' })).filter(
+      episode => episode.decidedAt.getTime() + horizonMs <= now.getTime()
+    )
+    const months = [
+      ...new Set(episodes.map(episode => episode.decidedAt.toISOString().slice(0, 7))),
+    ]
+      .sort()
+      .slice(-12)
+    const summaries = episodes.map(episode => ({
+      id: episode.id,
+      decidedAt: episode.decidedAt,
+      trigger: episode.trigger,
+    }))
+    const rows: PerformanceViewDto['counterfactuals'] = []
+    for (const month of months) {
+      const picked = pickMonthEpisode(summaries, month)
+      const stored = picked ? await loadStored(picked.id) : null
+      if (!stored) continue
+      const horizon = new Date(stored.episode.decidedAt.getTime() + horizonMs)
+      const instrumentIds = [
+        ...new Set(
+          stored.episode.inputs.holdings
+            .map(holding => holding.instrumentId)
+            .concat(
+              stored.recommendations.flatMap(rec => (rec.instrument ? [rec.instrument.id] : []))
+            )
+            .filter(id => !id.startsWith('cash:'))
+        ),
+      ]
+      const prices = await deps.ledger.pricesAsOf({ asOf: horizon, knownAt: now, instrumentIds })
+      const pricesEur = new Map<string, number>()
+      for (const [instrumentId, price] of prices) {
+        if (Math.abs(price.priceAt.getTime() - horizon.getTime()) > PRICE_TOLERANCE_DAYS * DAY_MS)
+          continue
+        const currency = price.currency.toUpperCase()
+        if (currency === 'EUR') {
+          pricesEur.set(instrumentId, Number(price.value))
+          continue
+        }
+        const fx = await deps.ledger.fxRateAsOf({
+          baseCurrency: 'EUR',
+          quoteCurrency: currency,
+          date: horizon.toISOString().slice(0, 10),
+          knownAt: now,
+        })
+        if (fx && Number(fx.rate) > 0)
+          pricesEur.set(instrumentId, Number(price.value) / Number(fx.rate))
+      }
+      const result = evaluateCounterfactual({
+        holdings: stored.episode.inputs.holdings.map(holding => ({
+          instrumentId: holding.instrumentId,
+          quantity: holding.quantity,
+          valueEur: holding.valueEur,
+        })),
+        trades: stored.recommendations.map(rec => ({
+          action: rec.action,
+          instrumentId: rec.instrument?.id ?? null,
+          amountEur: rec.amountEur,
+          referencePriceEur: rec.priceGuard?.referenceEur ?? null,
+        })),
+        pricesAtHorizon: pricesEur,
+      })
+      rows.push({
+        episodeId: stored.episode.id,
+        decidedAt: stored.episode.decidedAt.toISOString(),
+        horizonDays: COUNTERFACTUAL_HORIZON_DAYS,
+        ...result,
+      })
+    }
+    return rows.reverse()
+  }
+
   /** Forecast evaluation and decision adherence, from the registries. */
   const getPerformance = async (): Promise<PerformanceViewDto> => {
     const [forecasts, resolved, models, adherence] = await Promise.all([
@@ -783,6 +867,7 @@ export const createIntelligenceUseCases = (deps: IntelligenceUseCasesDeps) => {
     ])
     return buildPerformanceView({
       mode: 'admin',
+      counterfactuals: await counterfactuals(deps.now()),
       forecasting: [
         householdFlowPerformance({
           forecasts,

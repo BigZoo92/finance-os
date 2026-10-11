@@ -6,5 +6,10 @@ export {
   type CoreDecisionDeps,
 } from './engine'
 export { addDays, formatEur, formatPct } from './format'
+export {
+  evaluateCounterfactual,
+  type CounterfactualHolding,
+  type CounterfactualTrade,
+} from './counterfactual'
 export { createSaleTaxEstimator, type SaleTaxContext } from './tax-estimator'
 export type * from './types'

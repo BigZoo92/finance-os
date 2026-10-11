@@ -472,4 +472,38 @@ describe.skipIf(!baseUrl)('decision cycle against PostgreSQL', () => {
     expect(current.some(row => row.objectId === 'cash:EUR')).toBe(false)
     expect(current.some(row => row.predicate === 'RECOMMENDS')).toBe(true)
   })
+
+  it('prices the counterfactual of a past decision once its horizon has passed', async () => {
+    // Prices 30 days after the first (monthly) decision: the stock rose from 150 to 160.
+    const horizon = new Date(t0 + 60_000 + 30 * DAY)
+    await ledger.recordPrices([
+      {
+        instrumentId: 'isin:FR0000120073',
+        priceType: 'CLOSE_RAW',
+        priceAt: horizon,
+        value: '160',
+        currency: 'EUR',
+        source: 'ibkr',
+        availableAt: new Date(),
+      },
+      {
+        instrumentId: 'isin:IE00B4L5Y983',
+        priceType: 'CLOSE_RAW',
+        priceAt: horizon,
+        value: '100',
+        currency: 'EUR',
+        source: 'ibkr',
+        availableAt: new Date(),
+      },
+    ])
+    clock = new Date(t0 + 40 * DAY)
+    const performance = await useCases.getPerformance()
+    // Doing nothing: 60 × 160 + 300 × 100 = 39 600 €. Following the 5 400 € reduction at 150 €:
+    // 24 × 160 + 5 400 + 30 000 = 39 240 €, so following cost 360 € on this horizon.
+    expect(
+      performance.counterfactuals.some(
+        row => row.deltaEur === -360 && row.coverage === 1 && row.tradesApplied === 1
+      )
+    ).toBe(true)
+  })
 })

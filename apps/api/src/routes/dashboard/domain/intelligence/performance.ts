@@ -133,6 +133,7 @@ export const householdFlowPerformance = (input: {
 export const buildPerformanceView = (input: {
   mode: 'demo' | 'admin'
   forecasting: PerformanceViewDto['forecasting']
+  counterfactuals?: PerformanceViewDto['counterfactuals']
   adherence: {
     episodes: number
     actionableRecommendations: number
@@ -150,6 +151,7 @@ export const buildPerformanceView = (input: {
     mode: input.mode,
     edgeStatus: edge ? 'EDGE_DEMONSTRATED' : 'NO_DEMONSTRATED_EDGE',
     forecasting: input.forecasting,
+    counterfactuals: input.counterfactuals ?? [],
     decisions: {
       episodes: input.adherence.episodes,
       actionableRecommendations: input.adherence.actionableRecommendations,

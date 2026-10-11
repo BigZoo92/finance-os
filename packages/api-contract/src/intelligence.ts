@@ -469,6 +469,19 @@ export const performanceViewSchema = z.object({
     acknowledged: z.number(),
     unanswered: z.number(),
   }),
+  /** Do nothing vs every recommendation followed, priced at a horizon (market effect only). */
+  counterfactuals: z.array(
+    z.object({
+      episodeId: z.string(),
+      decidedAt: z.string(),
+      horizonDays: z.number(),
+      tradesApplied: z.number(),
+      coverage: z.number().nullable(),
+      doNothingEur: z.number().nullable(),
+      followedEur: z.number().nullable(),
+      deltaEur: z.number().nullable(),
+    })
+  ),
   notes: z.array(z.string()),
 })
 export type PerformanceViewDto = z.infer<typeof performanceViewSchema>
