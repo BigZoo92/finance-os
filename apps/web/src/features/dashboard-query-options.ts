@@ -53,22 +53,13 @@ import {
   getDemoDashboardDerivedRecomputeStatus,
   getDemoDashboardNews,
   getDemoDashboardSummary,
+  getDemoDashboardTransactions,
 } from './demo-data'
 import {
   getDemoAdvisorDecisionJournal,
   getDemoAdvisorPostMortems,
   getDemoTradingLabHypotheses,
 } from './learning-loop-demo-data'
-
-export type DemoTransactionsScenario =
-  | 'default'
-  | 'empty'
-  | 'subscriptions'
-  | 'parse_error'
-  | 'student_budget'
-  | 'freelancer_cashflow'
-  | 'family_planning'
-  | 'retiree_stability'
 
 export const dashboardQueryKeys = {
   all: ['dashboard'] as const,
@@ -110,20 +101,8 @@ export const dashboardQueryKeys = {
       params?.limit ?? 20,
     ] as const,
   advisor: (range: DashboardRange) => [...dashboardQueryKeys.all, 'advisor', range] as const,
-  transactions: (params: {
-    range: DashboardRange
-    limit: number
-    demoScenario?: DemoTransactionsScenario
-    demoProfile?: string
-  }) =>
-    [
-      ...dashboardQueryKeys.all,
-      'transactions',
-      params.range,
-      params.limit,
-      params.demoScenario ?? null,
-      params.demoProfile ?? null,
-    ] as const,
+  transactions: (params: { range: DashboardRange; limit: number }) =>
+    [...dashboardQueryKeys.all, 'transactions', params.range, params.limit] as const,
   advisorRecommendations: (limit: number) =>
     [...dashboardQueryKeys.all, 'advisor-recommendations', limit] as const,
   advisorAssumptions: (limit: number) =>
@@ -706,8 +685,6 @@ export const dashboardTransactionsInfiniteQueryOptionsWithMode = (params: {
   range: DashboardRange
   limit: number
   mode?: AuthMode
-  demoScenario?: DemoTransactionsScenario
-  demoProfile?: string
 }) =>
   infiniteQueryOptions({
     queryKey: dashboardQueryKeys.transactions(params),
@@ -719,15 +696,9 @@ export const dashboardTransactionsInfiniteQueryOptionsWithMode = (params: {
         ...(pageParam ? { cursor: pageParam } : {}),
       }
 
-      return fetchDashboardTransactions({
-        ...transactionParams,
-        ...(params.mode === 'demo' && params.demoScenario
-          ? { demoScenario: params.demoScenario }
-          : {}),
-        ...(params.mode === 'demo' && params.demoProfile
-          ? { demoProfile: params.demoProfile }
-          : {}),
-      })
+      return params.mode === 'demo'
+        ? getDemoDashboardTransactions(transactionParams)
+        : fetchDashboardTransactions(transactionParams)
     },
     enabled: params.mode !== undefined,
     getNextPageParam: lastPage => lastPage.nextCursor ?? undefined,

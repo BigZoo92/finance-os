@@ -44,6 +44,7 @@ import {
   buildInvestmentsViewModel,
   type InvestmentPositionRow,
 } from '@/features/investments/view-model'
+import { prefetchPanelQuery } from '@/features/route-prefetch'
 
 const searchSchema = z.object({
   range: z.enum(['7d', '30d', '90d']).optional(),
@@ -85,12 +86,18 @@ export const Route = createFileRoute('/_app/investissements')({
     const mode: AuthMode | undefined =
       auth.mode === 'admin' ? 'admin' : auth.mode === 'demo' ? 'demo' : undefined
     if (!mode) return
+    // One source per query: a failing provider leaves the others visible, flagged as partial.
     await Promise.all([
-      context.queryClient.ensureQueryData(
+      prefetchPanelQuery(
+        context.queryClient,
         dashboardSummaryQueryOptionsWithMode({ range: deps.range, mode })
       ),
-      context.queryClient.ensureQueryData(externalInvestmentsSummaryQueryOptionsWithMode({ mode })),
-      context.queryClient.ensureQueryData(
+      prefetchPanelQuery(
+        context.queryClient,
+        externalInvestmentsSummaryQueryOptionsWithMode({ mode })
+      ),
+      prefetchPanelQuery(
+        context.queryClient,
         externalInvestmentsPositionsQueryOptionsWithMode({ mode })
       ),
     ])
@@ -358,6 +365,14 @@ function InvestissementsPage() {
     externalPositionsQuery.isPending
   const hasError =
     summaryQuery.isError || externalSummaryQuery.isError || externalPositionsQuery.isError
+  const sourceQueries = [summaryQuery, externalSummaryQuery, externalPositionsQuery]
+  // A source without data leaves the figures computed from the others: flag them as partial.
+  const sourceUnavailable = sourceQueries.some(query => query.isError && query.data === undefined)
+  const retryFailedSources = () => {
+    for (const query of sourceQueries) {
+      if (query.isError) void query.refetch()
+    }
+  }
   const dataStatus = externalSummaryQuery.data?.dataStatus
   const closePositionDetail = () => {
     setSelectedPosition(null)
@@ -381,6 +396,13 @@ function InvestissementsPage() {
             <Status tone="positive" label="Portefeuille consolidé" />
           )
         }
+        actions={
+          hasError ? (
+            <Button type="button" variant="outline" onClick={retryFailedSources}>
+              Réessayer
+            </Button>
+          ) : undefined
+        }
       />
 
       <styled.section borderYWidth="1px" borderColor="border" py="6">
@@ -397,6 +419,9 @@ function InvestissementsPage() {
             <Amount value={model.totalKnownValue} decimals={0} className={totalAmount} />
             <styled.div mt="3" display="flex" flexWrap="wrap" columnGap="5" rowGap="2">
               <Freshness asOf={externalSummaryQuery.data?.generatedAt} />
+              {sourceUnavailable && model.totalKnownValue !== null ? (
+                <Status tone="attention" label="Total partiel" />
+              ) : null}
               {model.unknownValueCount > 0 ? (
                 <Status
                   tone="attention"
@@ -416,9 +441,11 @@ function InvestissementsPage() {
             </styled.p>
             <Amount value={model.totalPnlKnown} signed decimals={0} className={pnlAmount} />
             <styled.p mt="2" textStyle="xs" color="muted.foreground">
-              {model.unknownPnlCount > 0
-                ? `${model.unknownPnlCount} position${model.unknownPnlCount > 1 ? 's' : ''} sans P&L fiable`
-                : 'Toutes les positions sont couvertes'}
+              {sourceUnavailable
+                ? 'Couverture partielle'
+                : model.unknownPnlCount > 0
+                  ? `${model.unknownPnlCount} position${model.unknownPnlCount > 1 ? 's' : ''} sans P&L fiable`
+                  : 'Toutes les positions sont couvertes'}
             </styled.p>
           </styled.div>
         </styled.div>

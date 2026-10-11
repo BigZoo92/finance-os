@@ -49,6 +49,7 @@ import {
 } from '@/features/powens/manual-sync-cooldown'
 import { powensQueryKeys, powensStatusQueryOptionsWithMode } from '@/features/powens/query-options'
 import type { PowensConnectionStatus } from '@/features/powens/types'
+import { prefetchPanelQuery } from '@/features/route-prefetch'
 import { pushToast } from '@/lib/toast-store'
 import { useIsMobile } from '@/lib/use-is-mobile'
 
@@ -58,9 +59,12 @@ export const Route = createFileRoute('/_app/integrations')({
     const mode: AuthMode | undefined =
       auth.mode === 'admin' ? 'admin' : auth.mode === 'demo' ? 'demo' : undefined
     if (!mode) return
-    await Promise.allSettled([
-      context.queryClient.ensureQueryData(powensStatusQueryOptionsWithMode({ mode })),
-      context.queryClient.ensureQueryData(externalInvestmentsStatusQueryOptionsWithMode({ mode })),
+    await Promise.all([
+      prefetchPanelQuery(context.queryClient, powensStatusQueryOptionsWithMode({ mode })),
+      prefetchPanelQuery(
+        context.queryClient,
+        externalInvestmentsStatusQueryOptionsWithMode({ mode })
+      ),
     ])
   },
   component: IntegrationsPage,

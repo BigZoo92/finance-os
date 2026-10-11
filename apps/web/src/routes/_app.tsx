@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import { CommandPalette } from '@/components/shell/command-palette'
 import { MobileNav, MobileTopBar } from '@/components/shell/mobile-nav'
 import { TopNavbar } from '@/components/shell/top-navbar'
+import { useAdminSessionLossWatch } from '@/features/auth-session-loss'
 import { usePrefersReducedMotion } from '@/lib/use-prefers-reduced-motion'
 
 export const Route = createFileRoute('/_app')({
@@ -22,6 +23,7 @@ export const Route = createFileRoute('/_app')({
 export function AppLayout() {
   const locationKey = useRouterState({ select: state => state.location.pathname })
   const prefersReducedMotion = usePrefersReducedMotion()
+  useAdminSessionLossWatch()
 
   return (
     <styled.div position="relative" minH="100vh" bg="background" color="foreground">

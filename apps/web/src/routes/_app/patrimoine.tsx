@@ -17,12 +17,14 @@ import { z } from 'zod'
 import { ManualAssetsEditor } from '@/components/patrimoine/manual-assets-editor'
 import { PersonalEmptyState } from '@/components/personal/personal-ux'
 import { PageHeader } from '@/components/surfaces/page-header'
+import { UnavailableState } from '@/components/surfaces/unavailable-state'
 import { authMeQueryOptions } from '@/features/auth-query-options'
 import type { AuthMode } from '@/features/auth-types'
 import { resolveAuthViewState } from '@/features/auth-view-state'
 import { dashboardSummaryQueryOptionsWithMode } from '@/features/dashboard-query-options'
 import type { DashboardRange, DashboardSummaryResponse } from '@/features/dashboard-types'
 import { buildPatrimoineViewModel } from '@/features/patrimoine-view-model'
+import { prefetchPanelQuery } from '@/features/route-prefetch'
 
 const searchSchema = z.object({ range: z.enum(['7d', '30d', '90d']).optional() })
 const resolveRange = (value: string | undefined): DashboardRange =>
@@ -51,7 +53,10 @@ export const Route = createFileRoute('/_app/patrimoine')({
     const mode: AuthMode | undefined =
       auth.mode === 'admin' ? 'admin' : auth.mode === 'demo' ? 'demo' : undefined
     if (!mode) return
-    await context.queryClient.ensureQueryData(
+    // Fail-soft: an unavailable summary renders honest unavailable sections and keeps the
+    // admin manual assets editor (its own query) usable.
+    await prefetchPanelQuery(
+      context.queryClient,
       dashboardSummaryQueryOptionsWithMode({ range: deps.range, mode })
     )
   },
@@ -90,6 +95,13 @@ function PatrimoinePage() {
   )
   const summary = summaryQuery.data
   const model = buildPatrimoineViewModel(summary)
+  const summaryUnavailable = summaryQuery.isError && summary === undefined
+  // Without a summary the lists have nothing to show: no zero counts, no "Aucune connexion".
+  const sectionFallback = (
+    <styled.p mt="3" textStyle="sm" color="muted.foreground">
+      {summaryUnavailable ? 'Données indisponibles' : 'Chargement'}
+    </styled.p>
+  )
 
   return (
     <styled.div spaceY="8">
@@ -100,8 +112,10 @@ function PatrimoinePage() {
         status={
           summaryQuery.isPending ? (
             <Status tone="progress" label="Chargement" />
+          ) : summaryUnavailable ? (
+            <Status tone="negative" label="Données indisponibles" />
           ) : summaryQuery.isError ? (
-            <Status tone="attention" label="Données indisponibles" />
+            <Status tone="attention" label="Données anciennes" />
           ) : model.totalValue === null ? (
             <Status tone="attention" label="Valorisation incomplète" />
           ) : (
@@ -138,15 +152,23 @@ function PatrimoinePage() {
               fontWeight="semibold"
               sm={{ textStyle: '5xl' }}
             />
-            <styled.div mt="3" display="flex" flexWrap="wrap" columnGap="5" rowGap="2">
-              <Freshness asOf={model.asOf} />
-              {model.unknownValueCount > 0 ? (
-                <Status
-                  tone="attention"
-                  label={`${model.unknownValueCount} valeur${model.unknownValueCount > 1 ? 's' : ''} inconnue${model.unknownValueCount > 1 ? 's' : ''}`}
-                />
-              ) : null}
-            </styled.div>
+            {summaryUnavailable ? (
+              <UnavailableState
+                label="Valeur nette indisponible"
+                onRetry={() => void summaryQuery.refetch()}
+                className={css({ mt: '3' })}
+              />
+            ) : (
+              <styled.div mt="3" display="flex" flexWrap="wrap" columnGap="5" rowGap="2">
+                <Freshness asOf={model.asOf} />
+                {model.unknownValueCount > 0 ? (
+                  <Status
+                    tone="attention"
+                    label={`${model.unknownValueCount} valeur${model.unknownValueCount > 1 ? 's' : ''} inconnue${model.unknownValueCount > 1 ? 's' : ''}`}
+                  />
+                ) : null}
+              </styled.div>
+            )}
           </div>
           <styled.div
             borderLeftWidth="1px"
@@ -180,34 +202,38 @@ function PatrimoinePage() {
       >
         <div>
           <h2 className={sectionTitle}>Composition connue</h2>
-          <styled.div mt="3" className={dividedList}>
-            {model.buckets.map(bucket => (
-              <styled.div
-                key={bucket.key}
-                display="grid"
-                gap="2"
-                py="4"
-                sm={{ gridTemplateColumns: 'minmax(0, 1fr) auto', alignItems: 'center' }}
-              >
-                <div>
-                  <styled.p fontWeight="medium">{bucket.label}</styled.p>
-                  <p className={itemMeta}>
-                    {bucket.itemCount} actif{bucket.itemCount !== 1 ? 's' : ''}
-                    {bucket.unknownValueCount > 0
-                      ? `, ${bucket.unknownValueCount} sans conversion fiable`
-                      : ''}
-                  </p>
-                </div>
-                <Amount
-                  value={bucket.value}
-                  decimals={0}
-                  textStyle="lg"
-                  fontWeight="semibold"
-                  sm={{ textAlign: 'right' }}
-                />
-              </styled.div>
-            ))}
-          </styled.div>
+          {summary ? (
+            <styled.div mt="3" className={dividedList}>
+              {model.buckets.map(bucket => (
+                <styled.div
+                  key={bucket.key}
+                  display="grid"
+                  gap="2"
+                  py="4"
+                  sm={{ gridTemplateColumns: 'minmax(0, 1fr) auto', alignItems: 'center' }}
+                >
+                  <div>
+                    <styled.p fontWeight="medium">{bucket.label}</styled.p>
+                    <p className={itemMeta}>
+                      {bucket.itemCount} actif{bucket.itemCount !== 1 ? 's' : ''}
+                      {bucket.unknownValueCount > 0
+                        ? `, ${bucket.unknownValueCount} sans conversion fiable`
+                        : ''}
+                    </p>
+                  </div>
+                  <Amount
+                    value={bucket.value}
+                    decimals={0}
+                    textStyle="lg"
+                    fontWeight="semibold"
+                    sm={{ textAlign: 'right' }}
+                  />
+                </styled.div>
+              ))}
+            </styled.div>
+          ) : (
+            sectionFallback
+          )}
         </div>
         <styled.div
           borderLeftWidth="1px"
@@ -237,7 +263,9 @@ function PatrimoinePage() {
           <h2 className={sectionTitle}>Connexions</h2>
           <p className={sectionLead}>État des sources qui alimentent le patrimoine.</p>
         </div>
-        {summary?.connections.length ? (
+        {!summary ? (
+          sectionFallback
+        ) : summary.connections.length ? (
           <div className={dividedList}>
             {summary.connections.map(connection => (
               <styled.div
@@ -276,7 +304,9 @@ function PatrimoinePage() {
           <h2 className={sectionTitle}>Actifs</h2>
           <p className={sectionLead}>Valeurs natives et état de leur valorisation.</p>
         </div>
-        {summary?.assets.length ? (
+        {!summary ? (
+          sectionFallback
+        ) : summary.assets.length ? (
           <div className={dividedList}>
             {summary.assets.map(asset => (
               <styled.article

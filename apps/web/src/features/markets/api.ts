@@ -1,40 +1,19 @@
-import { apiFetch, ApiRequestError } from '@/lib/api'
-import { getDemoMarketsOverview } from './demo-data'
+import { apiFetch } from '@/lib/api'
 import type { DashboardMarketsOverviewResponse, DashboardMarketsRefreshResponse } from './types'
 
+// Admin path only: the demo overview comes from the query factory's demo branch. A failed read
+// propagates as the normalized `ApiRequestError`, and an empty live macro list stays empty
+// instead of borrowing fixture values.
 export const fetchMarketsOverview = async () => {
-  try {
-    const response = await apiFetch<DashboardMarketsOverviewResponse>('/dashboard/markets/overview')
+  const response = await apiFetch<DashboardMarketsOverviewResponse>('/dashboard/markets/overview')
 
-    return {
-      ...response,
-      watchlist: {
-        ...response.watchlist,
-        items:
-          response.watchlist.items.length > 0 ? response.watchlist.items : response.panorama.items,
-      },
-      macro: {
-        ...response.macro,
-        items:
-          response.macro.items.length > 0
-            ? response.macro.items
-            : getDemoMarketsOverview().macro.items,
-      },
-    }
-  } catch (error) {
-    if (error instanceof ApiRequestError) {
-      if (
-        error.status === 'network_error' ||
-        error.status === 401 ||
-        error.status === 403 ||
-        error.status === 404 ||
-        error.status >= 500
-      ) {
-        return getDemoMarketsOverview()
-      }
-    }
-
-    return getDemoMarketsOverview()
+  return {
+    ...response,
+    watchlist: {
+      ...response.watchlist,
+      items:
+        response.watchlist.items.length > 0 ? response.watchlist.items : response.panorama.items,
+    },
   }
 }
 

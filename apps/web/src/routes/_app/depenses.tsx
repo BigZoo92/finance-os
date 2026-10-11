@@ -23,6 +23,7 @@ import { ExpenseStructureCard } from '@/components/dashboard/expense-structure-c
 import { MonthlyCategoryBudgetsCard } from '@/components/dashboard/monthly-category-budgets-card'
 import { TransactionsTable } from '@/components/data/transactions-table'
 import { PageHeader } from '@/components/surfaces/page-header'
+import { UnavailableState } from '@/components/surfaces/unavailable-state'
 import { authMeQueryOptions } from '@/features/auth-query-options'
 import type { AuthMode } from '@/features/auth-types'
 import { resolveAuthViewState } from '@/features/auth-view-state'
@@ -34,6 +35,7 @@ import {
 } from '@/features/dashboard-query-options'
 import type { DashboardRange, DashboardTransactionsResponse } from '@/features/dashboard-types'
 import { buildExpensePeriodViewModel } from '@/features/expenses-view-model'
+import { prefetchPanelInfiniteQuery, prefetchPanelQuery } from '@/features/route-prefetch'
 import { exportTransactionsCsv } from '@/lib/export'
 import { toErrorMessage } from '@/lib/format'
 import { pushToast } from '@/lib/toast-store'
@@ -53,11 +55,14 @@ export const Route = createFileRoute('/_app/depenses')({
     const mode: AuthMode | undefined =
       auth.mode === 'admin' ? 'admin' : auth.mode === 'demo' ? 'demo' : undefined
     if (!mode) return
+    // Totals and transactions fail independently: each renders its own unavailable state.
     await Promise.all([
-      context.queryClient.ensureQueryData(
+      prefetchPanelQuery(
+        context.queryClient,
         dashboardSummaryQueryOptionsWithMode({ range: deps.range, mode })
       ),
-      context.queryClient.ensureInfiniteQueryData(
+      prefetchPanelInfiniteQuery(
+        context.queryClient,
         dashboardTransactionsInfiniteQueryOptionsWithMode({ range: deps.range, limit: 30, mode })
       ),
     ])
@@ -133,6 +138,11 @@ function DepensesPage() {
   )
   const transactions = transactionsQuery.data?.pages.flatMap(page => page.items) ?? []
   const period = buildExpensePeriodViewModel(summaryQuery.data)
+  const summaryState = summaryQuery.data
+    ? 'ready'
+    : summaryQuery.isError
+      ? 'unavailable'
+      : 'pending'
   const firstPage = transactionsQuery.data?.pages[0]
   const uncategorizedCount = transactions.filter(transaction => !transaction.category).length
   const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null)
@@ -228,8 +238,11 @@ function DepensesPage() {
       </styled.section>
       {period.currency === null && summaryQuery.data ? (
         <Status tone="attention" label="Totaux indisponibles pour plusieurs devises" />
-      ) : summaryQuery.isError && !summaryQuery.data ? (
-        <Status tone="negative" label="Totaux indisponibles" />
+      ) : summaryState === 'unavailable' ? (
+        <UnavailableState
+          label="Totaux indisponibles"
+          onRetry={() => void summaryQuery.refetch()}
+        />
       ) : null}
 
       <styled.section
@@ -237,7 +250,7 @@ function DepensesPage() {
         gap="10"
         lg={{ gridTemplateColumns: 'minmax(0, 1.1fr) minmax(320px, 0.9fr)', gap: '14' }}
       >
-        <ExpenseStructureCard model={period} />
+        <ExpenseStructureCard model={period} state={summaryState} />
         <MonthlyCategoryBudgetsCard isAdmin={isAdmin} isDemo={isDemo} />
       </styled.section>
 
@@ -254,10 +267,12 @@ function DepensesPage() {
             <h2 id="transactions-title" className={eyebrow}>
               Transactions
             </h2>
-            <styled.p mt="2" textStyle="sm" color="muted.foreground">
-              {transactions.length} chargée{transactions.length > 1 ? 's' : ''}
-              {transactionsQuery.hasNextPage ? ', liste partielle' : ''}
-            </styled.p>
+            {transactionsQuery.data ? (
+              <styled.p mt="2" textStyle="sm" color="muted.foreground">
+                {transactions.length} chargée{transactions.length > 1 ? 's' : ''}
+                {transactionsQuery.hasNextPage ? ', liste partielle' : ''}
+              </styled.p>
+            ) : null}
           </div>
           <styled.div display="flex" flexWrap="wrap" alignItems="center" gap="4">
             {uncategorizedCount > 0 ? (
@@ -270,9 +285,11 @@ function DepensesPage() {
         {transactionsQuery.isPending ? (
           <Status tone="progress" label="Chargement" className={loadingStatus} />
         ) : transactionsQuery.isError && transactions.length === 0 ? (
-          <div className={emptyFrame}>
-            <Status tone="negative" label="Transactions indisponibles" />
-          </div>
+          <UnavailableState
+            label="Transactions indisponibles"
+            onRetry={() => void transactionsQuery.refetch()}
+            className={emptyFrame}
+          />
         ) : transactions.length === 0 ? (
           <div className={cx(emptyFrame, mutedText)}>Aucune transaction pour cette période</div>
         ) : (

@@ -30,6 +30,7 @@ import { RadarMarketStrip } from '@/components/radar/radar-market-strip'
 import { RadarSignalList } from '@/components/radar/radar-signal-list'
 import { SignalField } from '@/components/radar/signal-field'
 import { authMeQueryOptions } from '@/features/auth-query-options'
+import type { AuthMode } from '@/features/auth-types'
 import { resolveAuthViewState } from '@/features/auth-view-state'
 import { postMarketsRefresh } from '@/features/markets/api'
 import { marketQueryKeys, marketsOverviewQueryOptions } from '@/features/markets/query-options'
@@ -57,6 +58,7 @@ import {
   serializeRadarFocus,
   signalsForMarket,
 } from '@/features/radar/view-model'
+import { prefetchPanelQuery } from '@/features/route-prefetch'
 import { signalItemsQueryOptions } from '@/features/signals-query-options'
 import { pushToast } from '@/lib/toast-store'
 import { useIsMobile } from '@/lib/use-is-mobile'
@@ -65,10 +67,13 @@ import { usePrefersReducedMotion } from '@/lib/use-prefers-reduced-motion'
 export const Route = createFileRoute('/_app/radar')({
   validateSearch: (raw: Record<string, unknown>) => parseRadarSearch(raw),
   loader: async ({ context }) => {
-    await context.queryClient.fetchQuery(authMeQueryOptions())
-    await Promise.allSettled([
-      context.queryClient.ensureQueryData(marketsOverviewQueryOptions()),
-      context.queryClient.ensureQueryData(signalItemsQueryOptions(RADAR_EVENTS_QUERY)),
+    const auth = await context.queryClient.fetchQuery(authMeQueryOptions())
+    const mode: AuthMode | undefined =
+      auth.mode === 'admin' ? 'admin' : auth.mode === 'demo' ? 'demo' : undefined
+    if (!mode) return
+    await Promise.all([
+      prefetchPanelQuery(context.queryClient, marketsOverviewQueryOptions({ mode })),
+      prefetchPanelQuery(context.queryClient, signalItemsQueryOptions(RADAR_EVENTS_QUERY)),
     ])
   },
   component: RadarPage,
@@ -290,8 +295,9 @@ function RadarPage() {
   })
   const isAdmin = authViewState === 'admin'
   const isDemo = authViewState === 'demo'
+  const authMode: AuthMode | undefined = isAdmin ? 'admin' : isDemo ? 'demo' : undefined
 
-  const overviewQuery = useQuery(marketsOverviewQueryOptions())
+  const overviewQuery = useQuery(marketsOverviewQueryOptions(authMode ? { mode: authMode } : {}))
   const eventsQuery = useQuery(signalItemsQueryOptions(RADAR_EVENTS_QUERY))
 
   const refreshMutation = useMutation({

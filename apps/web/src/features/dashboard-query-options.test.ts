@@ -1,12 +1,92 @@
 import { QueryClient } from '@tanstack/react-query'
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { ApiRequestError } from '@/lib/api'
+
+const { apiFetchMock } = vi.hoisted(() => ({ apiFetchMock: vi.fn() }))
+
+vi.mock('@/lib/api', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/lib/api')>()),
+  apiFetch: (...args: unknown[]) => apiFetchMock(...args),
+}))
+
 import {
   dashboardAdvisorChatQueryOptionsWithMode,
   dashboardAdvisorJournalQueryOptionsWithMode,
+  dashboardNewsQueryOptionsWithMode,
   dashboardQueryKeys,
+  dashboardSummaryQueryOptionsWithMode,
+  dashboardTransactionsInfiniteQueryOptionsWithMode,
   LEARNING_LOOP_INVALIDATION_KEYS,
   removeDashboardQueriesForAuthTransition,
 } from './dashboard-query-options'
+import {
+  getDemoDashboardNews,
+  getDemoDashboardSummary,
+  getDemoDashboardTransactions,
+} from './demo-data'
+
+const createQueryClient = () => new QueryClient({ defaultOptions: { queries: { retry: false } } })
+
+const apiFailure = (path: string) =>
+  new ApiRequestError({
+    message: 'Database query failed',
+    status: 500,
+    code: 'DATABASE_ERROR',
+    url: `http://api.test${path}`,
+    path,
+  })
+
+describe('dashboard query factories at the demo/admin boundary', () => {
+  beforeEach(() => {
+    apiFetchMock.mockReset()
+  })
+
+  it('errors the admin summary and news queries instead of caching demo data', async () => {
+    apiFetchMock.mockImplementation((path: string) => Promise.reject(apiFailure(path)))
+    const queryClient = createQueryClient()
+    const summary = dashboardSummaryQueryOptionsWithMode({ range: '30d', mode: 'admin' })
+    const news = dashboardNewsQueryOptionsWithMode({ mode: 'admin' })
+
+    await expect(queryClient.query(summary)).rejects.toBeInstanceOf(ApiRequestError)
+    await expect(queryClient.query(news)).rejects.toBeInstanceOf(ApiRequestError)
+
+    for (const queryKey of [summary.queryKey, news.queryKey]) {
+      expect(queryClient.getQueryState(queryKey)?.status).toBe('error')
+      expect(queryClient.getQueryData(queryKey)).toBeUndefined()
+    }
+  })
+
+  it('errors the admin transactions query instead of paging demo transactions', async () => {
+    apiFetchMock.mockImplementation((path: string) => Promise.reject(apiFailure(path)))
+    const queryClient = createQueryClient()
+    const transactions = dashboardTransactionsInfiniteQueryOptionsWithMode({
+      range: '30d',
+      limit: 30,
+      mode: 'admin',
+    })
+
+    await expect(queryClient.infiniteQuery(transactions)).rejects.toBeInstanceOf(ApiRequestError)
+    expect(queryClient.getQueryState(transactions.queryKey)?.status).toBe('error')
+    expect(queryClient.getQueryData(transactions.queryKey)).toBeUndefined()
+  })
+
+  it('serves the deterministic demo fixtures without any API call', async () => {
+    const queryClient = createQueryClient()
+
+    await expect(
+      queryClient.query(dashboardSummaryQueryOptionsWithMode({ range: '30d', mode: 'demo' }))
+    ).resolves.toEqual(getDemoDashboardSummary('30d'))
+    await expect(
+      queryClient.query(dashboardNewsQueryOptionsWithMode({ mode: 'demo' }))
+    ).resolves.toEqual(getDemoDashboardNews())
+    const transactions = await queryClient.infiniteQuery(
+      dashboardTransactionsInfiniteQueryOptionsWithMode({ range: '30d', limit: 30, mode: 'demo' })
+    )
+
+    expect(transactions.pages).toEqual([getDemoDashboardTransactions({ range: '30d', limit: 30 })])
+    expect(apiFetchMock).not.toHaveBeenCalled()
+  })
+})
 
 describe('dashboard Advisor Chat query keys', () => {
   it('isolates Demo and Admin conversations in separate cache entries', () => {

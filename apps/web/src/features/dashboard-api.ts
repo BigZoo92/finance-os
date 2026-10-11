@@ -39,11 +39,12 @@ import type {
   DashboardSummaryResponse,
   DashboardTransactionsResponse,
 } from './dashboard-types'
-import {
-  getDemoDashboardNews,
-  getDemoDashboardSummary,
-  getDemoDashboardTransactions,
-} from './demo-data'
+import { getDemoDashboardSummary } from './demo-data'
+
+// The `fetch*` readers are the admin path only. Demo fixtures are served by the query
+// factories' `mode === 'demo'` branch, never as a substitute for a failed request: every
+// failure, 401 included, propagates as the normalized `ApiRequestError` so the panel shows its
+// unavailable state (see `auth-session-loss.ts` for the session expiry flow).
 
 const toSearchParams = (params: Record<string, string | number | undefined>) => {
   const search = new URLSearchParams()
@@ -90,25 +91,7 @@ export const fetchDashboardNews = async (params?: {
     limit: params?.limit,
   })
 
-  try {
-    return await apiFetch<DashboardNewsResponse>(
-      `/dashboard/news${query.length > 0 ? `?${query}` : ''}`
-    )
-  } catch (error) {
-    if (error instanceof ApiRequestError) {
-      if (
-        error.status === 'network_error' ||
-        error.status === 401 ||
-        error.status === 403 ||
-        error.status === 404 ||
-        error.status >= 500
-      ) {
-        return getDemoDashboardNews()
-      }
-    }
-
-    return getDemoDashboardNews()
-  }
+  return apiFetch<DashboardNewsResponse>(`/dashboard/news${query.length > 0 ? `?${query}` : ''}`)
 }
 
 export const postDashboardNewsIngest = async () => {
@@ -132,67 +115,16 @@ export const postDashboardNewsIngest = async () => {
 
 export const fetchDashboardSummary = async (range: DashboardRange) => {
   const query = toSearchParams({ range })
-
-  try {
-    return await apiFetch<DashboardSummaryResponse>(`/dashboard/summary?${query}`)
-  } catch (error) {
-    if (error instanceof ApiRequestError) {
-      if (
-        error.status === 'network_error' ||
-        error.status === 401 ||
-        error.status === 403 ||
-        error.status === 404 ||
-        error.status >= 500
-      ) {
-        return getDemoDashboardSummary(range)
-      }
-    }
-
-    return getDemoDashboardSummary(range)
-  }
+  return apiFetch<DashboardSummaryResponse>(`/dashboard/summary?${query}`)
 }
 
 export const fetchDashboardTransactions = async (params: {
   range: DashboardRange
   limit: number
   cursor?: string
-  demoScenario?:
-    | 'default'
-    | 'empty'
-    | 'subscriptions'
-    | 'parse_error'
-    | 'student_budget'
-    | 'freelancer_cashflow'
-    | 'family_planning'
-    | 'retiree_stability'
-  demoProfile?: string
 }) => {
-  const requestParams = {
-    range: params.range,
-    limit: params.limit,
-    ...(params.cursor ? { cursor: params.cursor } : {}),
-    ...(params.demoScenario ? { demoScenario: params.demoScenario } : {}),
-    ...(params.demoProfile ? { demoProfile: params.demoProfile } : {}),
-  }
-  const query = toSearchParams(requestParams)
-
-  try {
-    return await apiFetch<DashboardTransactionsResponse>(`/dashboard/transactions?${query}`)
-  } catch (error) {
-    if (error instanceof ApiRequestError) {
-      if (
-        error.status === 'network_error' ||
-        error.status === 401 ||
-        error.status === 403 ||
-        error.status === 404 ||
-        error.status >= 500
-      ) {
-        return getDemoDashboardTransactions(requestParams)
-      }
-    }
-
-    return getDemoDashboardTransactions(requestParams)
-  }
+  const query = toSearchParams({ range: params.range, limit: params.limit, cursor: params.cursor })
+  return apiFetch<DashboardTransactionsResponse>(`/dashboard/transactions?${query}`)
 }
 
 const DEMO_ADVISOR_GENERATED_AT = '2026-04-14T08:00:00.000Z'

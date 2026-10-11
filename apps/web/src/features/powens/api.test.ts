@@ -1,3 +1,4 @@
+import { QueryClient } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiRequestError } from '@/lib/api'
 
@@ -16,72 +17,91 @@ import { getDemoPowensAuditTrail, getDemoPowensStatus, getDemoPowensSyncRuns } f
 import {
   deletePowensConnection,
   fetchPowensAuditTrail,
+  fetchPowensDiagnostics,
   postPowensSync,
   fetchPowensStatus,
   fetchPowensConnectUrl,
   fetchPowensSyncBacklog,
   fetchPowensSyncRuns,
 } from './api'
-import { powensStatusQueryOptionsWithMode } from './query-options'
+import {
+  powensAuditTrailQueryOptionsWithMode,
+  powensStatusQueryOptionsWithMode,
+  powensSyncBacklogQueryOptionsWithMode,
+  powensSyncRunsQueryOptionsWithMode,
+} from './query-options'
 
-describe('powens API fallbacks', () => {
+const failure = ({ status, path }: { status: number | 'network_error'; path: string }) =>
+  new ApiRequestError({
+    message: 'Powens read failed',
+    status,
+    url: `http://api:3001${path}`,
+    path,
+  })
+
+describe('powens readers on API failure (admin path)', () => {
   beforeEach(() => {
     apiFetchMock.mockReset()
   })
 
-  it('returns deterministic demo Powens status when the status endpoint is unavailable', async () => {
-    apiFetchMock.mockRejectedValue(
-      new ApiRequestError({
-        message: 'Route not found',
-        status: 404,
-        code: 'ROUTE_NOT_FOUND',
-        url: 'http://api:3001/integrations/powens/status',
-        path: '/integrations/powens/status',
-      })
-    )
+  it.each([
+    ['status', fetchPowensStatus, 404, '/integrations/powens/status'],
+    ['sync runs', fetchPowensSyncRuns, 503, '/integrations/powens/sync-runs'],
+    ['backlog', fetchPowensSyncBacklog, 'network_error', '/integrations/powens/backlog'],
+    ['audit trail', fetchPowensAuditTrail, 503, '/integrations/powens/audit-trail?limit=20'],
+    ['diagnostics', fetchPowensDiagnostics, 401, '/integrations/powens/diagnostics'],
+  ] as const)(
+    'rethrows the normalized %s error instead of demo or synthesized data',
+    async (_, read, status, path) => {
+      const error = failure({ status, path })
+      apiFetchMock.mockRejectedValue(error)
 
-    await expect(fetchPowensStatus()).resolves.toEqual(getDemoPowensStatus())
+      await expect(read()).rejects.toBe(error)
+    }
+  )
+
+  it('errors the admin queries instead of caching demo connections, runs or a zero backlog', async () => {
+    apiFetchMock.mockImplementation((path: string) =>
+      Promise.reject(failure({ status: 503, path }))
+    )
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const status = powensStatusQueryOptionsWithMode({ mode: 'admin' })
+    const syncRuns = powensSyncRunsQueryOptionsWithMode({ mode: 'admin' })
+    const backlog = powensSyncBacklogQueryOptionsWithMode({ mode: 'admin' })
+    const auditTrail = powensAuditTrailQueryOptionsWithMode({ mode: 'admin' })
+
+    await expect(queryClient.query(status)).rejects.toBeInstanceOf(ApiRequestError)
+    await expect(queryClient.query(syncRuns)).rejects.toBeInstanceOf(ApiRequestError)
+    await expect(queryClient.query(backlog)).rejects.toBeInstanceOf(ApiRequestError)
+    await expect(queryClient.query(auditTrail)).rejects.toBeInstanceOf(ApiRequestError)
+
+    for (const queryKey of [
+      status.queryKey,
+      syncRuns.queryKey,
+      backlog.queryKey,
+      auditTrail.queryKey,
+    ]) {
+      expect(queryClient.getQueryState(queryKey)?.status).toBe('error')
+      expect(queryClient.getQueryData(queryKey)).toBeUndefined()
+    }
   })
 
-  it('returns deterministic demo sync runs when Powens sync history is unavailable', async () => {
-    apiFetchMock.mockRejectedValue(
-      new ApiRequestError({
-        message: 'Powens provider timeout',
-        status: 503,
-        url: 'http://api:3001/integrations/powens/sync-runs',
-        path: '/integrations/powens/sync-runs',
-      })
-    )
+  it('serves the deterministic demo fixtures without any API call', async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
 
-    await expect(fetchPowensSyncRuns()).resolves.toEqual(getDemoPowensSyncRuns())
+    await expect(
+      queryClient.query(powensSyncRunsQueryOptionsWithMode({ mode: 'demo' }))
+    ).resolves.toEqual(getDemoPowensSyncRuns())
+    await expect(
+      queryClient.query(powensAuditTrailQueryOptionsWithMode({ mode: 'demo' }))
+    ).resolves.toEqual(getDemoPowensAuditTrail())
+    expect(apiFetchMock).not.toHaveBeenCalled()
   })
+})
 
-  it('returns a safe zero backlog when the backlog endpoint is unavailable', async () => {
-    apiFetchMock.mockRejectedValue(
-      new ApiRequestError({
-        message: 'connect ECONNREFUSED',
-        status: 'network_error',
-        url: 'http://api:3001/integrations/powens/backlog',
-        path: '/integrations/powens/backlog',
-      })
-    )
-
-    await expect(fetchPowensSyncBacklog()).resolves.toEqual({
-      syncBacklogCount: 0,
-    })
-  })
-
-  it('returns deterministic demo audit events when observability storage is unavailable', async () => {
-    apiFetchMock.mockRejectedValue(
-      new ApiRequestError({
-        message: 'Redis unavailable',
-        status: 503,
-        url: 'http://api:3001/integrations/powens/audit-trail?limit=20',
-        path: '/integrations/powens/audit-trail?limit=20',
-      })
-    )
-
-    await expect(fetchPowensAuditTrail()).resolves.toEqual(getDemoPowensAuditTrail())
+describe('powens API', () => {
+  beforeEach(() => {
+    apiFetchMock.mockReset()
   })
 
   it('skips the Powens status API call entirely in demo mode', () => {

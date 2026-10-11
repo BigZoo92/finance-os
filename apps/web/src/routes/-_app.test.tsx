@@ -4,8 +4,9 @@ import { cleanup, render, screen } from '@testing-library/react'
 import type { ComponentProps, ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-const { usePrefersReducedMotionMock } = vi.hoisted(() => ({
+const { usePrefersReducedMotionMock, useAdminSessionLossWatchMock } = vi.hoisted(() => ({
   usePrefersReducedMotionMock: vi.fn<() => boolean>(),
+  useAdminSessionLossWatchMock: vi.fn<() => void>(),
 }))
 
 vi.mock('@tanstack/react-router', () => ({
@@ -44,6 +45,9 @@ vi.mock('@/components/shell/top-navbar', () => ({ TopNavbar: () => null }))
 vi.mock('@/lib/use-prefers-reduced-motion', () => ({
   usePrefersReducedMotion: usePrefersReducedMotionMock,
 }))
+vi.mock('@/features/auth-session-loss', () => ({
+  useAdminSessionLossWatch: useAdminSessionLossWatchMock,
+}))
 
 import { AppLayout } from './_app'
 
@@ -72,5 +76,13 @@ describe('AppLayout route transition', () => {
     const content = screen.getByText('Contenu').parentElement
     expect(content?.getAttribute('data-initial')).toBe('{"opacity":0,"y":8}')
     expect(content?.getAttribute('data-exit')).toBe('{"opacity":0,"y":-4}')
+  })
+
+  it('watches for a lost admin session across every app page', () => {
+    usePrefersReducedMotionMock.mockReturnValue(false)
+
+    render(<AppLayout />)
+
+    expect(useAdminSessionLossWatchMock).toHaveBeenCalled()
   })
 })
