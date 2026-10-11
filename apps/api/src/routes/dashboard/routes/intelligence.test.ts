@@ -2,6 +2,7 @@ import { describe, expect, it } from 'bun:test'
 import {
   decisionCycleResponseSchema,
   decisionEpisodeListSchema,
+  decisionSettingsSchema,
   heldInstrumentListSchema,
   investmentsDecisionViewSchema,
 } from '@finance-os/api-contract/intelligence'
@@ -24,6 +25,9 @@ const createUseCases = () => {
     recordRecommendationResponse: 0,
     listHeldInstruments: 0,
     classifyInstrument: 0,
+    getSettings: 0,
+    declareHousehold: 0,
+    approvePolicy: 0,
   }
   const flash = { open: [], budgetUsedThisMonth: 0, budgetMonthly: 4 }
   const useCases: IntelligenceUseCases = {
@@ -62,6 +66,18 @@ const createUseCases = () => {
       return instrumentId === 'missing'
         ? { ok: false, code: 'NOT_FOUND' }
         : { ok: true, classificationId: 3 }
+    },
+    getSettings: async () => {
+      calls.getSettings += 1
+      return { mode: 'admin', household: null, policy: null }
+    },
+    declareHousehold: async () => {
+      calls.declareHousehold += 1
+      return { ok: true, profileVersionId: 4 }
+    },
+    approvePolicy: async () => {
+      calls.approvePolicy += 1
+      return { ok: true, policyVersionId: 5 }
     },
   }
   return { useCases, calls }
@@ -280,5 +296,76 @@ describe('instrument classification routes', () => {
     })
     expect(missing.status).toBe(404)
     expect(calls.classifyInstrument).toBe(2)
+  })
+})
+
+describe('decision settings routes', () => {
+  const household = {
+    essentialMonthlySpendEur: 2200,
+    monthlyNetIncomeEur: 3600,
+    incomeStability: 'stable',
+    bufferMonthsOverride: null,
+    riskTolerance: 'medium',
+    maxDrawdownTolerance: 0.25,
+    marginalTaxRate: 0.3,
+    taxParts: 1,
+    lepEligible: false,
+  }
+  const policy = {
+    coreTargets: { equity: 0.8, bond: 0.2 },
+    bands: { equity: 0.05, bond: 0.05 },
+    singleLineCap: 0.07,
+    singleLineBand: 0.01,
+    cryptoCap: 0.05,
+    satelliteCap: 0,
+    minActionGainEur: 20,
+    rationale: 'Profil long terme',
+  }
+
+  it('serves demo settings and refuses changes to visitors', async () => {
+    const { useCases, calls } = createUseCases()
+    const app = createApp({ mode: 'demo', useCases })
+    const body: unknown = await (await get(app, '/dashboard/intelligence/settings')).json()
+    expect(decisionSettingsSchema.parse(body).mode).toBe('demo')
+    expect((await post(app, '/dashboard/intelligence/settings/household', household)).status).toBe(
+      403
+    )
+    expect((await post(app, '/dashboard/intelligence/settings/policy', policy)).status).toBe(403)
+    expect(calls.getSettings + calls.declareHousehold + calls.approvePolicy).toBe(0)
+  })
+
+  it('validates the household profile and the policy before recording them', async () => {
+    const { useCases, calls } = createUseCases()
+    const app = createApp({ mode: 'admin', useCases })
+    expect(
+      (
+        await post(app, '/dashboard/intelligence/settings/household', {
+          ...household,
+          essentialMonthlySpendEur: -1,
+        })
+      ).status
+    ).toBe(400)
+    expect((await post(app, '/dashboard/intelligence/settings/household', household)).status).toBe(
+      201
+    )
+    // Targets that do not sum to 1, or a satellite budget, are refused.
+    expect(
+      (
+        await post(app, '/dashboard/intelligence/settings/policy', {
+          ...policy,
+          coreTargets: { equity: 0.9 },
+        })
+      ).status
+    ).toBe(400)
+    expect(
+      (
+        await post(app, '/dashboard/intelligence/settings/policy', {
+          ...policy,
+          satelliteCap: 0.05,
+        })
+      ).status
+    ).toBe(400)
+    expect((await post(app, '/dashboard/intelligence/settings/policy', policy)).status).toBe(201)
+    expect([calls.declareHousehold, calls.approvePolicy]).toEqual([1, 1])
   })
 })

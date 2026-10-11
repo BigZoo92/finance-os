@@ -347,3 +347,61 @@ export const instrumentClassificationResultSchema = z.object({
   requestId: z.string(),
 })
 export type InstrumentClassificationResultDto = z.infer<typeof instrumentClassificationResultSchema>
+
+const rate = z.number().min(0).max(1)
+
+/** What the owner declares about the household; null = not declared. */
+export const householdProfileInputSchema = z.object({
+  essentialMonthlySpendEur: z.number().positive().max(1_000_000),
+  monthlyNetIncomeEur: z.number().nonnegative().max(10_000_000).nullable(),
+  incomeStability: z.enum(['stable', 'variable', 'irregular']),
+  bufferMonthsOverride: z.number().min(0).max(36).nullable(),
+  riskTolerance: z.enum(['low', 'medium', 'high']).nullable(),
+  maxDrawdownTolerance: rate.nullable(),
+  marginalTaxRate: rate.nullable(),
+  taxParts: z.number().min(1).max(20).nullable(),
+  lepEligible: z.boolean().nullable(),
+  note: z.string().max(480).optional(),
+})
+export type HouseholdProfileInputDto = z.infer<typeof householdProfileInputSchema>
+
+const coreClassSchema = z.enum(['equity', 'bond', 'money_market', 'euro_fund', 'real_estate'])
+
+/**
+ * Investment policy the owner approves. Core targets sum to 1. The satellite
+ * stays at 0: no satellite strategy has proven anything yet.
+ */
+const policyFieldsSchema = z.object({
+  coreTargets: z.partialRecord(coreClassSchema, rate),
+  bands: z.partialRecord(coreClassSchema, z.number().min(0).max(0.2)),
+  singleLineCap: z.number().gt(0).max(1),
+  singleLineBand: z.number().min(0).max(0.1),
+  cryptoCap: z.number().min(0).max(0.5),
+  satelliteCap: z.literal(0),
+  minActionGainEur: z.number().min(0).max(10_000),
+  rationale: z.string().min(1).max(1000),
+})
+
+export const policyInputSchema = policyFieldsSchema.refine(
+  policy =>
+    Math.abs(
+      Object.values(policy.coreTargets).reduce((sum, weight) => sum + (weight ?? 0), 0) - 1
+    ) < 0.001,
+  { message: 'core targets must sum to 1', path: ['coreTargets'] }
+)
+export type PolicyInputDto = z.infer<typeof policyInputSchema>
+
+export const decisionSettingsSchema = z.object({
+  mode: z.enum(['demo', 'admin']),
+  household: householdProfileInputSchema
+    .omit({ note: true })
+    .extend({ effectiveFrom: z.string(), declaredBy: z.enum(['owner', 'seed']) })
+    .nullable(),
+  policy: policyFieldsSchema
+    .extend({
+      effectiveFrom: z.string().nullable(),
+      approvedBy: z.enum(['owner', 'seed']),
+    })
+    .nullable(),
+})
+export type DecisionSettingsDto = z.infer<typeof decisionSettingsSchema>

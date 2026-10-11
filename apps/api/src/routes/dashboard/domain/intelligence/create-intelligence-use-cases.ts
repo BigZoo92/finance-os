@@ -1,10 +1,13 @@
 import type {
   DecisionEpisodeListDto,
   FlashItemDto,
+  DecisionSettingsDto,
   HeldInstrumentListDto,
+  HouseholdProfileInputDto,
   InstrumentClassificationInputDto,
   InvestmentsDecisionView,
   OwnerResponseInputDto,
+  PolicyInputDto,
 } from '@finance-os/api-contract/intelligence'
 import type { DecisionRepository } from '@finance-os/db/decision'
 import { canonicalJson, sha256Hex } from '@finance-os/db/ledger'
@@ -20,6 +23,7 @@ import { FRENCH_TAX_RULES_2026 } from '@finance-os/finance-engine/tax'
 import {
   buildDecisionInput,
   resolveInstrumentClassification,
+  SEED_POLICY,
   type BuildDecisionInputDeps,
 } from './build-decision-input'
 import { buildSaleTaxContext } from './build-sale-tax-context'
@@ -78,6 +82,8 @@ export type IntelligenceUseCasesDeps = {
     | 'transitionFlash'
     | 'listFlashSince'
     | 'enqueueNotification'
+    | 'recordHouseholdProfile'
+    | 'recordPolicy'
   >
   listGoals: () => Promise<DecisionGoal[]>
   evaluateRegulatoryStatus: BuildDecisionInputDeps['evaluateRegulatoryStatus']
@@ -513,7 +519,100 @@ export const createIntelligenceUseCases = (deps: IntelligenceUseCasesDeps) => {
     return { ok: true, classificationId }
   }
 
+  const toNumber = (value: string | null) => (value === null ? null : Number(value))
+
+  /** Household profile and investment policy in force today (seed policy when none approved). */
+  const getSettings = async (): Promise<DecisionSettingsDto> => {
+    const now = deps.now()
+    const date = now.toISOString().slice(0, 10)
+    const [profile, policy] = await Promise.all([
+      deps.decision.householdProfileAsOf({ date, knownAt: now }),
+      deps.decision.policyAsOf({ date, knownAt: now }),
+    ])
+    const essential = toNumber(profile?.essentialMonthlySpend ?? null)
+    return {
+      mode: 'admin',
+      household:
+        profile && essential !== null && profile.incomeStability
+          ? {
+              effectiveFrom: String(profile.effectiveFrom).slice(0, 10),
+              declaredBy: profile.declaredBy,
+              essentialMonthlySpendEur: essential,
+              monthlyNetIncomeEur: toNumber(profile.monthlyNetIncome),
+              incomeStability: profile.incomeStability,
+              bufferMonthsOverride: toNumber(profile.bufferMonthsOverride),
+              riskTolerance: profile.riskTolerance,
+              maxDrawdownTolerance: toNumber(profile.maxDrawdownTolerance),
+              marginalTaxRate: toNumber(profile.marginalTaxRate),
+              taxParts: toNumber(profile.taxParts),
+              lepEligible: profile.lepEligible,
+            }
+          : null,
+      policy: policy
+        ? {
+            ...policy.definition,
+            satelliteCap: 0,
+            rationale: policy.rationale,
+            effectiveFrom: String(policy.effectiveFrom).slice(0, 10),
+            approvedBy: policy.approvedBy,
+          }
+        : {
+            coreTargets: SEED_POLICY.coreTargets,
+            bands: SEED_POLICY.bands,
+            singleLineCap: SEED_POLICY.singleLineCap,
+            singleLineBand: SEED_POLICY.singleLineBand,
+            cryptoCap: SEED_POLICY.cryptoCap,
+            satelliteCap: 0,
+            minActionGainEur: SEED_POLICY.minActionGainEur,
+            rationale: 'Politique par défaut, pas encore validée par le propriétaire.',
+            effectiveFrom: null,
+            approvedBy: 'seed',
+          },
+    }
+  }
+
+  /** A new household profile version, effective today (earlier versions stay as recorded). */
+  const declareHousehold = async (body: HouseholdProfileInputDto) => {
+    const now = deps.now()
+    const decimal = (value: number | null) => (value === null ? null : String(value))
+    const id = await deps.decision.recordHouseholdProfile({
+      effectiveFrom: now.toISOString().slice(0, 10),
+      essentialMonthlySpend: String(body.essentialMonthlySpendEur),
+      monthlyNetIncome: decimal(body.monthlyNetIncomeEur),
+      incomeStability: body.incomeStability,
+      bufferMonthsOverride: decimal(body.bufferMonthsOverride),
+      riskTolerance: body.riskTolerance,
+      maxDrawdownTolerance: decimal(body.maxDrawdownTolerance),
+      marginalTaxRate: decimal(body.marginalTaxRate),
+      taxParts: decimal(body.taxParts),
+      lepEligible: body.lepEligible,
+      notes: body.note ?? null,
+      declaredBy: 'owner',
+    })
+    return { ok: true as const, profileVersionId: id }
+  }
+
+  /** The owner approves a policy; it applies from today to the next decisions. */
+  const approvePolicy = async (body: PolicyInputDto) => {
+    const now = deps.now()
+    const { rationale, ...definition } = body
+    const id = await deps.decision.recordPolicy({
+      effectiveFrom: now.toISOString().slice(0, 10),
+      definition: {
+        ...definition,
+        coreTargets: { ...definition.coreTargets },
+        bands: { ...definition.bands },
+      },
+      rationale,
+      approvedBy: 'owner',
+    })
+    return { ok: true as const, policyVersionId: id }
+  }
+
   return {
+    getSettings,
+    declareHousehold,
+    approvePolicy,
     runDecisionCycle,
     getInvestmentsView,
     getEpisodeView,

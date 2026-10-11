@@ -1,6 +1,8 @@
 import {
+  householdProfileInputSchema,
   instrumentClassificationInputSchema,
   ownerResponseInputSchema,
+  policyInputSchema,
 } from '@finance-os/api-contract/intelligence'
 import { Elysia, t } from 'elysia'
 import { getAuth, getRequestMeta } from '../../../auth/context'
@@ -18,6 +20,7 @@ import {
   getDemoFlashList,
   getDemoHeldInstruments,
   getDemoInvestmentsView,
+  getDemoSettings,
 } from '../domain/intelligence/demo-decision'
 
 /**
@@ -30,6 +33,13 @@ const forbidden = (requestId: string) => ({
   ok: false as const,
   code: 'DEMO_MODE_FORBIDDEN' as const,
   message: 'Admin session required',
+  requestId,
+})
+
+const invalidBody = (requestId: string, message: string) => ({
+  ok: false as const,
+  code: 'INVALID_BODY' as const,
+  message,
   requestId,
 })
 
@@ -97,6 +107,56 @@ export const createIntelligenceRoute = ({ useCases }: { useCases: IntelligenceUs
         },
       })
     )
+    .get('/intelligence/settings', context =>
+      demoOrReal({
+        context,
+        demo: () => getDemoSettings(),
+        real: () => {
+          requireAdmin(context)
+          return useCases.getSettings()
+        },
+      })
+    )
+    .post('/intelligence/settings/household', async context => {
+      const { requestId } = getRequestMeta(context)
+      return demoOrReal({
+        context,
+        demo: () => {
+          context.set.status = 403
+          return forbidden(requestId)
+        },
+        real: async () => {
+          requireAdmin(context)
+          const parsed = householdProfileInputSchema.safeParse(context.body)
+          if (!parsed.success) {
+            context.set.status = 400
+            return invalidBody(requestId, 'Invalid household profile')
+          }
+          context.set.status = 201
+          return { ...(await useCases.declareHousehold(parsed.data)), requestId }
+        },
+      })
+    })
+    .post('/intelligence/settings/policy', async context => {
+      const { requestId } = getRequestMeta(context)
+      return demoOrReal({
+        context,
+        demo: () => {
+          context.set.status = 403
+          return forbidden(requestId)
+        },
+        real: async () => {
+          requireAdmin(context)
+          const parsed = policyInputSchema.safeParse(context.body)
+          if (!parsed.success) {
+            context.set.status = 400
+            return invalidBody(requestId, 'Invalid policy')
+          }
+          context.set.status = 201
+          return { ...(await useCases.approvePolicy(parsed.data)), requestId }
+        },
+      })
+    })
     .get('/intelligence/instruments', context =>
       demoOrReal({
         context,
@@ -122,12 +182,7 @@ export const createIntelligenceRoute = ({ useCases }: { useCases: IntelligenceUs
             const parsed = instrumentClassificationInputSchema.safeParse(context.body)
             if (!parsed.success) {
               context.set.status = 400
-              return {
-                ok: false as const,
-                code: 'INVALID_BODY' as const,
-                message: 'Invalid classification',
-                requestId,
-              }
+              return invalidBody(requestId, 'Invalid classification')
             }
             const result = await useCases.classifyInstrument({
               instrumentId: context.params.instrumentId,
@@ -159,12 +214,7 @@ export const createIntelligenceRoute = ({ useCases }: { useCases: IntelligenceUs
             const parsed = ownerResponseInputSchema.safeParse(context.body)
             if (!parsed.success) {
               context.set.status = 400
-              return {
-                ok: false as const,
-                code: 'INVALID_BODY' as const,
-                message: 'Invalid owner response',
-                requestId,
-              }
+              return invalidBody(requestId, 'Invalid owner response')
             }
             const result = await useCases.recordRecommendationResponse({
               recommendationId: context.params.recommendationId,

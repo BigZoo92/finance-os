@@ -265,4 +265,47 @@ describe.skipIf(!baseUrl)('decision cycle against PostgreSQL', () => {
       })
     ).toEqual({ ok: false, code: 'NOT_FOUND' })
   })
+
+  it('applies the household profile and the policy the owner approves', async () => {
+    expect((await useCases.getSettings()).policy?.approvedBy).toBe('seed')
+    await useCases.declareHousehold({
+      essentialMonthlySpendEur: 2100,
+      monthlyNetIncomeEur: 3500,
+      incomeStability: 'stable',
+      bufferMonthsOverride: null,
+      riskTolerance: 'medium',
+      maxDrawdownTolerance: 0.25,
+      marginalTaxRate: 0.3,
+      taxParts: 1,
+      lepEligible: false,
+    })
+    await useCases.approvePolicy({
+      coreTargets: { equity: 0.7, bond: 0.3 },
+      bands: { equity: 0.05, bond: 0.05 },
+      singleLineCap: 0.07,
+      singleLineBand: 0.01,
+      cryptoCap: 0.05,
+      satelliteCap: 0,
+      minActionGainEur: 20,
+      rationale: 'Horizon long, part obligataire plus élevée',
+    })
+    const settings = await useCases.getSettings()
+    expect(settings.household?.essentialMonthlySpendEur).toBe(2100)
+    expect(settings.policy).toMatchObject({
+      approvedBy: 'owner',
+      coreTargets: { equity: 0.7, bond: 0.3 },
+    })
+
+    clock = new Date(t0 + 4 * DAY)
+    expect(
+      (await useCases.runDecisionCycle({ cadence: 'manual', requestId: 'req-5' })).status
+    ).toBe('appended')
+    const view = await useCases.getInvestmentsView()
+    expect(view.provenance.policyApprovedBy).toBe('owner')
+    expect(view.provenance.policyVersionId).not.toBeNull()
+    expect(view.capital.bufferTargetEur).toBe(6300)
+    expect(view.dataQuality.issues.some(issue => issue.includes('politique par défaut'))).toBe(
+      false
+    )
+  })
 })

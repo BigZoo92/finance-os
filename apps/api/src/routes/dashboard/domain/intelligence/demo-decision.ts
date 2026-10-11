@@ -1,5 +1,6 @@
 import type {
   DecisionEpisodeListDto,
+  DecisionSettingsDto,
   FlashItemDto,
   HeldInstrumentListDto,
   InvestmentsDecisionView,
@@ -548,5 +549,37 @@ export const getDemoHeldInstruments = (): HeldInstrumentListDto => {
         }
       })
       .sort((left, right) => left.name.localeCompare(right.name)),
+  }
+}
+
+export const getDemoSettings = (): DecisionSettingsDto => {
+  const { household, policy } = demoInput(OCTOBER)
+  return {
+    mode: 'demo',
+    household: {
+      effectiveFrom: '2026-01-01',
+      declaredBy: 'owner',
+      essentialMonthlySpendEur: household.essentialMonthlySpendEur ?? 0,
+      monthlyNetIncomeEur: household.monthlyNetIncomeEur,
+      incomeStability: household.incomeStability ?? 'stable',
+      bufferMonthsOverride: household.bufferMonthsOverride,
+      riskTolerance: 'medium',
+      maxDrawdownTolerance: household.maxDrawdownTolerance,
+      marginalTaxRate: household.marginalTaxRate,
+      taxParts: 1,
+      lepEligible: household.lepEligible,
+    },
+    policy: {
+      coreTargets: { equity: 0.8, bond: 0.2 },
+      bands: { equity: 0.05, bond: 0.05 },
+      singleLineCap: policy.singleLineCap,
+      singleLineBand: policy.singleLineBand,
+      cryptoCap: policy.cryptoCap,
+      satelliteCap: 0,
+      minActionGainEur: policy.minActionGainEur,
+      rationale: 'Politique fictive de démonstration : 80 % actions, 20 % obligations.',
+      effectiveFrom: '2026-01-01',
+      approvedBy: 'owner',
+    },
   }
 }
