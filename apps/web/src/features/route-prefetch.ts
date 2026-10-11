@@ -19,10 +19,11 @@ import {
  * `staleTime: 'static'` gives the `ensureQueryData` semantics the strict prefetches use: cached
  * data is reused as is (the mounted `useQuery` revalidates it), only a missing entry is fetched.
  *
- * Errored queries and SSR: the router query integration dehydrates every cached query, errored
- * ones included, and a dehydrated `ApiRequestError` carries the internal API URL and a response
- * preview into the page. On the server the failed query is therefore dropped, so the browser
- * starts it fresh and fetches it on mount with the client retry policy. In the browser the
+ * Errored queries and SSR: a dehydrated `ApiRequestError` would carry the internal API URL and a
+ * response preview into the page. The router never serializes a failed query
+ * (`features/ssr-dehydration.ts`), and on the server the failed panel query is also dropped from
+ * the request cache, so the browser starts it fresh and fetches it on mount with the client retry
+ * policy. In the browser the
  * errored query stays cached and `useQuery` refetches it on mount (`retryOnMount`): both paths
  * retry the same way, and the first render shows the panel's loading state either way.
  */
