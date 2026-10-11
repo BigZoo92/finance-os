@@ -144,7 +144,7 @@ export const createLabUseCases = (deps: LabDeps) => {
       hypothesis: OWNER_JUDGMENT_MODEL.hypothesis,
       preRegistration: {
         minEffect: 0.02,
-        scoreRule: 'Brier score against a constant 0.5 forecast',
+        scoreRule: 'Score de Brier comparé à une prévision constante de 0,5',
         alpha: 0.05,
         maxDurationDays: 10 * 365,
       },

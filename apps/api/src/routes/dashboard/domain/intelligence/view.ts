@@ -1,10 +1,13 @@
-import type {
-  FlashItemDto,
-  InvestmentsDecisionView,
-  RecommendationViewDto,
+import {
+  flashClassSchema,
+  type FlashItemDto,
+  type FlashListDto,
+  type InvestmentsDecisionView,
+  type RecommendationViewDto,
 } from '@finance-os/api-contract/intelligence'
 import { addDays, type Recommendation } from '@finance-os/finance-engine/decision'
 import type { StoredDecision } from './episode-record'
+import { FLASH_BUDGET_EXEMPT, summarizeFlash } from './flash-policy'
 
 /**
  * Maps one stored decision episode to the Investments page. The page, Flash
@@ -181,3 +184,21 @@ export const toFlashItem = (row: FlashRow): FlashItemDto => ({
   episodeId: row.episodeId,
   suppressionReason: row.suppressionReason,
 })
+
+/** Every recent alert, newest first as stored, with the month's budget and its exemptions. */
+export const toFlashList = (input: {
+  mode: FlashListDto['mode']
+  rows: FlashRow[]
+  now: Date
+}): FlashListDto => {
+  const summary = summarizeFlash(input.rows, input.now)
+  return {
+    mode: input.mode,
+    items: input.rows.map(toFlashItem),
+    budgetUsedThisMonth: summary.budgetUsedThisMonth,
+    budgetMonthly: summary.budgetMonthly,
+    budgetExemptClasses: flashClassSchema.options.filter(flashClass =>
+      FLASH_BUDGET_EXEMPT.has(flashClass)
+    ),
+  }
+}

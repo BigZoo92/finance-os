@@ -1,7 +1,7 @@
 import type {
   DecisionEpisodeListDto,
-  FlashItemDto,
   DecisionSettingsDto,
+  FlashListDto,
   HeldInstrumentListDto,
   HouseholdProfileInputDto,
   InstrumentClassificationInputDto,
@@ -64,7 +64,13 @@ import {
 } from './narrative'
 import { buildPerformanceView, householdFlowPerformance } from './performance'
 import { matchRecommendations } from './reconciliation'
-import { emptyInvestmentsView, toFlashItem, toInvestmentsView, type FlashRow } from './view'
+import {
+  emptyInvestmentsView,
+  toFlashItem,
+  toFlashList,
+  toInvestmentsView,
+  type FlashRow,
+} from './view'
 
 /**
  * Decision cycle orchestration (docs/finance-os-intelligence/05 §11, 07 §5):
@@ -592,19 +598,10 @@ export const createIntelligenceUseCases = (deps: IntelligenceUseCasesDeps) => {
     }
   }
 
-  const listFlash = async (): Promise<{
-    items: FlashItemDto[]
-    budgetUsedThisMonth: number
-    budgetMonthly: number
-  }> => {
+  const listFlash = async (): Promise<FlashListDto> => {
     const now = deps.now()
     const rows = await recentFlash(now)
-    const summary = summarizeFlash(rows, now)
-    return {
-      items: rows.map(toFlashItem),
-      budgetUsedThisMonth: summary.budgetUsedThisMonth,
-      budgetMonthly: summary.budgetMonthly,
-    }
+    return toFlashList({ mode: 'admin', rows, now })
   }
 
   const recordRecommendationResponse = async (input: {

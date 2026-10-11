@@ -162,9 +162,9 @@ export const buildPerformanceView = (input: {
       unanswered: Math.max(0, input.adherence.actionableRecommendations - answered),
     },
     notes: [
-      'Une compétence n’est reconnue que lorsque le test séquentiel préenregistré la démontre ; une moyenne favorable ne suffit pas.',
+      'Une compétence n’est reconnue que lorsque le test séquentiel préenregistré la démontre. Une moyenne favorable ne suffit pas.',
       'Les prévisions mensuelles demandent des années de mois résolus avant toute conclusion.',
-      'Les décisions du cœur ne dépendent d’aucune prévision : elles suivent la politique, la liquidité et la fiscalité.',
+      'Les décisions du cœur ne dépendent d’aucune prévision. Elles suivent la politique, la liquidité et la fiscalité.',
     ],
   }
 }

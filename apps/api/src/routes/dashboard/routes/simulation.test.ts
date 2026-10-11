@@ -11,6 +11,7 @@ const createUseCases = () => {
     getState: async () => {
       calls.getState += 1
       return {
+        mode: 'admin',
         environment: 'simulation',
         killSwitch: 'ARMED',
         killSwitchReason: 'test',
@@ -72,7 +73,12 @@ describe('simulation routes', () => {
     const state = simulationStateSchema.parse(
       await (await app.handle(new Request('http://api.internal/dashboard/simulation/state'))).json()
     )
-    expect(state).toMatchObject({ environment: 'simulation', intents: [], killSwitch: null })
+    expect(state).toMatchObject({
+      mode: 'demo',
+      environment: 'simulation',
+      intents: [],
+      killSwitch: null,
+    })
     expect(
       (await post(app, '/dashboard/simulation/kill-switch', { state: 'ARMED', reason: 'go now' }))
         .status

@@ -58,6 +58,7 @@ const item = (overrides: Partial<FlashItemDto> & Pick<FlashItemDto, 'id'>): Flas
 })
 
 const list = {
+  mode: 'admin',
   items: [
     item({
       id: 'f-old',
@@ -86,6 +87,7 @@ const list = {
   ],
   budgetUsedThisMonth: 4,
   budgetMonthly: 4,
+  budgetExemptClasses: ['LIQUIDITY', 'REGULATORY', 'PLATFORM'],
 }
 
 const answer = (mode: 'demo' | 'admin', read: () => Promise<unknown>) => (path: string) => {
@@ -148,12 +150,24 @@ describe('Flash page', () => {
     expect(within(budget).getByRole('progressbar').getAttribute('aria-valuenow')).toBe('4')
     expect(
       within(budget).getByText('Budget épuisé : les alertes discrétionnaires sont retenues')
+    ).toBeTruthy() // Regulatory, platform and liquidity alerts are always sent: the page says so.
+    expect(
+      within(budget).getByText(
+        'Hors budget, toujours envoyées : liquidité, réglementaire, plateforme.'
+      )
     ).toBeTruthy()
   })
 
   it('reads the demo list and says it is fictional', async () => {
     apiFetchMock.mockImplementation(
-      answer('demo', () => Promise.resolve({ items: [], budgetUsedThisMonth: 0, budgetMonthly: 4 }))
+      answer('demo', () =>
+        Promise.resolve({
+          ...list,
+          mode: 'demo',
+          items: [],
+          budgetUsedThisMonth: 0,
+        })
+      )
     )
     renderPage()
 

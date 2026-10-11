@@ -3,6 +3,7 @@ import {
   decisionCycleResponseSchema,
   decisionEpisodeListSchema,
   decisionSettingsSchema,
+  flashListSchema,
   heldInstrumentListSchema,
   performanceViewSchema,
   investmentsDecisionViewSchema,
@@ -62,7 +63,13 @@ const createUseCases = () => {
     },
     listFlash: async () => {
       calls.listFlash += 1
-      return { items: [], budgetUsedThisMonth: 0, budgetMonthly: 4 }
+      return {
+        mode: 'admin',
+        items: [],
+        budgetUsedThisMonth: 0,
+        budgetMonthly: 4,
+        budgetExemptClasses: ['LIQUIDITY', 'REGULATORY', 'PLATFORM'],
+      }
     },
     recordRecommendationResponse: async ({ recommendationId }) => {
       calls.recordRecommendationResponse += 1
@@ -209,6 +216,18 @@ describe('intelligence routes in demo mode', () => {
     expect((await get(app, '/dashboard/intelligence/episodes/unknown')).status).toBe(404)
   })
 
+  it('lists the demo Flash history with its mode and budget exemptions', async () => {
+    const { useCases, calls } = createUseCases()
+    const app = createApp({ mode: 'demo', useCases })
+    const body: unknown = await (await get(app, '/dashboard/intelligence/flash')).json()
+    const list = flashListSchema.parse(body)
+    expect(list).toEqual(body as typeof list)
+    expect(list.mode).toBe('demo')
+    expect(list.items.length).toBeGreaterThan(0)
+    expect(list.budgetExemptClasses.toSorted()).toEqual(['LIQUIDITY', 'PLATFORM', 'REGULATORY'])
+    expect(calls.listFlash).toBe(0)
+  })
+
   it('refuses owner responses and cycles to visitors', async () => {
     const { useCases, calls } = createUseCases()
     const app = createApp({ mode: 'demo', useCases })
@@ -233,6 +252,11 @@ describe('intelligence routes for the admin', () => {
     expect(calls.getInvestmentsView).toBe(1)
     expect((await get(app, '/dashboard/intelligence/episodes/e-404')).status).toBe(404)
     expect(calls.getEpisodeView).toBe(1)
+    const flash = flashListSchema.parse(
+      await (await get(app, '/dashboard/intelligence/flash')).json()
+    )
+    expect(flash.mode).toBe('admin')
+    expect(calls.listFlash).toBe(1)
   })
 
   it('validates and records an owner response', async () => {
@@ -479,14 +503,13 @@ describe('research lab routes', () => {
       (await post(app, '/dashboard/intelligence/lab/hypotheses', { ...hypothesis, probability: 1 }))
         .status
     ).toBe(400)
-    expect(
-      (
-        await post(app, '/dashboard/intelligence/lab/hypotheses', {
-          ...hypothesis,
-          resolvesOn: '2026-01-01',
-        })
-      ).status
-    ).toBe(400)
+    const past = await post(app, '/dashboard/intelligence/lab/hypotheses', {
+      ...hypothesis,
+      resolvesOn: '2026-01-01',
+    })
+    expect(past.status).toBe(400)
+    // A past date has its own code, so the page can say why without guessing.
+    expect(await past.json()).toMatchObject({ ok: false, code: 'DATE_NOT_IN_FUTURE' })
     expect((await post(app, '/dashboard/intelligence/lab/hypotheses', hypothesis)).status).toBe(201)
     const early = await post(app, '/dashboard/intelligence/lab/hypotheses/early/resolution', {
       occurred: true,

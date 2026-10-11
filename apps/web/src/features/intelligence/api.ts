@@ -2,12 +2,14 @@ import type {
   DecisionCycleResponseDto,
   DecisionEpisodeListDto,
   DecisionSettingsDto,
-  FlashItemDto,
+  FlashListDto,
   HeldInstrumentListDto,
   HouseholdDeclarationResultDto,
   HouseholdProfileInputDto,
   HypothesisInputDto,
+  HypothesisRegistrationResultDto,
   HypothesisResolutionInputDto,
+  HypothesisResolutionResultDto,
   InstrumentClassificationInputDto,
   InstrumentClassificationResultDto,
   InvestmentsDecisionView,
@@ -19,6 +21,7 @@ import type {
   PolicyApprovalResultDto,
   PolicyInputDto,
   ThesisInputDto,
+  ThesisRegistrationResultDto,
 } from '@finance-os/api-contract/intelligence'
 import type { AuthMode } from '@/features/auth-types'
 import { ApiRequestError, apiFetch } from '@/lib/api'
@@ -37,35 +40,19 @@ export type DecisionCycleResponse = DecisionCycleResponseDto
  * (expired session) must never render it as the owner's: the read fails as a lost session
  * instead, which lets the shell re-resolve the mode.
  */
-const modeMismatch = (path: string) =>
-  new ApiRequestError({
+export const expectMode = <TPayload extends { mode: AuthMode }>(
+  payload: TPayload,
+  mode: AuthMode,
+  path: string
+): TPayload => {
+  if (payload.mode === mode) return payload
+  throw new ApiRequestError({
     message: 'Decision read returned another mode',
     status: 401,
     code: 'MODE_MISMATCH',
     url: path,
     path,
   })
-
-const expectMode = <TPayload extends { mode: AuthMode }>(
-  payload: TPayload,
-  mode: AuthMode,
-  path: string
-): TPayload => {
-  if (payload.mode === mode) return payload
-  throw modeMismatch(path)
-}
-
-/**
- * The Flash list answer carries no `mode` yet (no shared schema for it): the guard applies as soon
- * as the API sends the field, and accepts the answer meanwhile.
- */
-const expectModeWhenSent = <TPayload extends { mode?: AuthMode }>(
-  payload: TPayload,
-  mode: AuthMode,
-  path: string
-): TPayload => {
-  if (payload.mode === undefined || payload.mode === mode) return payload
-  throw modeMismatch(path)
 }
 
 export const fetchInvestmentsDecision = async (mode: AuthMode) => {
@@ -160,20 +147,11 @@ export const fetchMonthlyReport = async ({
   return expectMode(await apiFetch<MonthlyReportDto>(path), mode, path)
 }
 
-/**
- * `GET /dashboard/intelligence/flash`. Mirrored here: the shared contract has the item schema but
- * no schema for the list answer, which carries no `mode` either.
- */
-export type FlashListDto = {
-  mode?: AuthMode
-  items: FlashItemDto[]
-  budgetUsedThisMonth: number
-  budgetMonthly: number
-}
+export type { FlashListDto }
 
 export const fetchFlashList = async (mode: AuthMode) => {
   const path = `${BASE_PATH}/flash`
-  return expectModeWhenSent(await apiFetch<FlashListDto>(path), mode, path)
+  return expectMode(await apiFetch<FlashListDto>(path), mode, path)
 }
 
 /** The research lab: hypotheses, theses and discarded opportunities, never read by decisions. */
@@ -183,16 +161,12 @@ export const fetchLab = async (mode: AuthMode) => {
 }
 
 /*
- * Lab writes answer `{ ok, ..., requestId }`; these result shapes are not in the shared contract
- * and are mirrored from the API route. Admin only: the API answers 403 in demo and the page never
- * calls them there.
+ * Lab writes are admin only: the API answers 403 in demo and the page never calls them there.
  */
-export type HypothesisRegistrationResult = { ok: true; hypothesisId: string; requestId: string }
-export type HypothesisResolutionResult = { ok: true; brier: number; requestId: string }
-export type ThesisRegistrationResult = { ok: true; thesisId: string; requestId: string }
 
+/** Refused with 400 `DATE_NOT_IN_FUTURE` when the resolution date is today or earlier. */
 export const postHypothesis = (body: HypothesisInputDto) =>
-  apiFetch<HypothesisRegistrationResult>(`${BASE_PATH}/lab/hypotheses`, {
+  apiFetch<HypothesisRegistrationResultDto>(`${BASE_PATH}/lab/hypotheses`, {
     method: 'POST',
     body: JSON.stringify(body),
   })
@@ -205,13 +179,13 @@ export const postHypothesisResolution = ({
   hypothesisId: string
   body: HypothesisResolutionInputDto
 }) =>
-  apiFetch<HypothesisResolutionResult>(
+  apiFetch<HypothesisResolutionResultDto>(
     `${BASE_PATH}/lab/hypotheses/${encodeURIComponent(hypothesisId)}/resolution`,
     { method: 'POST', body: JSON.stringify(body) }
   )
 
 export const postThesis = (body: ThesisInputDto) =>
-  apiFetch<ThesisRegistrationResult>(`${BASE_PATH}/lab/theses`, {
+  apiFetch<ThesisRegistrationResultDto>(`${BASE_PATH}/lab/theses`, {
     method: 'POST',
     body: JSON.stringify(body),
   })

@@ -1,3 +1,4 @@
+import type { SimulationStateDto } from '@finance-os/api-contract/intelligence'
 import { DEFAULT_AUTOMATION_LIMITS } from '@finance-os/finance-engine/automation'
 import { Elysia, t } from 'elysia'
 import { getRequestMeta } from '../../../auth/context'
@@ -18,8 +19,9 @@ const forbidden = (requestId: string) => ({
   requestId,
 })
 
-const DEMO_STATE = {
-  environment: 'simulation' as const,
+const DEMO_STATE: SimulationStateDto = {
+  mode: 'demo',
+  environment: 'simulation',
   killSwitch: null,
   killSwitchReason: null,
   limits: DEFAULT_AUTOMATION_LIMITS,

@@ -158,6 +158,17 @@ export const flashItemSchema = z.object({
 })
 export type FlashItemDto = z.infer<typeof flashItemSchema>
 
+/** `GET /dashboard/intelligence/flash`: recent alerts, newest first, and the monthly budget. */
+export const flashListSchema = z.object({
+  mode: z.enum(['demo', 'admin']),
+  items: z.array(flashItemSchema),
+  budgetUsedThisMonth: z.number(),
+  budgetMonthly: z.number(),
+  /** Classes that never count against the budget (regulatory, platform, liquidity). */
+  budgetExemptClasses: z.array(flashClassSchema),
+})
+export type FlashListDto = z.infer<typeof flashListSchema>
+
 export const investmentsDecisionViewSchema = z.object({
   mode: z.enum(['demo', 'admin']),
   status: z.enum(['ready', 'no_episode']),
@@ -529,6 +540,30 @@ export const thesisInputSchema = z.object({
 })
 export type ThesisInputDto = z.infer<typeof thesisInputSchema>
 
+/** `POST .../lab/hypotheses`, 201. A date not in the future is refused with `DATE_NOT_IN_FUTURE`. */
+export const hypothesisRegistrationResultSchema = z.object({
+  ok: z.literal(true),
+  hypothesisId: z.string(),
+  requestId: z.string(),
+})
+export type HypothesisRegistrationResultDto = z.infer<typeof hypothesisRegistrationResultSchema>
+
+/** `POST .../lab/hypotheses/:id/resolution`; refused with 409 `TOO_EARLY` or `ALREADY_RESOLVED`. */
+export const hypothesisResolutionResultSchema = z.object({
+  ok: z.literal(true),
+  brier: z.number(),
+  requestId: z.string(),
+})
+export type HypothesisResolutionResultDto = z.infer<typeof hypothesisResolutionResultSchema>
+
+/** `POST .../lab/theses`, 201. */
+export const thesisRegistrationResultSchema = z.object({
+  ok: z.literal(true),
+  thesisId: z.string(),
+  requestId: z.string(),
+})
+export type ThesisRegistrationResultDto = z.infer<typeof thesisRegistrationResultSchema>
+
 export const labViewSchema = z.object({
   mode: z.enum(['demo', 'admin']),
   /** The lab never influences the core decision. */
@@ -655,8 +690,15 @@ const intentStateSchema = z.enum([
   'UNKNOWN',
 ])
 
+const preTradeCheckSchema = z.object({
+  check: z.string(),
+  passed: z.boolean(),
+  detail: z.string(),
+})
+
 /** `GET /dashboard/simulation/state`: simulated execution only, never a real order. */
 export const simulationStateSchema = z.object({
+  mode: z.enum(['demo', 'admin']),
   environment: z.literal('simulation'),
   killSwitch: z.enum(['ARMED', 'TRIPPED', 'RECOVERY']).nullable(),
   killSwitchReason: z.string().nullable(),
@@ -684,9 +726,20 @@ export const simulationStateSchema = z.object({
       recommendationId: z.string().nullable(),
       createdAt: z.string(),
       events: z.array(
-        z.object({ from: intentStateSchema.nullable(), to: intentStateSchema, at: z.string() })
+        z.object({
+          from: intentStateSchema.nullable(),
+          to: intentStateSchema,
+          at: z.string(),
+          /** Why the order moved, in French, when the transition records one. */
+          reason: z.string().nullable(),
+        })
       ),
+      /** The pre-trade checks of the latest control (at proposal, then again at execution). */
+      checks: z.array(preTradeCheckSchema),
+      approvalExpiresAt: z.string().nullable(),
       filledQuantity: z.number(),
+      /** The simulated fill (one per order at most). */
+      fill: z.object({ price: z.number(), feesEur: z.number(), filledAt: z.string() }).nullable(),
       reconciled: z.boolean(),
     })
   ),
@@ -695,3 +748,39 @@ export const simulationStateSchema = z.object({
   ),
 })
 export type SimulationStateDto = z.infer<typeof simulationStateSchema>
+export type PreTradeCheckDto = z.infer<typeof preTradeCheckSchema>
+
+/** `POST /dashboard/simulation/kill-switch`. */
+export const killSwitchResultSchema = z.object({
+  ok: z.literal(true),
+  state: z.enum(['ARMED', 'TRIPPED']),
+  requestId: z.string(),
+})
+export type KillSwitchResultDto = z.infer<typeof killSwitchResultSchema>
+
+/** `POST /dashboard/simulation/intents`, 201: created then checked (failed checks: `RISK_REJECTED`). */
+export const intentProposalResultSchema = z.object({
+  ok: z.literal(true),
+  intentId: z.string(),
+  state: intentStateSchema,
+  canonicalHash: z.string(),
+  checks: z.array(preTradeCheckSchema),
+  requestId: z.string(),
+})
+export type IntentProposalResultDto = z.infer<typeof intentProposalResultSchema>
+
+/** `POST /dashboard/simulation/intents/:id/approve`. */
+export const intentApprovalResultSchema = z.object({
+  ok: z.literal(true),
+  expiresAt: z.string(),
+  requestId: z.string(),
+})
+export type IntentApprovalResultDto = z.infer<typeof intentApprovalResultSchema>
+
+/** `POST /dashboard/simulation/intents/:id/execute`: a refused run still ends the order (`EXPIRED`, `RISK_REJECTED`, `REJECTED`). */
+export const intentExecutionResultSchema = z.object({
+  ok: z.literal(true),
+  state: intentStateSchema,
+  requestId: z.string(),
+})
+export type IntentExecutionResultDto = z.infer<typeof intentExecutionResultSchema>

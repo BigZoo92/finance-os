@@ -16,7 +16,7 @@ export const simulationQueryKeys = {
 export const simulationStateQueryOptions = ({ mode }: { mode: AuthMode | undefined }) =>
   queryOptions({
     queryKey: simulationQueryKeys.state(mode),
-    queryFn: mode ? fetchSimulationState : skipToken,
+    queryFn: mode ? () => fetchSimulationState(mode) : skipToken,
     // The demo state is fixed; the admin one changes only through the owner's own writes.
     staleTime: mode === 'demo' ? Number.POSITIVE_INFINITY : 30_000,
     retry: retryTransient,

@@ -62,7 +62,11 @@ function FlashPage() {
               onRetry={retry}
             />
           ) : null}
-          <FlashBudget used={flash.budgetUsedThisMonth} monthly={flash.budgetMonthly} />
+          <FlashBudget
+            used={flash.budgetUsedThisMonth}
+            monthly={flash.budgetMonthly}
+            exempt={flash.budgetExemptClasses}
+          />
           <FlashItems items={flash.items} />
         </>
       )}

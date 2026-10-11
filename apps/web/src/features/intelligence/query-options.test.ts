@@ -250,7 +250,13 @@ describe('performance, report, Flash and lab reads', () => {
   const performance = (mode: 'demo' | 'admin') => ({ mode, edgeStatus: 'NO_DEMONSTRATED_EDGE' })
   const report = (mode: 'demo' | 'admin', month = '2026-10') => ({ mode, month, status: 'ready' })
   const lab = (mode: 'demo' | 'admin') => ({ mode, isolation: 'Isolé.' })
-  const flash = { items: [], budgetUsedThisMonth: 1, budgetMonthly: 4 }
+  const flash = (mode: 'demo' | 'admin') => ({
+    mode,
+    items: [],
+    budgetUsedThisMonth: 1,
+    budgetMonthly: 4,
+    budgetExemptClasses: ['LIQUIDITY', 'REGULATORY', 'PLATFORM'],
+  })
 
   it('key every read by mode under the intelligence root, and the report by month', () => {
     expect(performanceQueryOptions({ mode: 'admin' }).queryKey).toEqual([
@@ -293,7 +299,7 @@ describe('performance, report, Flash and lab reads', () => {
         .mockResolvedValueOnce(performance(mode))
         .mockResolvedValueOnce(report(mode))
         .mockResolvedValueOnce(report(mode, '2026-09'))
-        .mockResolvedValueOnce(flash)
+        .mockResolvedValueOnce(flash(mode))
         .mockResolvedValueOnce(lab(mode))
       const queryClient = createQueryClient()
 
@@ -304,7 +310,9 @@ describe('performance, report, Flash and lab reads', () => {
         report(mode)
       )
       await queryClient.fetchQuery(monthlyReportQueryOptions({ mode, month: '2026-09' }))
-      await expect(queryClient.fetchQuery(flashListQueryOptions({ mode }))).resolves.toEqual(flash)
+      await expect(queryClient.fetchQuery(flashListQueryOptions({ mode }))).resolves.toEqual(
+        flash(mode)
+      )
       await expect(queryClient.fetchQuery(labQueryOptions({ mode }))).resolves.toEqual(lab(mode))
 
       expect(apiFetchMock.mock.calls.map(([path]) => path)).toEqual([
@@ -336,15 +344,12 @@ describe('performance, report, Flash and lab reads', () => {
     )
   })
 
-  it('refuses a Flash list that names another mode, and accepts one without a mode', async () => {
-    apiFetchMock.mockResolvedValueOnce({ ...flash, mode: 'demo' }).mockResolvedValueOnce(flash)
+  it('refuses a demo Flash list answered to an admin session', async () => {
+    apiFetchMock.mockResolvedValueOnce(flash('demo'))
 
     await expect(
       createQueryClient().fetchQuery(flashListQueryOptions({ mode: 'admin' }))
-    ).rejects.toMatchObject({ code: 'MODE_MISMATCH' })
-    await expect(
-      createQueryClient().fetchQuery(flashListQueryOptions({ mode: 'admin' }))
-    ).resolves.toEqual(flash)
+    ).rejects.toMatchObject({ status: 401, code: 'MODE_MISMATCH' })
   })
 })
 

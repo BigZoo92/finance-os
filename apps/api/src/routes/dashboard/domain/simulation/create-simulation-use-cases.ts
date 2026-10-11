@@ -1,3 +1,4 @@
+import type { SimulationStateDto } from '@finance-os/api-contract/intelligence'
 import type { DecisionRepository } from '@finance-os/db/decision'
 import { canonicalJson, sha256Hex, type LedgerRepository } from '@finance-os/db/ledger'
 import type { ExecutionRepository } from '@finance-os/db/research'
@@ -8,6 +9,7 @@ import {
   simulateFill,
   type AutomationLimits,
   type IntentState,
+  type PreTradeCheck,
   type SimulatedIntent,
 } from '@finance-os/finance-engine/automation'
 import type { Recommendation } from '@finance-os/finance-engine/decision'
@@ -49,6 +51,25 @@ export type SimulationDeps = {
 type Failure<TCode extends string> = { ok: false; code: TCode; detail?: string }
 
 const round = (value: number, digits: number) => Math.round(value * 10 ** digits) / 10 ** digits
+
+const isPreTradeCheck = (value: unknown): value is PreTradeCheck =>
+  typeof value === 'object' &&
+  value !== null &&
+  typeof (value as PreTradeCheck).check === 'string' &&
+  typeof (value as PreTradeCheck).passed === 'boolean' &&
+  typeof (value as PreTradeCheck).detail === 'string'
+
+/** The pre-trade checks a transition recorded (at proposal or at execution), if any. */
+const checksOf = (detail: Record<string, unknown>): PreTradeCheck[] | null =>
+  Array.isArray(detail.checks) ? detail.checks.filter(isPreTradeCheck) : null
+
+/** Why an order moved, as recorded with the transition. */
+const transitionReason = (detail: Record<string, unknown>): string | null => {
+  if (typeof detail.reason === 'string') return detail.reason
+  const failed = (checksOf(detail) ?? []).filter(check => !check.passed).length
+  if (failed === 0) return null
+  return failed === 1 ? '1 contrôle refusé' : `${failed} contrôles refusés`
+}
 
 export const createSimulationUseCases = (deps: SimulationDeps) => {
   const limits = deps.limits ?? DEFAULT_AUTOMATION_LIMITS
@@ -125,7 +146,7 @@ export const createSimulationUseCases = (deps: SimulationDeps) => {
     }
   }
 
-  const getState = async () => {
+  const getState = async (): Promise<SimulationStateDto> => {
     const [killSwitch, intents] = await Promise.all([
       deps.execution.killSwitchState(),
       deps.execution.listIntents({ limit: 20 }),
@@ -143,13 +164,16 @@ export const createSimulationUseCases = (deps: SimulationDeps) => {
       }
     }
     return {
-      environment: 'simulation' as const,
+      mode: 'admin',
+      environment: 'simulation',
       killSwitch: killSwitch?.state ?? null,
       killSwitchReason: killSwitch?.reason ?? null,
       limits,
       intents: details.flatMap(detail => {
         if (!detail) return []
         const filled = detail.fills.reduce((sum, fill) => sum + Number(fill.quantity), 0)
+        const [fill] = detail.fills
+        const latestChecks = detail.events.findLast(event => checksOf(event.detail) !== null)
         return [
           {
             id: detail.intent.id,
@@ -167,8 +191,18 @@ export const createSimulationUseCases = (deps: SimulationDeps) => {
               from: event.fromState,
               to: event.toState,
               at: event.recordedAt.toISOString(),
+              reason: transitionReason(event.detail),
             })),
+            checks: latestChecks ? (checksOf(latestChecks.detail) ?? []) : [],
+            approvalExpiresAt: detail.approval?.expiresAt.toISOString() ?? null,
             filledQuantity: filled,
+            fill: fill
+              ? {
+                  price: Number(fill.price),
+                  feesEur: Number(fill.fees),
+                  filledAt: fill.filledAt.toISOString(),
+                }
+              : null,
             // Reconciliation: a FILLED intent must carry exactly its quantity in fills.
             reconciled:
               detail.intent.state !== 'FILLED' ||
@@ -196,7 +230,13 @@ export const createSimulationUseCases = (deps: SimulationDeps) => {
   const proposeFromRecommendation = async (
     recommendationId: string
   ): Promise<
-    | { ok: true; intentId: string; state: IntentState; canonicalHash: string; checks: unknown[] }
+    | {
+        ok: true
+        intentId: string
+        state: IntentState
+        canonicalHash: string
+        checks: PreTradeCheck[]
+      }
     | Failure<'NOT_FOUND' | 'NOT_AN_ORDER' | 'MISSING_DATA' | 'DUPLICATE'>
   > => {
     const now = deps.now()
@@ -332,7 +372,7 @@ export const createSimulationUseCases = (deps: SimulationDeps) => {
         id: input.intentId,
         from: 'AWAITING_APPROVAL',
         to: 'EXPIRED',
-        detail: { reason: 'proposal older than a day' },
+        detail: { reason: 'proposition de plus d’un jour' },
       })
       return { ok: false, code: 'EXPIRED' }
     }
@@ -374,14 +414,14 @@ export const createSimulationUseCases = (deps: SimulationDeps) => {
     const lost = { ok: false as const, code: 'WRONG_STATE' as const }
 
     if (!detail.approval || detail.approval.expiresAt.getTime() < now.getTime()) {
-      return (await move('APPROVED', 'EXPIRED', { reason: 'approval expired' }))
+      return (await move('APPROVED', 'EXPIRED', { reason: 'approbation expirée' }))
         ? { ok: true, state: 'EXPIRED' }
         : lost
     }
     // The approval is bound to the order as stored now, not as it was displayed.
     if (canonicalHashOf(detail.intent) !== detail.approval.challengeHash) {
       return (await move('APPROVED', 'RISK_REJECTED', {
-        reason: 'order differs from its approval',
+        reason: 'l’ordre diffère de son approbation',
       }))
         ? { ok: true, state: 'RISK_REJECTED' }
         : lost

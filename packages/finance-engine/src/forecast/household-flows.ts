@@ -42,7 +42,7 @@ export const HOUSEHOLD_FLOW_MODELS = {
 export const HOUSEHOLD_FLOW_PREREGISTRATION = {
   minEffect: 0.05,
   scoreRule:
-    'CRPS from 7 quantiles; d = clip((CRPS_ref − CRPS_challenger) / scale, −1, 1), scale = 10 % of the reference median',
+    'CRPS sur 7 quantiles, d = clip((CRPS_réf − CRPS_challenger) / échelle, −1, 1), échelle = 10 % de la médiane de référence',
   alpha: 0.05,
   maxDurationDays: 3 * 365,
 }

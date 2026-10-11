@@ -38,7 +38,15 @@ const episodeLink = css({
 })
 
 /** Discretionary alerts used this month against the monthly attention budget. */
-export function FlashBudget({ used, monthly }: { used: number; monthly: number }) {
+export function FlashBudget({
+  used,
+  monthly,
+  exempt,
+}: {
+  used: number
+  monthly: number
+  exempt: FlashListDto['budgetExemptClasses']
+}) {
   const exhausted = monthly > 0 && used >= monthly
   return (
     <section aria-labelledby="flash-budget-title">
@@ -60,6 +68,12 @@ export function FlashBudget({ used, monthly }: { used: number; monthly: number }
           label="Budget d’attention utilisé"
         />
       </styled.div>
+      {exempt.length > 0 ? (
+        <styled.p mt="2" className={mutedText}>
+          Hors budget, toujours envoyées :{' '}
+          {exempt.map(flashClass => FLASH_CLASS_LABEL[flashClass].toLowerCase()).join(', ')}.
+        </styled.p>
+      ) : null}
       {exhausted ? (
         <styled.div mt="2">
           <Status

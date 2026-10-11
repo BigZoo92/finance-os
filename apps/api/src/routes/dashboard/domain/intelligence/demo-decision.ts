@@ -1,7 +1,7 @@
 import type {
   DecisionEpisodeListDto,
   DecisionSettingsDto,
-  FlashItemDto,
+  FlashListDto,
   HeldInstrumentListDto,
   InvestmentsDecisionView,
   LabViewDto,
@@ -42,7 +42,7 @@ import {
   type ForecastRow,
   type ResolvedRow,
 } from './performance'
-import { toFlashItem, toInvestmentsView, type FlashRow } from './view'
+import { toFlashItem, toFlashList, toInvestmentsView, type FlashRow } from './view'
 
 /**
  * Deterministic demo of the decision system: two fictional monthly episodes
@@ -524,19 +524,8 @@ export const getDemoEpisodeList = (limit: number): DecisionEpisodeListDto => {
   }
 }
 
-export const getDemoFlashList = (): {
-  items: FlashItemDto[]
-  budgetUsedThisMonth: number
-  budgetMonthly: number
-} => {
-  const { flashHistory } = demo()
-  const summary = summarizeFlash(flashHistory, demoNow())
-  return {
-    items: flashHistory.map(toFlashItem),
-    budgetUsedThisMonth: summary.budgetUsedThisMonth,
-    budgetMonthly: summary.budgetMonthly,
-  }
-}
+export const getDemoFlashList = (): FlashListDto =>
+  toFlashList({ mode: 'demo', rows: demo().flashHistory, now: demoNow() })
 
 export const getDemoHeldInstruments = (): HeldInstrumentListDto => {
   const input = demoInput(OCTOBER)

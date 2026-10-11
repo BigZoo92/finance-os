@@ -44,13 +44,21 @@ describe('simulation state reads', () => {
   })
 
   it.each(['demo', 'admin'] as const)('reads the %s state from the API', async mode => {
-    const state = { environment: 'simulation', killSwitch: null, intents: [] }
+    const state = { mode, environment: 'simulation', killSwitch: null, intents: [] }
     apiFetchMock.mockResolvedValueOnce(state)
 
     await expect(
       createQueryClient().fetchQuery(simulationStateQueryOptions({ mode }))
     ).resolves.toEqual(state)
     expect(apiFetchMock).toHaveBeenCalledWith('/dashboard/simulation/state')
+  })
+
+  it('refuses a demo state answered to an admin session', async () => {
+    apiFetchMock.mockResolvedValueOnce({ mode: 'demo', environment: 'simulation', intents: [] })
+
+    await expect(
+      createQueryClient().fetchQuery(simulationStateQueryOptions({ mode: 'admin' }))
+    ).rejects.toMatchObject({ status: 401, code: 'MODE_MISMATCH' })
   })
 })
 

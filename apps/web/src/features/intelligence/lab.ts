@@ -270,10 +270,9 @@ export const labMutationErrorMessage = (error: unknown) => {
       return 'Trop tôt : la date de résolution n’est pas encore arrivée.'
     }
     if (error.code === 'ALREADY_RESOLVED') return 'Cette hypothèse est déjà résolue.'
+    if (error.code === 'DATE_NOT_IN_FUTURE') return 'La date de résolution doit être à venir.'
     if (error.status === 404) return 'Hypothèse introuvable. Actualisez la page.'
-    if (error.status === 400) {
-      return 'Valeurs refusées. Vérifiez le formulaire : la date de résolution doit être à venir.'
-    }
+    if (error.status === 400) return 'Valeurs refusées. Vérifiez le formulaire.'
   }
   return toErrorMessage(error)
 }

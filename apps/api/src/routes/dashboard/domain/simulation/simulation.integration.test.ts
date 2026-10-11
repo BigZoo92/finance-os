@@ -3,6 +3,7 @@
  * database created for this run. Skipped without TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
+import { simulationStateSchema } from '@finance-os/api-contract/intelligence'
 import { createDbClient } from '@finance-os/db'
 import { createDecisionRepository } from '@finance-os/db/decision'
 import { createLedgerRepository } from '@finance-os/db/ledger'
@@ -233,6 +234,15 @@ describe.skipIf(!baseUrl)('simulated execution against PostgreSQL', () => {
       { instrumentId: 'isin:IE00B4L5Y983', quantity: 3, costEur: 300.45 },
     ])
     expect(state.environment).toBe('simulation')
+    expect(simulationStateSchema.parse(state)).toEqual(state)
+    expect(state.mode).toBe('admin')
+    // The order carries its approval window, the checks of its last control and its fill.
+    expect(intent?.approvalExpiresAt).toBe(approved.ok ? approved.expiresAt : null)
+    expect(intent?.checks.length).toBeGreaterThan(0)
+    expect(intent?.checks.every(check => check.passed)).toBe(true)
+    expect(intent?.fill).not.toBeNull()
+    expect((intent?.fill?.price ?? 0) * 3 + (intent?.fill?.feesEur ?? 0)).toBeCloseTo(300.45, 2)
+    expect(intent?.events.every(event => event.reason === null)).toBe(true)
 
     // Rejections accumulate; the circuit breaker trips the armed kill switch.
     venueStatus = 'unknown'
@@ -271,6 +281,14 @@ describe.skipIf(!baseUrl)('simulated execution against PostgreSQL', () => {
     }
     expect((await execution.killSwitchState())?.state).toBe('TRIPPED')
     expect((await execution.killSwitchState())?.actor).toBe('circuit_breaker')
+    // A refused proposal says why. The first one fails on the venue alone (no longer known to be
+    // authorised); the later ones also meet the kill switch the breaker tripped.
+    const rejected = (await simulation.getState()).intents.find(
+      item => item.recommendationId === 'ep-2:r101'
+    )
+    expect(rejected?.state).toBe('RISK_REJECTED')
+    expect(rejected?.events.at(-1)?.reason).toBe('1 contrôle refusé')
+    expect(rejected?.checks.find(check => !check.passed)?.check).toBe('venue_authorized')
   })
 
   it('fills once under concurrent execution, counts in-flight orders in the daily cap, freezes orders', async () => {

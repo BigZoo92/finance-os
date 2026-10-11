@@ -198,7 +198,12 @@ export const createIntelligenceRoute = ({
           const result = await lab.registerHypothesis(parsed.data)
           if (!result.ok) {
             context.set.status = 400
-            return invalidBody(requestId, 'The resolution date must be in the future')
+            return {
+              ok: false as const,
+              code: result.code,
+              message: 'The resolution date must be in the future',
+              requestId,
+            }
           }
           context.set.status = 201
           return { ...result, requestId }

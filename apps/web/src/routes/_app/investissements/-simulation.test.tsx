@@ -55,6 +55,7 @@ const LIMITS: SimulationStateDto['limits'] = {
 }
 
 const emptyState: SimulationStateDto = {
+  mode: 'admin',
   environment: 'simulation',
   killSwitch: null,
   killSwitchReason: null,
@@ -76,10 +77,13 @@ const intent = (
   recommendationId: 'ep-10:BUY:pea:etf',
   createdAt: '2026-10-11T08:00:00.000Z',
   events: [
-    { from: null, to: 'PROPOSED', at: '2026-10-11T08:00:00.000Z' },
-    { from: 'PROPOSED', to: 'AWAITING_APPROVAL', at: '2026-10-11T08:00:01.000Z' },
+    { from: null, to: 'PROPOSED', at: '2026-10-11T08:00:00.000Z', reason: null },
+    { from: 'PROPOSED', to: 'AWAITING_APPROVAL', at: '2026-10-11T08:00:01.000Z', reason: null },
   ],
+  checks: [],
+  approvalExpiresAt: null,
   filledQuantity: 0,
+  fill: null,
   reconciled: true,
   ...overrides,
 })
@@ -90,13 +94,38 @@ const adminState: SimulationStateDto = {
   killSwitchReason: 'Essai du simulateur',
   intents: [
     intent({ id: 'int-awaiting', state: 'AWAITING_APPROVAL', canonicalHash: HASH_AWAITING }),
-    intent({ id: 'int-approved', state: 'APPROVED', canonicalHash: HASH_APPROVED, side: 'SELL' }),
+    intent({
+      id: 'int-approved',
+      state: 'APPROVED',
+      canonicalHash: HASH_APPROVED,
+      side: 'SELL',
+      approvalExpiresAt: '2026-10-11T08:15:00.000Z',
+    }),
     intent({
       id: 'int-filled',
       state: 'FILLED',
       canonicalHash: 'c3'.repeat(32),
       filledQuantity: 4,
+      fill: { price: 101.0505, feesEur: 0.4, filledAt: '2026-10-11T08:05:00.000Z' },
       reconciled: false,
+    }),
+    intent({
+      id: 'int-rejected',
+      state: 'RISK_REJECTED',
+      canonicalHash: 'd4'.repeat(32),
+      events: [
+        { from: null, to: 'PROPOSED', at: '2026-10-11T09:00:00.000Z', reason: null },
+        {
+          from: 'PROPOSED',
+          to: 'RISK_REJECTED',
+          at: '2026-10-11T09:00:01.000Z',
+          reason: '1 contrôle refusé',
+        },
+      ],
+      checks: [
+        { check: 'kill_switch_armed', passed: true, detail: 'coupe-circuit armé' },
+        { check: 'venue_authorized', passed: false, detail: 'plateforme unknown' },
+      ],
     }),
   ],
   shadowPositions: [{ instrumentId: 'isin:IE00B4L5Y983', quantity: 4, costEur: 404.5 }],
@@ -233,7 +262,7 @@ describe('Simulation page: simulation only, on every state', () => {
   })
 
   it('shows the demo state read-only: banner, never armed, limits, no control and no write', async () => {
-    apiFetchMock.mockImplementation(respondWith('demo', reads(emptyState)))
+    apiFetchMock.mockImplementation(respondWith('demo', reads({ ...emptyState, mode: 'demo' })))
     renderPage()
 
     expect(await screen.findByText('Jamais armé')).toBeTruthy()
@@ -252,6 +281,16 @@ describe('Simulation page: simulation only, on every state', () => {
     expect(readsOf(DECISION_PATH)).toHaveLength(0)
     expect(posts()).toHaveLength(0)
   })
+
+  it('treats a demo answer to an admin session as a lost session, never as the owner state', async () => {
+    apiFetchMock.mockImplementation(respondWith('admin', reads({ ...emptyState, mode: 'demo' })))
+    renderPage()
+
+    expect(await screen.findByText('Simulation indisponible')).toBeTruthy()
+    expect(screen.getByText(BANNER)).toBeTruthy()
+    expect(screen.queryByRole('region', { name: 'Ordres simulés' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Armer|Couper/ })).toBeNull()
+  })
 })
 
 describe('Simulation page in admin mode', () => {
@@ -261,7 +300,7 @@ describe('Simulation page in admin mode', () => {
 
     const orders = await screen.findByRole('region', { name: 'Ordres simulés' })
     const cards = within(orders).getAllByRole('article')
-    expect(cards).toHaveLength(3)
+    expect(cards).toHaveLength(4)
     expect(await within(cards[0] as HTMLElement).findByText('ETF Monde (fictif)')).toBeTruthy()
     expect(
       within(cards[0] as HTMLElement).getByText('En attente de votre approbation')
@@ -271,6 +310,14 @@ describe('Simulation page in admin mode', () => {
     expect(within(cards[1] as HTMLElement).getByText('Vente')).toBeTruthy()
     expect(within(cards[2] as HTMLElement).getByText('Exécuté en simulation')).toBeTruthy()
     expect(within(cards[2] as HTMLElement).getByText('Écart de rapprochement')).toBeTruthy()
+    expect(within(cards[2] as HTMLElement).getByText(/Prix simulé/)).toBeTruthy()
+    expect(within(cards[2] as HTMLElement).getByText(/Frais/)).toBeTruthy()
+    expect(within(cards[1] as HTMLElement).getByText(/^Approuvé jusqu’au /)).toBeTruthy()
+    // A refused order says why: the reason in its journal and the blocking check.
+    const rejected = cards[3] as HTMLElement
+    expect(within(rejected).getByText('Contrôles avant ordre : 1 bloquant')).toBeTruthy()
+    expect(within(rejected).getByText('1 contrôle refusé')).toBeTruthy()
+    expect(within(rejected).getByText('plateforme unknown')).toBeTruthy()
 
     const shadow = screen.getByRole('region', { name: 'Portefeuille fictif' })
     expect(within(shadow).getByText('ETF Monde (fictif)')).toBeTruthy()

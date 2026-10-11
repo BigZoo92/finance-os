@@ -21,6 +21,7 @@ import { describedBy, FormAlert } from '@/components/investments/settings-shared
 import { ACTION_LABEL, formatDecimal, formatDecisionDateTime } from '@/features/intelligence/labels'
 import {
   type IntentProposalResult,
+  type PreTradeCheck,
   postIntentApproval,
   postIntentExecution,
   postSimulationIntent,
@@ -90,6 +91,26 @@ const actionButton = { size: 'sm', minH: '11', sm: { minH: '8' } } as const
 // Proposal
 // ---------------------------------------------------------------------------
 
+function PreTradeChecks({ checks }: { checks: PreTradeCheck[] }) {
+  return (
+    <styled.ul mt="1.5" spaceY="1">
+      {checks.map(check => (
+        <li key={check.check}>
+          <Status
+            tone={check.passed ? 'positive' : 'negative'}
+            label={`${preTradeCheckLabel(check.check)} : ${check.passed ? 'validé' : 'bloquant'}`}
+          />
+          {check.passed ? null : (
+            <styled.span display="block" mt="0.5" textStyle="xs" color="muted.foreground">
+              {check.detail}
+            </styled.span>
+          )}
+        </li>
+      ))}
+    </styled.ul>
+  )
+}
+
 function ProposalResult({ result }: { result: IntentProposalResult }) {
   const state = INTENT_STATE_VIEW[result.state]
   return (
@@ -104,21 +125,7 @@ function ProposalResult({ result }: { result: IntentProposalResult }) {
           <styled.p mt="3" className={detailLabel}>
             Contrôles avant ordre
           </styled.p>
-          <styled.ul mt="1.5" spaceY="1">
-            {result.checks.map(check => (
-              <li key={check.check}>
-                <Status
-                  tone={check.passed ? 'positive' : 'negative'}
-                  label={`${preTradeCheckLabel(check.check)} : ${check.passed ? 'validé' : 'bloquant'}`}
-                />
-                {check.passed ? null : (
-                  <styled.span display="block" mt="0.5" textStyle="xs" color="muted.foreground">
-                    {check.detail}
-                  </styled.span>
-                )}
-              </li>
-            ))}
-          </styled.ul>
+          <PreTradeChecks checks={result.checks} />
         </>
       ) : null}
     </styled.output>
@@ -296,6 +303,9 @@ function AuditTrail({ events }: { events: SimulationIntent['events'] }) {
               ) : null}
               {INTENT_STATE_VIEW[event.to].label}
             </styled.span>
+            {event.reason ? (
+              <styled.span color="muted.foreground">{event.reason}</styled.span>
+            ) : null}
           </styled.li>
         ))}
       </styled.ol>
@@ -318,6 +328,19 @@ function Fills({ intent }: { intent: SimulationIntent }) {
           {formatDecimal(intent.quantity, 6)}
         </styled.span>
       </styled.span>
+      {intent.fill ? (
+        <>
+          <styled.span textStyle="xs" color="muted.foreground">
+            Prix simulé <Amount value={intent.fill.price} decimals={4} />
+          </styled.span>
+          <styled.span textStyle="xs" color="muted.foreground">
+            Frais <Amount value={intent.fill.feesEur} decimals={2} />
+          </styled.span>
+          <styled.time dateTime={intent.fill.filledAt} textStyle="xs" color="muted.foreground">
+            {formatDecisionDateTime(intent.fill.filledAt)}
+          </styled.time>
+        </>
+      ) : null}
       {intent.reconciled ? (
         <Status tone="positive" label="Rapproché" />
       ) : (
@@ -413,6 +436,7 @@ function IntentCard({
 }) {
   const titleId = useId()
   const state = INTENT_STATE_VIEW[intent.state]
+  const blocking = intent.checks.filter(check => !check.passed).length
   return (
     <article className={card} aria-labelledby={titleId}>
       <styled.div
@@ -464,6 +488,22 @@ function IntentCard({
       </dl>
 
       <Fills intent={intent} />
+      {intent.state === 'APPROVED' && intent.approvalExpiresAt ? (
+        <styled.p mt="3" textStyle="xs" color="muted.foreground">
+          Approuvé jusqu’au {formatDecisionDateTime(intent.approvalExpiresAt)}
+        </styled.p>
+      ) : null}
+      {intent.checks.length > 0 ? (
+        <styled.details mt="3">
+          <summary className={disclosureSummary}>
+            {blocking === 0
+              ? 'Contrôles avant ordre validés'
+              : `Contrôles avant ordre : ${blocking} bloquant${blocking > 1 ? 's' : ''}`}
+            <ChevronDownPixelIcon size={13} aria-hidden="true" />
+          </summary>
+          <PreTradeChecks checks={intent.checks} />
+        </styled.details>
+      ) : null}
       <AuditTrail events={intent.events} />
 
       {canAct && intent.state === 'AWAITING_APPROVAL' ? (
