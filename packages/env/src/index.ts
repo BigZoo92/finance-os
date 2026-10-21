@@ -843,6 +843,14 @@ export const getApiEnv = () => {
       .string()
       .optional()
       .transform(value => (value === undefined ? false : toBooleanEnv(value))),
+    // Meta decision engine over the Wealth Core in each decision cycle (registered market
+    // forecasts, scenario comparison with doing nothing, shadow decisions). On by default; it
+    // only acts when market data and forecasts exist and falls back to the core on any error.
+    // `false` is the rollback switch: the core decides alone.
+    DECISION_META_ENGINE_ENABLED: z
+      .string()
+      .optional()
+      .transform(value => (value === undefined ? true : toBooleanEnv(value))),
     // Serving graph (Neo4j HTTP API, rebuildable projection of the assertion journal): read-only
     // questions of the explorer. Credentials are NEO4J_USERNAME / NEO4J_PASSWORD.
     GRAPH_PROJECTION_ENABLED: z

@@ -63,6 +63,8 @@ export const recommendationSchema = z.object({
   instrument: z
     .object({ id: z.string(), name: z.string(), isin: z.string().nullable() })
     .nullable(),
+  /** Asset class of a contribution (a vehicle may still have to be chosen). */
+  assetClass: z.string().optional(),
   amountEur: z.number().nullable(),
   sizing: z
     .object({ fromWeight: z.number(), toWeight: z.number(), bandEdge: z.number() })

@@ -90,6 +90,10 @@ export const createDemoGraphJournal = () => {
           ? null
           : String(input.confidence),
       reviewBy: input.reviewBy ?? null,
+      availableAt: input.availableAt ?? null,
+      extractorVersion: input.extractorVersion ?? null,
+      confidenceMethod: input.confidenceMethod ?? null,
+      evidenceId: input.evidenceId ?? null,
       supersedesId: latest?.id ?? null,
       // One millisecond apart, in statement order, like successive inserts.
       recordedAt: new Date(recordedAt.getTime() + rows.length),

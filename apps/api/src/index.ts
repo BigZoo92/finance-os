@@ -432,6 +432,7 @@ const registerAppRoutes = (app: Elysia) => {
           ...(env.NEO4J_PASSWORD ? { password: env.NEO4J_PASSWORD } : {}),
         },
         legacyAdvisorRecommendationsEnabled: env.LEGACY_ADVISOR_RECOMMENDATIONS_ENABLED,
+        decisionMetaEngineEnabled: env.DECISION_META_ENGINE_ENABLED,
       })
     )
     .use(
