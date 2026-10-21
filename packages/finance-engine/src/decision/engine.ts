@@ -497,6 +497,7 @@ const planContributions = (ctx: Context, investableEur: number) => {
         instrument: instrument
           ? { id: instrument.instrumentId, name: instrument.name, isin: instrument.isin }
           : null,
+        assetClass: allocation.assetClass,
         amountEur: amount,
         sizing: {
           fromWeight: round2(weightBefore * 1e4) / 1e4,

@@ -24,7 +24,11 @@ const cashAccount = (horizons: number, rate = 0.3, lossOffset = true): CubeAccou
 })
 
 /** Two risky instruments, two accounts, two horizons, generated with a copula. */
-const riskyInput = (overrides: Partial<ScenarioCubeInput> = {}, seed = 11, scenarioCount = 4000): ScenarioCubeInput => {
+const riskyInput = (
+  overrides: Partial<ScenarioCubeInput> = {},
+  seed = 11,
+  scenarioCount = 4000
+): ScenarioCubeInput => {
   const scenarios = generateScenarios({
     marginals: [
       [lognormal(0.03, 0.15), lognormal(0.06, 0.22)],
@@ -80,7 +84,12 @@ const METRICS = [
   'deltaCeStdErrEur',
 ] as const
 
-const expectBitIdenticalRows = (left: ScenarioCubeResult, leftIndex: number, right: ScenarioCubeResult, rightIndex: number) => {
+const expectBitIdenticalRows = (
+  left: ScenarioCubeResult,
+  leftIndex: number,
+  right: ScenarioCubeResult,
+  rightIndex: number
+) => {
   for (let h = 0; h < left.horizonCount; h += 1) {
     for (const metric of METRICS) {
       const a = left[metric][leftIndex * left.horizonCount + h] as number
@@ -153,7 +162,10 @@ describe('scenario cube', () => {
       baselineIndex: 0,
     })
     // Terminal 150 + 50 = 200; gains +50 and −50.
-    expect(cubeRow(evaluateScenarioCube(make(false)), 0, 0).meanWealthEur).toBeCloseTo(200 - 0.25 * 50, 12)
+    expect(cubeRow(evaluateScenarioCube(make(false)), 0, 0).meanWealthEur).toBeCloseTo(
+      200 - 0.25 * 50,
+      12
+    )
     expect(cubeRow(evaluateScenarioCube(make(true)), 0, 0).meanWealthEur).toBeCloseTo(200, 12)
   })
 
@@ -165,7 +177,12 @@ describe('scenario cube', () => {
       returns: Float64Array.from([-0.4]),
       accounts: [{ liquidationTaxRate: 0.3, cashYield: [0], lossOffset: true }],
       candidates: [
-        { label: 'LOSS', positions: [{ account: 0, instrument: 0, valueEur: 100, costBasisEur: 100 }], cashEur: [0], immediateCostEur: 0 },
+        {
+          label: 'LOSS',
+          positions: [{ account: 0, instrument: 0, valueEur: 100, costBasisEur: 100 }],
+          cashEur: [0],
+          immediateCostEur: 0,
+        },
       ],
       utility: { relativeRiskAversion: 1, initialWealthEur: 100 },
       baselineIndex: 0,
@@ -186,7 +203,10 @@ describe('scenario cube', () => {
         expect(row.cvar95Eur).toBeLessThan(0)
         expect(row.probBelowInitial).toBeGreaterThan(0)
         expect(row.ceStdErrEur).toBeGreaterThan(0)
-        expect(row.deltaCeEur).toBeCloseTo(row.certaintyEquivalentEur - cash.certaintyEquivalentEur, 9)
+        expect(row.deltaCeEur).toBeCloseTo(
+          row.certaintyEquivalentEur - cash.certaintyEquivalentEur,
+          9
+        )
       }
     }
     expect(result.probBelowGoal).toBeNull()
@@ -194,7 +214,13 @@ describe('scenario cube', () => {
 
   it('lowers the certainty equivalent as risk aversion grows; γ = 0 is the mean', () => {
     const ce = (gamma: number) =>
-      cubeRow(evaluateScenarioCube(riskyInput({ utility: { relativeRiskAversion: gamma, initialWealthEur: 10_000 } })), 2, 1)
+      cubeRow(
+        evaluateScenarioCube(
+          riskyInput({ utility: { relativeRiskAversion: gamma, initialWealthEur: 10_000 } })
+        ),
+        2,
+        1
+      )
     const neutral = ce(0)
     expect(neutral.certaintyEquivalentEur).toBeCloseTo(neutral.meanWealthEur, 6)
     let previous = neutral.certaintyEquivalentEur
@@ -208,8 +234,14 @@ describe('scenario cube', () => {
   it('converges to log utility as γ → 1 (no cancellation in the power branch)', () => {
     const input = riskyInput()
     const ceAt = (gamma: number) =>
-      cubeRow(evaluateScenarioCube({ ...input, utility: { relativeRiskAversion: gamma, initialWealthEur: 10_000 } }), 2, 1)
-        .certaintyEquivalentEur
+      cubeRow(
+        evaluateScenarioCube({
+          ...input,
+          utility: { relativeRiskAversion: gamma, initialWealthEur: 10_000 },
+        }),
+        2,
+        1
+      ).certaintyEquivalentEur
     const log = ceAt(1)
     // dCE/dγ ≈ −CE·Var(ln x)/2 with Var(ln x) ≈ 0.15 here, so |ΔCE|/CE stays below 0.1·|1 − γ|.
     for (const gamma of [1 - 1e-12, 1 + 1e-12, 1 - 1e-9, 1 + 1e-9, 1 - 1e-6, 1 + 1e-6]) {
@@ -228,7 +260,14 @@ describe('scenario cube', () => {
       scenarioCount: sample.length,
       returns: Float64Array.from(sample),
       accounts: [{ liquidationTaxRate: 0, cashYield: [0], lossOffset: true }],
-      candidates: [{ label: 'X', positions: [{ account: 0, instrument: 0, valueEur: 1000, costBasisEur: 1000 }], cashEur: [0], immediateCostEur: 0 }],
+      candidates: [
+        {
+          label: 'X',
+          positions: [{ account: 0, instrument: 0, valueEur: 1000, costBasisEur: 1000 }],
+          cashEur: [0],
+          immediateCostEur: 0,
+        },
+      ],
       utility: { relativeRiskAversion: gamma, initialWealthEur: 1000 },
       baselineIndex: 0,
     })
@@ -236,18 +275,36 @@ describe('scenario cube', () => {
     const mean = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length
     const naiveLog = 1000 * Math.exp(mean(ratios.map(Math.log)))
     const naiveHarmonic = 1000 / mean(ratios.map(x => 1 / x))
-    const naivePower = (gamma: number) => 1000 * mean(ratios.map(x => x ** (1 - gamma))) ** (1 / (1 - gamma))
-    expect(cubeRow(evaluateScenarioCube(input(1)), 0, 0).certaintyEquivalentEur).toBeCloseTo(naiveLog, 9)
-    expect(cubeRow(evaluateScenarioCube(input(2)), 0, 0).certaintyEquivalentEur).toBeCloseTo(naiveHarmonic, 9)
-    expect(cubeRow(evaluateScenarioCube(input(0.5)), 0, 0).certaintyEquivalentEur).toBeCloseTo(naivePower(0.5), 9)
-    expect(cubeRow(evaluateScenarioCube(input(7)), 0, 0).certaintyEquivalentEur).toBeCloseTo(naivePower(7), 9)
+    const naivePower = (gamma: number) =>
+      1000 * mean(ratios.map(x => x ** (1 - gamma))) ** (1 / (1 - gamma))
+    expect(cubeRow(evaluateScenarioCube(input(1)), 0, 0).certaintyEquivalentEur).toBeCloseTo(
+      naiveLog,
+      9
+    )
+    expect(cubeRow(evaluateScenarioCube(input(2)), 0, 0).certaintyEquivalentEur).toBeCloseTo(
+      naiveHarmonic,
+      9
+    )
+    expect(cubeRow(evaluateScenarioCube(input(0.5)), 0, 0).certaintyEquivalentEur).toBeCloseTo(
+      naivePower(0.5),
+      9
+    )
+    expect(cubeRow(evaluateScenarioCube(input(7)), 0, 0).certaintyEquivalentEur).toBeCloseTo(
+      naivePower(7),
+      9
+    )
     // tailCount = max(1, ⌊8/20⌋) = 1: the worst outcome.
     expect(cubeRow(evaluateScenarioCube(input(1)), 0, 0).cvar95Eur).toBeCloseTo(-270, 9)
   })
 
   it('clamps ruinous wealth to the floor, flags it, and stays finite', () => {
     const base = riskyInput()
-    const ruined: CubeCandidate = { label: 'RUIN', positions: [], cashEur: [100, 0], immediateCostEur: 5_000 }
+    const ruined: CubeCandidate = {
+      label: 'RUIN',
+      positions: [],
+      cashEur: [100, 0],
+      immediateCostEur: 5_000,
+    }
     const result = evaluateScenarioCube({ ...base, candidates: [...base.candidates, ruined] })
     for (let h = 0; h < 2; h += 1) {
       const row = cubeRow(result, 3, h)
@@ -264,11 +321,17 @@ describe('scenario cube', () => {
     const first = evaluateScenarioCube(input)
     const second = evaluateScenarioCube(input)
     for (const metric of METRICS) {
-      expect(Buffer.from(first[metric].buffer).equals(Buffer.from(second[metric].buffer))).toBe(true)
+      expect(Buffer.from(first[metric].buffer).equals(Buffer.from(second[metric].buffer))).toBe(
+        true
+      )
     }
     const permuted = evaluateScenarioCube({
       ...input,
-      candidates: [input.candidates[2], input.candidates[0], input.candidates[1]] as CubeCandidate[],
+      candidates: [
+        input.candidates[2],
+        input.candidates[0],
+        input.candidates[1],
+      ] as CubeCandidate[],
       baselineIndex: 1,
     })
     expectBitIdenticalRows(first, 0, permuted, 1)
@@ -290,7 +353,9 @@ describe('scenario cube', () => {
 
   it('computes goal shortfall probabilities per horizon', () => {
     const result = evaluateScenarioCube(
-      riskyInput({ utility: { relativeRiskAversion: 3, initialWealthEur: 10_000, goalThresholdEur: [1, 1e9] } })
+      riskyInput({
+        utility: { relativeRiskAversion: 3, initialWealthEur: 10_000, goalThresholdEur: [1, 1e9] },
+      })
     )
     expect(cubeRow(result, 2, 0).probBelowGoal).toBe(0)
     expect(cubeRow(result, 2, 1).probBelowGoal).toBe(1)
@@ -311,7 +376,9 @@ describe('scenario cube', () => {
     }
     const spread = (values: number[]) => {
       const mean = values.reduce((sum, value) => sum + value, 0) / values.length
-      return Math.sqrt(values.reduce((sum, value) => sum + (value - mean) ** 2, 0) / (values.length - 1))
+      return Math.sqrt(
+        values.reduce((sum, value) => sum + (value - mean) ** 2, 0) / (values.length - 1)
+      )
     }
     // 40 replications: the sample stdev is within ±35 % of the truth with high probability.
     expect(spread(ce) / reportedCe).toBeGreaterThan(0.65)
@@ -327,19 +394,27 @@ describe('scenario cube', () => {
     for (let h = 0; h < 2; h += 1) {
       const row = cubeRow(result, 1, h)
       const years = h === 0 ? 1 : 3
-      expect(row.ceAnnualizedReturn).toBeCloseTo((row.certaintyEquivalentEur / 10_000) ** (1 / years) - 1, 12)
+      expect(row.ceAnnualizedReturn).toBeCloseTo(
+        (row.certaintyEquivalentEur / 10_000) ** (1 / years) - 1,
+        12
+      )
     }
   })
 
   it('rejects malformed inputs', () => {
     const input = riskyInput()
-    expect(() => evaluateScenarioCube({ ...input, returns: input.returns.subarray(1) })).toThrow(RangeError)
+    expect(() => evaluateScenarioCube({ ...input, returns: input.returns.subarray(1) })).toThrow(
+      RangeError
+    )
     const negative = Float64Array.from(input.returns)
     negative[3] = -1.5
     expect(() => evaluateScenarioCube({ ...input, returns: negative })).toThrow(RangeError)
     expect(() => evaluateScenarioCube({ ...input, baselineIndex: 3 })).toThrow(RangeError)
     expect(() =>
-      evaluateScenarioCube({ ...input, utility: { relativeRiskAversion: -1, initialWealthEur: 10_000 } })
+      evaluateScenarioCube({
+        ...input,
+        utility: { relativeRiskAversion: -1, initialWealthEur: 10_000 },
+      })
     ).toThrow(RangeError)
     expect(() =>
       evaluateScenarioCube({ ...input, utility: { relativeRiskAversion: 2, initialWealthEur: 0 } })
@@ -347,7 +422,14 @@ describe('scenario cube', () => {
     expect(() =>
       evaluateScenarioCube({
         ...input,
-        candidates: [{ label: 'BAD', positions: [{ account: 2, instrument: 0, valueEur: 1, costBasisEur: 1 }], cashEur: [0, 0], immediateCostEur: 0 }],
+        candidates: [
+          {
+            label: 'BAD',
+            positions: [{ account: 2, instrument: 0, valueEur: 1, costBasisEur: 1 }],
+            cashEur: [0, 0],
+            immediateCostEur: 0,
+          },
+        ],
         baselineIndex: 0,
       })
     ).toThrow(RangeError)

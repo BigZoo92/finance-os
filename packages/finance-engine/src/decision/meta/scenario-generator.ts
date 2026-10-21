@@ -1,5 +1,5 @@
-import { createPrng } from '../../evaluation/prng'
 import { normalCdf } from '../../evaluation/normal'
+import { createPrng } from '../../evaluation/prng'
 import { quantileAt } from '../../forecast/market/distribution'
 import type { ReturnDistribution } from '../../forecast/market/types'
 
@@ -88,7 +88,11 @@ export const correlationCholesky = (
       throw new RangeError('the correlation matrix must have a unit diagonal.')
     }
     for (let column = 0; column < row; column += 1) {
-      if (Math.abs((matrix[row * size + column] as number) - (matrix[column * size + row] as number)) > SYMMETRY_TOLERANCE) {
+      if (
+        Math.abs(
+          (matrix[row * size + column] as number) - (matrix[column * size + row] as number)
+        ) > SYMMETRY_TOLERANCE
+      ) {
         throw new RangeError('the correlation matrix must be symmetric.')
       }
     }
@@ -118,7 +122,8 @@ export const generateScenarios = (input: ScenarioGeneratorInput): GeneratedScena
   const horizonCount = (marginals[0] as ReadonlyArray<MarginalQuantiles>).length
   if (horizonCount === 0) throw new RangeError('at least one horizon is required.')
   for (const perHorizon of marginals) {
-    if (perHorizon.length !== horizonCount) throw new RangeError('every instrument needs one marginal per horizon.')
+    if (perHorizon.length !== horizonCount)
+      throw new RangeError('every instrument needs one marginal per horizon.')
   }
   if (!(Number.isSafeInteger(scenarioCount) && scenarioCount >= 1)) {
     throw new RangeError('scenarioCount must be a positive integer.')
@@ -135,7 +140,8 @@ export const generateScenarios = (input: ScenarioGeneratorInput): GeneratedScena
     for (let i = 0; i < instrumentCount; i += 1) shocks[i] = prng.normal()
     for (let i = 0; i < instrumentCount; i += 1) {
       let z = 0
-      for (let k = 0; k <= i; k += 1) z += (lower[i * instrumentCount + k] as number) * (shocks[k] as number)
+      for (let k = 0; k <= i; k += 1)
+        z += (lower[i * instrumentCount + k] as number) * (shocks[k] as number)
       uniforms[i] = normalCdf(z)
     }
     for (let h = 0; h < horizonCount; h += 1) {

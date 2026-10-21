@@ -208,6 +208,8 @@ export type Recommendation = {
   accountId: string | null
   wrapper: Wrapper | null
   instrument: { id: string; name: string; isin: string | null } | null
+  /** Asset class of a contribution, so a vehicle can be chosen when no line exists yet. */
+  assetClass?: AssetClass
   amountEur: number | null
   sizing: { fromWeight: number; toWeight: number; bandEdge: number } | null
   timing: {

@@ -2,7 +2,11 @@ import { describe, expect, it } from 'bun:test'
 import { normalQuantile } from '../../evaluation/normal'
 import { quantileAt } from '../../forecast/market/distribution'
 import { RETURN_QUANTILE_LEVELS } from '../../forecast/market/types'
-import { correlationCholesky, generateScenarios, type MarginalQuantiles } from './scenario-generator'
+import {
+  correlationCholesky,
+  generateScenarios,
+  type MarginalQuantiles,
+} from './scenario-generator'
 
 const lognormal = (mu: number, sigma: number): MarginalQuantiles => ({
   levels: [...RETURN_QUANTILE_LEVELS],
@@ -12,16 +16,29 @@ const lognormal = (mu: number, sigma: number): MarginalQuantiles => ({
 /** A skewed marginal (crypto-like) defined directly on the quantile grid. */
 const skewed: MarginalQuantiles = {
   levels: [...RETURN_QUANTILE_LEVELS],
-  quantiles: RETURN_QUANTILE_LEVELS.map(p => 0.9 * (Math.exp(0.6 * normalQuantile(p)) - 1) + 0.05 * p),
+  quantiles: RETURN_QUANTILE_LEVELS.map(
+    p => 0.9 * (Math.exp(0.6 * normalQuantile(p)) - 1) + 0.05 * p
+  ),
 }
 
-const column = (returns: Float64Array, horizons: number, instruments: number, h: number, i: number) => {
+const column = (
+  returns: Float64Array,
+  horizons: number,
+  instruments: number,
+  h: number,
+  i: number
+) => {
   const count = returns.length / (horizons * instruments)
-  return Float64Array.from({ length: count }, (_, s) => returns[(s * horizons + h) * instruments + i] as number)
+  return Float64Array.from(
+    { length: count },
+    (_, s) => returns[(s * horizons + h) * instruments + i] as number
+  )
 }
 
 const ranks = (values: Float64Array) => {
-  const order = Array.from(values.keys()).sort((a, b) => (values[a] as number) - (values[b] as number))
+  const order = Array.from(values.keys()).sort(
+    (a, b) => (values[a] as number) - (values[b] as number)
+  )
   const result = new Float64Array(values.length)
   order.forEach((index, rank) => {
     result[index] = rank
@@ -71,7 +88,10 @@ describe('scenario generator (Gaussian copula)', () => {
       for (let h = 0; h < 2; h += 1) {
         const draws = column(generated.returns, 2, 3, h, i)
         for (const p of [0.01, 0.05, 0.25, 0.5, 0.75, 0.95, 0.99]) {
-          const threshold = quantileAt((marginals[i] as MarginalQuantiles[])[h] as MarginalQuantiles, p)
+          const threshold = quantileAt(
+            (marginals[i] as MarginalQuantiles[])[h] as MarginalQuantiles,
+            p
+          )
           let below = 0
           for (const value of draws) if (value <= threshold) below += 1
           const tolerance = 4.5 * Math.sqrt((p * (1 - p)) / scenarioCount)
@@ -108,9 +128,11 @@ describe('scenario generator (Gaussian copula)', () => {
     expect(Buffer.from(again.returns.buffer).equals(Buffer.from(same.returns.buffer))).toBe(true)
     expect(Buffer.from(again.returns.buffer).equals(Buffer.from(other.returns.buffer))).toBe(false)
     // A longer run extends the same stream: the first scenarios are unchanged.
-    expect(Buffer.from(again.returns.buffer).equals(Buffer.from(generated.returns.buffer, 0, again.returns.byteLength))).toBe(
-      true
-    )
+    expect(
+      Buffer.from(again.returns.buffer).equals(
+        Buffer.from(generated.returns.buffer, 0, again.returns.byteLength)
+      )
+    ).toBe(true)
   })
 
   it('needs no repair for a positive-definite matrix', () => {
@@ -120,7 +142,8 @@ describe('scenario generator (Gaussian copula)', () => {
     for (let r = 0; r < 3; r += 1) {
       for (let c = 0; c < 3; c += 1) {
         let value = 0
-        for (let k = 0; k < 3; k += 1) value += (lower[r * 3 + k] as number) * (lower[c * 3 + k] as number)
+        for (let k = 0; k < 3; k += 1)
+          value += (lower[r * 3 + k] as number) * (lower[c * 3 + k] as number)
         expect(value).toBeCloseTo((correlation[r] as number[])[c] as number, 12)
       }
     }
@@ -135,7 +158,12 @@ describe('scenario generator (Gaussian copula)', () => {
     const { appliedJitter } = correlationCholesky(indefinite)
     expect(appliedJitter).toBeGreaterThan(0)
     expect(appliedJitter).toBeLessThanOrEqual(10)
-    const repaired = generateScenarios({ marginals, correlation: indefinite, scenarioCount: 200, seed: 1 })
+    const repaired = generateScenarios({
+      marginals,
+      correlation: indefinite,
+      scenarioCount: 200,
+      seed: 1,
+    })
     expect(repaired.appliedJitter).toBe(appliedJitter)
     for (const value of repaired.returns) expect(Number.isFinite(value)).toBe(true)
     // A merely semi-definite matrix (perfect correlation) gets the tiniest jitter.
@@ -148,7 +176,9 @@ describe('scenario generator (Gaussian copula)', () => {
   })
 
   it('rejects malformed inputs', () => {
-    expect(() => generateScenarios({ marginals, correlation: [[1]], scenarioCount: 10, seed: 1 })).toThrow(RangeError)
+    expect(() =>
+      generateScenarios({ marginals, correlation: [[1]], scenarioCount: 10, seed: 1 })
+    ).toThrow(RangeError)
     expect(() =>
       generateScenarios({
         marginals,
@@ -161,9 +191,19 @@ describe('scenario generator (Gaussian copula)', () => {
         seed: 1,
       })
     ).toThrow(RangeError)
-    expect(() => generateScenarios({ marginals, correlation, scenarioCount: 0, seed: 1 })).toThrow(RangeError)
-    expect(() => generateScenarios({ marginals: [[lognormal(0, 0.1)], []], correlation: [[1, 0], [0, 1]], scenarioCount: 1, seed: 1 })).toThrow(
+    expect(() => generateScenarios({ marginals, correlation, scenarioCount: 0, seed: 1 })).toThrow(
       RangeError
     )
+    expect(() =>
+      generateScenarios({
+        marginals: [[lognormal(0, 0.1)], []],
+        correlation: [
+          [1, 0],
+          [0, 1],
+        ],
+        scenarioCount: 1,
+        seed: 1,
+      })
+    ).toThrow(RangeError)
   })
 })

@@ -109,11 +109,17 @@ const expm1OverT = (t: number) =>
 /** (t·eᵗ − expm1(t))/t² = d/dt[expm1(t)/t], series near 0. */
 const expm1OverTDerivative = (t: number) =>
   Math.abs(t) < 1e-2
-    ? 0.5 + t / 3 + (t * t) / 8 + (t * t * t) / 30 + (t * t * t * t) / 144 + (t * t * t * t * t) / 840
+    ? 0.5 +
+      t / 3 +
+      (t * t) / 8 +
+      (t * t * t) / 30 +
+      (t * t * t * t) / 144 +
+      (t * t * t * t * t) / 840
     : (t * Math.exp(t) - Math.expm1(t)) / (t * t)
 
 /** log1p(s)/s, series near 0. */
-const log1pOverS = (s: number) => (Math.abs(s) < 1e-5 ? 1 - s / 2 + (s * s) / 3 - (s * s * s) / 4 : Math.log1p(s) / s)
+const log1pOverS = (s: number) =>
+  Math.abs(s) < 1e-5 ? 1 - s / 2 + (s * s) / 3 - (s * s * s) / 4 : Math.log1p(s) / s
 
 export type CertaintyEquivalentGradient = {
   /** CE as a ratio of W0. */
@@ -173,8 +179,14 @@ export const kinkedCrraCertaintyEquivalent = (
   }
 }
 
-const vectorOf = (parameters: UtilityParameters): Vector => [parameters.relativeRiskAversion, parameters.lossAversion]
-const parametersOf = (vector: Vector): UtilityParameters => ({ relativeRiskAversion: vector[0], lossAversion: vector[1] })
+const vectorOf = (parameters: UtilityParameters): Vector => [
+  parameters.relativeRiskAversion,
+  parameters.lossAversion,
+]
+const parametersOf = (vector: Vector): UtilityParameters => ({
+  relativeRiskAversion: vector[0],
+  lossAversion: vector[1],
+})
 
 type Problem = {
   readonly choices: readonly RevealedChoice[]
@@ -199,7 +211,9 @@ const objective = (problem: Problem, theta: Vector) => {
   // Symmetric 2 × 2 metric [[m00, m01], [m01, m11]].
   const metric = [0, 0, 0]
   for (const choice of problem.choices) {
-    const evaluated = choice.options.map(option => kinkedCrraCertaintyEquivalent(option, parameters))
+    const evaluated = choice.options.map(option =>
+      kinkedCrraCertaintyEquivalent(option, parameters)
+    )
     const utilities = evaluated.map(option => problem.sharpness * option.ce)
     const maximum = Math.max(...utilities)
     let partition = 0
@@ -242,16 +256,26 @@ const objective = (problem: Problem, theta: Vector) => {
 }
 
 /** Solves the 2 × 2 symmetric positive-definite system metric · d = gradient. */
-const metricSolve = (metric: readonly [number, number, number], gradient: Vector): Vector | null => {
+const metricSolve = (
+  metric: readonly [number, number, number],
+  gradient: Vector
+): Vector | null => {
   const [a, b, c] = metric
   const determinant = a * c - b * b
   if (!(determinant > 0 && a > 0)) return null
-  return [(c * gradient[0] - b * gradient[1]) / determinant, (a * gradient[1] - b * gradient[0]) / determinant]
+  return [
+    (c * gradient[0] - b * gradient[1]) / determinant,
+    (a * gradient[1] - b * gradient[0]) / determinant,
+  ]
 }
 
 const project = (problem: Problem, theta: Vector): Vector => [
-  problem.learn[0] ? Math.min(problem.upper[0], Math.max(problem.lower[0], theta[0])) : problem.prior[0],
-  problem.learn[1] ? Math.min(problem.upper[1], Math.max(problem.lower[1], theta[1])) : problem.prior[1],
+  problem.learn[0]
+    ? Math.min(problem.upper[0], Math.max(problem.lower[0], theta[0]))
+    : problem.prior[0],
+  problem.learn[1]
+    ? Math.min(problem.upper[1], Math.max(problem.lower[1], theta[1]))
+    : problem.prior[1],
 ]
 
 const validateInput = (input: PreferenceLearningInput) => {
@@ -264,19 +288,29 @@ const validateInput = (input: PreferenceLearningInput) => {
     const [low, high] = bounds[key]
     const [outerLow, outerHigh] = OUTER_BOUNDS[key]
     if (!(low >= outerLow && high <= outerHigh && low < high)) {
-      throw new RangeError(`bounds.${key} must satisfy ${String(outerLow)} ≤ low < high ≤ ${String(outerHigh)}.`)
+      throw new RangeError(
+        `bounds.${key} must satisfy ${String(outerLow)} ≤ low < high ≤ ${String(outerHigh)}.`
+      )
     }
     const declared = input.declared[key]
-    if (!(declared >= low && declared <= high)) throw new RangeError(`declared.${key} lies outside its bounds.`)
+    if (!(declared >= low && declared <= high))
+      throw new RangeError(`declared.${key} lies outside its bounds.`)
     const scale = input.priorScale[key]
-    if (!(scale > 0 && scale < Number.POSITIVE_INFINITY)) throw new RangeError(`priorScale.${key} must be positive.`)
+    if (!(scale > 0 && scale < Number.POSITIVE_INFINITY))
+      throw new RangeError(`priorScale.${key} must be positive.`)
   }
   if (!(input.choiceSharpness > 0 && input.choiceSharpness < Number.POSITIVE_INFINITY)) {
     throw new RangeError('choiceSharpness must be positive and finite.')
   }
   for (const choice of input.choices) {
     if (choice.options.length < 2) throw new RangeError('a choice needs at least two options.')
-    if (!(Number.isInteger(choice.chosen) && choice.chosen >= 0 && choice.chosen < choice.options.length)) {
+    if (
+      !(
+        Number.isInteger(choice.chosen) &&
+        choice.chosen >= 0 &&
+        choice.chosen < choice.options.length
+      )
+    ) {
       throw new RangeError('chosen must index one of the options.')
     }
   }
@@ -294,7 +328,10 @@ const problemOf = (input: PreferenceLearningInput, bounds: UtilityBounds): Probl
 })
 
 /** Laplace approximation: posterior standard deviations from the inverse BHHH metric (0 when frozen). */
-const laplaceStdErr = (problem: Problem, metric: readonly [number, number, number]): UtilityParameters => {
+const laplaceStdErr = (
+  problem: Problem,
+  metric: readonly [number, number, number]
+): UtilityParameters => {
   const [a, b, c] = metric
   const determinant = a * c - b * b
   const valid = determinant > 0
@@ -305,15 +342,23 @@ const laplaceStdErr = (problem: Problem, metric: readonly [number, number, numbe
 }
 
 /** Log-posterior and its analytic gradient at `parameters` (exposed for gradient checks and audit). */
-export const preferenceLogPosterior = (input: PreferenceLearningInput, parameters: UtilityParameters) => {
+export const preferenceLogPosterior = (
+  input: PreferenceLearningInput,
+  parameters: UtilityParameters
+) => {
   const bounds = validateInput(input)
   assertUtilityOnly(parameters, 'parameters', true)
-  const { logLikelihood, logPosterior, gradient } = objective(problemOf(input, bounds), vectorOf(parameters))
+  const { logLikelihood, logPosterior, gradient } = objective(
+    problemOf(input, bounds),
+    vectorOf(parameters)
+  )
   return { logLikelihood, logPosterior, gradient: parametersOf(gradient) }
 }
 
 /** MAP estimate of the owner's utility parameters from revealed choices. */
-export const estimateUtilityParameters = (input: PreferenceLearningInput): PreferenceLearningResult => {
+export const estimateUtilityParameters = (
+  input: PreferenceLearningInput
+): PreferenceLearningResult => {
   const bounds = validateInput(input)
   const problem = problemOf(input, bounds)
   const minChoices = input.minChoices ?? DEFAULT_MIN_CHOICES
@@ -323,8 +368,10 @@ export const estimateUtilityParameters = (input: PreferenceLearningInput): Prefe
     problem.priorScale[1] ** 2 * gradient[1],
   ]
   const atBound = (theta: Vector) => ({
-    relativeRiskAversion: problem.learn[0] && (theta[0] === problem.lower[0] || theta[0] === problem.upper[0]),
-    lossAversion: problem.learn[1] && (theta[1] === problem.lower[1] || theta[1] === problem.upper[1]),
+    relativeRiskAversion:
+      problem.learn[0] && (theta[0] === problem.lower[0] || theta[0] === problem.upper[0]),
+    lossAversion:
+      problem.learn[1] && (theta[1] === problem.lower[1] || theta[1] === problem.upper[1]),
   })
   const stepNorm = (theta: Vector, gradient: Vector) => {
     const direction = scaled(gradient)
@@ -357,14 +404,24 @@ export const estimateUtilityParameters = (input: PreferenceLearningInput): Prefe
   let iterations = 0
   let converged = false
   const trial = (direction: Vector, length: number) => {
-    const candidate = project(problem, [theta[0] + length * direction[0], theta[1] + length * direction[1]])
+    const candidate = project(problem, [
+      theta[0] + length * direction[0],
+      theta[1] + length * direction[1],
+    ])
     const move: Vector = [candidate[0] - theta[0], candidate[1] - theta[1]]
-    return { candidate, moveNorm: Math.hypot(move[0], move[1]), ascent: current.gradient[0] * move[0] + current.gradient[1] * move[1] }
+    return {
+      candidate,
+      moveNorm: Math.hypot(move[0], move[1]),
+      ascent: current.gradient[0] * move[0] + current.gradient[1] * move[1],
+    }
   }
   while (iterations < maxIterations && !converged) {
     iterations += 1
     // Ascent along the BHHH metric; if a bound turns it into a non-ascent move, use the prior-scaled gradient.
-    let attempt = trial(metricSolve(current.metric, current.gradient) ?? scaled(current.gradient), step)
+    let attempt = trial(
+      metricSolve(current.metric, current.gradient) ?? scaled(current.gradient),
+      step
+    )
     if (!(attempt.ascent > 0)) attempt = trial(scaled(current.gradient), step)
     if (attempt.moveNorm < 1e-12 || !(attempt.ascent > 0)) {
       converged = true
@@ -377,7 +434,8 @@ export const estimateUtilityParameters = (input: PreferenceLearningInput): Prefe
       theta = attempt.candidate
       current = next
       step = Math.min(step * 2, 1)
-      converged = fullStep && (attempt.moveNorm < 1e-9 || gain < 1e-12 * (1 + Math.abs(current.logPosterior)))
+      converged =
+        fullStep && (attempt.moveNorm < 1e-9 || gain < 1e-12 * (1 + Math.abs(current.logPosterior)))
     } else {
       step /= 2
       if (step < 1e-14) converged = true

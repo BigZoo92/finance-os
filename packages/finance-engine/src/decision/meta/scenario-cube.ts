@@ -143,8 +143,19 @@ export type ScenarioCubeRow = {
 }
 
 /** Reads the metrics of candidate `candidate` at horizon `horizon`. */
-export const cubeRow = (result: ScenarioCubeResult, candidate: number, horizon: number): ScenarioCubeRow => {
-  if (!(candidate >= 0 && candidate < result.candidateCount && horizon >= 0 && horizon < result.horizonCount)) {
+export const cubeRow = (
+  result: ScenarioCubeResult,
+  candidate: number,
+  horizon: number
+): ScenarioCubeRow => {
+  if (
+    !(
+      candidate >= 0 &&
+      candidate < result.candidateCount &&
+      horizon >= 0 &&
+      horizon < result.horizonCount
+    )
+  ) {
     throw new RangeError(`no cube row (${String(candidate)}, ${String(horizon)}).`)
   }
   const index = candidate * result.horizonCount + horizon
@@ -166,7 +177,8 @@ export const cubeRow = (result: ScenarioCubeResult, candidate: number, horizon: 
 }
 
 const isCount = (value: number, minimum: number) => Number.isSafeInteger(value) && value >= minimum
-const isIndex = (value: number, size: number) => Number.isInteger(value) && value >= 0 && value < size
+const isIndex = (value: number, size: number) =>
+  Number.isInteger(value) && value >= 0 && value < size
 
 const fail = (message: string): never => {
   throw new RangeError(message)
@@ -179,10 +191,13 @@ const validate = (input: ScenarioCubeInput) => {
   if (horizons.length === 0) fail('at least one horizon is required.')
   const h = horizons.length
   for (const horizon of horizons) {
-    if (!(Number.isFinite(horizon.years) && horizon.years > 0)) fail('horizon years must be finite and positive.')
+    if (!(Number.isFinite(horizon.years) && horizon.years > 0))
+      fail('horizon years must be finite and positive.')
   }
   if (input.returns.length !== s * h * n) {
-    fail(`returns must hold S·H·N = ${String(s * h * n)} values (received ${String(input.returns.length)}).`)
+    fail(
+      `returns must hold S·H·N = ${String(s * h * n)} values (received ${String(input.returns.length)}).`
+    )
   }
   for (const value of input.returns) {
     if (!(value >= -1 && value < Number.POSITIVE_INFINITY)) fail('returns must be finite and ≥ −1.')
@@ -194,21 +209,27 @@ const validate = (input: ScenarioCubeInput) => {
     if (account.cashYield.length !== h) fail('cashYield needs one value per horizon.')
     for (let index = 0; index < h; index += 1) {
       const value = account.cashYield[index] as number
-      if (!(value > -1 && value < Number.POSITIVE_INFINITY)) fail('cashYield must be finite and > −1.')
+      if (!(value > -1 && value < Number.POSITIVE_INFINITY))
+        fail('cashYield must be finite and > −1.')
     }
   }
   if (candidates.length === 0) fail('at least one candidate is required.')
   for (const candidate of candidates) {
-    if (candidate.cashEur.length !== accounts.length) fail(`${candidate.label}: cashEur needs one value per account.`)
+    if (candidate.cashEur.length !== accounts.length)
+      fail(`${candidate.label}: cashEur needs one value per account.`)
     for (let index = 0; index < accounts.length; index += 1) {
       const cash = candidate.cashEur[index] as number
-      if (!(cash >= 0 && cash < Number.POSITIVE_INFINITY)) fail(`${candidate.label}: cash must be finite and ≥ 0.`)
+      if (!(cash >= 0 && cash < Number.POSITIVE_INFINITY))
+        fail(`${candidate.label}: cash must be finite and ≥ 0.`)
     }
     const cost = candidate.immediateCostEur
-    if (!(cost >= 0 && cost < Number.POSITIVE_INFINITY)) fail(`${candidate.label}: immediateCostEur must be finite and ≥ 0.`)
+    if (!(cost >= 0 && cost < Number.POSITIVE_INFINITY))
+      fail(`${candidate.label}: immediateCostEur must be finite and ≥ 0.`)
     for (const position of candidate.positions) {
-      if (!isIndex(position.account, accounts.length)) fail(`${candidate.label}: position account out of range.`)
-      if (!isIndex(position.instrument, n)) fail(`${candidate.label}: position instrument out of range.`)
+      if (!isIndex(position.account, accounts.length))
+        fail(`${candidate.label}: position account out of range.`)
+      if (!isIndex(position.instrument, n))
+        fail(`${candidate.label}: position instrument out of range.`)
       if (!(position.valueEur >= 0 && position.valueEur < Number.POSITIVE_INFINITY)) {
         fail(`${candidate.label}: position value must be finite and ≥ 0.`)
       }
@@ -222,11 +243,13 @@ const validate = (input: ScenarioCubeInput) => {
     fail(`relativeRiskAversion must lie in [0, ${String(MAX_RELATIVE_RISK_AVERSION)}].`)
   }
   const w0 = utility.initialWealthEur
-  if (!(w0 > 0 && w0 < Number.POSITIVE_INFINITY)) fail('initialWealthEur must be finite and positive.')
+  if (!(w0 > 0 && w0 < Number.POSITIVE_INFINITY))
+    fail('initialWealthEur must be finite and positive.')
   if (utility.goalThresholdEur !== undefined) {
     if (utility.goalThresholdEur.length !== h) fail('goalThresholdEur needs one value per horizon.')
     for (let index = 0; index < h; index += 1) {
-      if (!Number.isFinite(utility.goalThresholdEur[index])) fail('goalThresholdEur must be finite.')
+      if (!Number.isFinite(utility.goalThresholdEur[index]))
+        fail('goalThresholdEur must be finite.')
     }
   }
   if (!isIndex(input.baselineIndex, candidates.length)) fail('baselineIndex out of range.')
@@ -252,8 +275,10 @@ const prepareCandidate = (
   const accountCount = accounts.length
   const count = candidate.positions.length
   const start = new Int32Array(accountCount + 1)
-  for (const position of candidate.positions) start[position.account + 1] = (start[position.account + 1] as number) + 1
-  for (let a = 0; a < accountCount; a += 1) start[a + 1] = (start[a + 1] as number) + (start[a] as number)
+  for (const position of candidate.positions)
+    start[position.account + 1] = (start[position.account + 1] as number) + 1
+  for (let a = 0; a < accountCount; a += 1)
+    start[a + 1] = (start[a + 1] as number) + (start[a] as number)
   const cursor = start.slice(0, accountCount)
   const instrument = new Int32Array(count)
   const value = new Float64Array(count)
@@ -318,7 +343,15 @@ type CandidateMetrics = {
 
 /** Fills scratch.wealth with W for every (s, h); loop order s → h for locality. */
 const fillWealth = (context: Context, candidate: PreparedCandidate, wealth: Float64Array) => {
-  const { n, h: horizonCount, s: scenarioCount, a: accountCount, returns, taxRate, lossOffset } = context
+  const {
+    n,
+    h: horizonCount,
+    s: scenarioCount,
+    a: accountCount,
+    returns,
+    taxRate,
+    lossOffset,
+  } = context
   const { instrument, value, cost, start, cashTerminal, immediateCost } = candidate
   for (let s = 0; s < scenarioCount; s += 1) {
     for (let h = 0; h < horizonCount; h += 1) {
@@ -331,20 +364,25 @@ const fillWealth = (context: Context, candidate: PreparedCandidate, wealth: Floa
         if (lossOffset[a] === 1) {
           let gain = 0
           for (let p = start[a] as number; p < end; p += 1) {
-            const position = (value[p] as number) * (1 + (returns[base + (instrument[p] as number)] as number))
+            const position =
+              (value[p] as number) * (1 + (returns[base + (instrument[p] as number)] as number))
             terminal += position
             gain += position - (cost[p] as number)
           }
           taxable = gain > 0 ? gain : 0
         } else {
           for (let p = start[a] as number; p < end; p += 1) {
-            const position = (value[p] as number) * (1 + (returns[base + (instrument[p] as number)] as number))
+            const position =
+              (value[p] as number) * (1 + (returns[base + (instrument[p] as number)] as number))
             terminal += position
             const gain = position - (cost[p] as number)
             if (gain > 0) taxable += gain
           }
         }
-        total += terminal + (cashTerminal[a * horizonCount + h] as number) - (taxRate[a] as number) * taxable
+        total +=
+          terminal +
+          (cashTerminal[a * horizonCount + h] as number) -
+          (taxRate[a] as number) * taxable
       }
       wealth[h * scenarioCount + s] = total - immediateCost
     }
@@ -499,14 +537,19 @@ const reduceHorizon = (
     if (storePsi !== null) storePsi[offset + s] = psi
     const square = psi * psi
     let next = psiSquares + square
-    psiCompensation += Math.abs(psiSquares) >= Math.abs(square) ? psiSquares - next + square : square - next + psiSquares
+    psiCompensation +=
+      Math.abs(psiSquares) >= Math.abs(square)
+        ? psiSquares - next + square
+        : square - next + psiSquares
     psiSquares = next
     if (baselinePsi !== null) {
       const difference = psi - (baselinePsi[offset + s] as number)
       const paired = difference * difference
       next = pairedSquares + paired
       pairedCompensation +=
-        Math.abs(pairedSquares) >= Math.abs(paired) ? pairedSquares - next + paired : paired - next + pairedSquares
+        Math.abs(pairedSquares) >= Math.abs(paired)
+          ? pairedSquares - next + paired
+          : paired - next + pairedSquares
       pairedSquares = next
     }
   }
@@ -520,7 +563,9 @@ const reduceHorizon = (
   out.probBelowInitial = belowInitial / count
   out.probBelowGoal = belowGoal / count
   out.deltaCeStdErr =
-    baselinePsi !== null && count > 1 ? Math.sqrt((pairedSquares + pairedCompensation) / (count - 1) / count) : 0
+    baselinePsi !== null && count > 1
+      ? Math.sqrt((pairedSquares + pairedCompensation) / (count - 1) / count)
+      : 0
   out.clamped = clamped
 }
 
@@ -535,7 +580,8 @@ export const evaluateScenarioCube = (input: ScenarioCubeInput): ScenarioCubeResu
   const scenarioCount = input.scenarioCount
   const candidateCount = candidates.length
   const tailCount = Math.max(1, Math.floor(scenarioCount / CVAR_TAIL_DIVISOR))
-  const goal = utility.goalThresholdEur === undefined ? null : Float64Array.from(utility.goalThresholdEur)
+  const goal =
+    utility.goalThresholdEur === undefined ? null : Float64Array.from(utility.goalThresholdEur)
   const context: Context = {
     n: input.instrumentCount,
     h: horizonCount,
@@ -603,7 +649,11 @@ export const evaluateScenarioCube = (input: ScenarioCubeInput): ScenarioCubeResu
 
   // The baseline goes first: its influence values pair every other candidate's ΔCE error.
   const baseline = input.baselineIndex
-  fillWealth(context, prepareCandidate(candidates[baseline] as CubeCandidate, accounts, horizonCount), scratch.wealth)
+  fillWealth(
+    context,
+    prepareCandidate(candidates[baseline] as CubeCandidate, accounts, horizonCount),
+    scratch.wealth
+  )
   for (let h = 0; h < horizonCount; h += 1) {
     reduceHorizon(context, scratch, h, metrics, null, baselinePsi)
     baselineCe[h] = metrics.ce
@@ -611,7 +661,11 @@ export const evaluateScenarioCube = (input: ScenarioCubeInput): ScenarioCubeResu
   }
   for (let c = 0; c < candidateCount; c += 1) {
     if (c === baseline) continue
-    fillWealth(context, prepareCandidate(candidates[c] as CubeCandidate, accounts, horizonCount), scratch.wealth)
+    fillWealth(
+      context,
+      prepareCandidate(candidates[c] as CubeCandidate, accounts, horizonCount),
+      scratch.wealth
+    )
     for (let h = 0; h < horizonCount; h += 1) {
       reduceHorizon(context, scratch, h, metrics, baselinePsi, null)
       write(c, h)
