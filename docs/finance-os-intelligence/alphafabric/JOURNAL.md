@@ -34,6 +34,7 @@
 | 5 | Portfolio simulator (next-session fills, explicit costs, wrapper taxes, delistings), performance metrics | done (`a5894ae`) |
 | 6 | Outcome attribution and computed postmortems | done (`9dcd9f2`) |
 | A–F | Parallel agents: market-data adapters, evaluation statistics and promotion gates, Scenario Hypercube, paper-ready broker, security fixes, research scan | running |
+| KG runtime | World seed (GLEIF/SEC/EIA/ISO/universe, 13 of 26 fund managers mapped, no index weights: licences), capture → raw episodes, model router with deterministic 8-K tier (gold set 40: precision 1.00, recall 41/42), research quarantine, mention resolution (migration 0050 `kg_mention`), promotion/retraction/cascade, projection `world-1` (public clock, look-through, event propagation, look-ahead canary on Neo4j), `KNOWLEDGE_PIPELINE_ENABLED` | done (worktree branch; model tiers tested with fakes only; 0050 collides with another lot's 0050 in `finance_os_af`, tests ran in `finance_os_af_kg`) |
 
 ## Blocked external actions
 
