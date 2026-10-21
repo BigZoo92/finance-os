@@ -2,10 +2,7 @@
   "$schema": "https://json.schemastore.org/tsconfig",
   "extends": "../config-ts/server.json",
   "compilerOptions": {
-    "noEmit": true,
-    "paths": {
-      "@finance-os/finance-engine/market": ["../finance-engine/src/market/types.ts"]
-    }
+    "noEmit": true
   },
   "include": ["src"],
   "exclude": ["src/**/*.test.ts"]

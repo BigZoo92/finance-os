@@ -22,6 +22,7 @@ export type MarketCalendar =
   | 'XSWX'
   | 'XNYS'
   | 'XNAS'
+  | 'XTKS'
   | 'CRYPTO'
 
 export type MarketInstrumentKind = 'etf' | 'index' | 'equity' | 'fund' | 'crypto'

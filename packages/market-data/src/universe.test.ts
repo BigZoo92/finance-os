@@ -94,9 +94,9 @@ describe('research universe', () => {
     }
   })
 
-  test('engine records, except calendars the engine does not know yet', () => {
+  test('engine records for every calendar the engine knows', () => {
     const nikkei = RESEARCH_UNIVERSE.find(entry => entry.id === 'idx:N225')
-    expect(nikkei && toMarketInstrument(nikkei)).toBeNull()
+    expect(nikkei && toMarketInstrument(nikkei)?.calendar).toBe('XTKS')
     const cw8 = RESEARCH_UNIVERSE.find(entry => entry.id === 'isin:LU1681043599')
     expect(cw8 && toMarketInstrument(cw8)).toEqual({
       id: 'isin:LU1681043599',

@@ -40,6 +40,7 @@ export const ENGINE_CALENDARS: readonly MarketCalendar[] = [
   'XSWX',
   'XNYS',
   'XNAS',
+  'XTKS',
   'CRYPTO',
 ]
 

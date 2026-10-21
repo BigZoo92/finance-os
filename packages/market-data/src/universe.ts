@@ -466,10 +466,7 @@ export const RESEARCH_UNIVERSE: readonly UniverseEntry[] = [
   ),
 ]
 
-/**
- * The engine record of an entry; null while its calendar is not a
- * `MarketCalendar` of the finance engine (XTKS).
- */
+/** The engine record of an entry; null if its calendar is unknown to the finance engine. */
 export const toMarketInstrument = (entry: UniverseEntry): MarketInstrument | null => {
   if (!isEngineCalendar(entry.calendar)) return null
   return {

@@ -364,6 +364,12 @@ importers:
 
   packages/finance-engine: {}
 
+  packages/market-data:
+    dependencies:
+      '@finance-os/finance-engine':
+        specifier: workspace:*
+        version: link:../finance-engine
+
   packages/powens:
     dependencies:
       '@finance-os/provider-runtime':
