@@ -8,6 +8,7 @@ import {
   createCrossSectionalMomentumForecaster,
   createGarchForecaster,
   createHarForecaster,
+  createRegimeScaledForecaster,
   createTimeSeriesMomentumForecaster,
   fitGarch,
 } from './challengers'
@@ -258,5 +259,26 @@ describe('challengers', () => {
     // Carry of 3 % over a 2 % risk-free: about 1 % excess (log), plus convexity.
     expect(mapped?.distribution?.meanExcess as number).toBeGreaterThan(0.007)
     expect(mapped?.distribution?.meanExcess as number).toBeLessThan(0.02)
+  })
+})
+
+describe('regime-scaled challenger', () => {
+  it('rescales only the width and abstains out of distribution', () => {
+    const request = { panel: panelOf(market), instrumentIds: ['E3'], horizon: H21, seed: 8 }
+    const [scaled] = createRegimeScaledForecaster({ referenceInstrumentId: 'E3' }).forecast(request)
+    const [reference] = createReferenceForecaster().forecast(request)
+    if (scaled?.status === 'abstained') {
+      expect(scaled.abstention?.code).toBe('OUT_OF_DISTRIBUTION')
+      return
+    }
+    const ratio =
+      (scaled?.distribution?.stdev as number) / (reference?.distribution?.stdev as number)
+    expect(ratio).toBeCloseTo(scaled?.diagnostics.notes.regimeScale as number, 1)
+    expect(
+      Math.abs(
+        (scaled?.distribution?.quantiles[11] as number) -
+          (reference?.distribution?.quantiles[11] as number)
+      )
+    ).toBeLessThan(0.01)
   })
 })

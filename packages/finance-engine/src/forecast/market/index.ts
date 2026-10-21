@@ -11,6 +11,7 @@ export {
   createCrossSectionalMomentumForecaster,
   createGarchForecaster,
   createHarForecaster,
+  createRegimeScaledForecaster,
   createTimeSeriesMomentumForecaster,
   fitGarch,
   garchHorizonVariance,

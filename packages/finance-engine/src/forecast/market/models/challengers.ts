@@ -1,5 +1,7 @@
 import { normalQuantile } from '../../../evaluation/normal'
 import type { PointInTimePanel } from '../../../market/panel'
+import type { RegimeConfigInput } from '../../../regime/config'
+import { computeRegimeState } from '../../../regime/engine'
 import type { ForecastHorizon, MarketForecast, MarketForecaster } from '../types'
 import {
   abstained,
@@ -10,6 +12,7 @@ import {
   riskFreeLogReturn,
   SESSIONS_PER_YEAR,
   trailingLogReturn,
+  VARIANCE_PERSISTENCE,
 } from './common'
 import {
   distributionFromLogDraws,
@@ -431,5 +434,55 @@ export const createCarryForecaster = (carryMap: CarryMap): MarketForecaster => {
           }
         })
       ),
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Regime-scaled volatility (Hamilton 1989; Ang & Bekaert 2002): the regime is
+// used as a RISK variable only — it rescales the width, never the centre.
+// ---------------------------------------------------------------------------
+
+export const createRegimeScaledForecaster = (
+  regimeConfig: RegimeConfigInput = {}
+): MarketForecaster => {
+  const model = { id: 'market.regime.vol_scaled', version: '1', family: 'regime' as const }
+  return {
+    ...model,
+    hypothesis:
+      'L’état de régime filtré (HMM à 3 états sur la volatilité) apporte une information de largeur au-delà de la EWMA de M0 : volatilité multipliée par le facteur du mélange d’états, amorti sur l’horizon.',
+    requires: [{ kind: 'total_returns', minSessions: 504 }],
+    forecast: ({ panel, instrumentIds, horizon, seed }) => {
+      const state = computeRegimeState(panel, regimeConfig)
+      return instrumentIds.map(instrumentId => {
+        if (state.outOfDistribution.isOutOfDistribution) {
+          return abstained(
+            forecastBase(model, panel, instrumentId, horizon),
+            'OUT_OF_DISTRIBUTION',
+            `regime features at percentile ${state.outOfDistribution.percentile.toFixed(3)}`
+          )
+        }
+        // The scale decays toward 1 at the variance persistence of M0.
+        const decay =
+          (VARIANCE_PERSISTENCE * (1 - VARIANCE_PERSISTENCE ** horizon.sessions)) /
+          ((1 - VARIANCE_PERSISTENCE) * horizon.sessions)
+        const scale = 1 + (state.volatilityScale - 1) * decay
+        return fromReference(
+          model,
+          panel,
+          instrumentId,
+          horizon,
+          seed,
+          () => ({
+            shift: 0,
+            notes: {
+              regimeScale: scale,
+              pCalm: state.probabilities.calm,
+              pStressed: state.probabilities.stressed,
+            },
+          }),
+          { volatilityScale: scale }
+        )
+      })
+    },
   }
 }
