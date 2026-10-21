@@ -1,18 +1,23 @@
 import { randomUUID } from 'node:crypto'
+import { createAlphaRepository } from '@finance-os/db/alpha'
 import { createDecisionRepository } from '@finance-os/db/decision'
 import { createLedgerRepository, type LedgerDb } from '@finance-os/db/ledger'
+import { createMarketDataRepository } from '@finance-os/db/market-data'
 import { createResearchRepository } from '@finance-os/db/research'
 import {
   issueHouseholdFlowForecasts,
   registerHouseholdFlowModels,
   resolveHouseholdFlowForecasts,
 } from './household-flows-cycle'
+import { runMarketForecastCycle } from './market-cycle'
 
 /**
  * Daily forecast job on the durable queue (one job per UTC day, leased):
- * registers the pre-registered models, issues the month's forecasts in its
- * first days, and resolves the forecasts whose month has closed. It only
- * reads the ledger and appends to the research registry.
+ * household flows (registers the pre-registered models, issues the month's
+ * forecasts in its first days, resolves closed months) and the market
+ * forecast cycle (issues every catalog model's forecasts from today's
+ * point-in-time panel, resolves completed horizons, records the regime). It
+ * only reads the ledger and market data and appends to the registries.
  */
 export const FORECASTS_QUEUE = 'research.forecasts.daily'
 const TICK_INTERVAL_MS = 60 * 60_000
@@ -44,7 +49,25 @@ export const runForecastsOnce = async (input: {
     resolved: resolved.resolved,
     awaitingData: resolved.missing,
   })
-  return { issued, resolved }
+  const market = await runMarketForecastCycle(
+    {
+      market: createMarketDataRepository(input.db),
+      research,
+      alpha: createAlphaRepository(input.db),
+    },
+    { now: input.now }
+  )
+  input.log({
+    level: 'info',
+    msg: 'worker forecasts run completed',
+    family: 'market_returns',
+    status: market.status,
+    issued: market.issued,
+    abstained: market.abstained,
+    resolved: market.resolved,
+    awaitingData: market.awaiting,
+  })
+  return { issued, resolved, market }
 }
 
 export const startForecastJobs = ({ db, log }: { db: LedgerDb; log: ForecastsLogger }) => {

@@ -1,3 +1,9 @@
+export {
+  createMarketModelCatalog,
+  horizonsFor,
+  UNTESTED_FAMILIES,
+  type CatalogEntry,
+} from './catalog'
 export { aggregateForecasts, type ModelStanding } from './aggregate'
 export {
   averageQuantiles,

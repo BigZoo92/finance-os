@@ -1,0 +1,123 @@
+import { describe, expect, it } from 'bun:test'
+import { createReferenceForecaster } from '@finance-os/finance-engine/forecast-market'
+import { createSyntheticMarket, weekdaySessions } from '@finance-os/finance-engine/market'
+import { expectedResolution, runMarketForecastCycle } from './market-cycle'
+
+type Row = Record<string, any>
+
+const fakeDeps = () => {
+  const forecasts = new Map<string, Row>()
+  const resolutions = new Map<string, Row>()
+  const models: Row[] = []
+  const regimes: Row[] = []
+  return {
+    forecasts,
+    resolutions,
+    models,
+    regimes,
+    deps: {
+      market: {
+        loadMarketStore: async () => {
+          throw new Error('store is injected in tests')
+        },
+      },
+      research: {
+        registerModel: async (input: Row) => {
+          const exists = models.some(
+            model => model.modelId === input.modelId && model.version === input.version
+          )
+          if (!exists) models.push(input)
+          return { created: !exists }
+        },
+        issueForecast: async (input: Row) => {
+          if (forecasts.has(input.id)) return { id: input.id, hash: 'h', created: false }
+          forecasts.set(input.id, { ...input, recordedAt: input.issuedAt })
+          return { id: input.id, hash: 'h', created: true }
+        },
+        dueForResolution: async ({ now }: { now: Date }) =>
+          [...forecasts.values()].filter(row => !resolutions.has(row.id) && row.resolvesAt <= now),
+        recordResolution: async (input: Row) => {
+          resolutions.set(input.forecastId, input)
+        },
+      },
+      alpha: { recordRegimeState: async (input: Row) => void regimes.push(input) },
+    },
+  }
+}
+
+const store = createSyntheticMarket({
+  seed: 7,
+  start: '2018-01-01',
+  sessions: 2200,
+  estrPercent: 2,
+  instruments: [
+    { id: 'WORLD', annualDrift: 0.05 },
+    { id: 'BONDS', assetClass: 'bond', annualVolatility: 0.05 },
+  ],
+})
+const sessions = weekdaySessions('2018-01-01', 2200)
+
+describe('market forecast cycle', () => {
+  it('registers the catalog, issues each forecast once per origin and records the regime', async () => {
+    const { deps, forecasts, models, regimes } = fakeDeps()
+    const catalog = [
+      {
+        forecaster: createReferenceForecaster(),
+        kind: 'reference' as const,
+        initialStatus: 'champion' as const,
+      },
+    ]
+    const now = new Date(`${sessions[2000]}T22:00:00.000Z`)
+    const first = await runMarketForecastCycle(deps as never, { now, store, catalog })
+    expect(first).toMatchObject({ status: 'ran', issued: 6, abstained: 0 })
+    expect(models.map(model => model.modelId)).toEqual(['market.m0.fhs_shrunk'])
+    expect(regimes).toHaveLength(1)
+    // Same day, same origin session: nothing new.
+    const rerun = await runMarketForecastCycle(deps as never, {
+      now: new Date(now.getTime() + 3_600_000),
+      store,
+      catalog,
+    })
+    expect(rerun.issued).toBe(0)
+    const sample = [...forecasts.values()][0] as Row
+    expect(sample.target.originSession).toBe(sessions[2000])
+    expect(sample.distribution.kind).toBe('return_quantiles')
+    expect(sample.issuedAt.getTime()).toBeLessThan(sample.resolvesAt.getTime())
+  })
+
+  it('resolves only once the horizon has completed in the data, then scores', async () => {
+    const { deps, resolutions } = fakeDeps()
+    const catalog = [
+      {
+        forecaster: createReferenceForecaster(),
+        kind: 'reference' as const,
+        initialStatus: 'champion' as const,
+      },
+    ]
+    const issueDay = new Date(`${sessions[2000]}T22:00:00.000Z`)
+    await runMarketForecastCycle(deps as never, { now: issueDay, store, catalog })
+    // 30 sessions later the 21-session forecasts are resolvable, the 63 and 252 are not.
+    const later = new Date(`${sessions[2030]}T22:00:00.000Z`)
+    await runMarketForecastCycle(deps as never, { now: later, store, catalog })
+    const resolved = [...resolutions.values()]
+    expect(resolved).toHaveLength(2)
+    for (const row of resolved) {
+      expect(row.scores.crps).toBeGreaterThan(0)
+      expect(row.scores.pit).toBeGreaterThan(0)
+      expect(row.scores.pit).toBeLessThan(1)
+    }
+  })
+
+  it('estimates the resolution date from sessions (listed) or days (crypto)', () => {
+    expect(
+      expectedResolution('2026-10-20', { sessions: 21, label: '21s' }, false)
+        .toISOString()
+        .slice(0, 10)
+    ).toBe('2026-11-21')
+    expect(
+      expectedResolution('2026-10-20', { sessions: 7, label: '7d' }, true)
+        .toISOString()
+        .slice(0, 10)
+    ).toBe('2026-10-28')
+  })
+})

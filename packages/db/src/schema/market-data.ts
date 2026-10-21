@@ -39,13 +39,26 @@ export type MarketCalendarCode =
 
 export type MarketInstrumentKindCode = 'etf' | 'index' | 'equity' | 'fund' | 'crypto'
 
+/** Same values as the finance engine's `AssetClass`. */
+export type MarketAssetClassCode =
+  | 'equity'
+  | 'bond'
+  | 'money_market'
+  | 'euro_fund'
+  | 'cash'
+  | 'crypto'
+  | 'stablecoin'
+  | 'real_estate'
+  | 'other'
+  | 'unclassified'
+
 /** Market description of a ledger instrument (reference data, not a fact). */
 export const marketInstrumentProfile = pgTable('market_instrument_profile', {
   instrumentId: text('instrument_id')
     .primaryKey()
     .references(() => ledgerInstrument.id),
   marketKind: text('market_kind').notNull().$type<MarketInstrumentKindCode>(),
-  assetClass: text('asset_class').notNull(),
+  assetClass: text('asset_class').notNull().$type<MarketAssetClassCode>(),
   calendar: text('calendar').notNull().$type<MarketCalendarCode>(),
   distribution: text('distribution')
     .notNull()

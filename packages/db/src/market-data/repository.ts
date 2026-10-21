@@ -6,7 +6,11 @@ import {
   sha256Hex,
 } from '../ledger/canonical'
 import type { LedgerDb } from '../ledger/repository'
-import type { MarketCalendarCode, MarketInstrumentKindCode } from '../schema/market-data'
+import type {
+  MarketAssetClassCode,
+  MarketCalendarCode,
+  MarketInstrumentKindCode,
+} from '../schema/market-data'
 
 /**
  * Writes and reads of the market data plane. Writes are set-based (one
@@ -139,7 +143,7 @@ export type MarketStoreRows = {
     id: string
     name: string
     kind: MarketInstrumentKindCode
-    assetClass: string
+    assetClass: MarketAssetClassCode
     currency: string
     calendar: MarketCalendarCode
     distribution: 'accumulating' | 'distributing' | 'none' | 'unknown'
@@ -629,7 +633,7 @@ export const createMarketDataRepository = (db: LedgerDb) => {
         id: String(row.instrument_id),
         name: String(row.name),
         kind: row.market_kind as MarketInstrumentKindCode,
-        assetClass: String(row.asset_class),
+        assetClass: row.asset_class as MarketAssetClassCode,
         currency: String(row.currency),
         calendar: row.calendar as MarketCalendarCode,
         distribution: row.distribution as MarketStoreRows['instruments'][number]['distribution'],

@@ -1,0 +1,225 @@
+import type { AlphaRepository } from '@finance-os/db/alpha'
+import type { MarketDataRepository } from '@finance-os/db/market-data'
+import type { ResearchRepository } from '@finance-os/db/research'
+import { resolveOutcome, scoreForecast } from '@finance-os/finance-engine/backtest'
+import {
+  createMarketModelCatalog,
+  horizonsFor,
+  type CatalogEntry,
+  type ForecastHorizon,
+  type MarketForecast,
+} from '@finance-os/finance-engine/forecast-market'
+import { createMarketIndex, type MarketStore } from '@finance-os/finance-engine/market'
+import { computeRegimeState } from '@finance-os/finance-engine/regime'
+
+/**
+ * Daily market forecast cycle: what makes prospective evidence accrue.
+ * From the point-in-time panel as known now (replay mode), every catalog
+ * model forecasts every tradable instrument at its horizons; each forecast is
+ * registered before its outcome exists (one per model, instrument, horizon
+ * and origin session, so a rerun is a no-op). Forecasts whose horizon has
+ * passed are resolved once on later data and scored. The regime state is
+ * recorded alongside. It only reads market data and appends to registries.
+ */
+
+export const MARKET_RETURNS_FAMILY = 'market_returns' as const
+const RESOLVER_VERSION = 'market_returns.resolver.1'
+const DAY_MS = 86_400_000
+
+type Deps = {
+  market: Pick<MarketDataRepository, 'loadMarketStore'>
+  research: Pick<
+    ResearchRepository,
+    'registerModel' | 'issueForecast' | 'dueForResolution' | 'recordResolution'
+  >
+  alpha: Pick<AlphaRepository, 'recordRegimeState'>
+}
+
+/** 32-bit seed of the day: reruns of a day reproduce the same draws. */
+const daySeed = (day: string) => Number.parseInt(day.replaceAll('-', ''), 10) >>> 0
+
+/** Calendar date by which a horizon starting after `origin` should be resolvable. */
+export const expectedResolution = (origin: string, horizon: ForecastHorizon, crypto: boolean) =>
+  new Date(
+    Date.parse(`${origin}T23:59:59.000Z`) +
+      Math.ceil(horizon.sessions * (crypto ? 1 : 1.45) + 1) * DAY_MS
+  )
+
+export const marketForecastId = (forecast: MarketForecast, origin: string) =>
+  `mf:${forecast.modelId}:${forecast.modelVersion}:${forecast.instrumentId}:${forecast.horizon.label}:${origin}`
+
+const distributionOf = (forecast: MarketForecast) => {
+  const distribution = forecast.distribution
+  if (!distribution) return { kind: 'quantiles' as const, levels: [], values: [] }
+  return {
+    kind: 'return_quantiles' as const,
+    levels: [...distribution.levels],
+    quantiles: [...distribution.quantiles],
+    mean: distribution.mean,
+    stdev: distribution.stdev,
+    probPositive: distribution.probPositive,
+    probExcessPositive: distribution.probExcessPositive,
+    expectedShortfall95: distribution.expectedShortfall95,
+    riskFree: distribution.riskFree,
+    meanExcess: distribution.meanExcess,
+  }
+}
+
+export const registerMarketModels = async (
+  deps: Pick<Deps, 'research'>,
+  catalog: readonly CatalogEntry[],
+  now: Date
+) => {
+  for (const entry of catalog) {
+    await deps.research.registerModel({
+      modelId: entry.forecaster.id,
+      version: entry.forecaster.version,
+      family: MARKET_RETURNS_FAMILY,
+      kind: entry.kind,
+      hypothesis: entry.forecaster.hypothesis,
+      // Summary of the gate; the sealed pre-registration lives in experiment_registration.
+      preRegistration: { minEffect: 0, scoreRule: 'crps', alpha: 0.05, maxDurationDays: 3 * 365 },
+      registeredAt: now,
+      initialStatus: entry.initialStatus,
+    })
+  }
+}
+
+export const runMarketForecastCycle = async (
+  deps: Deps,
+  input: { now: Date; store?: MarketStore; catalog?: readonly CatalogEntry[] }
+) => {
+  const catalog = input.catalog ?? createMarketModelCatalog()
+  const store =
+    input.store ?? (await deps.market.loadMarketStore({ fxPairs: [{ base: 'EUR', quote: 'USD' }] }))
+  const panel = createMarketIndex(store).panelAt(input.now.toISOString(), 'replay')
+  const instruments = panel.instruments().filter(instrument => instrument.tradable)
+  if (instruments.length === 0)
+    return { status: 'no_market_data' as const, issued: 0, abstained: 0, resolved: 0, awaiting: 0 }
+  await registerMarketModels(deps, catalog, input.now)
+
+  const regime = computeRegimeState(panel)
+  await deps.alpha.recordRegimeState({
+    asOf: panel.cutoffDate,
+    knowledgeCutoff: input.now,
+    modelVersion: regime.modelVersion,
+    mostLikely: regime.mostLikely,
+    outOfDistribution: regime.outOfDistribution.isOutOfDistribution,
+    state: regime,
+  })
+
+  const seed = daySeed(panel.cutoffDate)
+  let issued = 0
+  let abstained = 0
+  const byCalendar = new Map<string, string[]>()
+  for (const instrument of instruments) {
+    const key = instrument.calendar === 'CRYPTO' ? 'crypto' : 'listed'
+    byCalendar.set(key, [...(byCalendar.get(key) ?? []), instrument.id])
+  }
+  for (const [calendar, instrumentIds] of byCalendar) {
+    const crypto = calendar === 'crypto'
+    for (const horizon of horizonsFor({ calendar: crypto ? 'CRYPTO' : 'XPAR' })) {
+      for (const entry of catalog) {
+        for (const forecast of entry.forecaster.forecast({ panel, instrumentIds, horizon, seed })) {
+          const origin = panel.totalReturns(forecast.instrumentId).dates.at(-1)
+          if (!origin) continue
+          const result = await deps.research.issueForecast({
+            id: marketForecastId(forecast, origin),
+            family: MARKET_RETURNS_FAMILY,
+            target: {
+              instrumentId: forecast.instrumentId,
+              horizon: horizon.label,
+              sessions: horizon.sessions,
+              originSession: origin,
+              measure: 'simple_total_return',
+            },
+            horizonDays: horizon.sessions,
+            issuedAt: input.now,
+            knowledgeWatermark: input.now,
+            resolvesAt: expectedResolution(origin, horizon, crypto),
+            distribution: distributionOf(forecast),
+            modelId: forecast.modelId,
+            modelVersion: forecast.modelVersion,
+            resolutionRule: {
+              source: 'market_bar_daily',
+              method: `total return from the close of ${origin} over ${horizon.sessions} sessions`,
+              resolvableAt: `${horizon.sessions} sessions after ${origin}`,
+            },
+            status: forecast.status,
+            abstentionCode: forecast.abstention?.code ?? null,
+          })
+          if (!result.created) continue
+          if (forecast.status === 'issued') issued += 1
+          else abstained += 1
+        }
+      }
+    }
+  }
+
+  // Resolution on data known now: a forecast whose horizon has not completed
+  // in the data yet waits (never resolved on partial data).
+  const due = await deps.research.dueForResolution({
+    now: input.now,
+    limit: 10_000,
+    family: MARKET_RETURNS_FAMILY,
+  })
+  let resolved = 0
+  let awaiting = 0
+  for (const row of due) {
+    if (row.status !== 'issued' || row.distribution.kind !== 'return_quantiles') continue
+    const target = row.target as {
+      instrumentId: string
+      horizon: ForecastHorizon['label']
+      sessions: number
+      originSession: string
+    }
+    const horizon: ForecastHorizon = { sessions: target.sessions, label: target.horizon }
+    const outcome = resolveOutcome(panel, target.instrumentId, target.originSession, horizon)
+    if (!outcome) {
+      awaiting += 1
+      continue
+    }
+    const { kind: _kind, ...distribution } = row.distribution
+    const scored = scoreForecast(
+      {
+        instrumentId: target.instrumentId,
+        horizon,
+        knowledgeCutoff: row.knowledgeWatermark.toISOString(),
+        modelId: row.modelId,
+        modelVersion: row.modelVersion,
+        family: 'reference',
+        status: 'issued',
+        abstention: null,
+        distribution,
+        diagnostics: { observations: 0, dataQuality: 1, notes: {} },
+      },
+      outcome
+    )
+    if (!scored.scores) continue
+    await deps.research.recordResolution({
+      forecastId: row.id,
+      resolvedAt: input.now,
+      outcome: { value: outcome.realisedReturn },
+      scores: {
+        crps: scored.scores.crps,
+        brierPositive: scored.scores.brierPositive,
+        brierExcess: scored.scores.brierExcess,
+        pit: scored.scores.pit,
+        inside90: scored.scores.inside90 ? 1 : 0,
+        realisedVariance: outcome.realisedVariance,
+        ...(scored.scores.qlike === null ? {} : { qlike: scored.scores.qlike }),
+      },
+      resolverVersion: RESOLVER_VERSION,
+    })
+    resolved += 1
+  }
+
+  return {
+    status: 'ran' as const,
+    issued,
+    abstained,
+    resolved,
+    awaiting,
+    regime: regime.mostLikely,
+  }
+}
