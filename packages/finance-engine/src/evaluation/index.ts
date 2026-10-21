@@ -65,6 +65,7 @@ export {
   type HacKernel,
   type LongRunVariance,
 } from './hac'
+export { canonicalJson, sha256Hex } from './hash'
 export {
   informationCoefficient,
   pearsonCorrelation,
