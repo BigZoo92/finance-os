@@ -13,6 +13,7 @@ import {
   assembleExposure,
   changesBetween,
   edgesAsKnownAt,
+  historyAsKnownAt,
   historyOf,
   reachOf,
   toEdgeVersions,
@@ -385,11 +386,9 @@ describe.skipIf(!baseUrl || !neo4jUrl || !neo4jPassword)('graph projection into 
     expect(await queries.entityHistory({ key: 'Venue:nowhere' })).toBeNull()
     // As known after round 1: the struck-off status and the closing version did not exist yet.
     const known = await queries.entityHistory({ key: 'Venue:exchange', knownAt: marks.t1 })
-    expect(known?.edges).toEqual(
-      historyOf(edges, 'Venue:exchange').filter(
-        edge => Date.parse(edge.recordedFrom) <= marks.t1.getTime()
-      )
-    )
+    // ...and the versions it shows carry no closing instant recorded after that instant.
+    expect(known?.edges).toEqual(historyAsKnownAt(edges, 'Venue:exchange', marks.t1))
+    expect(known?.edges.every(edge => edge.recordedTo === null)).toBe(true)
     expect(known?.edges.length).toBeLessThan(history?.edges.length ?? 0)
 
     for (const knownAt of [marks.t1, marks.t3]) {

@@ -4,6 +4,7 @@ import {
   changesBetween,
   edgesAsKnownAt,
   entityKey,
+  historyAsKnownAt,
   historyOf,
   reachOf,
   type GraphEdgeVersion,
@@ -56,9 +57,8 @@ export const createMemoryGraphReader = (input: {
     entityHistory: async ({ key, knownAt }) => {
       const entity = entityList().find(item => item.key === key)
       if (!entity) return null
-      const known = historyOf(edges, key).filter(
-        edge => knownAt === undefined || Date.parse(edge.recordedFrom) <= knownAt.getTime()
-      )
+      const known =
+        knownAt === undefined ? historyOf(edges, key) : historyAsKnownAt(edges, key, knownAt)
       return { entity, edges: known.slice(-MAX_HISTORY_VERSIONS) }
     },
     reach: async ({ key, knownAt, maxHops }) =>
