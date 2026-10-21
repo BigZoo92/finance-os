@@ -392,6 +392,12 @@ describe('executor: gateway faults', () => {
     const first = await h.executor.reconcile()
     expect(first.ok && first.report.counts.matched).toBe(1)
     expect((await h.journal.get(intentId))?.brokerOrderId).not.toBeNull()
+    // Located and working at the broker: back to SUBMITTED (UNKNOWN → SUBMITTED), not re-sent.
+    expect(await stateOf(h, intentId)).toBe('SUBMITTED')
+    expect((await h.journal.get(intentId))?.events.map(event => event.to).slice(-2)).toEqual([
+      'UNKNOWN',
+      'SUBMITTED',
+    ])
     const [order] = h.gateway.orders()
     h.gateway.fill(order?.orderId ?? 0, 2, 100.4)
     const second = await h.executor.reconcile()

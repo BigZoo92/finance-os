@@ -657,8 +657,8 @@ export const createExecutor = (deps: ExecutorDeps) => {
       }
       incident ??= entry.detail
     }
-    // An UNKNOWN order located at the broker (it has a broker id) is waiting for a final
-    // state: IntentState has no UNKNOWN → SUBMITTED edge, so it keeps its label until then.
+    // An UNKNOWN order located at the broker moves back to SUBMITTED (UNKNOWN → SUBMITTED);
+    // one the broker still reports as unknown keeps its label, its broker id marking it found.
     const stillUnknown = (await ownRecords()).filter(
       record =>
         record.state === 'UNKNOWN' &&

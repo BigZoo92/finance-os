@@ -33,8 +33,9 @@ const TRANSITIONS: Record<IntentState, readonly IntentState[]> = {
   FILLED: [],
   CANCELLED: [],
   REJECTED: [],
-  // An unknown outcome is only ever resolved by reconciliation.
-  UNKNOWN: ['FILLED', 'PARTIALLY_FILLED', 'REJECTED', 'CANCELLED'],
+  // An unknown outcome is only ever resolved by reconciliation: an order the
+  // broker reports as working goes back to SUBMITTED (located, not re-sent).
+  UNKNOWN: ['SUBMITTED', 'FILLED', 'PARTIALLY_FILLED', 'REJECTED', 'CANCELLED'],
 }
 
 export const canTransition = (from: IntentState, to: IntentState) => TRANSITIONS[from].includes(to)

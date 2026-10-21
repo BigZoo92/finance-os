@@ -63,7 +63,7 @@ unexpired, correctly signed authorization, every paper intent ends in
 5. `recover()` at start-up turns an interrupted `SUBMITTING` into `UNKNOWN`.
 6. Incidents trip the kill switch: a live account detected, a forged authorization or nonce conflict, an overfill, an orphan or mismatch found by reconciliation, an `UNKNOWN` unresolved past its grace period, or repeated rejections (`circuitBreaker`).
 
-An `UNKNOWN` order that was found at the broker keeps the `UNKNOWN` label until it reaches a final state, because the `IntentState` machine has no `UNKNOWN → SUBMITTED` edge. Its broker order id marks it as located.
+An `UNKNOWN` order that reconciliation finds working at the broker moves back to `SUBMITTED` (the `IntentState` edge `UNKNOWN → SUBMITTED`); it is located, never re-sent. One the broker itself reports in an unknown state keeps the `UNKNOWN` label, its broker order id marking it as located.
 
 ## Signed paper authorization
 

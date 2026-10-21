@@ -35,6 +35,19 @@ describe('simulated automation', () => {
     expect(canTransition('UNKNOWN', 'FILLED')).toBe(true)
   })
 
+  it('lets reconciliation return a located UNKNOWN order to SUBMITTED, and nothing earlier', () => {
+    expect(canTransition('UNKNOWN', 'SUBMITTED')).toBe(true)
+    // Locating an order never re-opens the submission itself, nor its approval.
+    for (const earlier of ['SUBMITTING', 'APPROVED', 'AWAITING_APPROVAL', 'PROPOSED'] as const) {
+      expect(canTransition('UNKNOWN', earlier)).toBe(false)
+    }
+    // Final states stay final.
+    for (const final of ['FILLED', 'CANCELLED', 'REJECTED', 'RISK_REJECTED', 'EXPIRED'] as const) {
+      expect(canTransition(final, 'SUBMITTED')).toBe(false)
+      expect(canTransition(final, 'UNKNOWN')).toBe(false)
+    }
+  })
+
   it('passes a sound order and blocks each failing control', () => {
     expect(preTradeChecks(healthy).passed).toBe(true)
     const failing = (overrides: Partial<typeof healthy>) =>
