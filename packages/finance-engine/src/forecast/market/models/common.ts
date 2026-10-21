@@ -156,8 +156,9 @@ export const riskFreeLogReturn = (
 }
 
 export const DEFAULT_RISK_FREE_SERIES: Readonly<Record<string, readonly string[]>> = {
-  EUR: ['ESTR', 'EA_YC_1Y'],
-  USD: ['US_3M', 'US_1Y'],
+  EUR: ['ecb:ESTR', 'ecb:YC_AAA_SPOT_1Y'],
+  // No US rate source is licensed for storage (FRED terms): USD instruments run without one.
+  USD: [],
 }
 
 export const abstained = (

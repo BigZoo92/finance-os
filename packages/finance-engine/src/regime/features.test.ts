@@ -224,14 +224,14 @@ describe('regime features — macro series', () => {
     const market = store({
       ...reference,
       series: [
-        ...observations('ESTR', rates, SESSIONS),
+        ...observations('ecb:ESTR', rates, SESSIONS),
         ...observations(
-          'EA_YC_2Y',
+          'ecb:YC_AAA_SPOT_2Y',
           rates.map(rate => rate + 0.5),
           SESSIONS
         ),
         ...observations(
-          'EA_YC_10Y',
+          'ecb:YC_AAA_SPOT_10Y',
           rates.map(rate => rate + 1.7),
           SESSIONS
         ),
@@ -391,7 +391,7 @@ describe('regime features — missing inputs', () => {
   it('still computes macro features without any instrument', () => {
     const market = store({
       series: observations(
-        'ESTR',
+        'ecb:ESTR',
         SESSIONS.map(() => 3.2),
         SESSIONS
       ),

@@ -143,9 +143,9 @@ export const syntheticRegimeMarket = ({
       vintageQuality: 'true_vintage',
     })
     series.push(
-      observation('ESTR', shortRate),
-      observation('EA_YC_2Y', yield2y),
-      observation('EA_YC_10Y', yield10y),
+      observation('ecb:ESTR', shortRate),
+      observation('ecb:YC_AAA_SPOT_2Y', yield2y),
+      observation('ecb:YC_AAA_SPOT_10Y', yield10y),
       observation('US_HY_OAS', 3 + 2 * s + 0.2 * prng.normal()),
       observation('VIX', 100 * (volatility[s] as number) * Math.exp(0.1 * prng.normal()))
     )

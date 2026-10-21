@@ -2,6 +2,7 @@ import { normalQuantile } from '../../../evaluation/normal'
 import type { PointInTimePanel } from '../../../market/panel'
 import type { RegimeConfigInput } from '../../../regime/config'
 import { computeRegimeState } from '../../../regime/engine'
+import type { RegimeState } from '../../../regime/types'
 import type { ForecastHorizon, MarketForecast, MarketForecaster } from '../types'
 import {
   abstained,
@@ -407,6 +408,9 @@ export const createHarForecaster = (): MarketForecaster => {
 // used as a RISK variable only — it rescales the width, never the centre.
 // ---------------------------------------------------------------------------
 
+/** Reference instrument of the crypto regime (the largest, longest-lived asset). */
+export const CRYPTO_REGIME_REFERENCE = 'crypto:BTC'
+
 export const createRegimeScaledForecaster = (
   regimeConfig: RegimeConfigInput = {}
 ): MarketForecaster => {
@@ -417,8 +421,41 @@ export const createRegimeScaledForecaster = (
       'L’état de régime filtré (HMM à 3 états sur la volatilité) apporte une information de largeur au-delà de la EWMA de M0 : volatilité multipliée par le facteur du mélange d’états, amorti sur l’horizon.',
     requires: [{ kind: 'total_returns', minSessions: 504 }],
     forecast: ({ panel, instrumentIds, horizon, seed }) => {
-      const state = computeRegimeState(panel, regimeConfig)
+      // Crypto has its own regime: its volatility does not follow equities'.
+      const states = new Map<'listed' | 'crypto', RegimeState>()
+      const stateFor = (instrumentId: string) => {
+        const crypto = panel.instrument(instrumentId)?.calendar === 'CRYPTO'
+        const key = crypto ? 'crypto' : 'listed'
+        let state = states.get(key)
+        if (!state) {
+          state = computeRegimeState(
+            panel,
+            crypto
+              ? {
+                  ...regimeConfig,
+                  referenceInstrumentId: CRYPTO_REGIME_REFERENCE,
+                  universeIds: panel
+                    .instruments()
+                    .filter(row => row.calendar === 'CRYPTO' && row.assetClass === 'crypto')
+                    .map(row => row.id),
+                }
+              : regimeConfig
+          )
+          states.set(key, state)
+        }
+        return state
+      }
       return instrumentIds.map(instrumentId => {
+        const state = stateFor(instrumentId)
+        // Without its volatility dimension the regime would leave M0 unchanged:
+        // abstain rather than issue a copy of the reference.
+        if (state.missingDimensions.includes('volatility')) {
+          return abstained(
+            forecastBase(model, panel, instrumentId, horizon),
+            'INSUFFICIENT_EVIDENCE',
+            'regime volatility unavailable at the cutoff'
+          )
+        }
         if (state.outOfDistribution.isOutOfDistribution) {
           return abstained(
             forecastBase(model, panel, instrumentId, horizon),

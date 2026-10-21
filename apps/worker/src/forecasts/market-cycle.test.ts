@@ -108,6 +108,23 @@ describe('market forecast cycle', () => {
     }
   })
 
+  it('never dates a resolution before the issue, even for a stale instrument', async () => {
+    const { deps, forecasts } = fakeDeps()
+    const catalog = [
+      {
+        forecaster: createReferenceForecaster(),
+        kind: 'reference' as const,
+        initialStatus: 'champion' as const,
+      },
+    ]
+    // Twenty days after the last bar: M0 abstains (stale) but the row is still registered.
+    const late = new Date(Date.parse(`${sessions.at(-1)}T22:00:00.000Z`) + 20 * 86_400_000)
+    const result = await runMarketForecastCycle(deps as never, { now: late, store, catalog })
+    expect(result.abstained).toBeGreaterThan(0)
+    for (const row of forecasts.values())
+      expect(row.resolvesAt.getTime()).toBeGreaterThan(late.getTime())
+  })
+
   it('estimates the resolution date from sessions (listed) or days (crypto)', () => {
     expect(
       expectedResolution('2026-10-20', { sessions: 21, label: '21s' }, false)

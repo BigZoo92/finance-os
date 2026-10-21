@@ -136,7 +136,13 @@ export const runMarketForecastCycle = async (
             horizonDays: horizon.sessions,
             issuedAt: input.now,
             knowledgeWatermark: input.now,
-            resolvesAt: expectedResolution(origin, horizon, crypto),
+            // Never before issuance: a stale instrument's origin can be weeks old.
+            resolvesAt: new Date(
+              Math.max(
+                expectedResolution(origin, horizon, crypto).getTime(),
+                input.now.getTime() + horizon.sessions * DAY_MS
+              )
+            ),
             distribution: distributionOf(forecast),
             modelId: forecast.modelId,
             modelVersion: forecast.modelVersion,

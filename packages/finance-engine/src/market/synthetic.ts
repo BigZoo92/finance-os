@@ -98,7 +98,7 @@ export const createSyntheticMarket = (spec: SyntheticMarketSpec): MarketStore =>
     spec.estrPercent === null || spec.estrPercent === undefined
       ? []
       : sessions.map(session => ({
-          seriesId: 'ESTR',
+          seriesId: 'ecb:ESTR',
           period: session,
           value: spec.estrPercent as number,
           availableAt: `${session}T18:00:00.000Z`,

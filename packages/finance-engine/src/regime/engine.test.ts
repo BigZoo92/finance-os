@@ -216,7 +216,7 @@ describe('regime engine — look-ahead canary', () => {
       ...market.store.series,
       lateSeries('US_HY_OAS', market.sessions[1990] as IsoDate, 25, at(after(cutoffSession, 3))),
       lateSeries('VIX', cutoffSession, 90, at(cutoffSession, '22:00:00.000Z')),
-      lateSeries('ESTR', cutoffSession, -4, at(after(cutoffSession, 1), '08:00:00.000Z')),
+      lateSeries('ecb:ESTR', cutoffSession, -4, at(after(cutoffSession, 1), '08:00:00.000Z')),
     ],
   }
 

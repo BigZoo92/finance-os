@@ -119,9 +119,9 @@ export const DEFAULT_REGIME_CONFIG: RegimeConfig = {
   referenceInstrumentId: null,
   universeIds: null,
   seriesIds: {
-    shortRate: 'ESTR',
-    yield2y: 'EA_YC_2Y',
-    yield10y: 'EA_YC_10Y',
+    shortRate: 'ecb:ESTR',
+    yield2y: 'ecb:YC_AAA_SPOT_2Y',
+    yield10y: 'ecb:YC_AAA_SPOT_10Y',
     highYieldSpread: 'US_HY_OAS',
     impliedVolatility: 'VIX',
   },

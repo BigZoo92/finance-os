@@ -98,7 +98,7 @@ describe('forecast walk-forward', () => {
       series: [
         ...store.series,
         {
-          seriesId: 'ESTR',
+          seriesId: 'ecb:ESTR',
           period: '2016-06-01',
           value: 9,
           availableAt: '2017-03-01T00:00:00.000Z',
