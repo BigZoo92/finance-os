@@ -45,3 +45,5 @@ e2e/__visual__/
 
 # Rust build output of the experimental Scenario Hypercube crate
 crates/hypercube/target/
+# Private market-data cache (provider terms forbid redistribution; never commit)
+data/market-cache/
