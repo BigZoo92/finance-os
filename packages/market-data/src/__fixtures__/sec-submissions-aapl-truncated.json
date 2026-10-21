@@ -1,0 +1,50 @@
+{
+  "cik": "0000320193",
+  "entityType": "operating",
+  "name": "Apple Inc.",
+  "tickers": ["AAPL"],
+  "exchanges": ["Nasdaq"],
+  "filings": {
+    "recent": {
+      "accessionNumber": [
+        "0001140361-26-040127",
+        "0001140361-26-040126",
+        "0001950047-26-010286",
+        "0000320193-19-000040"
+      ],
+      "filingDate": ["2026-10-19", "2026-10-19", "2026-10-16", "2019-03-05"],
+      "reportDate": ["2026-10-15", "2026-10-15", "", "2019-03-01"],
+      "acceptanceDateTime": [
+        "2026-10-20T02:32:55.000Z",
+        "2026-10-20T02:30:18.000Z",
+        "2026-10-17T00:29:07.000Z",
+        "2019-03-06T04:29:19.000Z"
+      ],
+      "act": ["", "", "33", ""],
+      "form": ["4", "4", "144", "4"],
+      "fileNumber": ["", "", "001-36743", ""],
+      "filmNumber": ["", "", "261466426", ""],
+      "items": ["", "", "", ""],
+      "core_type": ["4", "4", "144", "4"],
+      "size": [24526, 20074, 4810, 9872],
+      "isXBRL": [0, 0, 0, 0],
+      "isInlineXBRL": [0, 0, 0, 0],
+      "isXBRLNumeric": [0, 0, 0, null],
+      "primaryDocument": [
+        "xslF345X06/form4.xml",
+        "xslF345X06/form4.xml",
+        "xsl144X01/primary_doc.xml",
+        "xslF345X03/wf-form4_155182854534604.xml"
+      ],
+      "primaryDocDescription": ["FORM 4", "FORM 4", "", "FORM 4"]
+    },
+    "files": [
+      {
+        "name": "CIK0000320193-submissions-001.json",
+        "filingCount": 1268,
+        "filingFrom": "1994-01-26",
+        "filingTo": "2015-09-30"
+      }
+    ]
+  }
+}
