@@ -9,6 +9,7 @@
     "./schema": "./src/schema/index.ts",
     "./ledger": "./src/ledger/index.ts",
     "./decision": "./src/decision/index.ts",
+    "./execution": "./src/execution/index.ts",
     "./migrate": "./src/migrate.ts",
     "./research": "./src/research/index.ts",
     "./graph-projection": "./src/graph-projection/index.ts",

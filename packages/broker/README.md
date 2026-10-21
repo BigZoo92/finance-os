@@ -118,21 +118,26 @@ throwaway keys.
 The gateway serves a self-signed certificate. Give the adapter a `fetch` that
 trusts that certificate (Bun: `tls.ca`); never disable verification.
 
-## How to enable paper later
+## Wiring status
 
-None of this is wired today. Steps 1–3 are changes outside this package.
+Done (still disabled):
 
-1. Migration: let `exec_intent.environment` be `'paper'` (the CHECK constraint becomes `IN ('simulation','paper')`; there is still no live value). Add `exec_paper_authorization`, with the document, its digest, nonce, `revoked_at` and `recorded_at`, plus a unique index on the nonce. Add `exec_paper_authorization_use (nonce, intent_hash)`, unique, for single use. Add `broker_order_id`, `client_order_id` and an execution id on fills.
-2. Implement `ExecutionJournal` and `AuthorizationNonceStore` over those tables, with the same compare-and-set semantics as the in-memory versions.
-3. Add an admin-only API route that wires `resolveBrokerConfig`, `createPaperGuard`, `createIbkrPaperAdapter`, `importAuthorizationPublicKey` and `createExecutor`. Demo mode never reaches it.
-4. Run a Client Portal Gateway, logged into a **paper** user, on an allowlisted host. Set the variables above.
-5. The owner signs an authorization offline and stores it through the admin route.
+1. Tables: migration 0049 (`exec_intent.environment` allows `simulation` and `paper`, never live; `exec_paper_authorization`, `exec_paper_authorization_event` for revocation, `exec_paper_authorization_use` for single use; `client_order_id`, `broker_order_id`) and migration 0051 (`exec_paper_fill` keyed by execution id, `exec_intent_event.occurred_at` for the executor's clock, and the order guard now lets `broker_order_id` be recorded once).
+2. `ExecutionJournal` and `AuthorizationNonceStore` over those tables: `@finance-os/db/execution` (row level, compare-and-set) adapted in `apps/api/src/routes/dashboard/domain/execution/postgres-journal.ts`. The executor runs on them end to end against PostgreSQL with the fake gateway (`paper-execution.integration.test.ts`).
+3. Admin-only API routes (`/dashboard/execution/paper/*`, never reached in demo): the boundary status (environment, kill switch, authorization validity, `live: does_not_exist`), storage of an owner-signed authorization verified with `PAPER_TRADING_AUTHORIZATION_PUBLIC_KEY`, and revocation as an event. `createPaperExecutor` composes `resolveBrokerConfig`, `createPaperGuard`, `createIbkrPaperAdapter`, `importAuthorizationPublicKey` and `createExecutor`; without a complete configuration every paper operation answers `paper_not_configured`.
+
+Deliberately absent: any route that proposes, approves or submits a paper order. Adding one needs the owner's written authorization; it must go through `createPaperExecutor` so the config, paper guard, valid authorization, approval bound to the hash and armed kill switch are all enforced in that code path.
+
+Operator steps once a submission route exists:
+
+1. Run a Client Portal Gateway, logged into a **paper** user, on an allowlisted host. Set the variables above.
+2. The owner signs an authorization offline and stores it through `POST /dashboard/execution/paper/authorizations`.
 
 ## Rollback
 
 Any one of these stops submission at once:
 - **Trip the kill switch.** Checked at proposal, at execution, and immediately before the order leaves. `cancelOpenOrders()` then asks the broker to cancel open orders.
-- **Remove or revoke the authorization**: delete the row, or revoke its nonce.
+- **Revoke the authorization**: `POST /dashboard/execution/paper/authorizations/:nonce/revoke` records a revocation event (rows are append-only, never deleted).
 - **Set `BROKER_ENVIRONMENT=simulation`**, or unset any `IBKR_PAPER_*` variable. The config then resolves to simulation.
 
 ## IBKR documentation consulted (2026-10-21)

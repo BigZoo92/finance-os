@@ -83,6 +83,9 @@ importers:
       '@finance-os/api-contract':
         specifier: workspace:*
         version: link:../../packages/api-contract
+      '@finance-os/broker':
+        specifier: workspace:*
+        version: link:../../packages/broker
       '@finance-os/db':
         specifier: workspace:*
         version: link:../../packages/db

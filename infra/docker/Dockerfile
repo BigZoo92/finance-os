@@ -72,6 +72,7 @@ FROM deps-api AS bundle-api
 COPY apps/api apps/api
 COPY packages/ai packages/ai
 COPY packages/api-contract packages/api-contract
+COPY packages/broker packages/broker
 COPY packages/db packages/db
 COPY packages/env packages/env
 COPY packages/external-investments packages/external-investments
@@ -100,6 +101,7 @@ COPY --from=bundle-api --chown=app:app /app/node_modules ./node_modules
 COPY --from=bundle-api --chown=app:app /app/apps/api ./apps/api
 COPY --from=bundle-api --chown=app:app /app/packages/ai ./packages/ai
 COPY --from=bundle-api --chown=app:app /app/packages/api-contract ./packages/api-contract
+COPY --from=bundle-api --chown=app:app /app/packages/broker ./packages/broker
 COPY --from=bundle-api --chown=app:app /app/packages/db ./packages/db
 COPY --from=bundle-api --chown=app:app /app/packages/env ./packages/env
 COPY --from=bundle-api --chown=app:app /app/packages/external-investments ./packages/external-investments

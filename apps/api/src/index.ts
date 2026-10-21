@@ -432,6 +432,14 @@ const registerAppRoutes = (app: Elysia) => {
           ...(env.NEO4J_PASSWORD ? { password: env.NEO4J_PASSWORD } : {}),
         },
         legacyAdvisorRecommendationsEnabled: env.LEGACY_ADVISOR_RECOMMENDATIONS_ENABLED,
+        brokerEnv: {
+          BROKER_ENVIRONMENT: env.BROKER_ENVIRONMENT,
+          IBKR_PAPER_GATEWAY_URL: env.IBKR_PAPER_GATEWAY_URL,
+          IBKR_PAPER_GATEWAY_ALLOWED_HOSTS: env.IBKR_PAPER_GATEWAY_ALLOWED_HOSTS,
+          IBKR_PAPER_ACCOUNT_ID: env.IBKR_PAPER_ACCOUNT_ID,
+          IBKR_PAPER_TIMEOUT_MS: env.IBKR_PAPER_TIMEOUT_MS,
+          PAPER_TRADING_AUTHORIZATION_PUBLIC_KEY: env.PAPER_TRADING_AUTHORIZATION_PUBLIC_KEY,
+        },
       })
     )
     .use(

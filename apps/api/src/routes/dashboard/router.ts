@@ -1,5 +1,6 @@
 import { createAnthropicMessagesClient } from '@finance-os/ai/providers'
 import { createDecisionRepository } from '@finance-os/db/decision'
+import { createPaperExecutionRepository } from '@finance-os/db/execution'
 import {
   createGraphProjector,
   createGraphQueries,
@@ -16,6 +17,7 @@ import { createOpsEnvDiagnosticsRoute } from '../ops/env-diagnostics'
 import { createOpsKnowledgeEnrichmentStatusRoute } from '../ops/knowledge-enrichment-status'
 import { createOpsRefreshRoute } from '../ops/refresh'
 import { createOpsSchedulerRoute } from '../ops/scheduler'
+import { createPaperBoundaryUseCases } from './domain/execution'
 import type { FailsoftSource } from './domain/failsoft-policy'
 import { toDecisionGoals } from './domain/intelligence/build-decision-input'
 import { createIntelligenceUseCases } from './domain/intelligence/create-intelligence-use-cases'
@@ -44,6 +46,7 @@ import { createInvestmentStrategyRoute } from './routes/investment-strategy'
 import { createManualAssetsRoute } from './routes/manual-assets'
 import { createMarketsRoute } from './routes/markets'
 import { createNewsRoute } from './routes/news'
+import { createPaperExecutionRoute } from './routes/paper-execution'
 import { createProvidersDiagnosticsRoute } from './routes/providers-diagnostics'
 import { createSignalSourcesRoute } from './routes/signal-sources'
 import { createSimulationRoute } from './routes/simulation'
@@ -190,6 +193,7 @@ export const createDashboardRoutes = ({
   decisionNarrativeEnabled,
   graphProjection,
   legacyAdvisorRecommendationsEnabled,
+  brokerEnv,
 }: {
   db: ApiDb
   redisClient: RedisClient
@@ -321,6 +325,8 @@ export const createDashboardRoutes = ({
   legacyAdvisorRecommendationsEnabled: boolean
   /** Serving graph (Neo4j HTTP API); the explorer answers only when enabled and authenticated. */
   graphProjection: { enabled: boolean; httpUrl: string; username?: string; password?: string }
+  /** `BROKER_ENVIRONMENT`, `IBKR_PAPER_*`, `PAPER_TRADING_AUTHORIZATION_PUBLIC_KEY` (server only). */
+  brokerEnv: Readonly<Record<string, string | undefined>>
 }) => {
   const knowledgeConfig = {
     enabled: knowledgeServiceEnabled,
@@ -435,6 +441,17 @@ export const createDashboardRoutes = ({
   const decision = createDecisionRepository(db)
   const research = createResearchRepository(db)
   const regulatoryStatus = createRegulatoryStatusEvaluator({ decision, ledger })
+  const execution = createExecutionRepository(db)
+  // Paper execution stays disabled: status and the signed authorization only (no submission route).
+  const paperBoundary = createPaperBoundaryUseCases({
+    env: brokerEnv,
+    paper: createPaperExecutionRepository(db),
+    killSwitch: {
+      state: async () => (await execution.killSwitchState())?.state ?? null,
+      trip: reason => execution.recordKillSwitch({ state: 'TRIPPED', reason, actor: 'system' }),
+    },
+    now: () => new Date(),
+  })
   const graphJournal = createGraphJournalRepository(db)
   const graphExplorer =
     graphProjection.enabled && graphProjection.username && graphProjection.password
@@ -520,7 +537,7 @@ export const createDashboardRoutes = ({
         .use(
           createSimulationRoute({
             useCases: createSimulationUseCases({
-              execution: createExecutionRepository(db),
+              execution,
               decision,
               ledger,
               evaluateRegulatoryStatus: regulatoryStatus,
@@ -529,6 +546,7 @@ export const createDashboardRoutes = ({
             }),
           })
         )
+        .use(createPaperExecutionRoute({ useCases: paperBoundary }))
         .use(createSummaryRoute())
         .use(createNewsRoute())
         .use(

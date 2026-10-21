@@ -850,6 +850,14 @@ export const getApiEnv = () => {
       .optional()
       .transform(value => (value === undefined ? false : toBooleanEnv(value))),
     GRAPH_PROJECTION_HTTP_URL: urlEnv('GRAPH_PROJECTION_HTTP_URL').default('http://127.0.0.1:7474'),
+    // Paper execution boundary (`@finance-os/broker` resolves and validates these, failing
+    // closed to `simulation`). No value enables live, and configuration alone never submits.
+    BROKER_ENVIRONMENT: z.string().trim().min(1).optional(),
+    IBKR_PAPER_GATEWAY_URL: z.string().trim().min(1).optional(),
+    IBKR_PAPER_GATEWAY_ALLOWED_HOSTS: z.string().trim().min(1).optional(),
+    IBKR_PAPER_ACCOUNT_ID: z.string().trim().min(1).optional(),
+    IBKR_PAPER_TIMEOUT_MS: z.string().trim().min(1).optional(),
+    PAPER_TRADING_AUTHORIZATION_PUBLIC_KEY: z.string().trim().min(1).optional(),
     AI_POST_MORTEM_HORIZON_DAYS: z.coerce.number().int().positive().default(30),
     AI_POST_MORTEM_BATCH_LIMIT: z.coerce.number().int().positive().max(100).default(10),
     AI_POST_MORTEM_MODEL: z.string().min(1).default('claude-sonnet-4-6'),
