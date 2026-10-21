@@ -13,3 +13,11 @@ export {
   type SyntheticMarketSpec,
 } from './synthetic'
 export type * from './types'
+export {
+  DEFAULT_COST_MODEL,
+  DEFAULT_VENUE_FEES,
+  tradeCost,
+  type CostModel,
+  type TradeCost,
+  type VenueFeeSchedule,
+} from './costs'
