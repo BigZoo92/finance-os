@@ -7,6 +7,7 @@ import {
   createNeo4jHttpClient,
 } from '@finance-os/db/graph-projection'
 import { createLedgerRepository } from '@finance-os/db/ledger'
+import { createProductionHealthRepository } from '@finance-os/db/ops'
 import {
   createExecutionRepository,
   createGraphJournalRepository,
@@ -15,6 +16,7 @@ import {
 import { Elysia } from 'elysia'
 import { createOpsEnvDiagnosticsRoute } from '../ops/env-diagnostics'
 import { createOpsKnowledgeEnrichmentStatusRoute } from '../ops/knowledge-enrichment-status'
+import { createOpsProductionHealthRoute } from '../ops/production-health'
 import { createOpsRefreshRoute } from '../ops/refresh'
 import { createOpsSchedulerRoute } from '../ops/scheduler'
 import { createPaperBoundaryUseCases } from './domain/execution'
@@ -453,7 +455,7 @@ export const createDashboardRoutes = ({
     now: () => new Date(),
   })
   const graphJournal = createGraphJournalRepository(db)
-  const graphExplorer =
+  const graphServing =
     graphProjection.enabled && graphProjection.username && graphProjection.password
       ? (() => {
           const neo4j = createNeo4jHttpClient({
@@ -468,17 +470,23 @@ export const createDashboardRoutes = ({
             now: () => new Date(),
             newId: () => crypto.randomUUID(),
           })
-          return createGraphExplorer({
-            mode: 'admin',
-            engine: 'neo4j',
-            reader: createGraphQueries(neo4j),
-            sources: ids => graphJournal.episodesByIds(ids),
-            projectionStatus: () => projector.status(),
-            latestSnapshot: () => graphJournal.latestReadySnapshot(),
-            now: () => new Date(),
-          })
+          return { neo4j, projector }
         })()
       : null
+  const graphExplorer = graphServing
+    ? (() => {
+        const { neo4j, projector } = graphServing
+        return createGraphExplorer({
+          mode: 'admin',
+          engine: 'neo4j',
+          reader: createGraphQueries(neo4j),
+          sources: ids => graphJournal.episodesByIds(ids),
+          projectionStatus: () => projector.status(),
+          latestSnapshot: () => graphJournal.latestReadySnapshot(),
+          now: () => new Date(),
+        })
+      })()
+    : null
   const intelligenceUseCases = createIntelligenceUseCases({
     ledger,
     decision,
@@ -729,4 +737,10 @@ export const createDashboardRoutes = ({
       })
     )
     .use(createOpsEnvDiagnosticsRoute())
+    .use(
+      createOpsProductionHealthRoute({
+        health: createProductionHealthRepository(db),
+        projectorStatus: graphServing ? () => graphServing.projector.status() : null,
+      })
+    )
 }

@@ -1157,6 +1157,17 @@ export const getWorkerEnv = () =>
     DISCORD_WEBHOOK_FLASH_URL: z.url().optional(),
     DISCORD_WEBHOOK_MONTHLY_URL: z.url().optional(),
     DISCORD_WEBHOOK_SYSTEM_URL: z.url().optional(),
+    // Production health: critical anomalies of the data plane go to #finance-system through
+    // the outbox (one P0 message per check and day); the relay delivers them.
+    PRODUCTION_HEALTH_ALERTS_ENABLED: z
+      .string()
+      .optional()
+      .transform(value => (value === undefined ? true : toBooleanEnv(value))),
+    PRODUCTION_HEALTH_ALERTS_INTERVAL_MS: z.coerce
+      .number()
+      .int()
+      .positive()
+      .default(60 * 60 * 1000),
     // Graph projection: projects new journal statements into Neo4j on each tick, verifies the
     // projection against the journal once a day. Off by default.
     GRAPH_PROJECTION_ENABLED: z

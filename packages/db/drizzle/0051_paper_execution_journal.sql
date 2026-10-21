@@ -31,4 +31,18 @@ BEGIN
 	END IF;
 	RETURN NEW;
 END;
-$$;
+$$;--> statement-breakpoint
+CREATE TABLE "ops_backup_run" (
+	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "ops_backup_run_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
+	"kind" text NOT NULL,
+	"passed" boolean NOT NULL,
+	"dump_file" text NOT NULL,
+	"detail" jsonb NOT NULL,
+	"completed_at" timestamp with time zone NOT NULL,
+	"recorded_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+--> statement-breakpoint
+CREATE INDEX "ops_backup_run_kind_completed_idx" ON "ops_backup_run" USING btree ("kind","completed_at");--> statement-breakpoint
+-- Backup and restore-verification runs are evidence: append-only.
+CREATE TRIGGER "ops_backup_run_append_only" BEFORE UPDATE OR DELETE ON "ops_backup_run" FOR EACH ROW EXECUTE FUNCTION "finance_os_forbid_ledger_mutation"();--> statement-breakpoint
+CREATE TRIGGER "ops_backup_run_no_truncate" BEFORE TRUNCATE ON "ops_backup_run" FOR EACH STATEMENT EXECUTE FUNCTION "finance_os_forbid_ledger_truncate"();
