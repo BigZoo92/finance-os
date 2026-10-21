@@ -8,6 +8,7 @@ import {
   HeadContent,
   Link,
   Scripts,
+  useRouter,
 } from '@tanstack/react-router'
 import { getGlobalStartContext } from '@tanstack/react-start'
 import { lazy, Suspense } from 'react'
@@ -18,6 +19,7 @@ import { fetchAuthMeFromSsr } from '@/features/auth-ssr'
 import { getPublicRuntimeEnvScript, readPublicRuntimeEnv } from '@/lib/public-runtime-env'
 import { logSsrError } from '@/lib/ssr-logger'
 import { themeBootstrapScript } from '@/lib/theme'
+import { zodJitlessBootstrapScript } from '@/lib/zod-jitless'
 import appCss from '../styles.css?url'
 
 interface MyRouterContext {
@@ -218,6 +220,8 @@ const skipLink = css({
 })
 
 function RootDocument({ children }: { children: React.ReactNode }) {
+  // The inline scripts carry the response's CSP nonce (router.tsx).
+  const nonce = useRouter().options.ssr?.nonce
   return (
     // SSR renders dark (canonical default). The inline bootstrap corrects
     // the class before first paint from the persisted or system preference,
@@ -225,8 +229,9 @@ function RootDocument({ children }: { children: React.ReactNode }) {
     <html lang="fr" className="dark" suppressHydrationWarning>
       <head>
         <HeadContent />
-        <script>{themeBootstrapScript}</script>
-        <script>{getPublicRuntimeEnvScript()}</script>
+        <script nonce={nonce}>{zodJitlessBootstrapScript}</script>
+        <script nonce={nonce}>{themeBootstrapScript}</script>
+        <script nonce={nonce}>{getPublicRuntimeEnvScript()}</script>
       </head>
       <body>
         <a href="#main-content" className={skipLink}>

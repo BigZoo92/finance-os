@@ -1,4 +1,5 @@
 import { createMiddleware, createStart } from '@tanstack/react-start'
+import { createCspNonce } from '@/lib/security-headers'
 import { logSsrError } from '@/lib/ssr-logger'
 import { finalizeWebResponse } from '@/lib/ssr-response'
 
@@ -28,6 +29,9 @@ export const requestAuthContextMiddleware = createMiddleware({ type: 'request' }
     const requestUrl = new URL(request.url)
     const requestPath = `${requestUrl.pathname}${requestUrl.search}`
     const requestId = resolveRequestId(request)
+    // One nonce per response: the router puts it on every script it renders
+    // (router.tsx), the content security policy allows only those scripts.
+    const cspNonce = createCspNonce()
 
     try {
       // `next()` resolves to the middleware context ({ request, pathname,
@@ -39,6 +43,7 @@ export const requestAuthContextMiddleware = createMiddleware({ type: 'request' }
           requestPath,
           requestCookieHeader: request.headers.get('cookie'),
           requestId,
+          cspNonce,
         },
       })
 
@@ -54,6 +59,7 @@ export const requestAuthContextMiddleware = createMiddleware({ type: 'request' }
         path: requestUrl.pathname,
         durationMs,
         nodeEnv: process.env.NODE_ENV,
+        cspNonce,
       })
 
       if (durationMs >= slowRequestThresholdMs()) {

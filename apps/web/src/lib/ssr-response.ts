@@ -48,11 +48,17 @@ export type FinalizeWebResponseOptions = {
   path: string
   durationMs: number
   nodeEnv: string | undefined
+  /** Nonce the page's scripts were rendered with (strict CSP in production). */
+  cspNonce?: string
 }
 
 const applyResponseHeaders = (response: Response, options: FinalizeWebResponseOptions) => {
   response.headers.set('x-request-id', options.requestId)
-  applyWebSecurityHeaders(response, { request: options.request, nodeEnv: options.nodeEnv })
+  applyWebSecurityHeaders(response, {
+    request: options.request,
+    nodeEnv: options.nodeEnv,
+    ...(options.cspNonce ? { cspNonce: options.cspNonce } : {}),
+  })
 
   if (shouldSetNoStore({ path: options.path, response })) {
     response.headers.set('cache-control', 'no-store')
