@@ -33,7 +33,7 @@ import {
   assertProbability,
   valueAt,
 } from './internal'
-import { probabilityOfBacktestOverfitting } from './pbo'
+import { assertCscvSplits, probabilityOfBacktestOverfitting } from './pbo'
 import { createPrng } from './prng'
 import type { BinaryOutcome } from './scoring'
 import { createEProcess } from './sequential'
@@ -120,6 +120,12 @@ export type ForecastRound = {
 }
 
 export type ForecastEvidence = {
+  /**
+   * The pre-registration hash as recorded by the trial registry at
+   * registeredAt (append-only storage), the anchor that a re-sealed
+   * pre-registration with relaxed thresholds cannot match.
+   */
+  readonly registeredHash: string
   /** One round per issue date (aggregate a cross-section first). */
   readonly rounds: readonly ForecastRound[]
   /** A leakage canary changed an output when future data was perturbed. */
@@ -198,14 +204,23 @@ const FATAL_CHECKS: ReadonlySet<GateCheckId> = new Set<GateCheckId>([
   'no_pit_leakage',
   'no_survivorship_bias',
   'not_significantly_worse',
-  'stopping_rule',
 ])
 
+/**
+ * REJECT on a fatal failure; PROMOTE when every check passed (the stopping
+ * check passes up to and including the budget); otherwise REJECT once the
+ * stopping budget is used up (value ≥ 1: no further evidence may be
+ * collected), CONTINUE before.
+ */
 const verdictOf = (checks: readonly GateCheck[]): GateVerdict => {
   if (checks.some(check => !check.passed && FATAL_CHECKS.has(check.id))) {
     return 'REJECT'
   }
-  return checks.every(check => check.passed) ? 'PROMOTE' : 'CONTINUE'
+  if (checks.every(check => check.passed)) {
+    return 'PROMOTE'
+  }
+  const budgetUsed = checks.find(check => check.id === 'stopping_rule')?.value
+  return typeof budgetUsed === 'number' && budgetUsed >= 1 ? 'REJECT' : 'CONTINUE'
 }
 
 const check = (
@@ -308,7 +323,7 @@ const validatePreregistration = (preregistration: Preregistration) => {
       strategyRule.maxBacktestOverfitting,
       'strategyRule.maxBacktestOverfitting'
     )
-    assertPositiveInteger(strategyRule.cscvSplits, 'strategyRule.cscvSplits')
+    assertCscvSplits(strategyRule.cscvSplits)
     assertNonNegative(strategyRule.maxDrawdownExcess, 'strategyRule.maxDrawdownExcess')
     assertNonNegative(
       strategyRule.maxExpectedShortfallExcess,
@@ -383,6 +398,7 @@ const integrityChecks = (
   evidence: ForecastEvidence
 ): GateCheck[] => {
   const recomputed = hashPreregistration(preregistration)
+  const intact = recomputed === preregistration.hash && recomputed === evidence.registeredHash
   const cutoff = Math.max(
     parseInstant(preregistration.registeredAt, 'registeredAt'),
     parseInstant(preregistration.datasetWatermark, 'datasetWatermark')
@@ -391,12 +407,12 @@ const integrityChecks = (
   return [
     check(
       'preregistration_integrity',
-      recomputed === preregistration.hash,
+      intact,
       recomputed,
-      preregistration.hash,
-      recomputed === preregistration.hash
-        ? 'The pre-registration matches its registered hash.'
-        : 'The pre-registration was modified after registration (hash mismatch).'
+      evidence.registeredHash,
+      intact
+        ? 'The pre-registration matches the hash recorded by the registry.'
+        : 'The pre-registration differs from the one recorded at registration (hash mismatch).'
     ),
     check(
       'prospective_evidence',
@@ -442,7 +458,7 @@ const stoppingCheck = (
     used <= 1,
     used,
     1,
-    `${resolutions}/${maxResolutions} resolutions and ${format(days)}/${maxDurationDays} days used; past either limit the experiment ends.`
+    `${resolutions}/${maxResolutions} resolutions and ${format(days)}/${maxDurationDays} days used; at either limit the experiment ends unless it promotes.`
   )
 }
 
@@ -646,7 +662,8 @@ const forecastStatisticalChecks = (
  * - `economic_effect`: mean economic value ≥ minEconomicEffect;
  * - `sign_stability`: the mean of d_t is positive in each of the k
  *   consecutive subperiods;
- * - `stopping_rule`: neither maxResolutions nor maxDurationDays exceeded.
+ * - `stopping_rule`: neither maxResolutions nor maxDurationDays exceeded;
+ *   once either is reached without promotion, the verdict is REJECT.
  *
  * Throws `RangeError` for an invalid pre-registration or evidence (for
  * example a score difference outside the registered bound).
@@ -710,6 +727,27 @@ export const historicalExpectedShortfall = (
   return -(mean(tail) ?? 0)
 }
 
+/**
+ * Sample variance (n − 1) across the configurations of the trial matrix of
+ * their per-period Sharpe ratios; constant columns are left out. Null with
+ * fewer than two usable configurations.
+ */
+const trialSharpeVarianceOf = (performance: StrategyEvidence['trialPerformance']) => {
+  const configurations = performance[0]?.length ?? 0
+  const sharpes: number[] = []
+  for (let column = 0; column < configurations; column += 1) {
+    const statistics = sharpeRatioStatistics(performance.map(row => valueAt(row, column)))
+    if (statistics !== null) {
+      sharpes.push(statistics.sharpe)
+    }
+  }
+  if (sharpes.length < 2) {
+    return null
+  }
+  const average = mean(sharpes) ?? 0
+  return sharpes.reduce((total, value) => total + (value - average) ** 2, 0) / (sharpes.length - 1)
+}
+
 const validateStrategyEvidence = (evidence: StrategyEvidence) => {
   const decisions = timeRounds(evidence.decisions, 'decision')
   for (const decision of decisions) {
@@ -740,9 +778,13 @@ const validateStrategyEvidence = (evidence: StrategyEvidence) => {
  * - `expected_shortfall`: ES95(strategy) ≤ ES95(benchmark) + maxExpectedShortfallExcess;
  * - `deflated_sharpe`: DSR ≥ minDeflatedSharpe with N = max(total trials in
  *   the registry, size of the pre-registered search grid, columns of the
- *   trial matrix): every trial counts, failed ones included;
+ *   trial matrix): every trial counts, failed ones included; the cross-trial
+ *   Sharpe variance is the larger of the registry's and the trial matrix's
+ *   (same period as the strategy returns), so neither can switch deflation off;
  * - `backtest_overfitting`: CSCV PBO of the trial matrix ≤ maxBacktestOverfitting
- *   (a single trial involves no selection and passes with PBO 0);
+ *   (a single trial involves no selection and passes with PBO 0; a matrix
+ *   CSCV cannot read fails the check);
+ * - `not_significantly_worse` of the forecast gate, which stays fatal;
  * - `stopping_rule` over forecast and decision rounds.
  */
 export const evaluateStrategyPromotion = (
@@ -791,6 +833,9 @@ export const evaluateStrategyPromotion = (
     searchSpaceSize(preregistration.hyperparameterSearchSpace),
     configurations
   )
+  // The registry's cross-trial variance cannot be smaller than the one the trial matrix shows.
+  const matrixVariance = trialSharpeVarianceOf(evidence.trialPerformance)
+  const sharpeVariance = Math.max(evidence.trialSharpeVariance, matrixVariance ?? 0)
   const statistics = sharpeRatioStatistics(evidence.strategyReturns)
   const deflated =
     statistics === null
@@ -799,7 +844,7 @@ export const evaluateStrategyPromotion = (
           sharpe: statistics.sharpe,
           observations: statistics.observations,
           trials,
-          sharpeVariance: evidence.trialSharpeVariance,
+          sharpeVariance,
           skewness: statistics.skewness,
           kurtosis: statistics.kurtosis,
         })
@@ -807,11 +852,20 @@ export const evaluateStrategyPromotion = (
   let overfitting: number | null
   let overfittingDetail: string
   if (configurations >= 2) {
-    overfitting = probabilityOfBacktestOverfitting({
-      performance: evidence.trialPerformance,
-      splits: rule.cscvSplits,
-    }).probability
-    overfittingDetail = `CSCV with S = ${rule.cscvSplits} over ${configurations} configurations.`
+    try {
+      overfitting = probabilityOfBacktestOverfitting({
+        performance: evidence.trialPerformance,
+        splits: rule.cscvSplits,
+      }).probability
+      overfittingDetail = `CSCV with S = ${rule.cscvSplits} over ${configurations} configurations.`
+    } catch (error) {
+      if (!(error instanceof RangeError)) {
+        throw error
+      }
+      // A trial matrix CSCV cannot read (too short, a constant non-zero column) is not evidence.
+      overfitting = null
+      overfittingDetail = `PBO cannot be measured on this trial matrix: ${error.message}`
+    }
   } else if (trials === 1) {
     overfitting = 0
     overfittingDetail = 'A single trial: no selection, nothing to overfit.'
@@ -820,9 +874,13 @@ export const evaluateStrategyPromotion = (
     overfittingDetail = `${trials} trials were run but the trial matrix has ${configurations} configuration(s): PBO cannot be measured.`
   }
 
+  // A forecast significantly worse than the benchmark ends the strategy experiment too.
+  const forecastHarm = forecast.checks.filter(item => item.id === 'not_significantly_worse')
+
   const checks: GateCheck[] = [
     ...integrityChecks(preregistration, allRounds, evidence.forecast),
     stoppingCheck(preregistration, Math.max(forecastRounds.length, decisions.length), latest),
+    ...forecastHarm,
     check(
       'forecast_value',
       forecast.verdict === 'PROMOTE',
@@ -875,7 +933,7 @@ export const evaluateStrategyPromotion = (
       deflated !== null && deflated >= rule.minDeflatedSharpe,
       deflated,
       rule.minDeflatedSharpe,
-      `Deflated Sharpe Ratio with N = ${trials} trials (registry ${evidence.totalTrials}, grid ${searchSpaceSize(preregistration.hyperparameterSearchSpace)}, matrix ${configurations}).`
+      `Deflated Sharpe Ratio with N = ${trials} trials (registry ${evidence.totalTrials}, grid ${searchSpaceSize(preregistration.hyperparameterSearchSpace)}, matrix ${configurations}) and V[SR] = ${format(sharpeVariance)} (registry ${format(evidence.trialSharpeVariance)}, matrix ${format(matrixVariance)}).`
     ),
     check(
       'backtest_overfitting',

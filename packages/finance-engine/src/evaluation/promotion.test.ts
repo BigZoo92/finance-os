@@ -60,6 +60,7 @@ const forecastEvidence = ({
   horizonDays = 1,
   startDay = 1,
   modelBias = 0,
+  registeredHash = PREREGISTRATION.hash,
 }: {
   seed: number
   rounds: number
@@ -68,10 +69,12 @@ const forecastEvidence = ({
   horizonDays?: number
   startDay?: number
   modelBias?: number
+  registeredHash?: string
 }): ForecastEvidence => {
   const prng = createPrng(seed)
   const meanAt = typeof edge === 'number' ? () => edge : edge
   return {
+    registeredHash,
     rounds: Array.from({ length: rounds }, (_, index): ForecastRound => {
       const truth = 0.2 + 0.6 * prng.uniform()
       const issuedAt = REGISTERED_AT + (startDay + index) * DAY_MS
@@ -120,6 +123,18 @@ describe('hashPreregistration', () => {
     expect(() =>
       sealPreregistration({ ...CONTENT, hyperparameterSearchSpace: { lookback: [] } })
     ).toThrow(RangeError)
+    expect(() =>
+      sealPreregistration({
+        ...CONTENT,
+        strategyRule: {
+          minDeflatedSharpe: 0.95,
+          maxBacktestOverfitting: 0.2,
+          cscvSplits: 7,
+          maxDrawdownExcess: 0.05,
+          maxExpectedShortfallExcess: 0.005,
+        },
+      })
+    ).toThrow(RangeError)
   })
 })
 
@@ -152,6 +167,7 @@ describe('evaluateForecastPromotion', () => {
     expect(failedIds(tooEarly)).toContain('effective_resolutions')
 
     const empty = evaluateForecastPromotion(PREREGISTRATION, {
+      registeredHash: PREREGISTRATION.hash,
       rounds: [],
       leakageDetected: false,
       survivorshipBiasDetected: false,
@@ -184,6 +200,14 @@ describe('evaluateForecastPromotion', () => {
     const tamperedEvaluation = evaluateForecastPromotion(tampered, evidence)
     expect(tamperedEvaluation.verdict).toBe('REJECT')
     expect(failedIds(tamperedEvaluation)).toEqual(['preregistration_integrity'])
+    // Re-sealing the relaxed rule gives a self-consistent object, but not the registry's hash.
+    const resealed = sealPreregistration({
+      ...CONTENT,
+      promotionRule: { ...CONTENT.promotionRule, minEffectiveResolutions: 10 },
+    })
+    const resealedEvaluation = evaluateForecastPromotion(resealed, evidence)
+    expect(resealedEvaluation.verdict).toBe('REJECT')
+    expect(failedIds(resealedEvaluation)).toEqual(['preregistration_integrity'])
 
     const backdated = forecastEvidence({ seed: 1605, rounds: 400, edge: 0.3, startDay: -30 })
     const backdatedEvaluation = evaluateForecastPromotion(PREREGISTRATION, backdated)
@@ -208,20 +232,34 @@ describe('evaluateForecastPromotion', () => {
     expect(byId(evaluation, 'not_significantly_worse')?.passed).toBe(false)
   })
 
-  it('rejects once the stopping rule is exceeded without promotion', () => {
-    const evaluation = evaluateForecastPromotion(
+  it('rejects once the stopping budget is used up without promotion', () => {
+    // Exactly at the registered budget of resolutions: no further round may be collected.
+    const longClock = sealPreregistration({
+      ...CONTENT,
+      stoppingRule: { maxDurationDays: 10 * 365, maxResolutions: 2000 },
+    })
+    const atLimit = evaluateForecastPromotion(
+      longClock,
+      forecastEvidence({ seed: 1607, rounds: 2000, edge: 0, registeredHash: longClock.hash })
+    )
+    expect(byId(atLimit, 'stopping_rule')?.passed).toBe(true)
+    expect(byId(atLimit, 'stopping_rule')?.value).toBe(1)
+    expect(atLimit.verdict).toBe('REJECT')
+    const beyond = evaluateForecastPromotion(
       PREREGISTRATION,
       forecastEvidence({ seed: 1607, rounds: 2001, edge: 0 })
     )
-    expect(byId(evaluation, 'stopping_rule')?.passed).toBe(false)
-    expect(evaluation.verdict).toBe('REJECT')
+    expect(byId(beyond, 'stopping_rule')?.passed).toBe(false)
+    expect(beyond.verdict).toBe('REJECT')
     const shortClock = sealPreregistration({
       ...CONTENT,
       stoppingRule: { maxDurationDays: 30, maxResolutions: 2000 },
     })
     expect(
-      evaluateForecastPromotion(shortClock, forecastEvidence({ seed: 1607, rounds: 40, edge: 0 }))
-        .verdict
+      evaluateForecastPromotion(
+        shortClock,
+        forecastEvidence({ seed: 1607, rounds: 40, edge: 0, registeredHash: shortClock.hash })
+      ).verdict
     ).toBe('REJECT')
   })
 
@@ -231,7 +269,13 @@ describe('evaluateForecastPromotion', () => {
     // days 1, 22, …, 400, so 20 independent windows.
     const evaluation = evaluateForecastPromotion(
       monthly,
-      forecastEvidence({ seed: 1608, rounds: 400, edge: 0.3, horizonDays: 21 })
+      forecastEvidence({
+        seed: 1608,
+        rounds: 400,
+        edge: 0.3,
+        horizonDays: 21,
+        registeredHash: monthly.hash,
+      })
     )
     expect(byId(evaluation, 'effective_resolutions')?.value).toBe(20)
     expect(byId(evaluation, 'effective_resolutions')?.passed).toBe(false)
@@ -251,7 +295,10 @@ describe('evaluateForecastPromotion', () => {
     })
     expect(
       failedIds(
-        evaluateForecastPromotion(strict, forecastEvidence({ seed: 1610, rounds: 400, edge: 0.3 }))
+        evaluateForecastPromotion(
+          strict,
+          forecastEvidence({ seed: 1610, rounds: 400, edge: 0.3, registeredHash: strict.hash })
+        )
       )
     ).toEqual(['economic_effect'])
 
@@ -330,19 +377,27 @@ describe('evaluateStrategyPromotion', () => {
       maxExpectedShortfallExcess: 0.005,
     },
   })
+  const registeredHash = strategyPreregistration.hash
 
+  /**
+   * 300 daily decisions, 500 daily excess returns of the strategy and its
+   * benchmark, and a 480 × 6 matrix of daily trial returns in the same units,
+   * where configuration 2 carries a genuine edge when `dominant`.
+   */
   const strategyEvidence = ({
     seed,
     taxDrag = 6,
-    edge = 0.0015,
+    edge = 0.003,
     dominant = true,
     totalTrials = 6,
+    trialSharpeVariance = 0.001,
   }: {
     seed: number
     taxDrag?: number
     edge?: number
     dominant?: boolean
     totalTrials?: number
+    trialSharpeVariance?: number
   }): StrategyEvidence => {
     const prng = createPrng(seed)
     const decisions = Array.from({ length: 300 }, (_, index): DecisionRound => {
@@ -358,16 +413,19 @@ describe('evaluateStrategyPromotion', () => {
     })
     const benchmarkReturns = Array.from({ length: 500 }, () => 0.0003 + 0.01 * prng.normal())
     const strategyReturns = benchmarkReturns.map(value => value + edge + 0.002 * prng.normal())
-    const trialPerformance = Array.from({ length: 240 }, () =>
-      Array.from({ length: 6 }, (_, column) => (dominant && column === 2 ? 0.5 : 0) + prng.normal())
+    const trialPerformance = Array.from({ length: 480 }, () =>
+      Array.from(
+        { length: 6 },
+        (_, column) => (dominant && column === 2 ? 0.003 : 0) + 0.01 * prng.normal()
+      )
     )
     return {
-      forecast: forecastEvidence({ seed: seed + 1, rounds: 400, edge: 0.3 }),
+      forecast: forecastEvidence({ seed: seed + 1, rounds: 400, edge: 0.3, registeredHash }),
       decisions,
       strategyReturns,
       benchmarkReturns,
       totalTrials,
-      trialSharpeVariance: 0.001,
+      trialSharpeVariance,
       trialPerformance,
     }
   }
@@ -402,12 +460,19 @@ describe('evaluateStrategyPromotion', () => {
     expect(byId(honest, 'deflated_sharpe')?.passed).toBe(true)
     expect(byId(allTrials, 'deflated_sharpe')?.passed).toBe(false)
     expect(allTrials.verdict).toBe('CONTINUE')
-    // The registry cannot under-report: the 3 × 2 grid is a floor on N.
+    // The registry cannot under-report: the 3 × 2 grid is a floor on N...
     const underReported = evaluateStrategyPromotion(
       strategyPreregistration,
       strategyEvidence({ seed: 1703, totalTrials: 1 })
     )
     expect(byId(underReported, 'deflated_sharpe')?.detail).toContain('N = 6 trials')
+    // ...and a zero cross-trial variance cannot switch deflation off: the trial matrix
+    // shows how dispersed the trials' Sharpe ratios are.
+    const zeroVariance = evaluateStrategyPromotion(
+      strategyPreregistration,
+      strategyEvidence({ seed: 1703, totalTrials: 1_000_000, trialSharpeVariance: 0 })
+    )
+    expect(byId(zeroVariance, 'deflated_sharpe')?.passed).toBe(false)
   })
 
   it('refuses a selection that is overfit and a strategy riskier than its benchmark', () => {
@@ -418,22 +483,45 @@ describe('evaluateStrategyPromotion', () => {
     expect(byId(noise, 'backtest_overfitting')?.passed).toBe(false)
 
     const evidence = strategyEvidence({ seed: 1705 })
+    // Three times the benchmark's exposure: deeper drawdowns and fatter losses.
     const levered = evaluateStrategyPromotion(strategyPreregistration, {
       ...evidence,
-      strategyReturns: evidence.strategyReturns.map(value => 3 * value),
+      strategyReturns: evidence.benchmarkReturns.map(value => 3 * value),
     })
     expect(byId(levered, 'max_drawdown')?.passed).toBe(false)
     expect(byId(levered, 'expected_shortfall')?.passed).toBe(false)
   })
 
-  it('needs forecast value and inherits its integrity failures', () => {
+  it('reports an unreadable trial matrix instead of throwing', () => {
+    const evidence = strategyEvidence({ seed: 1709 })
+    // A cash-carry configuration: constant non-zero returns, an infinite Sharpe ratio.
+    const withCarry = evidence.trialPerformance.map(row => [...row.slice(0, 5), 0.0001])
+    const evaluation = evaluateStrategyPromotion(strategyPreregistration, {
+      ...evidence,
+      trialPerformance: withCarry,
+    })
+    const overfitting = byId(evaluation, 'backtest_overfitting')
+    expect(overfitting?.passed).toBe(false)
+    expect(overfitting?.value).toBeNull()
+    expect(overfitting?.detail).toContain('PBO cannot be measured')
+    expect(evaluation.verdict).toBe('CONTINUE')
+  })
+
+  it('needs forecast value and inherits its fatal failures', () => {
     const evidence = strategyEvidence({ seed: 1706 })
     const withoutForecastEdge = evaluateStrategyPromotion(strategyPreregistration, {
       ...evidence,
-      forecast: forecastEvidence({ seed: 1707, rounds: 400, edge: 0 }),
+      forecast: forecastEvidence({ seed: 1707, rounds: 400, edge: 0, registeredHash }),
     })
     expect(byId(withoutForecastEdge, 'forecast_value')?.passed).toBe(false)
     expect(withoutForecastEdge.verdict).toBe('CONTINUE')
+    // Forecasts significantly worse than the benchmark end the strategy experiment.
+    const harmful = evaluateStrategyPromotion(strategyPreregistration, {
+      ...evidence,
+      forecast: forecastEvidence({ seed: 1707, rounds: 300, edge: -0.3, registeredHash }),
+    })
+    expect(byId(harmful, 'not_significantly_worse')?.passed).toBe(false)
+    expect(harmful.verdict).toBe('REJECT')
     const leaking = evaluateStrategyPromotion(strategyPreregistration, {
       ...evidence,
       forecast: { ...evidence.forecast, leakageDetected: true },

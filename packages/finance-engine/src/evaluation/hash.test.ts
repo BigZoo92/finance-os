@@ -46,6 +46,8 @@ describe('canonicalJson', () => {
     )
     // UTF-16 code-unit order, as RFC 8785 and Array.prototype.sort.
     expect(canonicalJson({ é: 1, z: 2, Z: 3, '€': 4 })).toBe('{"Z":3,"z":2,"é":1,"€":4}')
+    // Integer-like keys too, unlike JSON.stringify's property order.
+    expect(canonicalJson({ '2': 'b', '10': 'a' })).toBe('{"10":"a","2":"b"}')
     expect(canonicalJson(Object.assign(Object.create(null) as object, { b: 2, a: 1 }))).toBe(
       '{"a":1,"b":2}'
     )

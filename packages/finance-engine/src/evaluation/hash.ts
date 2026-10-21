@@ -5,9 +5,12 @@
  *
  * Synchronous and dependency-free on purpose: the finance engine has no
  * runtime dependencies and no Node/DOM types, and `crypto.subtle.digest` is
- * asynchronous. The canonical JSON is byte-compatible with `canonicalJson` of
- * `packages/db/src/ledger/canonical.ts` for plain JSON data, so a hash
- * computed here can be recomputed by the database layer with `node:crypto`.
+ * asynchronous. The canonical JSON follows RFC 8785 key order. It matches
+ * `canonicalJson` of `packages/db/src/ledger/canonical.ts` on plain data
+ * EXCEPT for objects with integer-like keys ("2", "10"): that helper rebuilds
+ * objects and lets JavaScript enumerate such keys numerically first, so it
+ * would hash { "10": …, "2": … } differently. Recompute these hashes with this
+ * module, not with the database helper.
  */
 
 /** FIPS 180-4 §4.2.2: first 32 bits of the fractional parts of the cube roots of the first 64 primes. */
