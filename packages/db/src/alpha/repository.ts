@@ -224,6 +224,33 @@ export const createAlphaRepository = (db: LedgerDb) => {
     }))
   }
 
+  /** Resolved forecasts of one model with the asset class of their instrument (the learning loop's input). */
+  const resolvedForecastsOfModel = async (input: { modelId: string }) => {
+    const rows = await db.execute(sql`
+      select f.target->>'instrumentId' as instrument_id, p.asset_class, f.target->>'horizon' as horizon,
+             f.issued_at, r.resolved_at, f.distribution, (r.outcome->>'value')::float8 as realised_return,
+             (r.scores->>'pit')::float8 as pit
+      from forecast f
+      join forecast_resolution r on r.forecast_id = f.id
+      join market_instrument_profile p on p.instrument_id = f.target->>'instrumentId'
+      where f.family = 'market_returns' and f.model_id = ${input.modelId} and f.status = 'issued'
+      order by f.issued_at, instrument_id
+    `)
+    return [...rows].map(row => {
+      const distribution = row.distribution as { levels: number[]; quantiles: number[] }
+      return {
+        instrumentId: row.instrument_id as string,
+        assetClass: row.asset_class as string,
+        horizon: row.horizon as string,
+        issuedAt: new Date(row.issued_at as string).toISOString(),
+        resolvedAt: new Date(row.resolved_at as string).toISOString(),
+        distribution: { levels: distribution.levels, quantiles: distribution.quantiles },
+        realisedReturn: Number(row.realised_return),
+        pit: Number(row.pit),
+      }
+    })
+  }
+
   const forecastsOfModel = async (input: { modelId: string; since: Date }) =>
     db
       .select()
@@ -248,6 +275,7 @@ export const createAlphaRepository = (db: LedgerDb) => {
     latestCounterfactualRuns,
     latestMarketForecasts,
     resolvedMarketPairs,
+    resolvedForecastsOfModel,
     forecastsOfModel,
   }
 }

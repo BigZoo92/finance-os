@@ -58,6 +58,8 @@ export const buildMarketPreregistration = (input: {
   readonly universe: readonly string[]
   readonly registeredAt: string
   readonly challengerCount: number
+  /** Values the model's parameters were chosen from (their count floors the trial count). */
+  readonly searchSpace?: Readonly<Record<string, readonly (string | number | boolean)[]>>
 }): Preregistration =>
   sealPreregistration({
     hypothesis: input.forecaster.hypothesis,
@@ -65,8 +67,8 @@ export const buildMarketPreregistration = (input: {
     features: input.forecaster.requires.map(requirement => JSON.stringify(requirement)),
     universe: [...input.universe].sort(),
     model: { id: input.forecaster.id, version: input.forecaster.version },
-    // Every parameter is fixed in code: the search space is a single point.
-    hyperparameterSearchSpace: {},
+    // Fixed-in-code models have a single point; learned models declare their grid.
+    hyperparameterSearchSpace: input.searchSpace ?? {},
     benchmark: REFERENCE_MODEL.id,
     costModel: 'none: forecast gate (statistical); costs belong to the strategy gate',
     taxModel: 'none: forecast gate (statistical); taxes belong to the strategy gate',

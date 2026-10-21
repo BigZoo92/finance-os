@@ -11,6 +11,7 @@ export {
 export {
   createMarketModelCatalog,
   horizonsFor,
+  learnedCatalogEntries,
   UNTESTED_FAMILIES,
   type CatalogEntry,
 } from './catalog'
@@ -22,6 +23,12 @@ export {
   quantileAt,
   sampleFromDistribution,
 } from './distribution'
+export {
+  createLearnedVolatilityForecaster,
+  LEARNED_VOLATILITY_PREFIX,
+  learnedVolatilityModelId,
+  type LearnedVolatilityParameters,
+} from './models/learned'
 export {
   createCrossSectionalMomentumForecaster,
   createGarchForecaster,

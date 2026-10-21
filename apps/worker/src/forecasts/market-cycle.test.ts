@@ -49,6 +49,7 @@ const fakeDeps = () => {
           resolutions.set(input.forecastId, input)
         },
         modelStatus: async () => null,
+        recordHypothesis: async () => undefined,
         recordModelStatus: async (input: Row) => void statusEvents.push(input),
       },
       alpha: {
@@ -65,6 +66,7 @@ const fakeDeps = () => {
         recordVerdict: async (input: Row) => void verdicts.push(input),
         latestVerdicts: async () => [],
         resolvedMarketPairs: async () => [],
+        resolvedForecastsOfModel: async () => [],
       },
     },
   }

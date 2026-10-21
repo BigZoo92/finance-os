@@ -7,6 +7,7 @@ import {
   createRegimeScaledForecaster,
   createTimeSeriesMomentumForecaster,
 } from './models/challengers'
+import { createLearnedVolatilityForecaster, LEARNED_VOLATILITY_PREFIX } from './models/learned'
 import {
   createReferenceForecaster,
   REFERENCE_MODEL_CONFIG,
@@ -32,6 +33,8 @@ export type CatalogEntry = {
   readonly forecaster: MarketForecaster
   readonly kind: 'reference' | 'challenger'
   readonly initialStatus: 'champion' | 'shadow'
+  /** Horizons the model forecasts (all of the calendar's when absent). */
+  readonly horizons?: readonly ForecastHorizon['label'][]
 }
 
 export const createMarketModelCatalog = (
@@ -115,3 +118,36 @@ export const horizonsFor = (
   instrument: Pick<MarketInstrument, 'calendar'>
 ): readonly ForecastHorizon[] =>
   instrument.calendar === 'CRYPTO' ? CRYPTO_HORIZONS : EQUITY_HORIZONS
+
+/**
+ * Challengers born from postmortems, rebuilt from their registered model id
+ * and version (`market.learned.vol_scale.<assetClass>.<horizon>`,
+ * `scale=1.40`): the parameters are part of the sealed pre-registration.
+ */
+export const learnedCatalogEntries = (
+  models: ReadonlyArray<{ readonly modelId: string; readonly modelVersion: string }>
+): CatalogEntry[] => {
+  const entries = new Map<string, CatalogEntry>()
+  for (const model of models) {
+    if (!model.modelId.startsWith(`${LEARNED_VOLATILITY_PREFIX}.`)) continue
+    const [assetClass, horizon] = model.modelId
+      .slice(LEARNED_VOLATILITY_PREFIX.length + 1)
+      .split('.')
+    const scale = Number(model.modelVersion.replace('scale=', ''))
+    if (!assetClass || !horizon || !(scale > 0)) continue
+    const forecaster = createLearnedVolatilityForecaster({
+      assetClass: assetClass as Parameters<
+        typeof createLearnedVolatilityForecaster
+      >[0]['assetClass'],
+      horizon: horizon as ForecastHorizon['label'],
+      scale,
+    })
+    entries.set(`${forecaster.id}@${forecaster.version}`, {
+      forecaster,
+      kind: 'challenger',
+      initialStatus: 'shadow',
+      horizons: [horizon as ForecastHorizon['label']],
+    })
+  }
+  return [...entries.values()]
+}
