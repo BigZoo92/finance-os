@@ -131,6 +131,7 @@ const LAST_SYNC_ENDED_CONNECTION_KEY = 'powens:metrics:sync:last_ended_connectio
 const LAST_SYNC_RESULT_KEY = 'powens:metrics:sync:last_result'
 const SYNC_RUNS_LIST_KEY = 'powens:metrics:sync:runs'
 const SYNC_RUN_KEY_PREFIX = 'powens:metrics:sync:run:'
+const NOTIFICATION_DELIVERY_METRIC_PREFIX = 'notifications:metrics:delivery:count:'
 const SYNC_RUN_RETENTION_SECONDS = 30 * 24 * 60 * 60
 const SYNC_RUN_MAX_ITEMS = 40
 const WORKER_HEALTHCHECK_FILE = process.env.WORKER_HEALTHCHECK_FILE ?? '/tmp/worker-heartbeat'
@@ -1651,6 +1652,10 @@ const startAttentionScheduler = () => {
             : {}),
         },
         log: logWorkerEvent,
+        countDelivery: ({ channel, outcome, errorCode }) =>
+          incrementDailyMetric(
+            `${NOTIFICATION_DELIVERY_METRIC_PREFIX}${channel}:${outcome}:${errorCode ?? 'OK'}:`
+          ),
       }),
     log: logWorkerEvent,
   })

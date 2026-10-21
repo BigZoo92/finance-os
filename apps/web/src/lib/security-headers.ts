@@ -7,6 +7,12 @@
  * a private finance cockpit, and HSTS once the request is known to be HTTPS.
  * `form-action 'self'` keeps the login form working; `frame-ancestors 'none'`
  * and `base-uri 'none'` close the injection vectors that need no nonce.
+ *
+ * In production, a response rendered by the request middleware carries the
+ * strict policy of `buildContentSecurityPolicy`: every script must hold the
+ * per-response nonce (TanStack Start puts it on its hydration, module and
+ * head scripts through the router's `ssr.nonce`, `__root.tsx` on its two
+ * inline scripts) or be loaded by such a script (`'strict-dynamic'`).
  */
 export const WEB_SECURITY_HEADERS: Readonly<Record<string, string>> = {
   'x-content-type-options': 'nosniff',
@@ -19,6 +25,42 @@ export const WEB_SECURITY_HEADERS: Readonly<Record<string, string>> = {
 
 export const HSTS_HEADER_VALUE = 'max-age=31536000; includeSubDomains'
 
+/** A fresh nonce for one response: 128 random bits, base64. */
+export const createCspNonce = () => {
+  const bytes = crypto.getRandomValues(new Uint8Array(16))
+  return btoa(String.fromCharCode(...bytes))
+}
+
+/**
+ * The strict policy of an HTML response.
+ * - Scripts: the nonce and what nonce-bearing scripts load (code-split
+ *   chunks); no host allowlist, no inline handler, no eval.
+ * - Styles: the Panda stylesheet and Start's nonce-bearing tags; `style`
+ *   attributes stay allowed because React and Motion render them (they can
+ *   restyle, never run code).
+ * - Images: the app, data/blob URLs, and https avatars of social sources.
+ * - Fonts are bundled (Geist via Fontsource); requests stay same-origin
+ *   (`/api` proxy); no plugin, frame or base-URL injection.
+ */
+export const buildContentSecurityPolicy = ({ nonce, secure }: { nonce: string; secure: boolean }) =>
+  [
+    "default-src 'self'",
+    `script-src 'nonce-${nonce}' 'strict-dynamic'`,
+    `style-src 'self' 'nonce-${nonce}'`,
+    "style-src-attr 'unsafe-inline'",
+    "img-src 'self' data: blob: https:",
+    "font-src 'self' data:",
+    "connect-src 'self'",
+    "manifest-src 'self'",
+    "worker-src 'self'",
+    "frame-src 'none'",
+    "object-src 'none'",
+    "base-uri 'none'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+    ...(secure ? ['upgrade-insecure-requests'] : []),
+  ].join('; ')
+
 export const isSecureRequest = (request: Request) => {
   const forwardedProto = request.headers.get('x-forwarded-proto')?.split(',')[0]?.trim()
   if (forwardedProto) {
@@ -29,18 +71,30 @@ export const isSecureRequest = (request: Request) => {
 
 /**
  * Sets the baseline headers on a response without overriding a header the
- * upstream (the API through the proxy) already decided on.
+ * upstream (the API through the proxy) already decided on. With a nonce in
+ * production, the content security policy is the strict one.
  */
 export const applyWebSecurityHeaders = (
   response: Response,
-  { request, nodeEnv }: { request: Request; nodeEnv: string | undefined }
+  {
+    request,
+    nodeEnv,
+    cspNonce,
+  }: { request: Request; nodeEnv: string | undefined; cspNonce?: string }
 ) => {
+  const production = nodeEnv === 'production'
+  const secure = isSecureRequest(request)
   for (const [name, value] of Object.entries(WEB_SECURITY_HEADERS)) {
     if (!response.headers.has(name)) {
-      response.headers.set(name, value)
+      response.headers.set(
+        name,
+        name === 'content-security-policy' && production && cspNonce
+          ? buildContentSecurityPolicy({ nonce: cspNonce, secure })
+          : value
+      )
     }
   }
-  if (nodeEnv === 'production' && isSecureRequest(request)) {
+  if (production && secure) {
     if (!response.headers.has('strict-transport-security')) {
       response.headers.set('strict-transport-security', HSTS_HEADER_VALUE)
     }

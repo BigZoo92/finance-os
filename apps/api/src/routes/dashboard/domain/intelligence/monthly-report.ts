@@ -45,12 +45,16 @@ export const buildMonthlyReport = (input: {
           latest.set(response.recommendationId, response.response)
         }
         const answers = actionable.map(rec => latest.get(rec.id) ?? null)
+        const executed = answers.filter(answer => answer !== null && FOLLOWED.has(answer)).length
+        const notFollowed = answers.filter(answer => answer === 'not_followed').length
         return {
           month: previous.episode.decidedAt.toISOString().slice(0, 7),
           actionable: actionable.length,
-          executed: answers.filter(answer => answer !== null && FOLLOWED.has(answer)).length,
-          notFollowed: answers.filter(answer => answer === 'not_followed').length,
-          unanswered: answers.filter(answer => answer === null).length,
+          executed,
+          notFollowed,
+          // Read but not settled (`acknowledged`) is still waiting for an answer,
+          // so the three figures always add up to the actionable count.
+          unanswered: actionable.length - executed - notFollowed,
         }
       })()
     : null

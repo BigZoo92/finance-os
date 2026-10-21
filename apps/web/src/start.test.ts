@@ -59,7 +59,28 @@ describe('request middleware', () => {
       requestPath: '/ia?tab=plan',
       requestCookieHeader: 'session=abc',
       requestId: 'req-ctx',
+      cspNonce: expect.stringMatching(/^[A-Za-z0-9+/]{22}==$/),
     })
+  })
+
+  it('allows only the scripts rendered with this response’s nonce in production', async () => {
+    const previous = process.env.NODE_ENV
+    process.env.NODE_ENV = 'production'
+    try {
+      const html = () => new Response('<html></html>', { headers: { 'content-type': 'text/html' } })
+      const first = await runMiddleware(new Request('https://finance.local/'), html())
+      const second = await runMiddleware(new Request('https://finance.local/'), html())
+      const nonce = first.forwardedContext?.cspNonce as string
+      const policy = first.finalResponse.headers.get('content-security-policy')
+      expect(policy).toContain(`script-src 'nonce-${nonce}' 'strict-dynamic'`)
+      expect(policy).toContain("object-src 'none'")
+      expect(policy).toContain('upgrade-insecure-requests')
+      // A fresh nonce per response, never one from an earlier page.
+      expect(second.forwardedContext?.cspNonce).not.toBe(nonce)
+      expect(second.finalResponse.headers.get('content-security-policy')).not.toContain(nonce)
+    } finally {
+      process.env.NODE_ENV = previous
+    }
   })
 
   it('copies a redirect with immutable headers and still secures it', async () => {
