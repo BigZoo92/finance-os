@@ -23,11 +23,13 @@ COPY apps/web/package.json apps/web/package.json
 COPY apps/worker/package.json apps/worker/package.json
 COPY packages/ai/package.json packages/ai/package.json
 COPY packages/api-contract/package.json packages/api-contract/package.json
+COPY packages/broker/package.json packages/broker/package.json
 COPY packages/config-ts/package.json packages/config-ts/package.json
 COPY packages/db/package.json packages/db/package.json
 COPY packages/env/package.json packages/env/package.json
 COPY packages/external-investments/package.json packages/external-investments/package.json
 COPY packages/finance-engine/package.json packages/finance-engine/package.json
+COPY packages/market-data/package.json packages/market-data/package.json
 COPY packages/powens/package.json packages/powens/package.json
 COPY packages/prelude/package.json packages/prelude/package.json
 COPY packages/provider-contract/package.json packages/provider-contract/package.json
@@ -118,10 +120,12 @@ RUN pnpm install --frozen-lockfile --prod --filter @finance-os/worker...
 
 FROM deps-worker AS bundle-worker
 COPY apps/worker apps/worker
+COPY packages/ai packages/ai
 COPY packages/db packages/db
 COPY packages/env packages/env
 COPY packages/external-investments packages/external-investments
 COPY packages/finance-engine packages/finance-engine
+COPY packages/market-data packages/market-data
 COPY packages/powens packages/powens
 COPY packages/prelude packages/prelude
 COPY packages/provider-contract packages/provider-contract
@@ -148,10 +152,12 @@ RUN mkdir -p /var/run/finance-os \
     && chown -R app:app /var/lib/finance-os
 COPY --from=bundle-worker --chown=app:app /app/node_modules ./node_modules
 COPY --from=bundle-worker --chown=app:app /app/apps/worker ./apps/worker
+COPY --from=bundle-worker --chown=app:app /app/packages/ai ./packages/ai
 COPY --from=bundle-worker --chown=app:app /app/packages/db ./packages/db
 COPY --from=bundle-worker --chown=app:app /app/packages/env ./packages/env
 COPY --from=bundle-worker --chown=app:app /app/packages/external-investments ./packages/external-investments
 COPY --from=bundle-worker --chown=app:app /app/packages/finance-engine ./packages/finance-engine
+COPY --from=bundle-worker --chown=app:app /app/packages/market-data ./packages/market-data
 COPY --from=bundle-worker --chown=app:app /app/packages/powens ./packages/powens
 COPY --from=bundle-worker --chown=app:app /app/packages/prelude ./packages/prelude
 COPY --from=bundle-worker --chown=app:app /app/packages/provider-contract ./packages/provider-contract

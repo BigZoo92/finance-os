@@ -1163,6 +1163,28 @@ export const getWorkerEnv = () =>
     GRAPH_PROJECTION_HTTP_URL: urlEnv('GRAPH_PROJECTION_HTTP_URL').default('http://127.0.0.1:7474'),
     NEO4J_USERNAME: z.string().min(1).optional(),
     NEO4J_PASSWORD: z.string().min(1).optional(),
+    // World knowledge pipeline (alphafabric AF-07): world seed, SEC filings and stored news
+    // captured as raw episodes, deterministic then model extraction into the research
+    // quarantine, deterministic promotion. Off by default and off in safe mode.
+    KNOWLEDGE_PIPELINE_ENABLED: z
+      .string()
+      .optional()
+      .transform(value => (value === undefined ? false : toBooleanEnv(value))),
+    KNOWLEDGE_PIPELINE_INTERVAL_MS: z.coerce
+      .number()
+      .int()
+      .positive()
+      .default(6 * 60 * 60 * 1000),
+    // EDGAR fair-access policy: a declared User-Agent with a contact; without it no SEC request is sent.
+    SEC_EDGAR_USER_AGENT: z.string().min(1).max(200).optional(),
+    // Root of the content-addressed raw episode bytes; unset = not kept on disk.
+    KNOWLEDGE_RAW_DIR: z.string().min(1).optional(),
+    // Model tiers of the extraction router: none without a key (tasks return not_configured).
+    AI_ANTHROPIC_API_KEY: z.string().min(1).optional(),
+    AI_OPENAI_API_KEY: z.string().min(1).optional(),
+    AI_USD_TO_EUR_RATE: z.coerce.number().positive().default(0.92),
+    KNOWLEDGE_EXTRACTION_DAILY_BUDGET_USD: z.coerce.number().nonnegative().default(1),
+    KNOWLEDGE_EXTRACTION_MONTHLY_BUDGET_USD: z.coerce.number().nonnegative().default(20),
     AI_DAILY_MARKET_OPEN_WINDOW_ENABLED: z
       .string()
       .optional()
