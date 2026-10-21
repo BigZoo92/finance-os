@@ -30,6 +30,13 @@ export type StationaryBootstrapOptions = {
   readonly meanBlockLength: number
 }
 
+const assertResamplingOptions = (replications: number, meanBlockLength: number) => {
+  assertPositiveInteger(replications, 'replications')
+  if (!(Number.isFinite(meanBlockLength) && meanBlockLength >= 1)) {
+    throw new RangeError(`meanBlockLength must be >= 1 (received ${String(meanBlockLength)}).`)
+  }
+}
+
 const assertBootstrapInputs = (
   series: readonly number[],
   replications: number,
@@ -39,26 +46,25 @@ const assertBootstrapInputs = (
   for (const value of series) {
     assertFinite(value, 'series value')
   }
-  assertPositiveInteger(replications, 'replications')
-  if (!(Number.isFinite(meanBlockLength) && meanBlockLength >= 1)) {
-    throw new RangeError(`meanBlockLength must be >= 1 (received ${String(meanBlockLength)}).`)
+  assertResamplingOptions(replications, meanBlockLength)
+}
+
+const drawPositions = (length: number, prng: Prng, restartProbability: number): number[] => {
+  let position = prng.integer(length)
+  const positions = [position]
+  while (positions.length < length) {
+    position = prng.uniform() < restartProbability ? prng.integer(length) : (position + 1) % length
+    positions.push(position)
   }
+  return positions
 }
 
 const drawResample = (
   series: readonly number[],
   prng: Prng,
   restartProbability: number
-): number[] => {
-  const length = series.length
-  let position = prng.integer(length)
-  const sample = [valueAt(series, position)]
-  while (sample.length < length) {
-    position = prng.uniform() < restartProbability ? prng.integer(length) : (position + 1) % length
-    sample.push(valueAt(series, position))
-  }
-  return sample
-}
+): number[] =>
+  drawPositions(series.length, prng, restartProbability).map(position => valueAt(series, position))
 
 /** Resampled series of the same length as `series`, one per replication. */
 export const stationaryBootstrap = (
@@ -68,6 +74,28 @@ export const stationaryBootstrap = (
   assertBootstrapInputs(series, replications, meanBlockLength)
   const prng = createPrng(seed)
   return Array.from({ length: replications }, () => drawResample(series, prng, 1 / meanBlockLength))
+}
+
+/**
+ * The time indexes 0 … length − 1 of each stationary-bootstrap resample,
+ * yielded one replication at a time (no B × T matrix in memory). Applying one
+ * index sequence to several aligned series resamples them jointly, which
+ * keeps their cross-dependence (the Model Confidence Set needs this). For the
+ * same seed, `series[index]` reproduces `stationaryBootstrap(series, …)`.
+ * Inputs are validated on the call, not on the first iteration.
+ */
+export const stationaryBootstrapIndexes = (
+  length: number,
+  { seed, replications, meanBlockLength }: StationaryBootstrapOptions
+): Generator<number[], void, undefined> => {
+  assertPositiveInteger(length, 'length')
+  assertResamplingOptions(replications, meanBlockLength)
+  const prng = createPrng(seed)
+  return (function* () {
+    for (let replication = 0; replication < replications; replication += 1) {
+      yield drawPositions(length, prng, 1 / meanBlockLength)
+    }
+  })()
 }
 
 export type BootstrapInterval = {

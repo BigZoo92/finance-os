@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'bun:test'
-import { bootstrapPercentileInterval, stationaryBootstrap } from './bootstrap'
+import {
+  bootstrapPercentileInterval,
+  stationaryBootstrap,
+  stationaryBootstrapIndexes,
+} from './bootstrap'
 import { createPrng } from './prng'
 
 const mean = (values: readonly number[]) =>
@@ -52,6 +56,18 @@ describe('stationaryBootstrap', () => {
     })
     const start = shifted[0] ?? 0
     expect(shifted).toEqual(series.map(index => (start + index) % length))
+  })
+
+  it('yields the same resamples as time indexes, lazily', () => {
+    const options = { seed: 610, replications: 5, meanBlockLength: 4 }
+    const values = series.map(index => index * 10)
+    const viaIndexes = [...stationaryBootstrapIndexes(length, options)].map(indexes =>
+      indexes.map(index => values[index] ?? Number.NaN)
+    )
+    expect(viaIndexes).toEqual(stationaryBootstrap(values, options))
+    // Validation happens on the call, before any iteration.
+    expect(() => stationaryBootstrapIndexes(0, options)).toThrow(RangeError)
+    expect(() => stationaryBootstrapIndexes(5, { ...options, replications: 0 })).toThrow(RangeError)
   })
 
   it('rejects invalid inputs', () => {

@@ -348,14 +348,46 @@ export const wilsonInterval = ({
     )
   }
   assertOpenUnitInterval(confidence, 'confidence')
+  return wilsonBounds(successes / trials, trials, confidence)
+}
+
+const wilsonBounds = (
+  proportion: number,
+  trials: number,
+  confidence: number
+): ProportionInterval => {
   const z = normalQuantile(1 - (1 - confidence) / 2)
-  const proportion = successes / trials
   const zSquaredOverN = (z * z) / trials
   const centre = (proportion + zSquaredOverN / 2) / (1 + zSquaredOverN)
   const halfWidth =
     (z / (1 + zSquaredOverN)) *
     Math.sqrt((proportion * (1 - proportion)) / trials + zSquaredOverN / (4 * trials))
   return { lower: Math.max(0, centre - halfWidth), upper: Math.min(1, centre + halfWidth) }
+}
+
+/**
+ * Wilson interval of an observed proportion at an effective sample size
+ * n_eff ≤ n (the same formula with n replaced by n_eff, which may be
+ * fractional), the approach of Korn & Graubard ("Confidence intervals for
+ * proportions with small expected number of positive counts estimated from
+ * survey data", Survey Methodology 24(2), 1998) for dependent observations.
+ * With overlapping horizons, pass the number of non-overlapping resolutions
+ * (`effectiveResolutions`): the interval widens by about √(n/n_eff) instead of
+ * pretending the overlapping outcomes were independent.
+ */
+export const effectiveWilsonInterval = ({
+  proportion,
+  effectiveTrials,
+  confidence = 0.95,
+}: {
+  readonly proportion: number
+  readonly effectiveTrials: number
+  readonly confidence?: number
+}): ProportionInterval => {
+  assertProbability(proportion, 'proportion')
+  assertPositive(effectiveTrials, 'effectiveTrials')
+  assertOpenUnitInterval(confidence, 'confidence')
+  return wilsonBounds(proportion, effectiveTrials, confidence)
 }
 
 export type ProbabilityBucketCalibration = {

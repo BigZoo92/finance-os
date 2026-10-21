@@ -70,23 +70,53 @@ export const pinballLoss = ({
  * (closely related to the weighted interval score of Bracher et al., PLoS
  * Comput. Biol. 17(2), 2021). With a symmetric level set, a degenerate forecast
  * (all quantiles equal x) scores exactly |y − x|.
+ *
+ * `weighting: 'spacing'` weights each level by the probability mass it
+ * stands for instead, w_k = (τ_{k+1} − τ_{k−1})/2 with τ_0 = −τ_1 and
+ * τ_{K+1} = 2 − τ_K (the cell from the midpoint with the previous level to the
+ * midpoint with the next, the outer cells extended to 0 and 1):
+ *
+ *   CRPS ≈ 2 Σ_k w_k ρ_{τ_k}(y − q_k),   Σ_k w_k = 1
+ *
+ * It equals the default for midpoint levels (k − ½)/K and stays close to the
+ * CRPS for unequally spaced levels, where equal weights over-weight the
+ * tails: for a calibrated normal forecast, the expected equal-weight score is
+ * 11 % below the CRPS on `RETURN_QUANTILE_LEVELS` (23 levels) and 19 % below
+ * on the 7 household-flow levels, against 0.2 % and 1.7 % with `spacing`
+ * (both remain proper, so rankings are valid either way). The default stays
+ * `equal` because pre-registered comparisons were fixed with it.
  */
 export const crpsFromQuantiles = ({
   levels,
   quantiles,
   outcome,
+  weighting = 'equal',
 }: {
   readonly levels: readonly number[]
   readonly quantiles: readonly number[]
   readonly outcome: number
+  readonly weighting?: 'equal' | 'spacing'
 }): number => {
   assertNonEmpty(levels, 'levels')
   assertSameLength(levels, quantiles, 'levels and quantiles')
+  if (weighting === 'equal') {
+    let total = 0
+    for (const [index, level] of levels.entries()) {
+      total += pinballLoss({ quantile: valueAt(quantiles, index), level, outcome })
+    }
+    return (2 * total) / levels.length
+  }
   let total = 0
   for (const [index, level] of levels.entries()) {
-    total += pinballLoss({ quantile: valueAt(quantiles, index), level, outcome })
+    if (index > 0 && !(level > valueAt(levels, index - 1))) {
+      throw new RangeError('levels must be strictly increasing for spacing weights.')
+    }
+    const lowerEdge = index === 0 ? 0 : (valueAt(levels, index - 1) + level) / 2
+    const upperEdge = index === levels.length - 1 ? 1 : (level + valueAt(levels, index + 1)) / 2
+    total +=
+      (upperEdge - lowerEdge) * pinballLoss({ quantile: valueAt(quantiles, index), level, outcome })
   }
-  return (2 * total) / levels.length
+  return 2 * total
 }
 
 /**
