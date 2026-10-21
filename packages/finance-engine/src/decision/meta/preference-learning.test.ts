@@ -237,10 +237,10 @@ describe('revealed-preference estimator', () => {
   it('learns only continuous utility parameters, by construction', () => {
     const choices = simulateChoices(4, 40, { relativeRiskAversion: 3, lossAversion: 1 }, 100)
     // Compile-time: rules and limits are not part of the parameter type.
-    // @ts-expect-error liquidationTaxRate is not a utility parameter
     const typed: UtilityParameters = {
       relativeRiskAversion: 2,
       lossAversion: 1,
+      // @ts-expect-error liquidationTaxRate is not a utility parameter
       liquidationTaxRate: 0.3,
     }
     expect(typed.relativeRiskAversion).toBe(2)

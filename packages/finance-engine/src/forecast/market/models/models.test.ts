@@ -4,7 +4,6 @@ import { createSyntheticMarket, weekdaySessions } from '../../../market/syntheti
 import type { MarketStore } from '../../../market/types'
 import type { ForecastHorizon, MarketForecast } from '../types'
 import {
-  createCarryForecaster,
   createCrossSectionalMomentumForecaster,
   createGarchForecaster,
   createHarForecaster,
@@ -12,7 +11,7 @@ import {
   createTimeSeriesMomentumForecaster,
   fitGarch,
 } from './challengers'
-import { createReferenceForecaster } from './reference'
+import { createReferenceForecaster, REFERENCE_MODEL_CONFIG } from './reference'
 
 const H21: ForecastHorizon = { sessions: 21, label: '21s' }
 const H252: ForecastHorizon = { sessions: 252, label: '252s' }
@@ -226,7 +225,7 @@ describe('challengers', () => {
     }
   })
 
-  it('carry abstains without a mapped yield series and uses it when mapped', () => {
+  it('M0 anchors a mapped bond fund on its current yield instead of the class prior', () => {
     const withYield: MarketStore = {
       ...market,
       series: [
@@ -242,23 +241,18 @@ describe('challengers', () => {
         },
       ],
     }
-    const unmapped = createCarryForecaster({}).forecast({
-      panel: panelOf(withYield),
-      instrumentIds: ['BOND'],
-      horizon: H252,
-      seed: 1,
+    const anchored = createReferenceForecaster({
+      ...REFERENCE_MODEL_CONFIG,
+      yieldAnchors: { BOND: { seriesId: 'EA_YC_5Y', spreadBps: 0 } },
     })
-    expect(unmapped[0]?.status).toBe('abstained')
-    const [mapped] = createCarryForecaster({ BOND: 'EA_YC_5Y' }).forecast({
-      panel: panelOf(withYield),
-      instrumentIds: ['BOND'],
-      horizon: H252,
-      seed: 1,
-    })
-    expect(mapped?.status).toBe('issued')
-    // Carry of 3 % over a 2 % risk-free: about 1 % excess (log), plus convexity.
-    expect(mapped?.distribution?.meanExcess as number).toBeGreaterThan(0.007)
-    expect(mapped?.distribution?.meanExcess as number).toBeLessThan(0.02)
+    const request = { panel: panelOf(withYield), instrumentIds: ['BOND'], horizon: H252, seed: 1 }
+    const [forecast] = anchored.forecast(request)
+    expect(forecast?.diagnostics.notes.yieldAnchored).toBe(1)
+    // 3 % yield over a 2 % risk-free: about 1 % excess (log), plus convexity.
+    expect(forecast?.distribution?.meanExcess as number).toBeGreaterThan(0.007)
+    expect(forecast?.distribution?.meanExcess as number).toBeLessThan(0.02)
+    const [unanchored] = createReferenceForecaster().forecast(request)
+    expect(unanchored?.diagnostics.notes.yieldAnchored).toBe(0)
   })
 })
 

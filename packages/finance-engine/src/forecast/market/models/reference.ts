@@ -52,6 +52,15 @@ export type ReferenceModelConfig = {
   readonly samples: number
   readonly riskFreeSeries: Readonly<Record<string, readonly string[]>>
   readonly defaultVolatilityError: number
+  /**
+   * Bond and money-market funds whose expected return is anchored on a
+   * current yield (series in percent per year) plus a credit spread, instead
+   * of the class prior: the market-implied expectation is the honest
+   * baseline for these sleeves (alphafabric/02_RESEARCH.md Δ5).
+   */
+  readonly yieldAnchors: Readonly<
+    Record<string, { readonly seriesId: string; readonly spreadBps: number }>
+  >
 }
 
 /**
@@ -88,6 +97,7 @@ export const REFERENCE_MODEL_CONFIG: ReferenceModelConfig = {
   samples: 4000,
   riskFreeSeries: DEFAULT_RISK_FREE_SERIES,
   defaultVolatilityError: 0.25,
+  yieldAnchors: {},
 }
 
 const SEED_RETURNS = 60
@@ -241,8 +251,15 @@ export const referenceDraws = (
   const annualVariance = longRun * periods
   const dataPrecision = annualVariance > 0 ? historyYears / annualVariance : 0
   const priorPrecision = 1 / (priorSd * priorSd)
-  const excess =
+  const shrunk =
     (prior * priorPrecision + sampleExcess * dataPrecision) / (priorPrecision + dataPrecision)
+  const anchor = config.yieldAnchors[instrumentId]
+  const anchored = anchor ? riskFreeLogReturn(panel, [anchor.seriesId], 1) : null
+  const yieldAnchored = Boolean(anchor && anchored && !anchored.missing)
+  const excess =
+    anchor && anchored && yieldAnchored
+      ? anchored.value + Math.log(1 + anchor.spreadBps / 10_000) - riskFreeAnnual
+      : shrunk
 
   const sigma =
     Math.sqrt(
@@ -280,6 +297,7 @@ export const referenceDraws = (
       volatilityError,
       excessPosterior: excess,
       sampleExcess,
+      yieldAnchored: yieldAnchored ? 1 : 0,
       riskFreeMissing: riskFree.missing ? 1 : 0,
     },
   }

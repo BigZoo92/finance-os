@@ -7,7 +7,6 @@ export {
   sampleFromDistribution,
 } from './distribution'
 export {
-  createCarryForecaster,
   createCrossSectionalMomentumForecaster,
   createGarchForecaster,
   createHarForecaster,
@@ -17,7 +16,6 @@ export {
   garchHorizonVariance,
   harHorizonVariance,
   ordinaryLeastSquares,
-  type CarryMap,
   type GarchFit,
 } from './models/challengers'
 export {

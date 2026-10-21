@@ -9,7 +9,6 @@ import {
   issued,
   logReturnHistory,
   periodsPerYear,
-  riskFreeLogReturn,
   SESSIONS_PER_YEAR,
   trailingLogReturn,
   VARIANCE_PERSISTENCE,
@@ -400,40 +399,6 @@ export const createHarForecaster = (): MarketForecaster => {
           }
         )
       }),
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Carry: bond yield over the risk-free rate (Koijen, Moskowitz, Pedersen &
-// Vrugt 2018)
-// ---------------------------------------------------------------------------
-
-/** Instrument → yield series of matching duration (percent per year). */
-export type CarryMap = Readonly<Record<string, string>>
-
-export const createCarryForecaster = (carryMap: CarryMap): MarketForecaster => {
-  const model = { id: 'market.carry.yield_spread', version: '1', family: 'carry' as const }
-  return {
-    ...model,
-    hypothesis:
-      'Pour une obligation, le rendement excédentaire attendu est l’écart entre le taux de la maturité correspondante et le sans risque (portage), au lieu de la prime a priori de M0.',
-    requires: [{ kind: 'total_returns', minSessions: 504 }],
-    forecast: ({ panel, instrumentIds, horizon, seed }) =>
-      instrumentIds.map(instrumentId =>
-        fromReference(model, panel, instrumentId, horizon, seed, draws => {
-          const seriesId = carryMap[instrumentId]
-          if (!seriesId) return 'no yield series mapped to this instrument'
-          const yieldLog = riskFreeLogReturn(panel, [seriesId], draws.years)
-          if (yieldLog.missing) return `yield series ${seriesId} unavailable at the cutoff`
-          const priorExcess = draws.notes.excessPosterior ?? 0
-          // Replace M0's premium by the carry over the horizon.
-          const shift = yieldLog.value - draws.riskFreeLog - priorExcess * draws.years
-          return {
-            shift,
-            notes: { carry: (yieldLog.value - draws.riskFreeLog) / Math.max(draws.years, 1e-9) },
-          }
-        })
-      ),
   }
 }
 
