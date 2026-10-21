@@ -24,6 +24,15 @@ export {
   sampleFromDistribution,
 } from './distribution'
 export {
+  createEventConditionedForecaster,
+  EVENT_CONDITIONED_CONFIG,
+  EVENT_CONDITIONED_MODEL,
+  eventExposureScore,
+  type EventConditionedConfig,
+  type EventExposure,
+  type EventSeverity,
+} from './models/event-conditioned'
+export {
   createLearnedVolatilityForecaster,
   LEARNED_VOLATILITY_PREFIX,
   learnedVolatilityModelId,

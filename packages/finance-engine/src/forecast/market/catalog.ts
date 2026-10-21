@@ -7,6 +7,7 @@ import {
   createRegimeScaledForecaster,
   createTimeSeriesMomentumForecaster,
 } from './models/challengers'
+import { createEventConditionedForecaster, type EventExposure } from './models/event-conditioned'
 import { createLearnedVolatilityForecaster, LEARNED_VOLATILITY_PREFIX } from './models/learned'
 import {
   createReferenceForecaster,
@@ -41,6 +42,8 @@ export const createMarketModelCatalog = (
   options: {
     readonly referenceConfig?: ReferenceModelConfig
     readonly regimeConfig?: RegimeConfigInput
+    /** Graph-derived event exposures known now (null: no source, the event model abstains). */
+    readonly eventExposures?: readonly EventExposure[] | null
   } = {}
 ): CatalogEntry[] => [
   {
@@ -58,6 +61,11 @@ export const createMarketModelCatalog = (
   { forecaster: createHarForecaster(), kind: 'challenger', initialStatus: 'shadow' },
   {
     forecaster: createRegimeScaledForecaster(options.regimeConfig ?? {}),
+    kind: 'challenger',
+    initialStatus: 'shadow',
+  },
+  {
+    forecaster: createEventConditionedForecaster(options.eventExposures ?? null),
     kind: 'challenger',
     initialStatus: 'shadow',
   },
@@ -94,15 +102,6 @@ export const UNTESTED_FAMILIES: ReadonlyArray<{
       'reporté : à ouvrir comme challenger une fois des caractéristiques au-delà des prix disponibles ; sur prix seuls il double les familles momentum et volatilité',
   },
   { family: 'regularized_linear', reason: 'reporté pour la même raison que tree' },
-  {
-    family: 'event',
-    reason:
-      'extraction d’événements par LLM sans clé API dans cet environnement ; GDELT limité (429)',
-  },
-  {
-    family: 'graph',
-    reason: 'aucune caractéristique de graphe promue dans la partition world à ce jour',
-  },
   {
     family: 'llm',
     reason: 'challenger LLM prêt à être scoré en shadow mais sans clé API configurée',
