@@ -11,6 +11,7 @@
     "./evaluation": "./src/evaluation/index.ts",
     "./forecast": "./src/forecast/index.ts",
     "./forecast-market": "./src/forecast/market/index.ts",
+    "./knowledge": "./src/knowledge/index.ts",
     "./market": "./src/market/index.ts",
     "./regulatory": "./src/regulatory/index.ts",
     "./tax": "./src/tax/index.ts"

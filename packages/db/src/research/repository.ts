@@ -14,6 +14,7 @@ import {
   graphEpisode,
   graphSnapshot,
   type EpistemicStatus,
+  type GraphAssertionMethod,
   type GraphPartition,
 } from '../schema/graph'
 import {
@@ -431,9 +432,15 @@ export type GraphAssertionInput = {
   status: EpistemicStatus
   partition: GraphPartition
   episodeId: string
-  method: 'registry' | 'ledger' | 'owner' | 'curated' | 'rule' | 'llm_extraction'
+  method: GraphAssertionMethod
   confidence?: number | null
   reviewBy?: string | null
+  /** When the statement became public; defaults to the episode's. */
+  availableAt?: Date | null
+  extractorVersion?: string | null
+  /** How `confidence` was obtained; `promotion:<rule>` for a promoted claim. */
+  confidenceMethod?: string | null
+  evidenceId?: string | null
 }
 
 /** Stable identity of a statement: the same triple across versions. */
@@ -472,6 +479,11 @@ const assertionMaterial = (input: GraphAssertionInput) =>
     method: input.method,
     confidence: input.confidence ?? null,
     reviewBy: input.reviewBy ?? null,
+    // Provenance enters the material only when set, so legacy restatements stay no-ops.
+    availableAt: input.availableAt?.toISOString() ?? undefined,
+    extractorVersion: input.extractorVersion ?? undefined,
+    confidenceMethod: input.confidenceMethod ?? undefined,
+    evidenceId: input.evidenceId ?? undefined,
   })
 
 export const createGraphJournalRepository = (db: LedgerDb) => {
@@ -508,6 +520,10 @@ export const createGraphJournalRepository = (db: LedgerDb) => {
         method: latest.method,
         confidence: latest.confidence === null ? null : Number(latest.confidence),
         reviewBy: latest.reviewBy,
+        availableAt: latest.availableAt,
+        extractorVersion: latest.extractorVersion,
+        confidenceMethod: latest.confidenceMethod,
+        evidenceId: latest.evidenceId,
       }) === assertionMaterial(input)
     ) {
       return { key, version: latest.version, created: false }
@@ -534,6 +550,10 @@ export const createGraphJournalRepository = (db: LedgerDb) => {
           ? null
           : String(input.confidence),
       reviewBy: input.reviewBy ?? null,
+      availableAt: input.availableAt ?? null,
+      extractorVersion: input.extractorVersion ?? null,
+      confidenceMethod: input.confidenceMethod ?? null,
+      evidenceId: input.evidenceId ?? null,
       supersedesId: latest?.id ?? null,
     })
     return { key, version, created: true }

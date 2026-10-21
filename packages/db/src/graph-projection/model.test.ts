@@ -35,6 +35,10 @@ const row = (
   confidence: null,
   reviewBy: null,
   supersedesId: null,
+  availableAt: null,
+  extractorVersion: null,
+  confidenceMethod: null,
+  evidenceId: null,
   ...input,
 })
 

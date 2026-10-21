@@ -20,7 +20,7 @@ import {
 
 const recordedAt = () => timestamp('recorded_at', { withTimezone: true }).notNull().defaultNow()
 
-export type GraphPartition = 'household' | 'research'
+export type GraphPartition = 'household' | 'world' | 'research'
 
 export type EpistemicStatus =
   | 'AUTHORITATIVE_FACT'
@@ -29,6 +29,16 @@ export type EpistemicStatus =
   | 'HYPOTHESIS'
   | 'RETRACTED'
   | 'OUTDATED'
+
+export type GraphAssertionMethod =
+  | 'registry'
+  | 'ledger'
+  | 'owner'
+  | 'curated'
+  | 'rule'
+  | 'issuer_file'
+  | 'parser'
+  | 'llm_extraction'
 
 export const graphEpisode = pgTable(
   'graph_episode',
@@ -74,12 +84,16 @@ export const graphAssertion = pgTable(
     episodeId: text('episode_id')
       .notNull()
       .references(() => graphEpisode.id),
-    method: text('method')
-      .notNull()
-      .$type<'registry' | 'ledger' | 'owner' | 'curated' | 'rule' | 'llm_extraction'>(),
+    method: text('method').notNull().$type<GraphAssertionMethod>(),
     confidence: numeric('confidence', { precision: 5, scale: 4 }),
     reviewBy: date('review_by'),
     supersedesId: integer('supersedes_id'),
+    // When the statement became public (defaults to its episode's available_at).
+    availableAt: timestamp('available_at', { withTimezone: true }),
+    // Extractor that produced the statement and how its confidence was obtained.
+    extractorVersion: text('extractor_version'),
+    confidenceMethod: text('confidence_method'),
+    evidenceId: text('evidence_id'),
     recordedAt: recordedAt(),
   },
   table => [
