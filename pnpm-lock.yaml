@@ -316,6 +316,12 @@ importers:
 
   packages/config-ts: {}
 
+  packages/broker:
+    dependencies:
+      '@finance-os/finance-engine':
+        specifier: workspace:*
+        version: link:../finance-engine
+
   packages/db:
     dependencies:
       drizzle-orm:

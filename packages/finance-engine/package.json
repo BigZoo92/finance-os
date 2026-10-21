@@ -9,6 +9,7 @@
     "./automation": "./src/automation/index.ts",
     "./backtest": "./src/backtest/index.ts",
     "./decision": "./src/decision/index.ts",
+    "./decision/meta": "./src/decision/meta/index.ts",
     "./evaluation": "./src/evaluation/index.ts",
     "./forecast": "./src/forecast/index.ts",
     "./forecast-market": "./src/forecast/market/index.ts",
