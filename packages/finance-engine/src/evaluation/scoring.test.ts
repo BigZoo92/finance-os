@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'bun:test'
+import { RETURN_QUANTILE_LEVELS } from '../forecast/market/types'
 import { normalQuantile } from './normal'
 import { createPrng } from './prng'
 import {
@@ -121,6 +122,56 @@ describe('known values', () => {
     )
     expect(() => crpsFromEnsemble({ members: [], outcome: 0 })).toThrow(RangeError)
     expect(() => skillScore({ score: -0.1, referenceScore: 1 })).toThrow(RangeError)
+  })
+})
+
+describe('CRPS from unequally spaced quantile levels (audit regression)', () => {
+  // The 7 levels of the household-flow forecasts (forecast/household-flows.ts).
+  const householdLevels = [0.05, 0.1, 0.25, 0.5, 0.75, 0.9, 0.95]
+
+  /** Expected score of a calibrated N(0, 1) quantile forecast, by quadrature over y. */
+  const expectedRatio = (levels: readonly number[], weighting: 'equal' | 'spacing') => {
+    const quantiles = levels.map(level => normalQuantile(level))
+    let score = 0
+    let exact = 0
+    const points = 4000
+    for (let index = 0; index < points; index += 1) {
+      const outcome = normalQuantile((index + 0.5) / points)
+      score += crpsFromQuantiles({ levels, quantiles, outcome, weighting })
+      exact += crpsGaussian({ mean: 0, standardDeviation: 1, outcome })
+    }
+    return score / exact
+  }
+
+  it('equal weights understate the CRPS on the repository level sets; spacing weights do not', () => {
+    const marketLevels = [...RETURN_QUANTILE_LEVELS]
+    expect(expectedRatio(marketLevels, 'equal')).toBeCloseTo(0.892, 2)
+    expect(expectedRatio(householdLevels, 'equal')).toBeCloseTo(0.806, 2)
+    expect(Math.abs(expectedRatio(marketLevels, 'spacing') - 1)).toBeLessThan(0.005)
+    expect(Math.abs(expectedRatio(householdLevels, 'spacing') - 1)).toBeLessThan(0.02)
+  })
+
+  it('coincides with equal weights on midpoint levels and keeps the degenerate case', () => {
+    const levels = midpointLevels(9)
+    const quantiles = levels.map(level => normalQuantile(level))
+    for (const outcome of [-2, 0.1, 1.3]) {
+      expect(crpsFromQuantiles({ levels, quantiles, outcome, weighting: 'spacing' })).toBeCloseTo(
+        crpsFromQuantiles({ levels, quantiles, outcome }),
+        14
+      )
+    }
+    const pointMass = RETURN_QUANTILE_LEVELS.map(() => 2)
+    expect(
+      crpsFromQuantiles({
+        levels: [...RETURN_QUANTILE_LEVELS],
+        quantiles: pointMass,
+        outcome: 5,
+        weighting: 'spacing',
+      })
+    ).toBeCloseTo(3, 13)
+    expect(() =>
+      crpsFromQuantiles({ levels: [0.5, 0.4], quantiles: [0, 1], outcome: 0, weighting: 'spacing' })
+    ).toThrow(RangeError)
   })
 })
 
