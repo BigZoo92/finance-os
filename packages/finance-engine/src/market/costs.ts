@@ -123,3 +123,21 @@ export const tradeCost = (
     totalEur: commission + spread + slippage + fx,
   }
 }
+
+/** Fee schedule of each venue, from its id (unknown venues are left to the caller's prudent default). */
+export const feeSchedulesOfVenues = (venueIds: readonly string[]) => {
+  const schedules: Record<string, string> = {}
+  for (const venueId of venueIds) {
+    const id = venueId.toLowerCase()
+    if (id.includes('trade_republic')) schedules[venueId] = 'trade_republic'
+    else if (id.includes('ibkr') || id.includes('interactive')) schedules[venueId] = 'ibkr'
+    else if (
+      id.includes('binance') ||
+      id.includes('kraken') ||
+      id.includes('coinbase') ||
+      id.includes('crypto')
+    )
+      schedules[venueId] = 'crypto_exchange'
+  }
+  return schedules
+}

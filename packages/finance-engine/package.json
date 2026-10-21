@@ -8,6 +8,7 @@
     "./attribution": "./src/attribution/index.ts",
     "./automation": "./src/automation/index.ts",
     "./backtest": "./src/backtest/index.ts",
+    "./counterfactual": "./src/counterfactual/index.ts",
     "./decision": "./src/decision/index.ts",
     "./decision/meta": "./src/decision/meta/index.ts",
     "./decision/meta-engine": "./src/decision/meta-engine/index.ts",

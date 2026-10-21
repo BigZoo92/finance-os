@@ -19,7 +19,11 @@ import {
   type ForecastHorizon,
   type MarketForecast,
 } from '@finance-os/finance-engine/forecast-market'
-import { createMarketIndex, DEFAULT_COST_MODEL } from '@finance-os/finance-engine/market'
+import {
+  createMarketIndex,
+  DEFAULT_COST_MODEL,
+  feeSchedulesOfVenues,
+} from '@finance-os/finance-engine/market'
 import type { RegimeState } from '@finance-os/finance-engine/regime'
 import { FRENCH_TAX_RULES_2026 } from '@finance-os/finance-engine/tax'
 
@@ -73,24 +77,6 @@ const toMarketForecast = (row: ForecastRow): MarketForecast | null => {
     },
     diagnostics: { observations: 0, dataQuality: 1, notes: {} },
   }
-}
-
-/** Fee schedule of a venue, from its id (unknown venues get the engine's prudent default). */
-const feeSchedules = (venues: DecisionInput['venues']) => {
-  const schedules: Record<string, string> = {}
-  for (const venue of venues) {
-    const id = venue.id.toLowerCase()
-    if (id.includes('trade_republic')) schedules[venue.id] = 'trade_republic'
-    else if (id.includes('ibkr') || id.includes('interactive')) schedules[venue.id] = 'ibkr'
-    else if (
-      id.includes('binance') ||
-      id.includes('kraken') ||
-      id.includes('coinbase') ||
-      id.includes('crypto')
-    )
-      schedules[venue.id] = 'crypto_exchange'
-  }
-  return schedules
 }
 
 export const createMarketIntelligence =
@@ -152,7 +138,7 @@ export const createMarketIntelligence =
       vehicles,
       regime: (regimeRow?.state as RegimeState | undefined) ?? null,
       costModel: DEFAULT_COST_MODEL,
-      feeScheduleOfVenue: feeSchedules(decisionInput.venues),
+      feeScheduleOfVenue: feeSchedulesOfVenues(decisionInput.venues.map(venue => venue.id)),
       taxRuleSet: FRENCH_TAX_RULES_2026,
       satellite: satelliteSignals(forecasts, forecastStandings, strategyStandings),
       config: DEFAULT_META_ENGINE_CONFIG,
