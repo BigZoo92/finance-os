@@ -42,3 +42,6 @@ packages/styled-system/generated/
 
 # Local visual-regression baselines (machine specific)
 e2e/__visual__/
+
+# Private market-data cache (provider terms forbid redistribution; never commit)
+data/market-cache/
