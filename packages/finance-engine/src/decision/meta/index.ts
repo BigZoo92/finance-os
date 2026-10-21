@@ -1,6 +1,7 @@
 /**
  * Decision meta engine (alphafabric/01_DESIGN.md AF-06): scenario generation
- * and candidate scoring on a shared scenario cube. Pure and deterministic.
+ * and candidate scoring on a shared scenario cube, plus the experimental
+ * revealed-preference estimator. Pure and deterministic.
  */
 export {
   CVAR_TAIL_DIVISOR,
@@ -25,3 +26,17 @@ export {
   type MarginalQuantiles,
   type ScenarioGeneratorInput,
 } from './scenario-generator'
+export {
+  DEFAULT_MIN_CHOICES,
+  DEFAULT_UTILITY_BOUNDS,
+  estimateUtilityParameters,
+  kinkedCrraCertaintyEquivalent,
+  LEARNABLE_UTILITY_PARAMETERS,
+  preferenceLogPosterior,
+  type CertaintyEquivalentGradient,
+  type PreferenceLearningInput,
+  type PreferenceLearningResult,
+  type RevealedChoice,
+  type UtilityBounds,
+  type UtilityParameters,
+} from './preference-learning'
