@@ -42,3 +42,6 @@ packages/styled-system/generated/
 
 # Local visual-regression baselines (machine specific)
 e2e/__visual__/
+
+# Rust build output of the experimental Scenario Hypercube crate
+crates/hypercube/target/
