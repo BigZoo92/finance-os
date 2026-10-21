@@ -94,6 +94,26 @@ export {
 } from './pit-tests'
 export { createPrng, type Prng } from './prng'
 export {
+  evaluateForecastPromotion,
+  evaluateStrategyPromotion,
+  hashPreregistration,
+  historicalExpectedShortfall,
+  maxDrawdown,
+  sealPreregistration,
+  type DecisionRound,
+  type ForecastEvidence,
+  type ForecastRound,
+  type GateCheck,
+  type GateCheckId,
+  type GateEvaluation,
+  type GateVerdict,
+  type Preregistration,
+  type PromotionRule,
+  type StrategyEvidence,
+  type StrategyPreregistration,
+  type StrategyRule,
+} from './promotion'
+export {
   brierScore,
   crpsFromEnsemble,
   crpsFromQuantiles,
