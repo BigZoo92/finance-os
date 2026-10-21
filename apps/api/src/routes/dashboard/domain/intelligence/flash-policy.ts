@@ -11,6 +11,12 @@ export const FLASH_BUDGET_MONTHLY = 4
 export const FLASH_COOLDOWN_DAYS = 30
 /** Classes that protect against forced losses are never held back by the budget. */
 export const FLASH_BUDGET_EXEMPT = new Set(['REGULATORY', 'PLATFORM', 'LIQUIDITY'])
+/**
+ * A cancellation retracts an alert the owner already received: holding it
+ * back would leave a stale instruction standing. It still counts against the
+ * budget like any other discretionary Flash.
+ */
+const NEVER_HELD_BY_BUDGET = new Set([...FLASH_BUDGET_EXEMPT, 'CANCEL'])
 
 export type RecentFlash = {
   dedupeKey: string
@@ -31,18 +37,20 @@ const parisClock = new Intl.DateTimeFormat('en-GB', {
   hourCycle: 'h23',
 })
 
+const parisMinutesOfDay = (date: Date) => {
+  const parts = parisClock.formatToParts(date)
+  const hour = Number(parts.find(part => part.type === 'hour')?.value ?? 0)
+  const minute = Number(parts.find(part => part.type === 'minute')?.value ?? 0)
+  return hour * 60 + minute
+}
+
 /**
  * Non-critical notifications wait for the end of quiet hours (22:00-07:30,
- * Paris time). Returns the earliest delivery time, or null to send now. The
- * delay is computed from the current Paris offset, so it can be one hour off
- * on the two nights of a daylight-saving change.
+ * Paris time). Returns the earliest delivery time, or null to send now.
  */
 export const quietHoursRelease = (now: Date, severity: 'info' | 'important' | 'critical') => {
   if (severity === 'critical') return null
-  const parts = parisClock.formatToParts(now)
-  const hour = Number(parts.find(part => part.type === 'hour')?.value ?? 0)
-  const minute = Number(parts.find(part => part.type === 'minute')?.value ?? 0)
-  const minutes = hour * 60 + minute
+  const minutes = parisMinutesOfDay(now)
   const wait =
     minutes >= QUIET_START_MINUTES
       ? 24 * 60 - minutes + QUIET_END_MINUTES
@@ -50,7 +58,11 @@ export const quietHoursRelease = (now: Date, severity: 'info' | 'important' | 'c
         ? QUIET_END_MINUTES - minutes
         : 0
   if (wait === 0) return null
-  const release = new Date(now.getTime() + wait * 60_000)
+  // The wait is in wall-clock minutes; on a daylight-saving night the clock
+  // jumps by an hour, so the candidate is corrected back onto 07:30 Paris.
+  const candidate = now.getTime() + wait * 60_000
+  const drift = parisMinutesOfDay(new Date(candidate)) - QUIET_END_MINUTES
+  const release = new Date(candidate - drift * 60_000)
   release.setUTCSeconds(0, 0)
   return release
 }
@@ -66,7 +78,15 @@ export const decideFlash = (input: {
   dedupeKey: string
   now: Date
   recent: RecentFlash[]
+  /**
+   * OPPORTUNITY only: the promoted strategy whose forecasts showed skill. The
+   * class is empty by construction until a strategy is promoted (07 §5).
+   */
+  promotedStrategyId?: string | null
 }): { state: 'emitted' | 'suppressed'; reason: string | null } => {
+  if (input.flashClass === 'OPPORTUNITY' && !input.promotedStrategyId?.trim()) {
+    return { state: 'suppressed', reason: 'opportunity_strategy_not_promoted' }
+  }
   const cooldownStart = input.now.getTime() - FLASH_COOLDOWN_DAYS * 86_400_000
   const duplicate = input.recent.some(
     flash =>
@@ -77,7 +97,7 @@ export const decideFlash = (input: {
   )
   if (duplicate) return { state: 'suppressed', reason: 'duplicate_within_cooldown' }
   if (
-    !FLASH_BUDGET_EXEMPT.has(input.flashClass) &&
+    !NEVER_HELD_BY_BUDGET.has(input.flashClass) &&
     budgetUsed(input.recent, input.now) >= FLASH_BUDGET_MONTHLY
   ) {
     return { state: 'suppressed', reason: 'monthly_budget_exhausted' }
