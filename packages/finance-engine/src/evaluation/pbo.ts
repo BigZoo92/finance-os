@@ -56,6 +56,16 @@ export type BacktestOverfitting = {
 /** C(S, S/2) = 184 756 combinations at S = 20: the upper bound keeps the cost bounded. */
 const MAX_SPLITS = 20
 
+/** CSCV needs an even number S of blocks in [2, 20]. */
+export const assertCscvSplits = (splits: number): void => {
+  assertPositiveInteger(splits, 'splits')
+  if (splits % 2 !== 0 || splits > MAX_SPLITS) {
+    throw new RangeError(
+      `splits must be an even integer in [2, ${MAX_SPLITS}] (received ${splits}).`
+    )
+  }
+}
+
 /** Lexicographic k-subsets of {0 … n − 1}. */
 const combinationsOf = (n: number, k: number): number[][] => {
   const result: number[][] = []
@@ -104,12 +114,12 @@ const midrankOf = (values: readonly number[], target: number): number => {
  *
  * The relative rank is rank/(N + 1), which keeps ω̄ in (0, 1) as the paper
  * requires, so λ is always finite. `statistic` is the per-configuration
- * performance measure: `sharpe`
- * (mean over sample standard deviation, the paper's choice) or `mean`. Both
- * are computed from per-block sums of centred values, so the cost is
- * O(C(S, S/2)·N·S) after one O(T·N) pass. A configuration that is constant
- * and zero on a half has a Sharpe ratio of 0; constant and non-zero, an
- * infinite one, which is rejected (use `mean`).
+ * performance measure: `sharpe` (mean over sample standard deviation, the
+ * paper's choice) or `mean`. Both are computed from per-block sums of
+ * centred values (the testing half as the totals minus the training half),
+ * so the cost is O(C(S, S/2)·N·S/2) after one O(T·N) pass. A configuration
+ * that is constant and zero on a half has a Sharpe ratio of 0; constant and
+ * non-zero, an infinite one, which is rejected (use `mean`).
  *
  * `performance[t][n]` is the performance of configuration n in period t
  * (rows are periods in time order, columns configurations). Requires N ≥ 2,
@@ -126,12 +136,7 @@ export const probabilityOfBacktestOverfitting = ({
   readonly statistic?: PerformanceStatistic
 }): BacktestOverfitting => {
   assertNonEmpty(performance, 'performance')
-  assertPositiveInteger(splits, 'splits')
-  if (splits % 2 !== 0 || splits > MAX_SPLITS) {
-    throw new RangeError(
-      `splits must be an even integer in [2, ${MAX_SPLITS}] (received ${splits}).`
-    )
-  }
+  assertCscvSplits(splits)
   const rows = performance.length
   const configurations = performance[0]?.length ?? 0
   if (configurations < 2) {
@@ -181,37 +186,53 @@ export const probabilityOfBacktestOverfitting = ({
     }
   }
 
-  const statisticsOn = (blocks: readonly number[]): number[] =>
-    centres.map((centre, column) => {
+  const totalSums = centres.map((_, column) =>
+    blockSums.reduce((total, sums) => total + valueAt(sums, column), 0)
+  )
+  const totalSquares = centres.map((_, column) =>
+    blockSquares.reduce((total, squares) => total + valueAt(squares, column), 0)
+  )
+
+  /** Statistic of a configuration on a half, from its centred sum and sum of squares. */
+  const statisticOf = (column: number, sum: number, squares: number): number => {
+    const meanDeviation = sum / halfLength
+    const mean = valueAt(centres, column) + meanDeviation
+    if (statistic === 'mean') {
+      return mean
+    }
+    const variance = (squares - halfLength * meanDeviation * meanDeviation) / (halfLength - 1)
+    const tolerance = 1e-12 * valueAt(scales, column)
+    if (!(Math.sqrt(Math.max(0, variance)) > tolerance)) {
+      if (Math.abs(mean) <= tolerance) {
+        return 0
+      }
+      throw new RangeError(
+        `Configuration ${column} is constant and non-zero on a half: its Sharpe ratio is infinite; use statistic 'mean'.`
+      )
+    }
+    return mean / Math.sqrt(variance)
+  }
+
+  const combinations = combinationsOf(splits, splits / 2).map(trainingBlocks => {
+    const inSampleStatistics: number[] = []
+    const outOfSampleStatistics: number[] = []
+    for (let column = 0; column < configurations; column += 1) {
       let sum = 0
       let squares = 0
-      for (const block of blocks) {
+      for (const block of trainingBlocks) {
         sum += valueAt(blockSums[block] ?? [], column)
         squares += valueAt(blockSquares[block] ?? [], column)
       }
-      const meanDeviation = sum / halfLength
-      const mean = centre + meanDeviation
-      if (statistic === 'mean') {
-        return mean
-      }
-      const variance = (squares - halfLength * meanDeviation * meanDeviation) / (halfLength - 1)
-      const tolerance = 1e-12 * valueAt(scales, column)
-      if (!(Math.sqrt(Math.max(0, variance)) > tolerance)) {
-        if (Math.abs(mean) <= tolerance) {
-          return 0
-        }
-        throw new RangeError(
-          `Configuration ${column} is constant and non-zero on a half: its Sharpe ratio is infinite; use statistic 'mean'.`
+      // The testing half J̄ holds every other block: its sums are the totals minus J's.
+      inSampleStatistics.push(statisticOf(column, sum, squares))
+      outOfSampleStatistics.push(
+        statisticOf(
+          column,
+          valueAt(totalSums, column) - sum,
+          valueAt(totalSquares, column) - squares
         )
-      }
-      return mean / Math.sqrt(variance)
-    })
-
-  const allBlocks = Array.from({ length: splits }, (_, index) => index)
-  const combinations = combinationsOf(splits, splits / 2).map(trainingBlocks => {
-    const testingBlocks = allBlocks.filter(block => !trainingBlocks.includes(block))
-    const inSampleStatistics = statisticsOn(trainingBlocks)
-    const outOfSampleStatistics = statisticsOn(testingBlocks)
+      )
+    }
     let selected = 0
     for (const [column, value] of inSampleStatistics.entries()) {
       if (value > valueAt(inSampleStatistics, selected)) {
