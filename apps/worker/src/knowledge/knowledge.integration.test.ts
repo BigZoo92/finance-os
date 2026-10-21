@@ -9,6 +9,11 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { createModelRouter, type StructuredClient } from '@finance-os/ai/extraction'
 import { createDbClient } from '@finance-os/db'
+import {
+  createGraphProjector,
+  createGraphQueries,
+  createNeo4jHttpClient,
+} from '@finance-os/db/graph-projection'
 import { createKnowledgeRepository } from '@finance-os/db/knowledge'
 import { runMigrations } from '@finance-os/db/migrate'
 import { createGraphJournalRepository } from '@finance-os/db/research'
@@ -23,6 +28,9 @@ import {
 import { PROMOTION_RULE, runPromotion } from './promotion'
 
 const baseUrl = process.env.TEST_DATABASE_URL
+// Optional: a disposable Neo4j whose `FoEntity` nodes may be cleared.
+const neo4jUrl = process.env.TEST_NEO4J_URL
+const neo4jPassword = process.env.TEST_NEO4J_PASSWORD
 const run = `k${Date.now().toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}`
 const databaseName = `finance_os_knowledge_${run}`
 const NOW = new Date()
@@ -330,4 +338,67 @@ describe.skipIf(!baseUrl)('knowledge pipeline against PostgreSQL', () => {
     })
     expect(stillWorld).toMatchObject({ partition: 'world', status: 'VERIFIED_FACT', version: 2 })
   })
+
+  it.skipIf(!neo4jUrl || !neo4jPassword)(
+    'projects the seeded world with the household into Neo4j and looks through holdings',
+    async () => {
+      const journal = createGraphJournalRepository(client.db)
+      const knowledge = createKnowledgeRepository(client.db)
+      const episode = await knowledge.captureEpisode({
+        sourceKind: 'ledger',
+        sourceRef: `${run}:household`,
+        title: 'household',
+        availableAt: new Date(NOW.getTime() - 60_000),
+        firstSeenAt: new Date(NOW.getTime() - 60_000),
+        independenceGroup: 'ledger',
+        partition: 'household',
+      })
+      for (const instrument of ['isin:DE000A0S9GB0', 'isin:LU1681043599']) {
+        await journal.assert({
+          subjectType: 'Account',
+          subjectId: 'cto',
+          predicate: 'HOLDS',
+          objectType: 'Instrument',
+          objectId: instrument,
+          properties: { quantity: '1' },
+          status: 'AUTHORITATIVE_FACT',
+          partition: 'household',
+          episodeId: episode.id,
+          method: 'ledger',
+        })
+      }
+      const neo4j = createNeo4jHttpClient({
+        url: neo4jUrl ?? '',
+        username: 'neo4j',
+        password: neo4jPassword ?? '',
+      })
+      const projector = createGraphProjector({
+        neo4j,
+        journal,
+        now: () => new Date(),
+        newId: () => crypto.randomUUID(),
+      })
+      try {
+        const rebuilt = await projector.rebuild()
+        expect(rebuilt.verification.ok).toBe(true)
+        const knownAt = new Date()
+        const paths = await createGraphQueries(neo4j).lookThrough({ knownAt, maxHops: 4 })
+        // The gold ETC is fully exposed to gold; the MSCI World tracker reaches no weighted target:
+        // no licence-clean index weights are seeded.
+        expect(paths.map(path => [path.instrumentId, path.target.id, path.weight])).toEqual([
+          ['isin:DE000A0S9GB0', 'commodity:gold', 1],
+        ])
+        const reached = await createGraphQueries(neo4j).reach({
+          key: 'Instrument:isin:LU1681043599',
+          knownAt,
+          maxHops: 1,
+        })
+        expect(reached.map(entity => entity.key)).toEqual(
+          expect.arrayContaining(['Index:index:msci-world', 'Country:country:LU', 'Account:cto'])
+        )
+      } finally {
+        await projector.clear()
+      }
+    }
+  )
 })
