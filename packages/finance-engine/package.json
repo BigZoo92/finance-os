@@ -13,6 +13,7 @@
     "./forecast-market": "./src/forecast/market/index.ts",
     "./knowledge": "./src/knowledge/index.ts",
     "./market": "./src/market/index.ts",
+    "./regime": "./src/regime/index.ts",
     "./regulatory": "./src/regulatory/index.ts",
     "./tax": "./src/tax/index.ts"
   },
