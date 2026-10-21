@@ -1,4 +1,14 @@
 export {
+  buildMarketPreregistration,
+  evaluateMarketGate,
+  marketEvidencePlan,
+  marketPromotionRule,
+  roundsFromPairs,
+  standingsFromVerdicts,
+  MARKET_MINIMUM_EFFECT,
+  type ResolvedPair,
+} from './governance'
+export {
   createMarketModelCatalog,
   horizonsFor,
   UNTESTED_FAMILIES,

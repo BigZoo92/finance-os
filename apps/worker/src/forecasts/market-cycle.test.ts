@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'bun:test'
-import { createReferenceForecaster } from '@finance-os/finance-engine/forecast-market'
+import {
+  createGarchForecaster,
+  createReferenceForecaster,
+} from '@finance-os/finance-engine/forecast-market'
 import { createSyntheticMarket, weekdaySessions } from '@finance-os/finance-engine/market'
 import { expectedResolution, runMarketForecastCycle } from './market-cycle'
 
@@ -10,7 +13,13 @@ const fakeDeps = () => {
   const resolutions = new Map<string, Row>()
   const models: Row[] = []
   const regimes: Row[] = []
+  const registrations: Row[] = []
+  const verdicts: Row[] = []
+  const statusEvents: Row[] = []
   return {
+    registrations,
+    verdicts,
+    statusEvents,
     forecasts,
     resolutions,
     models,
@@ -39,8 +48,24 @@ const fakeDeps = () => {
         recordResolution: async (input: Row) => {
           resolutions.set(input.forecastId, input)
         },
+        modelStatus: async () => null,
+        recordModelStatus: async (input: Row) => void statusEvents.push(input),
       },
-      alpha: { recordRegimeState: async (input: Row) => void regimes.push(input) },
+      alpha: {
+        recordRegimeState: async (input: Row) => void regimes.push(input),
+        listRegistrations: async () => registrations,
+        registerExperiment: async (input: Row) => {
+          registrations.push({
+            ...input,
+            id: registrations.length + 1,
+            recordedAt: input.registeredAt,
+          })
+          return { created: true }
+        },
+        recordVerdict: async (input: Row) => void verdicts.push(input),
+        latestVerdicts: async () => [],
+        resolvedMarketPairs: async () => [],
+      },
     },
   }
 }
@@ -83,6 +108,36 @@ describe('market forecast cycle', () => {
     expect(sample.target.originSession).toBe(sessions[2000])
     expect(sample.distribution.kind).toBe('return_quantiles')
     expect(sample.issuedAt.getTime()).toBeLessThan(sample.resolvesAt.getTime())
+  })
+
+  it('pre-registers each challenger once per horizon and records a verdict every day', async () => {
+    const { deps, registrations, verdicts } = fakeDeps()
+    const catalog = [
+      {
+        forecaster: createReferenceForecaster(),
+        kind: 'reference' as const,
+        initialStatus: 'champion' as const,
+      },
+      {
+        forecaster: createGarchForecaster(),
+        kind: 'challenger' as const,
+        initialStatus: 'shadow' as const,
+      },
+    ]
+    const now = new Date(`${sessions[2000]}T22:00:00.000Z`)
+    await runMarketForecastCycle(deps as never, { now, store, catalog })
+    await runMarketForecastCycle(deps as never, {
+      now: new Date(now.getTime() + 86_400_000),
+      store,
+      catalog,
+    })
+    // One challenger × three listed horizons, registered once; verdicts every run.
+    expect(registrations).toHaveLength(3)
+    expect(new Set(registrations.map(row => row.hash)).size).toBe(3)
+    expect(verdicts).toHaveLength(6)
+    expect(
+      verdicts.every(row => row.verdict === 'CONTINUE' && row.evidenceKind === 'prospective')
+    ).toBe(true)
   })
 
   it('resolves only once the horizon has completed in the data, then scores', async () => {

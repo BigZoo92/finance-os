@@ -184,6 +184,46 @@ export const createAlphaRepository = (db: LedgerDb) => {
     `)
   }
 
+  /**
+   * Resolved forecasts of a model paired with the reference's on the same
+   * target (instrument, horizon, origin session): the rounds of its gate.
+   */
+  const resolvedMarketPairs = async (input: {
+    modelId: string
+    referenceModelId: string
+    horizon: string
+  }) => {
+    const rows = await db.execute(sql`
+      select m.issued_at, greatest(rm.resolved_at, rr.resolved_at) as resolved_at,
+             m.target->>'instrumentId' as instrument_id,
+             (rm.scores->>'crps')::float8 as crps_model, (rr.scores->>'crps')::float8 as crps_reference,
+             (r.distribution->>'stdev')::float8 as reference_stdev,
+             (m.distribution->>'probPositive')::float8 as probability_model,
+             (r.distribution->>'probPositive')::float8 as probability_reference,
+             (rr.outcome->>'value')::float8 > 0 as positive
+      from forecast m
+      join forecast_resolution rm on rm.forecast_id = m.id
+      join forecast r on r.family = 'market_returns' and r.model_id = ${input.referenceModelId}
+        and r.target->>'instrumentId' = m.target->>'instrumentId'
+        and r.target->>'horizon' = m.target->>'horizon'
+        and r.target->>'originSession' = m.target->>'originSession'
+      join forecast_resolution rr on rr.forecast_id = r.id
+      where m.family = 'market_returns' and m.model_id = ${input.modelId} and m.target->>'horizon' = ${input.horizon}
+      order by m.issued_at, instrument_id
+    `)
+    return [...rows].map(row => ({
+      issuedAt: new Date(row.issued_at as string).toISOString(),
+      resolvedAt: new Date(row.resolved_at as string).toISOString(),
+      instrumentId: row.instrument_id as string,
+      crpsModel: Number(row.crps_model),
+      crpsReference: Number(row.crps_reference),
+      referenceStdev: Number(row.reference_stdev),
+      probabilityModel: Number(row.probability_model),
+      probabilityReference: Number(row.probability_reference),
+      positive: Boolean(row.positive),
+    }))
+  }
+
   const forecastsOfModel = async (input: { modelId: string; since: Date }) =>
     db
       .select()
@@ -207,6 +247,7 @@ export const createAlphaRepository = (db: LedgerDb) => {
     recordCounterfactualRun,
     latestCounterfactualRuns,
     latestMarketForecasts,
+    resolvedMarketPairs,
     forecastsOfModel,
   }
 }

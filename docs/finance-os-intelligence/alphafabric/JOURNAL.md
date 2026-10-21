@@ -13,6 +13,7 @@
 - Branch `alphafabric/v1` from `intelligence/v1` (`18e653c`, 59 commits over `main` `b89dfdd`). Nothing pushed.
 - Shell: `node` lives in `~/.nvm/versions/node/v24.21.0/bin` (prefix `PATH` explicitly); `bun` 1.3.13 at `/opt/homebrew/bin`; `pnpm` not on PATH; git needs `GIT_CONFIG_GLOBAL=/dev/null` in the sandbox and an explicit `-c user.name -c user.email` to commit.
 - Docker is reachable only outside the sandbox. Disposable test containers: `finance-os-test-pg` (PostgreSQL 16, `127.0.0.1:55432`, database `finance_os_af` created fresh on 2026-10-21 because `finance_os_test` holds an earlier draft of migration 0048) and `finance-os-test-neo4j` (HTTP `127.0.0.1:57474`, password from the container's `NEO4J_AUTH`). DB tests need the sandbox disabled (local TCP). Never touch other containers.
+- Database `finance_os_research` (same container) holds only real public data (ECB, Binance public, Kraken) and the prospective forecast registry started on 2026-10-21; `finance_os_af` is for tests (it contains fixtures). Reload with `bun scripts/market-data/load-cache.ts` and run `bun scripts/market-data/forecast-cycle.ts` daily (DATABASE_URL set).
 - Bun's `expect(query).rejects` does not drive postgres.js lazy queries (the test hangs): await them in try/catch.
 - A hook forbids `rm`; `oxlint`/`oxfmt` need `node` on PATH (a wrapper script in `$TMPDIR/nodebin`).
 - `git merge` must run outside the sandbox (it cannot lstat `.env.example` inside).

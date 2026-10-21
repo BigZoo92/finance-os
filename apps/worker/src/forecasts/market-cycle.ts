@@ -11,6 +11,7 @@ import {
 } from '@finance-os/finance-engine/forecast-market'
 import { createMarketIndex, type MarketStore } from '@finance-os/finance-engine/market'
 import { computeRegimeState } from '@finance-os/finance-engine/regime'
+import { runMarketGovernance } from './market-governance'
 
 /**
  * Daily market forecast cycle: what makes prospective evidence accrue.
@@ -30,9 +31,22 @@ type Deps = {
   market: Pick<MarketDataRepository, 'loadMarketStore'>
   research: Pick<
     ResearchRepository,
-    'registerModel' | 'issueForecast' | 'dueForResolution' | 'recordResolution'
+    | 'registerModel'
+    | 'issueForecast'
+    | 'dueForResolution'
+    | 'recordResolution'
+    | 'modelStatus'
+    | 'recordModelStatus'
   >
-  alpha: Pick<AlphaRepository, 'recordRegimeState'>
+  alpha: Pick<
+    AlphaRepository,
+    | 'recordRegimeState'
+    | 'listRegistrations'
+    | 'registerExperiment'
+    | 'recordVerdict'
+    | 'latestVerdicts'
+    | 'resolvedMarketPairs'
+  >
 }
 
 /** 32-bit seed of the day: reruns of a day reproduce the same draws. */
@@ -220,6 +234,13 @@ export const runMarketForecastCycle = async (
     resolved += 1
   }
 
+  const verdicts = await runMarketGovernance(deps, {
+    now: input.now,
+    catalog,
+    universe: { listed: byCalendar.get('listed') ?? [], crypto: byCalendar.get('crypto') ?? [] },
+  })
+  const verdictCounts: Record<string, number> = {}
+  for (const row of verdicts) verdictCounts[row.verdict] = (verdictCounts[row.verdict] ?? 0) + 1
   return {
     status: 'ran' as const,
     issued,
@@ -227,5 +248,6 @@ export const runMarketForecastCycle = async (
     resolved,
     awaiting,
     regime: regime.mostLikely,
+    verdicts: verdictCounts,
   }
 }
