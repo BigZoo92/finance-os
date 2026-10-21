@@ -48,6 +48,7 @@ export {
   type CanaryRound,
   type HitRateCanary,
 } from './canary'
+export { dieboldMarianoTest, type DieboldMarianoTest } from './diebold-mariano'
 export {
   effectiveResolutions,
   effectiveSampleSize,
