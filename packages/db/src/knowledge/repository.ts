@@ -78,8 +78,12 @@ export type LiveStatement = {
   partition: GraphPartition
   method: string
   extractorVersion: string | null
+  confidenceMethod: string | null
+  evidenceId: string | null
   independenceGroup: string
   episodeId: string
+  /** When the version became public (its own `available_at`, else its episode's). */
+  publicFrom: Date
   recordedAt: Date
 }
 
@@ -257,6 +261,8 @@ export const createKnowledgeRepository = (db: LedgerDb) => {
     predicates?: readonly string[]
     partition?: GraphPartition
     assertionKeys?: readonly string[]
+    /** Statuses of the latest version (e.g. `RETRACTED`). */
+    statuses?: readonly string[]
   }) => {
     const conditions = [sql`true`]
     if (filter.subjects && filter.subjects.length > 0) {
@@ -272,18 +278,28 @@ export const createKnowledgeRepository = (db: LedgerDb) => {
     if (filter.predicates && filter.predicates.length > 0) {
       conditions.push(sql`a.predicate in ${[...filter.predicates]}`)
     }
-    if (filter.partition) conditions.push(sql`a.partition = ${filter.partition}`)
     if (filter.assertionKeys && filter.assertionKeys.length > 0) {
       conditions.push(sql`a.assertion_key in ${[...filter.assertionKeys]}`)
     }
+    // Partition and status are the latest version's: a promoted claim is in `world`, not in `research`.
+    const latestConditions = [sql`true`]
+    if (filter.partition) latestConditions.push(sql`latest.partition = ${filter.partition}`)
+    if (filter.statuses && filter.statuses.length > 0) {
+      latestConditions.push(sql`latest.status in ${[...filter.statuses]}`)
+    }
+    const partitionFilter = sql`where ${sql.join(latestConditions, sql` and `)}`
     const rows = await db.execute(sql`
-      select distinct on (a.assertion_key)
-        a.assertion_key, a.version, a.subject_type, a.subject_id, a.predicate, a.object_type, a.object_id,
-        a.object_value, a.properties, a.valid_from, a.valid_to, a.status, a.partition, a.method,
-        a.extractor_version, e.independence_group, a.episode_id, a.recorded_at
-      from graph_assertion a join graph_episode e on e.id = a.episode_id
-      where ${sql.join(conditions, sql` and `)}
-      order by a.assertion_key, a.version desc
+      select * from (
+        select distinct on (a.assertion_key)
+          a.assertion_key, a.version, a.subject_type, a.subject_id, a.predicate, a.object_type, a.object_id,
+          a.object_value, a.properties, a.valid_from, a.valid_to, a.status, a.partition, a.method,
+          a.extractor_version, a.confidence_method, a.evidence_id, e.independence_group, a.episode_id,
+          coalesce(a.available_at, e.available_at) as public_from, a.recorded_at
+        from graph_assertion a join graph_episode e on e.id = a.episode_id
+        where ${sql.join(conditions, sql` and `)}
+        order by a.assertion_key, a.version desc
+      ) latest
+      ${partitionFilter}
     `)
     return [...rows].map((row): LiveStatement => ({
       assertionKey: String(row.assertion_key),
@@ -301,8 +317,11 @@ export const createKnowledgeRepository = (db: LedgerDb) => {
       partition: row.partition as GraphPartition,
       method: String(row.method),
       extractorVersion: row.extractor_version as string | null,
+      confidenceMethod: row.confidence_method as string | null,
+      evidenceId: row.evidence_id as string | null,
       independenceGroup: String(row.independence_group),
       episodeId: String(row.episode_id),
+      publicFrom: new Date(row.public_from as string),
       recordedAt: new Date(row.recorded_at as string),
     }))
   }
@@ -432,7 +451,14 @@ export const createKnowledgeRepository = (db: LedgerDb) => {
     output: unknown
     status: 'ok' | 'invalid' | 'refused'
   }) => {
-    const cacheKey = extractionCacheKey(input)
+    // The key covers the document, task, versions and model only (never the output).
+    const cacheKey = extractionCacheKey({
+      documentSha256: input.documentSha256,
+      task: input.task,
+      extractorVersion: input.extractorVersion,
+      schemaVersion: input.schemaVersion,
+      modelId: input.modelId,
+    })
     await db
       .insert(extractionCache)
       .values({ ...input, cacheKey })

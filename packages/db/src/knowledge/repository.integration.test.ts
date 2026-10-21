@@ -7,7 +7,12 @@ import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { createDbClient } from '../client'
 import { runMigrations } from '../migrate'
 import { createGraphJournalRepository } from '../research/repository'
-import { createKnowledgeRepository, episodeIdOf, type KnowledgeRepository } from './repository'
+import {
+  createKnowledgeRepository,
+  episodeIdOf,
+  extractionCacheKey,
+  type KnowledgeRepository,
+} from './repository'
 
 const databaseUrl = process.env.TEST_DATABASE_URL
 const run = `t${Date.now().toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}`
@@ -219,6 +224,16 @@ describe.skipIf(!databaseUrl)('knowledge repository against PostgreSQL', () => {
     }
     const key = await knowledge.storeExtraction(input)
     expect(await knowledge.storeExtraction(input)).toBe(key)
+    // The key is the document, task, versions and model: a lookup never needs the output.
+    expect(key).toBe(
+      extractionCacheKey({
+        documentSha256: input.documentSha256,
+        task: input.task,
+        extractorVersion: input.extractorVersion,
+        schemaVersion: input.schemaVersion,
+        modelId: input.modelId,
+      })
+    )
     expect((await knowledge.cachedExtraction(key))?.output).toEqual({ relations: [] })
     await knowledge.logExtractionCall({
       cacheKey: key,
