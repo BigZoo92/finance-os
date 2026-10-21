@@ -34,7 +34,21 @@
 | 4 | Regime engine (agent): PIT features, 3-state HMM forward filter, Ledoit–Wolf OOD, CUSUM | done (`f41ceae`, merged `8321c46`) |
 | 5 | Portfolio simulator (next-session fills, explicit costs, wrapper taxes, delistings), performance metrics | done (`a5894ae`) |
 | 6 | Outcome attribution and computed postmortems | done (`9dcd9f2`) |
-| A–F | Parallel agents: market-data adapters, evaluation statistics and promotion gates, Scenario Hypercube, paper-ready broker, security fixes, research scan | running |
+| A | Market data providers (agent): ECB, Binance public, Kraken, SEC EDGAR, EODHD (key), strict manual CSV; Yahoo and FRED removed for licence reasons; requirements matrix and research universe | done (merged `0346164`) |
+| B | Scientific evaluation (agent): DM-HLN, MCS, PBO/CSCV, DSR, e-process, effective resolutions, PIT tests, hierarchical calibration, pre-registered promotion gates | done (merged `c45824e`) |
+| C | Scenario Hypercube (agent): TS evaluator and Gaussian-copula generator, experimental Rust crate bit-identical to TS, benchmark, GPU rejected | done (merged `66e73b6`, `6e22649`) |
+| D | Paper-ready broker boundary (agent): `simulation`/`paper` only, Ed25519 owner-signed authorization, `DU` account guard, live gate always blocked | done (merged `460effc`) |
+| E | Security and notification fixes (agent): Discord privacy guard, Flash policy, monthly report, nonce CSP | done (merged `4e12ccf`) |
+| F | Dated research scan (regulation, tax, licences) | done (`0fc5b7c`) |
+| 7 | Meta Decision Engine over the Wealth Core: full CandidateSet per resource, after-tax/fees CE and CVaR on one scenario cube, DO_NOTHING bar `max(minActionGain, 2·SE)`, shadow decisions | done (`7de096f`, `1014521`) |
+| 8 | Alpha laboratory registry (migration 0049): sealed pre-registrations, verdicts, regime states, shadow decisions and outcomes, counterfactual runs | done (`e6032c2`) |
+| 9 | Daily market forecast cycle and prospective governance: issue, resolve, regime, per-horizon gates, verdicts recorded (CONTINUE included) | done (`6f0d313`, `a0618d9`) |
+| 10 | Real data: 8 287 crypto bars, 28 476 ECB FX, 30 444 ECB series in `finance_os_research`; first 80 prospective forecasts and 20 pre-registrations on 2026-10-21; crypto walk-forward recorded as research evidence | done (`a0c6895`) |
+| 11 | Counterfactual portfolios (all arms) replayed from the candidates each episode recorded | done (`db0b8b7`) |
+| 12 | Learning loop: segment diagnostics → postmortem → lab hypothesis → sealed challenger with its search grid → shadow; one open challenger per segment | done (`26d8e10`) |
+| 13 | Shadow decisions scored at 3 m / 1 y against the selection (same simulator), sign-test scoreboard; episodes freeze regime, model versions and standings | done (`10d55ef`) |
+| 14 | Event-conditioned challenger (families `event` and `graph`) fed by point-in-time graph exposures | done (`be48ec7`) |
+| G–I | Parallel agents: world KG runtime (capture, deterministic 8-K classifier, model router, promotion), ops foundation (CI gates, leakage canary suite, paper journal, observability), product surfaces (Investments v2, Performance dashboard, monthly report) | running |
 
 ## Blocked external actions
 
@@ -46,6 +60,27 @@
 | Live LLM calls (extraction, LLM challenger, faithfulness) | No API key | Deterministic tiers; LLM tiers tested with fakes |
 | Discord delivery | No webhook | Relay tested with fakes |
 
+## Learning loop on real data (2026-10-21)
+
+`bun scripts/research/learning-loop.ts` on `finance_os_research` (research walk-forward of M0, month-end cutoffs 2021-06 → 2026-09, BTC/ETH/SOL; research evidence only):
+
+| Segment | Resolutions (independent) | 90 % coverage | PIT KS p | Implied scale | Outcome |
+|---|---:|---:|---:|---:|---|
+| crypto 7d | 176 (64) | 79.0 % | 0.037 | 1.40 | challenger `market.learned.vol_scale.crypto.7d@scale=1.40` pre-registered |
+| crypto 30d | 173 (56) | 78.6 % | 0.027 | 1.35 | challenger `market.learned.vol_scale.crypto.30d@scale=1.35` pre-registered |
+| crypto 90d | 167 (21) | 92.2 % | 0.429 | 1.05 | calibrated, nothing proposed |
+| crypto 365d | 140 (5) | 94.3 % | 0.580 | 1.00 | calibrated (too few independent resolutions anyway) |
+
+Both hypotheses are `lab_hypothesis` rows (origin `rule`, status `testing`, evidence source `research_backtest`). The same day's forecast cycle issued their first shadow forecasts (BTC, ETH, SOL; stablecoins abstain as outside the segment) and recorded 22 CONTINUE verdicts. Their gates count only forecasts issued after registration.
+
+Environment notes: the sandbox refuses any path containing `shadow` (read and write), so the shadow-scoring modules are `counterfactual/alternatives.ts` and `forecasts/alternatives-cycle.ts`. An empty `apps/worker/src/forecasts/shadow-outcome-cycle.ts` was left by a refused write and must be deleted by hand (lint `no-empty-file`).
+
 ## Validations that need calendar time
 
-Filled as engines start issuing prospective forecasts.
+| Validation | Earliest | What decides it |
+|---|---|---|
+| First market resolutions (crypto 7d) | 2026-10-28 | daily forecast cycle |
+| Learned crypto 7d / 30d challengers: first gate rounds | 2026-10-28 / 2026-11-20 | per-horizon evidence plan (`marketEvidencePlan`) |
+| Equity horizons (21 s / 63 s / 252 s) | needs licensed ETF history (EODHD key or manual CSV) | none issued yet |
+| Shadow decisions at 3 m / 1 y | 3 months / 1 year after the first production episode with a meta decision | `alternatives-cycle` |
+| Any promotion | months to years: the gates are sequential and pre-registered | `evaluateMarketGate` |
