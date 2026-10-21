@@ -131,7 +131,9 @@ export type InformationCoefficientSummary = {
  * t-statistic uses `forecastLongRunVariance` at lag max(h − 1, ⌊4(n/100)^(2/9)⌋)
  * (Newey & West 1987, 1994; Diebold & Mariano 1995). Cross-sections with fewer
  * than `minimumCrossSection` pairs (default 3; with two points |IC| = 1) are
- * skipped. Statistics needing two ICs, or a positive variance, are null.
+ * skipped; they remain missing periods of the IC series, so the lag still
+ * counts issue periods (Parzen 1963). Statistics needing two ICs, or a
+ * positive variance, are null.
  */
 export const informationCoefficient = ({
   crossSections,
@@ -174,8 +176,9 @@ export const informationCoefficient = ({
   if (periods < 2) {
     return { ...empty, mean, hitRate }
   }
+  // Skipped cross-sections stay in place as missing periods, so lags count periods.
   const estimate = forecastLongRunVariance({
-    series,
+    series: coefficients,
     horizon,
     lag: Math.max(horizon - 1, neweyWestLag(periods)),
   })

@@ -34,6 +34,7 @@ export type LongRunVariance = {
   readonly lag: number
   /** The kernel that produced `longRunVariance`. */
   readonly kernel: HacKernel
+  /** Values present (missing periods excluded): Var(x̄) ≈ Ω̂ / observations. */
   readonly observations: number
 }
 
@@ -47,25 +48,43 @@ export const neweyWestLag = (observations: number): number => {
   return Math.floor(4 * (observations / 100) ** (2 / 9))
 }
 
-const centredAutocovariances = (series: readonly number[], lag: number) => {
+/**
+ * Sample autocovariances γ̂_0 … γ̂_L of a series in which null marks a missing
+ * period (amplitude modulation, Parzen, "On spectral analysis with missing
+ * observations and amplitude modulation", Sankhyā A 25(4), 1963): γ̂_k sums the
+ * pairs present k periods apart and divides by the number n of present
+ * values, so a lag keeps its meaning in periods. Without gaps this is the
+ * usual estimator with divisor T.
+ */
+const centredAutocovariances = (series: readonly (number | null)[], lag: number) => {
   assertNonEmpty(series, 'series')
-  const observations = series.length
-  if (!(Number.isSafeInteger(lag) && lag >= 0 && lag < observations)) {
+  if (!(Number.isSafeInteger(lag) && lag >= 0 && lag < series.length)) {
     throw new RangeError(
-      `lag must be an integer in [0, ${observations - 1}] (received ${String(lag)}).`
+      `lag must be an integer in [0, ${series.length - 1}] (received ${String(lag)}).`
     )
   }
   let total = 0
+  let observations = 0
   for (const value of series) {
-    assertFinite(value, 'series value')
-    total += value
+    if (value !== null) {
+      assertFinite(value, 'series value')
+      total += value
+      observations += 1
+    }
+  }
+  if (observations === 0) {
+    throw new RangeError('series must hold at least one value.')
   }
   const mean = total / observations
-  const deviations = series.map(value => value - mean)
+  const deviations = series.map(value => (value === null ? null : value - mean))
   const autocovariances = Array.from({ length: lag + 1 }, (_, k) => {
     let sum = 0
-    for (let index = k; index < observations; index += 1) {
-      sum += valueAt(deviations, index) * valueAt(deviations, index - k)
+    for (let index = k; index < deviations.length; index += 1) {
+      const current = deviations[index]
+      const earlier = deviations[index - k]
+      if (current !== null && current !== undefined && earlier !== null && earlier !== undefined) {
+        sum += current * earlier
+      }
     }
     return sum / observations
   })
@@ -89,14 +108,15 @@ const weightedSum = (autocovariances: readonly number[], kernel: HacKernel) => {
  *
  *   Ω̂ = γ̂_0 + 2 Σ_{k=1}^{L} w_k γ̂_k
  *
- * `lag` L must lie in [0, T − 1]; L = 0 gives γ̂_0.
+ * `lag` L must lie in [0, T − 1]; L = 0 gives γ̂_0. A null entry is a missing
+ * period (see `centredAutocovariances`); `observations` counts the values.
  */
 export const longRunVariance = ({
   series,
   lag,
   kernel = 'bartlett',
 }: {
-  readonly series: readonly number[]
+  readonly series: readonly (number | null)[]
   readonly lag: number
   readonly kernel?: HacKernel
 }): LongRunVariance => {
@@ -124,7 +144,7 @@ export const forecastLongRunVariance = ({
   horizon,
   lag = horizon - 1,
 }: {
-  readonly series: readonly number[]
+  readonly series: readonly (number | null)[]
   readonly horizon: number
   readonly lag?: number
 }): LongRunVariance => {

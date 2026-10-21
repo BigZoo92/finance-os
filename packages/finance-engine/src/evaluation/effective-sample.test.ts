@@ -63,6 +63,17 @@ describe('longRunVariance', () => {
     expect(Math.abs(bartlett / replications / 11 - 1)).toBeLessThan(0.03)
   })
 
+  it('treats null as a missing period, keeping lags in periods (Parzen 1963)', () => {
+    // Present 1, 3, 4 (mean 8/3): γ̂0 = 14/9, γ̂1 = (4/3·1/3)/3 = 4/27, γ̂2 = (1/3·−5/3)/3 = −5/27.
+    const gapped = [1, null, 3, 4]
+    const estimate = longRunVariance({ series: gapped, lag: 2, kernel: 'truncated' })
+    expect(estimate.mean).toBeCloseTo(8 / 3, 15)
+    expect(estimate.variance).toBeCloseTo(14 / 9, 15)
+    expect(estimate.longRunVariance).toBeCloseTo(14 / 9 + (2 * 4) / 27 - (2 * 5) / 27, 14)
+    expect(estimate.observations).toBe(3)
+    expect(() => longRunVariance({ series: [null, null], lag: 0 })).toThrow(RangeError)
+  })
+
   it('uses the Newey–West (1994) rule-of-thumb lag', () => {
     expect(neweyWestLag(100)).toBe(4)
     expect(neweyWestLag(1000)).toBe(6)

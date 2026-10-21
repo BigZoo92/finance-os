@@ -115,6 +115,30 @@ describe('informationCoefficient', () => {
     expect(Math.abs(overlapping.tStatistic ?? 0)).toBeLessThan(Math.abs(oneStep.tStatistic ?? 0))
   })
 
+  it('keeps skipped cross-sections as missing periods in the long-run variance', () => {
+    // Rank ICs 1, −0.5, (skipped), 0.5, −1, 1, 0.5 for h = 2.
+    const outcomesFor = [[1, 2, 3], [3, 1, 2], null, [1, 3, 2], [3, 2, 1], [1, 2, 3], [2, 1, 3]]
+    const crossSections = outcomesFor.map(outcomes =>
+      outcomes === null
+        ? { forecasts: [1, 2], outcomes: [2, 1] }
+        : { forecasts: [1, 2, 3], outcomes }
+    )
+    const summary = informationCoefficient({ crossSections, horizon: 2 })
+    expect(summary.coefficients).toEqual([1, -0.5, null, 0.5, -1, 1, 0.5])
+    expect(summary.periods).toBe(6)
+    // Hand computation: mean 0.25, lag max(1, ⌊4·0.06^(2/9)⌋) = 2 periods, pairs taken
+    // across the gap by period: 6γ̂0 = 3.375, 6γ̂1 = −1.625, 6γ̂2 = −0.3125. The truncated
+    // estimate is negative, so Bartlett: Ω̂ = (3.375 − 4/3·1.625 − 2/3·0.3125)/6 = 1/6,
+    // and t = 0.25 / √(Ω̂/6) = 1.5.
+    expect(summary.tStatistic).toBeCloseTo(1.5, 13)
+    // Dropping the gap instead would pair −0.5 with 0.5 as one period apart.
+    const compressed = informationCoefficient({
+      crossSections: crossSections.filter((_, index) => index !== 2),
+      horizon: 2,
+    })
+    expect(compressed.tStatistic).not.toBeCloseTo(1.5, 3)
+  })
+
   it('returns null statistics when they are undefined and rejects invalid options', () => {
     expect(informationCoefficient({ crossSections: [] }).mean).toBeNull()
     const single = informationCoefficient({
