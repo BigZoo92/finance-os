@@ -63,6 +63,21 @@ export const recommendationSchema = z.object({
   instrument: z
     .object({ id: z.string(), name: z.string(), isin: z.string().nullable() })
     .nullable(),
+  /** Asset class of a contribution, so a vehicle can be chosen when no line exists yet. */
+  assetClass: z
+    .enum([
+      'equity',
+      'bond',
+      'money_market',
+      'euro_fund',
+      'cash',
+      'crypto',
+      'stablecoin',
+      'real_estate',
+      'other',
+      'unclassified',
+    ])
+    .optional(),
   amountEur: z.number().nullable(),
   sizing: z
     .object({ fromWeight: z.number(), toWeight: z.number(), bandEdge: z.number() })
