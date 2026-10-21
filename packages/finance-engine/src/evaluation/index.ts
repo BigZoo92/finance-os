@@ -31,6 +31,7 @@ export {
 } from './bootstrap'
 export {
   corpReliabilityDiagram,
+  effectiveWilsonInterval,
   isotonicRegression,
   pitFromQuantiles,
   pitHistogram,
@@ -102,6 +103,16 @@ export {
   skillScore,
   type BinaryOutcome,
 } from './scoring'
+export {
+  DEFAULT_BUCKET_EDGES,
+  hierarchicalCalibration,
+  type CalibrationBucket,
+  type EmpiricalFrequency,
+  type HierarchicalCalibration,
+  type SegmentCalibrationReport,
+  type SegmentedResolution,
+  type SegmentRejection,
+} from './segment-calibration'
 export {
   createCusum,
   createEProcess,
