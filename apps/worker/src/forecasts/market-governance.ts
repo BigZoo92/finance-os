@@ -72,7 +72,7 @@ export const runMarketGovernance = async (
             modelId: entry.forecaster.id,
             modelVersion: entry.forecaster.version,
             kind: 'forecast',
-            preregistration: sealed as unknown as Record<string, unknown>,
+            preregistration: sealed,
             hash: sealed.hash,
             registeredAt: input.now,
           })
