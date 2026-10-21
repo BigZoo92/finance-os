@@ -25,6 +25,7 @@ export {
 export {
   bootstrapPercentileInterval,
   stationaryBootstrap,
+  stationaryBootstrapIndexes,
   type BootstrapInterval,
   type StationaryBootstrapOptions,
 } from './bootstrap'
@@ -71,6 +72,12 @@ export {
   type InformationCoefficientSummary,
 } from './information-coefficient'
 export { normalCdf, normalPdf, normalQuantile } from './normal'
+export {
+  berkowitzTest,
+  pitUniformityTest,
+  type BerkowitzTest,
+  type PitUniformityTest,
+} from './pit-tests'
 export { createPrng, type Prng } from './prng'
 export {
   brierScore,
