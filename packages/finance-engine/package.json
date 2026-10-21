@@ -6,9 +6,12 @@
   "exports": {
     ".": "./src/index.ts",
     "./automation": "./src/automation/index.ts",
+    "./backtest": "./src/backtest/index.ts",
     "./decision": "./src/decision/index.ts",
     "./evaluation": "./src/evaluation/index.ts",
     "./forecast": "./src/forecast/index.ts",
+    "./forecast-market": "./src/forecast/market/index.ts",
+    "./market": "./src/market/index.ts",
     "./regulatory": "./src/regulatory/index.ts",
     "./tax": "./src/tax/index.ts"
   },
