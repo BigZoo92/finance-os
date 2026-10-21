@@ -63,6 +63,13 @@ export {
   type HacKernel,
   type LongRunVariance,
 } from './hac'
+export {
+  informationCoefficient,
+  pearsonCorrelation,
+  spearmanCorrelation,
+  type CrossSection,
+  type InformationCoefficientSummary,
+} from './information-coefficient'
 export { normalCdf, normalPdf, normalQuantile } from './normal'
 export { createPrng, type Prng } from './prng'
 export {
