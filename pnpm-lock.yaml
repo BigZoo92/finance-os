@@ -314,13 +314,13 @@ importers:
         specifier: 'catalog:'
         version: 4.6.5
 
-  packages/config-ts: {}
-
   packages/broker:
     dependencies:
       '@finance-os/finance-engine':
         specifier: workspace:*
         version: link:../finance-engine
+
+  packages/config-ts: {}
 
   packages/db:
     dependencies:
