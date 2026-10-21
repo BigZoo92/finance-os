@@ -1,8 +1,10 @@
 /**
  * Scientific evaluation library of the finance engine (study
  * `docs/finance-os-intelligence/06_EVALUATION_AND_LEARNING.md` §2, §7, §8,
- * §12, §13, §16): proper scores, calibration, anytime-valid forecaster
- * comparison, backtest statistics, implanted-skill canary and block bootstrap.
+ * §12, §13, §16) extended for AlphaFabric (`alphafabric/01_DESIGN.md` §3):
+ * proper scores, calibration, anytime-valid forecaster comparison, backtest
+ * statistics, implanted-skill canary, block bootstrap, and the tests that keep
+ * claims of skill honest under overlapping horizons and multiple trials.
  *
  * Pure and deterministic: no I/O, no clock, no `Math.random`; every simulation
  * takes an explicit seed for `createPrng`. Invalid inputs throw `RangeError`;
@@ -46,6 +48,13 @@ export {
   type CanaryRound,
   type HitRateCanary,
 } from './canary'
+export {
+  forecastLongRunVariance,
+  longRunVariance,
+  neweyWestLag,
+  type HacKernel,
+  type LongRunVariance,
+} from './hac'
 export { normalCdf, normalPdf, normalQuantile } from './normal'
 export { createPrng, type Prng } from './prng'
 export {
@@ -71,3 +80,10 @@ export {
   type EProcess,
   type EProcessOptions,
 } from './sequential'
+export {
+  chiSquareCdf,
+  chiSquareSurvival,
+  logGamma,
+  regularizedIncompleteBeta,
+  studentTCdf,
+} from './special-functions'
