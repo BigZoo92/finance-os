@@ -167,6 +167,45 @@ describe.skipIf(!databaseUrl)('knowledge repository against PostgreSQL', () => {
     expect(await knowledge.invalidationsOf('thesis', `${run}:th`)).toHaveLength(1)
   })
 
+  it('records mention resolutions as states and lists the quarantine', async () => {
+    const episode = await capture('m', 'news:m', 'research')
+    const mention = {
+      episodeId: episode.id,
+      mentionType: 'LegalEntity',
+      mentionName: `Acme ${run}`,
+      identifiers: [],
+      extractorVersion: 'claims-llm-v1',
+      resolverVersion: 'resolve-v1',
+    }
+    const ambiguous = {
+      ...mention,
+      resolution: 'ambiguous' as const,
+      candidates: [
+        { entityId: 'a', score: 0.96 },
+        { entityId: 'b', score: 0.95 },
+      ],
+      reason: 'no clearly leading candidate',
+    }
+    expect((await knowledge.recordMentionResolutions([ambiguous])).created).toBe(1)
+    expect((await knowledge.recordMentionResolutions([ambiguous])).created).toBe(0)
+    const quarantined = () =>
+      knowledge
+        .quarantinedMentions(10_000)
+        .then(rows => rows.filter(row => row.mentionName === mention.mentionName))
+    expect(await quarantined()).toMatchObject([{ resolution: 'ambiguous', episodeId: episode.id }])
+    await knowledge.recordMentionResolutions([
+      { ...mention, resolution: 'matched', entityId: 'a', candidates: [] },
+    ])
+    expect(await quarantined()).toEqual([])
+    let refused = 'none'
+    try {
+      await client.sql`update kg_mention set reason = 'edited' where mention_name = ${mention.mentionName}`
+    } catch {
+      refused = 'refused'
+    }
+    expect(refused).toBe('refused')
+  })
+
   it('caches an extraction by document, task, versions and model', async () => {
     const input = {
       documentSha256: `${run}doc`,

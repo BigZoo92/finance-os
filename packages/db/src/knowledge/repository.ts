@@ -11,8 +11,10 @@ import {
   kgEntityAlias,
   kgEvidence,
   kgInvalidation,
+  kgMention,
   type ExtractionTier,
   type KgDependentKind,
+  type KgMentionResolution,
 } from '../schema/knowledge'
 
 /**
@@ -88,6 +90,37 @@ const dateText = (value: unknown) =>
     : value instanceof Date
       ? value.toISOString().slice(0, 10)
       : (value as string).slice(0, 10)
+
+export type MentionResolutionInput = {
+  episodeId: string
+  evidenceId?: string | null
+  mentionType: string
+  mentionName: string
+  identifiers: ReadonlyArray<{ scheme: string; value: string }>
+  resolution: KgMentionResolution
+  entityId?: string | null
+  candidates: ReadonlyArray<{ entityId: string; score: number }>
+  reason?: string | null
+  extractorVersion: string
+  resolverVersion: string
+}
+
+/** Identity of a mention and its outcome: the same outcome twice is one row. */
+export const mentionKeyOf = (input: MentionResolutionInput) =>
+  sha256Hex(
+    canonicalJson([
+      input.episodeId,
+      input.evidenceId ?? null,
+      input.mentionType,
+      input.mentionName,
+      input.identifiers,
+      input.extractorVersion,
+      input.resolverVersion,
+      input.resolution,
+      input.entityId ?? null,
+      input.candidates,
+    ])
+  )
 
 export const extractionCacheKey = (input: {
   documentSha256: string
@@ -411,6 +444,63 @@ export const createKnowledgeRepository = (db: LedgerDb) => {
     await db.insert(extractionCall).values(input)
   }
 
+  /**
+   * Records how mentions were resolved. A row is a state: recording the same
+   * mention with the same outcome again is a no-op; a changed outcome (an
+   * ambiguous mention matched after a new alias) is a new row.
+   */
+  const recordMentionResolutions = async (inputs: readonly MentionResolutionInput[]) => {
+    if (inputs.length === 0) return { created: 0 }
+    const rows = await db
+      .insert(kgMention)
+      .values(
+        inputs.map(input => ({
+          mentionKey: mentionKeyOf(input),
+          episodeId: input.episodeId,
+          evidenceId: input.evidenceId ?? null,
+          mentionType: input.mentionType,
+          mentionName: input.mentionName,
+          identifiers: [...input.identifiers],
+          resolution: input.resolution,
+          entityId: input.entityId ?? null,
+          candidates: [...input.candidates],
+          reason: input.reason ?? null,
+          extractorVersion: input.extractorVersion,
+          resolverVersion: input.resolverVersion,
+        }))
+      )
+      .onConflictDoNothing({ target: kgMention.mentionKey })
+      .returning({ id: kgMention.id })
+    return { created: rows.length }
+  }
+
+  /** Latest resolution of every mention still in quarantine (ambiguous or conflict). */
+  const quarantinedMentions = async (limit = 500) =>
+    [
+      ...(await db.execute(sql`
+        select * from (
+          select distinct on (episode_id, mention_type, mention_name, identifiers, extractor_version)
+            episode_id, evidence_id, mention_type, mention_name, identifiers, resolution, candidates,
+            reason, extractor_version, recorded_at
+          from kg_mention
+          order by episode_id, mention_type, mention_name, identifiers, extractor_version, recorded_at desc, id desc
+        ) latest
+        where resolution in ('ambiguous', 'conflict')
+        order by recorded_at
+        limit ${limit}
+      `)),
+    ].map(row => ({
+      episodeId: String(row.episode_id),
+      evidenceId: row.evidence_id as string | null,
+      mentionType: String(row.mention_type),
+      mentionName: String(row.mention_name),
+      identifiers: row.identifiers as Array<{ scheme: string; value: string }>,
+      resolution: row.resolution as KgMentionResolution,
+      candidates: row.candidates as Array<{ entityId: string; score: number }>,
+      reason: row.reason as string | null,
+      extractorVersion: String(row.extractor_version),
+    }))
+
   /** Calls, tokens, cost and cache hit rate per task and tier since an instant. */
   const extractionCostSummary = async (since: Date) =>
     [
@@ -453,6 +543,8 @@ export const createKnowledgeRepository = (db: LedgerDb) => {
     storeExtraction,
     logExtractionCall,
     extractionCostSummary,
+    recordMentionResolutions,
+    quarantinedMentions,
   }
 }
 
