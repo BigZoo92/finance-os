@@ -171,6 +171,133 @@ export const flashListSchema = z.object({
 })
 export type FlashListDto = z.infer<typeof flashListSchema>
 
+/**
+ * Evidence behind a forecast or a decision (alphafabric/01_DESIGN.md §5): E0 none, E1 backtest
+ * only, E2 prospective forecasts accruing (gate not passed), E3 promoted by a pre-registered
+ * gate, E4 demoted. Below E3 no forecast tilts a decision.
+ */
+export const evidenceLevelSchema = z.enum([
+  'NONE',
+  'BACKTEST_ONLY',
+  'SHADOW',
+  'PROMOTED',
+  'DEMOTED',
+])
+export type EvidenceLevelDto = z.infer<typeof evidenceLevelSchema>
+
+/** A point estimate with its 95 % interval. */
+export const intervalSchema = z.object({
+  estimate: z.number(),
+  lower: z.number(),
+  upper: z.number(),
+})
+export type IntervalDto = z.infer<typeof intervalSchema>
+
+/** Scenario metrics of a candidate at one horizon, after fees and taxes (EUR). */
+export const metaMetricsSchema = z.object({
+  horizon: z.string(),
+  meanWealthEur: z.number(),
+  certaintyEquivalentEur: z.number(),
+  /** Certainty-equivalent gain over doing nothing, with its Monte Carlo standard error. */
+  deltaCeEur: z.number(),
+  deltaCeStdErrEur: z.number(),
+  /** Mean wealth change over the worst 5 % of scenarios (negative = loss). */
+  cvar95Eur: z.number(),
+  probLoss: z.number(),
+  probBelowGoal: z.number().nullable(),
+})
+export type MetaMetricsDto = z.infer<typeof metaMetricsSchema>
+
+export const metaCandidateKindSchema = z.enum([
+  'DO_NOTHING',
+  'KEEP_CASH',
+  'PARK_DEFENSIVE',
+  'CORE_PLAN',
+  'CORE_PLAN_HALF',
+  'STAGED_PLAN',
+  'ALT_WRAPPER',
+  'HOLD',
+  'CORE_ACTION',
+  'HALF_ACTION',
+  'SATELLITE',
+])
+
+export const metaCandidateSchema = z.object({
+  id: z.string(),
+  label: z.string(),
+  kind: metaCandidateKindSchema,
+  origin: z.enum(['baseline', 'wealth_core', 'meta', 'satellite_promoted', 'satellite_shadow']),
+  status: z.enum(['selected', 'rejected', 'infeasible']),
+  /** Why it was not chosen (rejection or hard constraint); null for the choice. */
+  reason: z.string().nullable(),
+  feesEur: z.number(),
+  taxesEur: z.number(),
+  /** One row per horizon; empty when the candidate could not be scored. */
+  metrics: z.array(metaMetricsSchema),
+})
+export type MetaCandidateDto = z.infer<typeof metaCandidateSchema>
+
+/** The money or the line the candidates of one comparison compete for. */
+export const metaResourceSchema = z.object({
+  resource: z.string(),
+  kind: z.enum(['surplus', 'line', 'satellite', 'other']),
+  label: z.string(),
+  /** Account of a held line (null for the surplus or a satellite idea). */
+  accountId: z.string().nullable(),
+  /** The resource cannot stay as it is (regulatory exit, buffer deficit). */
+  mandatory: z.boolean(),
+  /** The choice first, then the others by decreasing gain. */
+  candidates: z.array(metaCandidateSchema),
+})
+export type MetaResourceDto = z.infer<typeof metaResourceSchema>
+
+export const forecastSourceSchema = z.enum(['forecast', 'proxy', 'class_prior', 'deterministic'])
+
+/**
+ * The meta decision engine's comparison (AF-06): every candidate scored on one scenario cube
+ * after fees and taxes and compared with doing nothing. Null when the Wealth Core decided alone.
+ */
+export const metaDecisionViewSchema = z.object({
+  engineVersion: z.string(),
+  evidence: z.object({
+    level: evidenceLevelSchema,
+    alphaTiltApplied: z.boolean(),
+    statement: z.string(),
+  }),
+  riskAversion: z.object({
+    value: z.number(),
+    source: z.enum(['override', 'implied_by_policy', 'default']),
+  }),
+  horizons: z.array(z.string()),
+  /** The horizon selection is made at (the longest). */
+  decisionHorizon: z.string(),
+  scenarioCount: z.number(),
+  /** After-tax liquidation value today: the starting wealth of every scenario. */
+  initialNetWealthEur: z.number(),
+  plan: z.object({
+    metrics: z.array(metaMetricsSchema),
+    immediateCostEur: z.number(),
+    riskGate: z.object({ passed: z.boolean(), detail: z.string() }),
+  }),
+  doNothing: z.array(metaMetricsSchema),
+  resources: z.array(metaResourceSchema),
+  forecasts: z.object({
+    /** Registered forecasts the decision read (cited by id in the episode). */
+    used: z.number(),
+    sources: z.array(
+      z.object({
+        instrumentId: z.string(),
+        name: z.string().nullable(),
+        source: forecastSourceSchema,
+      })
+    ),
+  }),
+  /** Serious alternatives kept as shadow decisions, scored later. */
+  shadowCount: z.number(),
+  issues: z.array(z.string()),
+})
+export type MetaDecisionViewDto = z.infer<typeof metaDecisionViewSchema>
+
 export const investmentsDecisionViewSchema = z.object({
   mode: z.enum(['demo', 'admin']),
   status: z.enum(['ready', 'no_episode']),
@@ -252,6 +379,7 @@ export const investmentsDecisionViewSchema = z.object({
     edgeStatus: z.enum(['NO_DEMONSTRATED_EDGE', 'EDGE_DEMONSTRATED']),
     note: z.string(),
   }),
+  meta: metaDecisionViewSchema.nullable(),
   provenance: z.object({
     engineVersion: z.string(),
     policyVersionId: z.number().nullable(),
@@ -436,6 +564,207 @@ export type DecisionSettingsDto = z.infer<typeof decisionSettingsSchema>
 
 const edgeStatusSchema = z.enum(['NO_DEMONSTRATED_EDGE', 'EDGE_DEMONSTRATED'])
 
+/** No alpha until a pre-registered gate promotes a challenger on prospective evidence. */
+export const alphaStatusSchema = z.enum(['NO_ALPHA_DEMONSTRATED', 'ALPHA_DEMONSTRATED'])
+export type AlphaStatusDto = z.infer<typeof alphaStatusSchema>
+
+/** Where the alpha engine stands: whether it runs, collects evidence, and what it has shown. */
+export const alphaEvidenceSchema = z.object({
+  status: alphaStatusSchema,
+  level: evidenceLevelSchema,
+  /** Market forecasts are being issued. */
+  engineOperational: z.boolean(),
+  /** At least one pre-registered gate is still accruing prospective evidence. */
+  collectingEvidence: z.boolean(),
+  /** First prospective market forecast of the registry (null when none). */
+  since: z.string().nullable(),
+})
+export type AlphaEvidenceDto = z.infer<typeof alphaEvidenceSchema>
+
+/** Metrics of one counterfactual portfolio over the latest run, net of fees and taxes. */
+export const counterfactualArmSchema = z.object({
+  arm: z.string(),
+  /** Monthly periods behind every figure of the row. */
+  months: z.number(),
+  finalValueEur: z.number().nullable(),
+  totalReturn: z.number().nullable(),
+  cagr: z.number().nullable(),
+  /** Annualised mean monthly return over the passive reference (stationary bootstrap 95 %). */
+  alphaVsPassive: intervalSchema.nullable(),
+  /** Same, over doing nothing. */
+  alphaVsDoNothing: intervalSchema.nullable(),
+  volatility: z.number().nullable(),
+  sharpe: z.number().nullable(),
+  sortino: z.number().nullable(),
+  calmar: z.number().nullable(),
+  maxDrawdown: z.number().nullable(),
+  expectedShortfall95: z.number().nullable(),
+  /** Traded notional over mean wealth, per year. */
+  turnover: z.number().nullable(),
+  feesEur: z.number().nullable(),
+  taxesEur: z.number().nullable(),
+  flags: z.array(z.string()),
+})
+export type CounterfactualArmDto = z.infer<typeof counterfactualArmSchema>
+
+export const counterfactualPortfolioSchema = z.object({
+  status: z.enum(['no_runs', 'ready']),
+  computedAt: z.string().nullable(),
+  fromDate: z.string().nullable(),
+  toDate: z.string().nullable(),
+  months: z.number(),
+  /** `too_short` below 12 months, `indicative` below 36, then `sufficient`. */
+  sufficiency: z.enum(['too_short', 'indicative', 'sufficient']),
+  /** Decision episodes replayed by the run. */
+  episodes: z.number(),
+  arms: z.array(counterfactualArmSchema),
+  /** Growth of 100, time-weighted and net of fees and taxes, of the charted arms. */
+  growth: z.array(
+    z.object({
+      arm: z.string(),
+      points: z.array(z.object({ date: z.string(), value: z.number() })),
+    })
+  ),
+})
+export type CounterfactualPortfolioDto = z.infer<typeof counterfactualPortfolioSchema>
+
+export const calibrationBucketSchema = z.object({
+  lower: z.number(),
+  upper: z.number(),
+  count: z.number(),
+  /** Non-overlapping outcome windows among the bucket's forecasts. */
+  effectiveCount: z.number(),
+  meanForecast: z.number().nullable(),
+  realizedFrequency: z.number().nullable(),
+  /** Wilson 95 % interval at the effective count. */
+  interval: z.object({ lower: z.number(), upper: z.number() }).nullable(),
+  measurable: z.boolean(),
+})
+export type CalibrationBucketDto = z.infer<typeof calibrationBucketSchema>
+
+/** One market model at one horizon, scored on its resolved prospective forecasts. */
+export const marketForecastScoreSchema = z.object({
+  modelId: z.string(),
+  version: z.string(),
+  kind: z.enum(['reference', 'challenger', 'canary']).nullable(),
+  status: z.string().nullable(),
+  evidenceLevel: evidenceLevelSchema,
+  horizon: z.string(),
+  issued: z.number(),
+  abstained: z.number(),
+  resolved: z.number(),
+  effectiveResolutions: z.number(),
+  meanCrps: z.number().nullable(),
+  meanBrierPositive: z.number().nullable(),
+  /** Share of outcomes inside the 90 % interval, Wilson interval at the effective count. */
+  coverage90: intervalSchema.nullable(),
+  /** Ten equal PIT bins: flat when calibrated. */
+  pitHistogram: z.array(z.number()),
+  /** Block-bootstrap Kolmogorov–Smirnov test of PIT uniformity (from 20 resolutions). */
+  pitUniformity: z.object({ statistic: z.number(), pValue: z.number() }).nullable(),
+  /** Reliability of P(r > 0) by probability bucket. */
+  calibration: z.array(calibrationBucketSchema),
+})
+export type MarketForecastScoreDto = z.infer<typeof marketForecastScoreSchema>
+
+const gateCheckValueSchema = z.union([z.number(), z.string(), z.boolean()]).nullable()
+
+export const experimentRegistrationViewSchema = z.object({
+  hash: z.string(),
+  modelId: z.string(),
+  modelVersion: z.string(),
+  kind: z.enum(['forecast', 'strategy']),
+  horizon: z.string().nullable(),
+  hypothesis: z.string().nullable(),
+  benchmark: z.string().nullable(),
+  minimumEffect: z.number().nullable(),
+  maxDurationDays: z.number().nullable(),
+  registeredAt: z.string(),
+  /** Gate evaluations recorded for this registration (each one counts as a trial). */
+  evaluations: z.number(),
+  latest: z
+    .object({
+      verdict: z.enum(['PROMOTE', 'CONTINUE', 'REJECT']),
+      evaluatedAt: z.string(),
+      evidenceKind: z.enum(['prospective', 'backtest']),
+      checks: z.array(
+        z.object({
+          id: z.string(),
+          passed: z.boolean(),
+          value: gateCheckValueSchema,
+          threshold: gateCheckValueSchema,
+          detail: z.string(),
+        })
+      ),
+    })
+    .nullable(),
+})
+export type ExperimentRegistrationViewDto = z.infer<typeof experimentRegistrationViewSchema>
+
+export const researchViewSchema = z.object({
+  /** Every research run ever recorded, failed or inconclusive ones included. */
+  trials: z.object({
+    total: z.number(),
+    byKind: z.array(z.object({ kind: z.string(), count: z.number() })),
+  }),
+  evaluations: z.object({
+    total: z.number(),
+    promote: z.number(),
+    continue: z.number(),
+    reject: z.number(),
+  }),
+  registrations: z.array(experimentRegistrationViewSchema),
+  models: z.array(
+    z.object({
+      modelId: z.string(),
+      version: z.string(),
+      family: z.string(),
+      kind: z.enum(['reference', 'challenger', 'canary']),
+      status: z.string().nullable(),
+      hypothesis: z.string(),
+      history: z.array(
+        z.object({
+          from: z.string().nullable(),
+          to: z.string(),
+          reason: z.string(),
+          decidedAt: z.string(),
+        })
+      ),
+    })
+  ),
+  regime: z
+    .object({
+      asOf: z.string(),
+      modelVersion: z.string(),
+      mostLikely: z.string(),
+      probabilities: z.array(z.object({ state: z.string(), probability: z.number() })),
+      outOfDistribution: z.boolean(),
+      changepoint: z.boolean(),
+      missingDimensions: z.number(),
+    })
+    .nullable(),
+})
+export type ResearchViewDto = z.infer<typeof researchViewSchema>
+
+/** Rejected candidates kept frozen at decision time, scored against the plan actually selected. */
+export const shadowDecisionSummarySchema = z.object({
+  decisions: z.number(),
+  scored: z.number(),
+  byKind: z.array(
+    z.object({
+      kind: z.string(),
+      origin: z.string(),
+      decisions: z.number(),
+      scored: z.number(),
+    })
+  ),
+  /** Realised value of the shadow plan minus the selected one, after costs and taxes (EUR). */
+  meanValueVsSelectedEur: intervalSchema.nullable(),
+  /** Share of scored shadow decisions that did better than the selected plan. */
+  shareBetterThanSelected: intervalSchema.nullable(),
+})
+export type ShadowDecisionSummaryDto = z.infer<typeof shadowDecisionSummarySchema>
+
 /**
  * Honest performance view (06): forecast families with their pre-registered
  * comparison, and how the owner followed the decisions. An edge is only
@@ -507,6 +836,17 @@ export const performanceViewSchema = z.object({
       deltaEur: z.number().nullable(),
     })
   ),
+  /** The alpha engine's state; "no alpha demonstrated" until a gate promotes a challenger. */
+  evidence: alphaEvidenceSchema,
+  /** Counterfactual portfolios of the latest run (AlphaFabric arms). */
+  portfolio: counterfactualPortfolioSchema,
+  /** Market forecasts per model and horizon, over `windowDays` of resolutions. */
+  marketForecasts: z.object({
+    windowDays: z.number(),
+    rows: z.array(marketForecastScoreSchema),
+  }),
+  research: researchViewSchema,
+  shadow: shadowDecisionSummarySchema,
   notes: z.array(z.string()),
 })
 export type PerformanceViewDto = z.infer<typeof performanceViewSchema>
@@ -644,7 +984,12 @@ export const monthlyReportSchema = z.object({
     changeSincePreviousEur: z.number().nullable(),
     investableEur: z.number().nullable(),
   }),
-  dataQuality: z.object({ score: z.number().nullable(), issues: z.array(z.string()) }),
+  dataQuality: z.object({
+    score: z.number().nullable(),
+    issues: z.array(z.string()),
+    /** Market-side gaps of the month's comparison (missing forecasts, assumed correlations). */
+    marketIssues: z.array(z.string()),
+  }),
   previousMonth: z
     .object({
       month: z.string(),
@@ -654,6 +999,48 @@ export const monthlyReportSchema = z.object({
       unanswered: z.number(),
     })
     .nullable(),
+  /** Alpha status of the month's decision. */
+  alpha: z.object({
+    status: alphaStatusSchema,
+    level: evidenceLevelSchema,
+    alphaTiltApplied: z.boolean(),
+    statement: z.string(),
+  }),
+  /** Calibration of the reference market model at its best-documented horizon. */
+  calibration: z.object({
+    status: z.enum(['no_resolutions', 'ready']),
+    modelId: z.string().nullable(),
+    horizon: z.string().nullable(),
+    resolved: z.number(),
+    effectiveResolutions: z.number(),
+    coverage90: intervalSchema.nullable(),
+    meanBrierPositive: z.number().nullable(),
+    pitUniformityPValue: z.number().nullable(),
+  }),
+  /** What the signals changed: candidates compared, alternatives kept in shadow, and their scores. */
+  signals: z.object({
+    compared: z.number(),
+    shadowDecisions: z.number(),
+    alphaTiltApplied: z.boolean(),
+    scored: z.number(),
+    meanValueVsSelectedEur: intervalSchema.nullable(),
+    shareBetterThanSelected: intervalSchema.nullable(),
+  }),
+  nextMonth: z.object({
+    month: z.string(),
+    reviewAt: z.string().nullable(),
+    /** Actions of this month still open, to carry over. */
+    carryOver: z.array(
+      z.object({
+        recommendationId: z.string(),
+        action: decisionActionSchema,
+        summary: z.string(),
+        notAfter: z.string().nullable(),
+      })
+    ),
+    /** Pre-registered gates still accruing prospective evidence. */
+    gatesCollecting: z.number(),
+  }),
   notes: z.array(z.string()),
 })
 export type MonthlyReportDto = z.infer<typeof monthlyReportSchema>

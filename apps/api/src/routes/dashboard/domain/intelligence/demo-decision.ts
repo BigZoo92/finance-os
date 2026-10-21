@@ -17,6 +17,7 @@ import {
   type DecisionInput,
   type SaleTaxContext,
 } from '@finance-os/finance-engine/decision'
+import { applyMetaDecision } from '@finance-os/finance-engine/decision/meta-engine'
 import {
   comparisonScale,
   forecastEwmaResiduals,
@@ -24,6 +25,7 @@ import {
   HOUSEHOLD_FLOW_MODELS,
   scoreQuantileForecast,
 } from '@finance-os/finance-engine/forecast'
+import { demoMetaDecision, getDemoAlphaSections, getDemoMonthlyContext } from './demo-alpha'
 import { createDemoGraphExplorer, createDemoGraphJournal } from './demo-graph'
 import {
   decisionFingerprintMaterial,
@@ -354,9 +356,13 @@ const buildDemo = () => {
   let previous: StoredDecision | null = null
   for (const month of [SEPTEMBER, OCTOBER]) {
     const input = demoInput(month)
-    const output = runCoreDecision(input, {
+    const core = runCoreDecision(input, {
       estimateSaleTax: createSaleTaxEstimator(demoTaxContext(month)),
     })
+    // September was decided by the Wealth Core alone; from October the meta
+    // engine compares every candidate with doing nothing, as a real cycle does.
+    const market = month === OCTOBER ? demoMetaDecision(input, core) : null
+    const output = market ? applyMetaDecision(core, market.meta, input.asOf) : core
     const withdrawn = withdrawnRecommendations(previous, output)
     const record = toEpisodeRecord({
       id: month.id,
@@ -370,6 +376,7 @@ const buildDemo = () => {
       withdrawn,
       fingerprint: sha256Hex(canonicalJson(decisionFingerprintMaterial(output))),
       taxRuleSetId: null,
+      ...(market ? { meta: { ...market.meta, forecastIds: market.forecastIds } } : {}),
     })
     const hash = computeEpisodeHash(record, prevHash)
     // The September purchase in the PEA was reported as done.
@@ -477,6 +484,10 @@ const demo = () => {
 }
 
 const demoNow = () => new Date(OCTOBER.decidedAt)
+
+/** The demo's stored episodes, oldest first, as the journal returns them (for tests and fakes). */
+export const getDemoStoredDecisions = (): StoredDecision[] =>
+  demo().episodes.map(item => item.stored)
 
 const demoFlashSummary = (episodeId?: string): InvestmentsDecisionView['flash'] => {
   const { flashHistory } = demo()
@@ -662,6 +673,7 @@ export const getDemoPerformance = (): PerformanceViewDto => {
         })),
       }),
     ],
+    alpha: getDemoAlphaSections(),
     adherence: { episodes: 2, actionableRecommendations: 9, responses: { executed: 1 } },
   })
 }
@@ -740,7 +752,13 @@ export const getDemoMonthlyReport = (month: string): MonthlyReportDto => {
     episodes.find(
       item => item.episode.decidedAt.toISOString().slice(0, 7) === previousMonthOf(month)
     ) ?? null
-  return buildMonthlyReport({ mode: 'demo', month, current, previous })
+  return buildMonthlyReport({
+    mode: 'demo',
+    month,
+    current,
+    previous,
+    context: getDemoMonthlyContext(),
+  })
 }
 
 export const DEMO_REPORT_MONTH = OCTOBER.asOf.slice(0, 7)
