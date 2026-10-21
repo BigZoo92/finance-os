@@ -330,6 +330,13 @@
       "when": 1791743936089,
       "tag": "0046_security_hardening",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1792611943367,
+      "tag": "0047_market_data_plane",
+      "breakpoints": true
     }
   ]
 }

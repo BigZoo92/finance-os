@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'bun:test'
 import { createMarketIndex } from './panel'
-import type { CorporateEvent, DailyBar, MarketInstrument, MarketStore, SeriesObservation } from './types'
+import type {
+  CorporateEvent,
+  DailyBar,
+  MarketInstrument,
+  MarketStore,
+  SeriesObservation,
+} from './types'
 
 const instrument = (id: string, overrides: Partial<MarketInstrument> = {}): MarketInstrument => ({
   id,
@@ -106,13 +112,37 @@ describe('point-in-time panel', () => {
         compositions: [...store.compositions, ...(extra.compositions ?? [])],
       }
     }
-    const future = { availableAt: '2024-02-01T00:00:00.000Z', recordedAt: '2024-02-01T00:00:00.000Z' }
+    const future = {
+      availableAt: '2024-02-01T00:00:00.000Z',
+      recordedAt: '2024-02-01T00:00:00.000Z',
+    }
 
     it('ignores a future dividend, split and delisting', () => {
       const events: CorporateEvent[] = [
-        { kind: 'DIVIDEND', instrumentId: 'A', exDate: '2024-01-04', amount: 5, source: 'test', ...future },
-        { kind: 'SPLIT', instrumentId: 'A', exDate: '2024-01-05', ratio: 2, source: 'test', ...future },
-        { kind: 'DELISTING', instrumentId: 'A', exDate: '2024-01-04', amount: 0, source: 'test', ...future },
+        {
+          kind: 'DIVIDEND',
+          instrumentId: 'A',
+          exDate: '2024-01-04',
+          amount: 5,
+          source: 'test',
+          ...future,
+        },
+        {
+          kind: 'SPLIT',
+          instrumentId: 'A',
+          exDate: '2024-01-05',
+          ratio: 2,
+          source: 'test',
+          ...future,
+        },
+        {
+          kind: 'DELISTING',
+          instrumentId: 'A',
+          exDate: '2024-01-04',
+          amount: 0,
+          source: 'test',
+          ...future,
+        },
       ]
       expect(snapshot(inject({ events }))).toEqual(snapshot(baseStore()))
     })
@@ -145,9 +175,12 @@ describe('point-in-time panel', () => {
       }
       const revision: SeriesObservation = { ...first, value: 3.4, ...future }
       const store = inject({ series: [first, revision] })
-      expect([...createMarketIndex(store).panelAt(CUTOFF, 'replay').series('CPI').values]).toEqual([2.9])
+      expect([...createMarketIndex(store).panelAt(CUTOFF, 'replay').series('CPI').values]).toEqual([
+        2.9,
+      ])
       expect([
-        ...createMarketIndex(store).panelAt('2024-02-02T00:00:00.000Z', 'replay').series('CPI').values,
+        ...createMarketIndex(store).panelAt('2024-02-02T00:00:00.000Z', 'replay').series('CPI')
+          .values,
       ]).toEqual([3.4])
     })
 
@@ -171,9 +204,9 @@ describe('point-in-time panel', () => {
           },
         ],
       })
-      expect(createMarketIndex(store).panelAt(CUTOFF, 'replay').composition('A')?.holdings).toEqual([
-        { entityId: 'X', weight: 1 },
-      ])
+      expect(createMarketIndex(store).panelAt(CUTOFF, 'replay').composition('A')?.holdings).toEqual(
+        [{ entityId: 'X', weight: 1 }]
+      )
     })
   })
 
@@ -199,10 +232,38 @@ describe('point-in-time panel', () => {
         source: 'test',
       },
     ]
-    const bars = store.bars.map(row => (row.session === '2024-01-05' ? { ...row, close: 50.5 } : row))
+    const bars = store.bars.map(row =>
+      row.session === '2024-01-05' ? { ...row, close: 50.5 } : row
+    )
     const view = snapshot({ ...store, bars, events })
     expect(view.returns[0]).toBeCloseTo(103 / 100 - 1, 12)
     expect(view.returns[2]).toBeCloseTo(101 / 99 - 1, 12)
+  })
+
+  it('replaces a corrected dividend instead of adding it, once the correction is known', () => {
+    const store = baseStore()
+    const original: CorporateEvent = {
+      kind: 'DIVIDEND',
+      instrumentId: 'A',
+      exDate: '2024-01-03',
+      amount: 1,
+      availableAt: '2024-01-03T07:00:00.000Z',
+      recordedAt: '2024-01-03T07:00:00.000Z',
+      source: 'test',
+    }
+    const correction: CorporateEvent = {
+      ...original,
+      amount: 2,
+      availableAt: '2024-01-05T07:00:00.000Z',
+      recordedAt: '2024-01-05T07:00:00.000Z',
+    }
+    const before = snapshot(
+      { ...store, events: [original, correction] },
+      '2024-01-04T20:00:00.000Z'
+    )
+    expect(before.returns[0]).toBeCloseTo(103 / 100 - 1, 12)
+    const after = snapshot({ ...store, events: [original, correction] })
+    expect(after.returns[0]).toBeCloseTo(104 / 100 - 1, 12)
   })
 
   it('ends the return series at a known delisting with the cash paid', () => {

@@ -37,7 +37,15 @@ const finalize = (
       probExcessPositive: exact.probExcess,
     }
   }
-  const draft = { ...base, mean: 0, stdev: 0, probPositive: 0, expectedShortfall95: 0, meanExcess: 0, probExcessPositive: 0 }
+  const draft = {
+    ...base,
+    mean: 0,
+    stdev: 0,
+    probPositive: 0,
+    expectedShortfall95: 0,
+    meanExcess: 0,
+    probExcessPositive: 0,
+  }
   let sum = 0
   let sumSquares = 0
   let tail = 0
@@ -101,7 +109,10 @@ export const distributionFromSamples = (
 }
 
 /** Inverse CDF: piecewise linear on the grid, last slope extended in the tails. */
-export const quantileAt = (distribution: Pick<ReturnDistribution, 'levels' | 'quantiles'>, probability: number) => {
+export const quantileAt = (
+  distribution: Pick<ReturnDistribution, 'levels' | 'quantiles'>,
+  probability: number
+) => {
   const { levels, quantiles } = distribution
   const count = levels.length
   if (count < 2) throw new RangeError('a distribution needs at least two levels')
@@ -118,7 +129,10 @@ export const quantileAt = (distribution: Pick<ReturnDistribution, 'levels' | 'qu
 }
 
 /** CDF at `x`, inverting the quantile function (0 and 1 beyond the extended tails). */
-export const cdfAt = (distribution: Pick<ReturnDistribution, 'levels' | 'quantiles'>, x: number) => {
+export const cdfAt = (
+  distribution: Pick<ReturnDistribution, 'levels' | 'quantiles'>,
+  x: number
+) => {
   let low = 0
   let high = 1
   if (quantileAt(distribution, 1e-9) >= x) return 0
@@ -150,7 +164,8 @@ export const averageQuantiles = (
   }
   const quantiles = first.levels.map((_, index) =>
     members.reduce(
-      (sum, member) => sum + ((member.distribution.quantiles[index] as number) * member.weight) / total,
+      (sum, member) =>
+        sum + ((member.distribution.quantiles[index] as number) * member.weight) / total,
       0
     )
   )
@@ -165,6 +180,7 @@ export const averageQuantiles = (
 export const sampleFromDistribution = (
   distribution: Pick<ReturnDistribution, 'levels' | 'quantiles'>,
   uniforms: ArrayLike<number>
-) => Float64Array.from({ length: uniforms.length }, (_, index) =>
-  quantileAt(distribution, uniforms[index] as number)
-)
+) =>
+  Float64Array.from({ length: uniforms.length }, (_, index) =>
+    quantileAt(distribution, uniforms[index] as number)
+  )

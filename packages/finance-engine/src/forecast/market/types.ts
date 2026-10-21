@@ -6,8 +6,8 @@
  * aggregated forecasts whose tilt is weighted by evidence.
  */
 import type { AbstentionCode } from '../../decision/types'
-import type { IsoInstant } from '../../market/types'
 import type { PointInTimePanel } from '../../market/panel'
+import type { IsoInstant } from '../../market/types'
 
 /** Levels of every stored return distribution (q05, q25, q50, q75, q95 included). */
 export const RETURN_QUANTILE_LEVELS = [
@@ -123,7 +123,11 @@ export type AggregatedForecast = {
   readonly knowledgeCutoff: IsoInstant
   readonly reference: ReturnDistribution
   readonly aggregate: ReturnDistribution
-  readonly members: ReadonlyArray<{ readonly modelId: string; readonly version: string; readonly weight: number }>
+  readonly members: ReadonlyArray<{
+    readonly modelId: string
+    readonly version: string
+    readonly weight: number
+  }>
   /** Spread of member medians (0 when a single member). */
   readonly modelDisagreement: number
   /** Width of the aggregate's 25–75 % interval relative to the reference's. */

@@ -11,7 +11,8 @@
     "./decision": "./src/decision/index.ts",
     "./migrate": "./src/migrate.ts",
     "./research": "./src/research/index.ts",
-    "./graph-projection": "./src/graph-projection/index.ts"
+    "./graph-projection": "./src/graph-projection/index.ts",
+    "./market-data": "./src/market-data/index.ts"
   },
   "scripts": {
     "db:generate": "drizzle-kit generate --config=drizzle.config.cjs",

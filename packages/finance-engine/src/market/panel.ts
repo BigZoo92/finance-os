@@ -144,13 +144,25 @@ export const createMarketIndex = (store: MarketStore): MarketIndex => {
 
     const knownEvents = (id: string) =>
       remember(`events:${id}`, () => {
-        const rows = events.get(id) ?? []
-        const result: CorporateEvent[] = []
-        for (const row of rows) {
-          if (row.exDate <= cutoffDate && known(row)) result.push(row)
-          else hidden.events += 1
+        // A corrected event (same kind, ex-date and source) replaces the earlier one.
+        const latest = new Map<string, CorporateEvent>()
+        for (const row of events.get(id) ?? []) {
+          if (row.exDate > cutoffDate || !known(row)) {
+            hidden.events += 1
+            continue
+          }
+          const key = `${row.kind}:${row.exDate}:${row.source}`
+          const current = latest.get(key)
+          if (
+            !current ||
+            toMs(row.availableAt) > toMs(current.availableAt) ||
+            (row.availableAt === current.availableAt &&
+              toMs(row.recordedAt) > toMs(current.recordedAt))
+          ) {
+            latest.set(key, row)
+          }
         }
-        return result
+        return [...latest.values()]
       })
 
     const knownBars = (id: string) =>

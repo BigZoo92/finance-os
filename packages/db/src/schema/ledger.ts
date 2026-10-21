@@ -350,7 +350,13 @@ export const ledgerCorporateAction = pgTable(
     kind: text('kind')
       .notNull()
       .$type<
-        'SPLIT' | 'REVERSE_SPLIT' | 'CASH_DIVIDEND' | 'MERGER' | 'SYMBOL_CHANGE' | 'SPINOFF'
+        | 'SPLIT'
+        | 'REVERSE_SPLIT'
+        | 'CASH_DIVIDEND'
+        | 'MERGER'
+        | 'SYMBOL_CHANGE'
+        | 'SPINOFF'
+        | 'DELISTING'
       >(),
     exDate: date('ex_date').notNull(),
     ratio: numeric('ratio', { precision: 24, scale: 12 }),

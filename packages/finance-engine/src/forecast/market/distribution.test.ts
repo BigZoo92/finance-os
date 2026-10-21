@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test'
-import { createPrng } from '../../evaluation/prng'
 import { normalQuantile } from '../../evaluation/normal'
+import { createPrng } from '../../evaluation/prng'
 import {
   averageQuantiles,
   cdfAt,
