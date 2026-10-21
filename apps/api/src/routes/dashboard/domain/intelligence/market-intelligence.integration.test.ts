@@ -280,6 +280,7 @@ describe.skipIf(!baseUrl)('decision cycle with the meta engine against PostgreSQ
             candidates: Array<{ kind: string; status: string }>
             forecastIds: string[]
             evidence: { statement: string }
+            context: { models: string[]; standings: Record<string, string>; regime: unknown }
           }
         }
       }[]
@@ -288,6 +289,9 @@ describe.skipIf(!baseUrl)('decision cycle with the meta engine against PostgreSQ
     `
     const meta = episode?.decision.meta
     expect(meta?.forecastIds.length).toBe(4)
+    // The episode freezes the model versions it used.
+    expect(meta?.context.models.length).toBeGreaterThan(0)
+    expect(meta?.context.models.every(model => model.includes('@'))).toBe(true)
     // No regulated-savings rule in this database: parking is never proposed with an unknown cap.
     expect(meta?.candidates.map(candidate => candidate.kind)).toEqual(
       expect.arrayContaining([

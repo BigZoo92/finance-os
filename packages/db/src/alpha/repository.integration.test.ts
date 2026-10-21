@@ -109,7 +109,16 @@ describe.skipIf(!databaseUrl)('alpha repository against PostgreSQL', () => {
       shadowDecisionId: `${episodeId}:surplus:CORE_PLAN`,
       horizon: '21s',
       evaluatedAt: new Date(),
-      outcome: { valueVsSelectedEur: -3 },
+      outcome: { verdict: 'selection_confirmed', realisedDifferenceEur: -3, exAnteMarginEur: 12.5 },
+    })
+    const scored = await alpha.shadowOutcomes({ horizon: '21s' })
+    expect(
+      scored.find(row => row.shadowDecisionId === `${episodeId}:surplus:CORE_PLAN`)
+    ).toMatchObject({
+      verdict: 'selection_confirmed',
+      realisedDifferenceEur: -3,
+      exAnteMarginEur: 12.5,
+      origin: 'wealth_core',
     })
     const after = await alpha.shadowDecisionsDue({
       horizon: '21s',

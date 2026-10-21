@@ -7,7 +7,27 @@ import type {
 import type { MetaDecision } from '@finance-os/finance-engine/decision/meta-engine'
 
 /** The meta engine's full CandidateSet and comparison, with the forecast ids it read. */
-export type StoredMetaDecision = MetaDecision & { forecastIds: string[] }
+/** What a meta decision stood on, frozen with it (absent on episodes before it existed). */
+export type MetaDecisionContext = {
+  regime: {
+    asOf: string
+    modelVersion: string
+    mostLikely: string
+    probabilities: Readonly<Record<string, number>>
+    volatilityScale: number
+    outOfDistribution: boolean
+  } | null
+  /** Every model@version whose forecast entered the decision. */
+  models: string[]
+  /** Evidence level of each model@horizon at decision time. */
+  standings: Record<string, string>
+  promotedStrategies: string[]
+}
+
+export type StoredMetaDecision = MetaDecision & {
+  forecastIds: string[]
+  context?: MetaDecisionContext
+}
 
 /**
  * One decision episode as written to the hash-chained journal and read back

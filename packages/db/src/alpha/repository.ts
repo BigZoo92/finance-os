@@ -148,6 +148,28 @@ export const createAlphaRepository = (db: LedgerDb) => {
     }))
   }
 
+  /** Scored shadow decisions at one horizon, oldest first (feeds the shadow scoreboard). */
+  const shadowOutcomes = async (input: { horizon: string }) => {
+    const rows = await db.execute(sql`
+      select o.shadow_decision_id, o.evaluated_at, s.kind, s.origin,
+             o.outcome->>'verdict' as verdict,
+             (o.outcome->>'realisedDifferenceEur')::float8 as realised_difference_eur,
+             (o.outcome->>'exAnteMarginEur')::float8 as ex_ante_margin_eur
+      from shadow_decision_outcome o join shadow_decision s on s.id = o.shadow_decision_id
+      where o.horizon = ${input.horizon}
+      order by s.decided_at, s.id
+    `)
+    return [...rows].map(row => ({
+      shadowDecisionId: row.shadow_decision_id as string,
+      evaluatedAt: new Date(row.evaluated_at as string),
+      kind: row.kind as string,
+      origin: row.origin as string,
+      verdict: row.verdict as 'selection_confirmed' | 'shadow_better' | 'tie',
+      realisedDifferenceEur: Number(row.realised_difference_eur),
+      exAnteMarginEur: row.ex_ante_margin_eur === null ? null : Number(row.ex_ante_margin_eur),
+    }))
+  }
+
   const recordCounterfactualRun = async (input: typeof counterfactualRun.$inferInsert) => {
     await db
       .insert(counterfactualRun)
@@ -271,6 +293,7 @@ export const createAlphaRepository = (db: LedgerDb) => {
     shadowDecisionsDue,
     recordShadowOutcome,
     shadowSummary,
+    shadowOutcomes,
     recordCounterfactualRun,
     latestCounterfactualRuns,
     latestMarketForecasts,

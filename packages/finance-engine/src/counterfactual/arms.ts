@@ -47,9 +47,15 @@ export type EpisodeForCounterfactual = {
 
 const NO_ACTION = new Set(['DO_NOTHING', 'KEEP_CASH', 'HOLD'])
 
-const selectedPrimitives = (episode: EpisodeForCounterfactual) =>
+/** What the meta engine selected, optionally for every resource but one. */
+export const selectedPrimitives = (episode: EpisodeForCounterfactual, exceptResource?: string) =>
   episode.candidates
-    .filter(candidate => candidate.status === 'selected' && !NO_ACTION.has(candidate.kind))
+    .filter(
+      candidate =>
+        candidate.status === 'selected' &&
+        !NO_ACTION.has(candidate.kind) &&
+        candidate.resource !== exceptResource
+    )
     .flatMap(candidate => candidate.primitives)
 
 /** Shadow satellite candidates blocked only because their strategy is not promoted. */
@@ -131,17 +137,20 @@ const REGIME_OF: Readonly<Record<Wrapper, SimTaxRegime>> = {
 const isCash = (holding: DecisionHolding) =>
   holding.assetClass === 'cash' || holding.instrumentId.startsWith('cash:')
 
-export type CounterfactualInput = {
+export type PlanSimulationInput = {
   readonly index: MarketIndex
   readonly mode: PanelMode
   readonly priceCutoff: IsoInstant
   /** Episodes in decision order; the first one fixes the starting portfolio. */
   readonly episodes: readonly EpisodeForCounterfactual[]
-  readonly arms: readonly CounterfactualArmName[]
   readonly valuationDates: readonly IsoDate[]
   readonly costModel: CostModel
   readonly feeScheduleOfVenue: Readonly<Record<string, string>>
   readonly taxRuleSet: TaxRuleSet
+}
+
+export type CounterfactualInput = PlanSimulationInput & {
+  readonly arms: readonly CounterfactualArmName[]
 }
 
 export type CounterfactualArmResult = {
@@ -150,7 +159,23 @@ export type CounterfactualArmResult = {
   readonly metrics: PerformanceMetrics
 }
 
-export const runCounterfactuals = (input: CounterfactualInput): CounterfactualArmResult[] => {
+/** A named rule giving, for each episode, the actions the plan takes. */
+export type Plan<Name extends string = string> = {
+  readonly name: Name
+  readonly primitivesOf: (episode: EpisodeForCounterfactual) => readonly PrimitiveAction[]
+}
+
+export const runCounterfactuals = (input: CounterfactualInput): CounterfactualArmResult[] =>
+  simulatePlans(
+    input,
+    input.arms.map(arm => ({ name: arm, primitivesOf: episode => primitivesForArm(arm, episode) }))
+  ).map(({ name, simulation, metrics }) => ({ arm: name, simulation, metrics }))
+
+/** Simulates each plan from the first episode's portfolio on shared prices, costs and taxes. */
+export const simulatePlans = <Name extends string>(
+  input: PlanSimulationInput,
+  plans: ReadonlyArray<Plan<Name>>
+): Array<{ name: Name; simulation: SimulationResult; metrics: PerformanceMetrics }> => {
   const first = input.episodes[0]
   if (!first) return []
   const start = first.decidedAt.slice(0, 10)
@@ -200,13 +225,13 @@ export const runCounterfactuals = (input: CounterfactualInput): CounterfactualAr
       })
   }
 
-  return input.arms.map(arm => {
+  return plans.map(({ name, primitivesOf }) => {
     const orders: SimOrder[] = []
     const cashFlows: SimCashFlow[] = []
     for (const episode of input.episodes) {
       const day = episode.decidedAt.slice(0, 10)
-      for (const [index, primitive] of primitivesForArm(arm, episode).entries()) {
-        const id = `${episode.id}:${arm}:${index}`
+      for (const [index, primitive] of primitivesOf(episode).entries()) {
+        const id = `${episode.id}:${name}:${index}`
         if (primitive.action === 'PARK') {
           if (primitive.fundingAccountId)
             cashFlows.push({
@@ -243,7 +268,7 @@ export const runCounterfactuals = (input: CounterfactualInput): CounterfactualAr
             instrumentId: primitive.instrumentId,
             side: 'BUY',
             amountEur: primitive.amountEur,
-            label: `${arm} ${primitive.action}`,
+            label: `${name} ${primitive.action}`,
           })
         } else if (primitive.instrumentId) {
           const held = episode.holdings.find(
@@ -258,7 +283,7 @@ export const runCounterfactuals = (input: CounterfactualInput): CounterfactualAr
             instrumentId: primitive.instrumentId,
             side: 'SELL',
             sellFraction: held && held > 0 ? Math.min(1, primitive.amountEur / held) : 1,
-            label: `${arm} ${primitive.action}`,
+            label: `${name} ${primitive.action}`,
           })
         }
       }
@@ -286,6 +311,6 @@ export const runCounterfactuals = (input: CounterfactualInput): CounterfactualAr
       })),
       12
     )
-    return { arm, simulation, metrics }
+    return { name, simulation, metrics }
   })
 }

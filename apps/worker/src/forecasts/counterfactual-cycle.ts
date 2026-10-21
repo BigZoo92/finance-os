@@ -45,29 +45,40 @@ type Deps = {
   alpha: Pick<AlphaRepository, 'recordCounterfactualRun'>
 }
 
+/** A stored episode as the counterfactual simulator reads it (null without a meta decision). */
+export const loadEpisodeForCounterfactual = async (
+  decision: Pick<DecisionRepository, 'getEpisode'>,
+  id: string
+): Promise<(EpisodeForCounterfactual & { dataQualityScore: number | null }) | null> => {
+  const stored = await decision.getEpisode(id)
+  const meta = (stored?.episode.decision as { meta?: { candidates: CandidateEvaluation[] } })?.meta
+  if (!stored || !meta) return null
+  const inputs = stored.episode.inputs as unknown as DecisionInput
+  const score = (stored.episode.dataQuality as { score?: unknown } | null)?.score
+  return {
+    id,
+    decidedAt: stored.episode.decidedAt.toISOString(),
+    flash: stored.episode.kind === 'flash',
+    candidates: meta.candidates,
+    holdings: inputs.holdings,
+    accounts: inputs.accounts,
+    rules: {
+      livretARate: inputs.rules.livretARate,
+      lddsRate: inputs.rules.lddsRate,
+      lepRate: inputs.rules.lepRate,
+    },
+    dataQualityScore: typeof score === 'number' ? score : null,
+  }
+}
+
 export const runCounterfactualCycle = async (deps: Deps, input: { now: Date }) => {
   const listed = await deps.decision.listEpisodes({ limit: 1000 })
   const withMeta = listed.filter(row => (row.decision as { meta?: unknown }).meta).reverse()
   if (withMeta.length === 0) return { status: 'no_episodes' as const, arms: 0 }
   const episodes: EpisodeForCounterfactual[] = []
   for (const row of withMeta) {
-    const stored = await deps.decision.getEpisode(row.id)
-    if (!stored) continue
-    const inputs = stored.episode.inputs as unknown as DecisionInput
-    const meta = (stored.episode.decision as { meta: { candidates: CandidateEvaluation[] } }).meta
-    episodes.push({
-      id: row.id,
-      decidedAt: stored.episode.decidedAt.toISOString(),
-      flash: row.kind === 'flash',
-      candidates: meta.candidates,
-      holdings: inputs.holdings,
-      accounts: inputs.accounts,
-      rules: {
-        livretARate: inputs.rules.livretARate,
-        lddsRate: inputs.rules.lddsRate,
-        lepRate: inputs.rules.lepRate,
-      },
-    })
+    const episode = await loadEpisodeForCounterfactual(deps.decision, row.id)
+    if (episode) episodes.push(episode)
   }
   const first = episodes[0]
   if (!first) return { status: 'no_episodes' as const, arms: 0 }
