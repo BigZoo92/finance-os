@@ -224,6 +224,108 @@ export const createAlphaRepository = (db: LedgerDb) => {
     }))
   }
 
+  const toNumber = (value: unknown) =>
+    value === null || value === undefined ? null : Number(value)
+
+  /** Issued and abstained market forecasts per model, version and horizon (canaries excluded). */
+  const marketForecastCounts = async () => {
+    const rows = await db.execute(sql`
+      select model_id, model_version, target->>'horizon' as horizon, status,
+             count(*)::int as count, min(issued_at) as first_issued_at
+      from forecast
+      where family = 'market_returns' and not is_canary
+      group by model_id, model_version, target->>'horizon', status
+      order by model_id, model_version, horizon, status
+    `)
+    return [...rows].map(row => ({
+      modelId: row.model_id as string,
+      modelVersion: row.model_version as string,
+      horizon: (row.horizon as string | null) ?? 'unknown',
+      status: row.status as 'issued' | 'abstained',
+      count: Number(row.count),
+      firstIssuedAt: new Date(row.first_issued_at as string),
+    }))
+  }
+
+  /**
+   * Market forecasts resolved since `since`, with their scores and the inputs of calibration
+   * (stated P(r > 0), realised return, outcome window), oldest issue first.
+   */
+  const resolvedMarketScores = async (input: { since: Date }) => {
+    const rows = await db.execute(sql`
+      select f.model_id, f.model_version, f.target->>'horizon' as horizon,
+             f.issued_at, f.resolves_at,
+             (r.scores->>'crps')::float8 as crps,
+             (r.scores->>'brierPositive')::float8 as brier_positive,
+             (r.scores->>'pit')::float8 as pit,
+             (r.scores->>'inside90')::float8 as inside90,
+             (f.distribution->>'probPositive')::float8 as prob_positive,
+             (r.outcome->>'value')::float8 as outcome
+      from forecast f
+      join forecast_resolution r on r.forecast_id = f.id
+      where f.family = 'market_returns' and not f.is_canary
+        and r.resolved_at >= ${ts(input.since)}
+      order by f.issued_at, f.id
+    `)
+    return [...rows].map(row => ({
+      modelId: row.model_id as string,
+      modelVersion: row.model_version as string,
+      horizon: (row.horizon as string | null) ?? 'unknown',
+      issuedAt: new Date(row.issued_at as string),
+      resolvesAt: new Date(row.resolves_at as string),
+      crps: toNumber(row.crps),
+      brierPositive: toNumber(row.brier_positive),
+      pit: toNumber(row.pit),
+      inside90: toNumber(row.inside90),
+      probPositive: toNumber(row.prob_positive),
+      outcome: toNumber(row.outcome),
+    }))
+  }
+
+  /** Research ledger counts: trials by kind, gate evaluations by registration and verdict. */
+  const researchCounts = async () => {
+    const [trials, verdicts] = await Promise.all([
+      db.execute(sql`
+        select kind, count(*)::int as count from trial_registry group by kind order by kind
+      `),
+      db.execute(sql`
+        select registration_hash, verdict, count(*)::int as count
+        from experiment_verdict group by registration_hash, verdict
+        order by registration_hash, verdict
+      `),
+    ])
+    return {
+      trialsByKind: [...trials].map(row => ({
+        kind: row.kind as string,
+        count: Number(row.count),
+      })),
+      verdicts: [...verdicts].map(row => ({
+        registrationHash: row.registration_hash as string,
+        verdict: row.verdict as ExperimentVerdict,
+        count: Number(row.count),
+      })),
+    }
+  }
+
+  /** Scored shadow decisions: the realised value of each shadow plan against the selected one. */
+  const shadowOutcomes = async () => {
+    const rows = await db.execute(sql`
+      select s.episode_id, s.kind, s.decided_at, o.horizon, o.evaluated_at,
+             (o.outcome->>'valueVsSelectedEur')::float8 as value_vs_selected_eur
+      from shadow_decision_outcome o
+      join shadow_decision s on s.id = o.shadow_decision_id
+      order by o.evaluated_at, o.id
+    `)
+    return [...rows].map(row => ({
+      episodeId: row.episode_id as string,
+      kind: row.kind as string,
+      decidedAt: new Date(row.decided_at as string),
+      horizon: row.horizon as string,
+      evaluatedAt: new Date(row.evaluated_at as string),
+      valueVsSelectedEur: toNumber(row.value_vs_selected_eur),
+    }))
+  }
+
   const forecastsOfModel = async (input: { modelId: string; since: Date }) =>
     db
       .select()
@@ -249,6 +351,10 @@ export const createAlphaRepository = (db: LedgerDb) => {
     latestMarketForecasts,
     resolvedMarketPairs,
     forecastsOfModel,
+    marketForecastCounts,
+    resolvedMarketScores,
+    researchCounts,
+    shadowOutcomes,
   }
 }
 

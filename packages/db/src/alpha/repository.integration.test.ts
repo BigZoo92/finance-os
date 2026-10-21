@@ -168,6 +168,100 @@ describe.skipIf(!databaseUrl)('alpha repository against PostgreSQL', () => {
     expect(now.map(row => row.id)).toEqual([`${run}-f2`])
   })
 
+  // Reads back the registration verdicts and the shadow outcome recorded by the tests above.
+  it('reads market scores, forecast counts, research counts and shadow outcomes for the dashboard', async () => {
+    const research = createResearchRepository(client.db)
+    const modelId = `market.dash.${run}`
+    const instrumentId = `test:${run}:dash`
+    const distribution = {
+      kind: 'return_quantiles' as const,
+      levels: [0.05, 0.5, 0.95],
+      quantiles: [-0.05, 0.01, 0.07],
+      mean: 0.01,
+      stdev: 0.035,
+      probPositive: 0.6,
+      probExcessPositive: 0.55,
+      expectedShortfall95: -0.07,
+      riskFree: 0.002,
+      meanExcess: 0.008,
+    }
+    const issue = (id: string, status: 'issued' | 'abstained') =>
+      research.issueForecast({
+        id,
+        family: 'market_returns',
+        target: { instrumentId, horizon: '21s', measure: 'simple_total_return' },
+        horizonDays: 21,
+        issuedAt: new Date('2026-09-01T20:00:00Z'),
+        knowledgeWatermark: new Date('2026-09-01T20:00:00Z'),
+        resolvesAt: new Date('2026-10-01T20:00:00Z'),
+        distribution,
+        modelId,
+        modelVersion: '1',
+        resolutionRule: {
+          source: 'market_bar_daily',
+          method: 'total_return',
+          resolvableAt: 'origin+21',
+        },
+        status,
+      })
+    await issue(`${run}-d1`, 'issued')
+    await issue(`${run}-d2`, 'abstained')
+    await research.recordResolution({
+      forecastId: `${run}-d1`,
+      resolvedAt: new Date('2026-10-02T06:00:00Z'),
+      outcome: { value: 0.012 },
+      scores: { crps: 0.02, brierPositive: 0.16, brierExcess: 0.2, pit: 0.61, inside90: 1 },
+      resolverVersion: 'test',
+    })
+    const counts = (await alpha.marketForecastCounts()).filter(row => row.modelId === modelId)
+    expect(counts.map(row => [row.horizon, row.status, row.count])).toEqual([
+      ['21s', 'abstained', 1],
+      ['21s', 'issued', 1],
+    ])
+    const scores = (
+      await alpha.resolvedMarketScores({ since: new Date('2026-10-01T00:00:00Z') })
+    ).filter(row => row.modelId === modelId)
+    expect(scores).toEqual([
+      {
+        modelId,
+        modelVersion: '1',
+        horizon: '21s',
+        issuedAt: new Date('2026-09-01T20:00:00Z'),
+        resolvesAt: new Date('2026-10-01T20:00:00Z'),
+        crps: 0.02,
+        brierPositive: 0.16,
+        pit: 0.61,
+        inside90: 1,
+        probPositive: 0.6,
+        outcome: 0.012,
+      },
+    ])
+    // Resolved before the window: not read.
+    expect(
+      (await alpha.resolvedMarketScores({ since: soon() })).some(row => row.modelId === modelId)
+    ).toBe(false)
+
+    await research.recordTrial({
+      modelId,
+      version: '1',
+      kind: 'backtest',
+      parameters: {},
+      dataWindow: { from: '2020-01-01', to: '2026-01-01' },
+      metrics: {},
+      startedAt: new Date(),
+      finishedAt: new Date(),
+    })
+    const ledger = await alpha.researchCounts()
+    expect(ledger.trialsByKind.find(row => row.kind === 'backtest')?.count ?? 0).toBeGreaterThan(0)
+    expect(ledger.verdicts.filter(row => row.registrationHash === `hash-${run}`)).toEqual([
+      { registrationHash: `hash-${run}`, verdict: 'CONTINUE', count: 1 },
+      { registrationHash: `hash-${run}`, verdict: 'REJECT', count: 1 },
+    ])
+
+    const outcomes = (await alpha.shadowOutcomes()).filter(row => row.episodeId === `${run}-ep`)
+    expect(outcomes).toMatchObject([{ kind: 'CORE_PLAN', horizon: '21s', valueVsSelectedEur: -3 }])
+  })
+
   it('keeps the latest regime state known at an instant', async () => {
     await alpha.recordRegimeState({
       asOf: '2026-10-20',
