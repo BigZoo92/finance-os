@@ -27,6 +27,7 @@ export type ForecastFamily =
   | 'regulated_rates'
   | 'regulatory_events'
   | 'wide_universe'
+  | 'market_returns'
   | 'canary'
 
 /** Quantile forecast or event probability, in the units declared by `target`. */
@@ -34,6 +35,19 @@ export type ForecastDistribution =
   | { kind: 'quantiles'; levels: number[]; values: number[] }
   | { kind: 'probability'; probability: number }
   | { kind: 'point_variance'; variance: number }
+  | {
+      /** Simple total return over the horizon (market Forecast Engine). */
+      kind: 'return_quantiles'
+      levels: number[]
+      quantiles: number[]
+      mean: number
+      stdev: number
+      probPositive: number
+      probExcessPositive: number
+      expectedShortfall95: number
+      riskFree: number
+      meanExcess: number
+    }
 
 export type ForecastResolutionRule = {
   source: string

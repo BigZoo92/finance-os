@@ -1,0 +1,214 @@
+import { and, desc, eq, sql } from 'drizzle-orm'
+import type { LedgerDb } from '../ledger/repository'
+import {
+  counterfactualRun,
+  experimentRegistration,
+  experimentVerdict,
+  regimeState,
+  shadowDecision,
+  shadowDecisionOutcome,
+  type ExperimentVerdict,
+} from '../schema/alpha'
+import { forecast } from '../schema/research'
+
+/**
+ * Persistence of the alpha laboratory: pre-registrations and gate verdicts,
+ * regime states, shadow decisions and outcomes, counterfactual runs, and the
+ * latest market forecasts known at an instant (the decision cycle's input).
+ */
+
+const ts = (date: Date) => sql`${date.toISOString()}::timestamptz`
+
+export const createAlphaRepository = (db: LedgerDb) => {
+  /** Registers a sealed pre-registration; registering the same hash twice is a no-op. */
+  const registerExperiment = async (input: {
+    modelId: string
+    modelVersion: string
+    kind: 'forecast' | 'strategy'
+    preregistration: Record<string, unknown>
+    hash: string
+    registeredAt: Date
+  }) => {
+    const rows = await db
+      .insert(experimentRegistration)
+      .values(input)
+      .onConflictDoNothing({ target: experimentRegistration.hash })
+      .returning({ id: experimentRegistration.id })
+    return { created: rows.length > 0 }
+  }
+
+  const listRegistrations = async () =>
+    db.select().from(experimentRegistration).orderBy(experimentRegistration.registeredAt)
+
+  const recordVerdict = async (input: {
+    registrationHash: string
+    evaluatedAt: Date
+    verdict: ExperimentVerdict
+    checks: unknown[]
+    evidence: Record<string, unknown>
+    evidenceKind: 'prospective' | 'backtest'
+  }) => {
+    await db.insert(experimentVerdict).values(input)
+  }
+
+  const latestVerdicts = async () => {
+    const rows = await db.execute(sql`
+      select distinct on (registration_hash) registration_hash, evaluated_at, verdict, evidence_kind, checks
+      from experiment_verdict
+      order by registration_hash, evaluated_at desc, id desc
+    `)
+    return [...rows].map(row => ({
+      registrationHash: row.registration_hash as string,
+      evaluatedAt: new Date(row.evaluated_at as string),
+      verdict: row.verdict as ExperimentVerdict,
+      evidenceKind: row.evidence_kind as 'prospective' | 'backtest',
+      checks: row.checks as unknown[],
+    }))
+  }
+
+  /** Every evaluation ever run: the N of deflated statistics (failed ones included). */
+  const trialCount = async () => {
+    const rows = await db.execute(sql`
+      select (select count(*) from experiment_verdict)::int as verdicts,
+             (select count(*) from trial_registry)::int as trials
+    `)
+    const [row] = [...rows]
+    return { verdicts: Number(row?.verdicts ?? 0), trials: Number(row?.trials ?? 0) }
+  }
+
+  const recordRegimeState = async (input: {
+    asOf: string
+    knowledgeCutoff: Date
+    modelVersion: string
+    mostLikely: string
+    outOfDistribution: boolean
+    state: Record<string, unknown>
+  }) => {
+    await db
+      .insert(regimeState)
+      .values({ ...input, outOfDistribution: input.outOfDistribution ? 1 : 0 })
+      .onConflictDoNothing()
+  }
+
+  const latestRegimeState = async (knownAt: Date) => {
+    const [row] = await db
+      .select()
+      .from(regimeState)
+      .where(
+        sql`${regimeState.knowledgeCutoff} <= ${ts(knownAt)} and ${regimeState.recordedAt} <= ${ts(knownAt)}`
+      )
+      .orderBy(desc(regimeState.knowledgeCutoff))
+      .limit(1)
+    return row ?? null
+  }
+
+  const recordShadowDecisions = async (
+    inputs: ReadonlyArray<typeof shadowDecision.$inferInsert>
+  ) => {
+    if (inputs.length === 0) return { created: 0 }
+    const rows = await db
+      .insert(shadowDecision)
+      .values([...inputs])
+      .onConflictDoNothing({ target: shadowDecision.id })
+      .returning({ id: shadowDecision.id })
+    return { created: rows.length }
+  }
+
+  /** Shadow decisions old enough to be scored at `horizon`, not scored yet. */
+  const shadowDecisionsDue = async (input: {
+    horizon: string
+    decidedBefore: Date
+    limit: number
+  }) => {
+    const rows = await db.execute(sql`
+      select s.* from shadow_decision s
+      left join shadow_decision_outcome o on o.shadow_decision_id = s.id and o.horizon = ${input.horizon}
+      where o.id is null and s.decided_at <= ${ts(input.decidedBefore)}
+      order by s.decided_at, s.id
+      limit ${input.limit}
+    `)
+    return [...rows]
+  }
+
+  const recordShadowOutcome = async (input: typeof shadowDecisionOutcome.$inferInsert) => {
+    await db.insert(shadowDecisionOutcome).values(input).onConflictDoNothing()
+  }
+
+  const shadowSummary = async () => {
+    const rows = await db.execute(sql`
+      select s.kind, s.origin, count(*)::int as decisions, count(o.id)::int as scored
+      from shadow_decision s left join shadow_decision_outcome o on o.shadow_decision_id = s.id
+      group by s.kind, s.origin order by s.kind, s.origin
+    `)
+    return [...rows].map(row => ({
+      kind: row.kind as string,
+      origin: row.origin as string,
+      decisions: Number(row.decisions),
+      scored: Number(row.scored),
+    }))
+  }
+
+  const recordCounterfactualRun = async (input: typeof counterfactualRun.$inferInsert) => {
+    await db
+      .insert(counterfactualRun)
+      .values(input)
+      .onConflictDoNothing({ target: counterfactualRun.id })
+  }
+
+  const latestCounterfactualRuns = async () => {
+    const rows = await db.execute(sql`
+      select distinct on (arm) * from counterfactual_run order by arm, computed_at desc
+    `)
+    return [...rows]
+  }
+
+  /**
+   * Latest issued market forecast per (instrument, horizon, model) known at
+   * `knownAt`: what the decision cycle reads, so each episode can cite the
+   * exact forecast ids it used.
+   */
+  const latestMarketForecasts = async (input: {
+    instrumentIds: readonly string[]
+    knownAt: Date
+  }) => {
+    if (input.instrumentIds.length === 0) return []
+    return db.execute(sql`
+      select distinct on (f.target->>'instrumentId', f.horizon_days, f.model_id) f.*
+      from forecast f
+      where f.family = 'market_returns'
+        and f.status = 'issued'
+        and f.issued_at <= ${ts(input.knownAt)}
+        and f.recorded_at <= ${ts(input.knownAt)}
+        and f.target->>'instrumentId' in ${[...input.instrumentIds]}
+      order by f.target->>'instrumentId', f.horizon_days, f.model_id, f.issued_at desc
+    `)
+  }
+
+  const forecastsOfModel = async (input: { modelId: string; since: Date }) =>
+    db
+      .select()
+      .from(forecast)
+      .where(
+        and(eq(forecast.modelId, input.modelId), sql`${forecast.issuedAt} >= ${ts(input.since)}`)
+      )
+
+  return {
+    registerExperiment,
+    listRegistrations,
+    recordVerdict,
+    latestVerdicts,
+    trialCount,
+    recordRegimeState,
+    latestRegimeState,
+    recordShadowDecisions,
+    shadowDecisionsDue,
+    recordShadowOutcome,
+    shadowSummary,
+    recordCounterfactualRun,
+    latestCounterfactualRuns,
+    latestMarketForecasts,
+    forecastsOfModel,
+  }
+}
+
+export type AlphaRepository = ReturnType<typeof createAlphaRepository>

@@ -12,10 +12,13 @@ import {
 } from 'drizzle-orm/pg-core'
 
 /**
- * Automation foundations, SIMULATION ONLY (docs/finance-os-intelligence/07 §9-12).
- * No table here can describe a paper or live order: a CHECK constraint pins
- * `environment` to 'simulation', so connecting a broker requires a deliberate
- * migration and the owner's separate written authorization.
+ * Automation foundations (docs/finance-os-intelligence/07 §9-12,
+ * alphafabric/01_DESIGN.md AF-08). A CHECK constraint allows `simulation` and
+ * `paper` only: no table here can describe a live order. Paper submission is
+ * further gated in `@finance-os/broker` by an owner-signed authorization
+ * (Ed25519, stored below), the kill switch and an approval bound to the
+ * intent hash; a live environment would need a new migration and a new,
+ * distinct written authorization.
  */
 
 const recordedAt = () => timestamp('recorded_at', { withTimezone: true }).notNull().defaultNow()
@@ -38,7 +41,10 @@ export const execIntent = pgTable(
   'exec_intent',
   {
     id: text('id').primaryKey(),
-    environment: text('environment').notNull().default('simulation').$type<'simulation'>(),
+    environment: text('environment')
+      .notNull()
+      .default('simulation')
+      .$type<'simulation' | 'paper'>(),
     recommendationId: text('recommendation_id'),
     episodeId: text('episode_id'),
     venueId: text('venue_id').notNull(),
@@ -51,12 +57,15 @@ export const execIntent = pgTable(
     notionalEur: numeric('notional_eur', { precision: 28, scale: 10 }).notNull(),
     timeInForce: text('time_in_force').notNull().$type<'DAY' | 'GTC'>(),
     canonicalHash: text('canonical_hash').notNull(),
+    // Broker identifiers of a paper order (null in simulation).
+    clientOrderId: text('client_order_id'),
+    brokerOrderId: text('broker_order_id'),
     state: text('state').notNull().$type<IntentState>(),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   table => [
-    check('exec_intent_simulation_only', sql`${table.environment} = 'simulation'`),
+    check('exec_intent_no_live', sql`${table.environment} in ('simulation', 'paper')`),
     uniqueIndex('exec_intent_canonical_hash_unique').on(table.canonicalHash),
     index('exec_intent_state_idx').on(table.state),
   ]
@@ -117,4 +126,53 @@ export const execSimFill = pgTable(
   },
   // One simulated fill per intent: a retried or concurrent execution cannot fill twice.
   table => [uniqueIndex('exec_sim_fill_intent_unique').on(table.intentId)]
+)
+
+/**
+ * Owner-signed paper-trading authorizations (Ed25519 over a canonical
+ * document). Finance-OS never holds the private key; a row is only usable
+ * after `@finance-os/broker` verified its signature against the configured
+ * public key. Revocation is an event, never an edit.
+ */
+export const execPaperAuthorization = pgTable(
+  'exec_paper_authorization',
+  {
+    id: integer('id').primaryKey().generatedAlwaysAsIdentity(),
+    document: jsonb('document').$type<Record<string, unknown>>().notNull(),
+    signature: text('signature').notNull(),
+    digest: text('digest').notNull(),
+    nonce: text('nonce').notNull(),
+    accountId: text('account_id').notNull(),
+    validFrom: timestamp('valid_from', { withTimezone: true }).notNull(),
+    validTo: timestamp('valid_to', { withTimezone: true }).notNull(),
+    recordedAt: recordedAt(),
+  },
+  table => [
+    uniqueIndex('exec_paper_authorization_digest_unique').on(table.digest),
+    uniqueIndex('exec_paper_authorization_nonce_unique').on(table.nonce),
+  ]
+)
+
+export const execPaperAuthorizationEvent = pgTable(
+  'exec_paper_authorization_event',
+  {
+    id: integer('id').primaryKey().generatedAlwaysAsIdentity(),
+    nonce: text('nonce').notNull(),
+    kind: text('kind').notNull().$type<'REVOKED'>(),
+    reason: text('reason').notNull(),
+    recordedAt: recordedAt(),
+  },
+  table => [index('exec_paper_authorization_event_nonce_idx').on(table.nonce)]
+)
+
+/** One authorization consumed once per intent hash. */
+export const execPaperAuthorizationUse = pgTable(
+  'exec_paper_authorization_use',
+  {
+    id: integer('id').primaryKey().generatedAlwaysAsIdentity(),
+    nonce: text('nonce').notNull(),
+    intentHash: text('intent_hash').notNull(),
+    recordedAt: recordedAt(),
+  },
+  table => [uniqueIndex('exec_paper_authorization_use_unique').on(table.nonce, table.intentHash)]
 )

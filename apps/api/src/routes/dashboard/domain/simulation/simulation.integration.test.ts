@@ -161,7 +161,7 @@ describe.skipIf(!baseUrl)('simulated execution against PostgreSQL', () => {
     expect(JSON.stringify(big)).toContain('order_limit')
   })
 
-  it('never stores an intent outside the simulation environment', async () => {
+  it('never stores a live intent: only simulation and paper exist', async () => {
     let code = 'succeeded'
     try {
       await client.sql`
