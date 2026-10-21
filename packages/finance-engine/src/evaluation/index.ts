@@ -71,6 +71,12 @@ export {
   type CrossSection,
   type InformationCoefficientSummary,
 } from './information-coefficient'
+export {
+  modelConfidenceSet,
+  type ModelConfidenceSet,
+  type ModelConfidenceSetStatistic,
+  type ModelConfidenceSetStep,
+} from './mcs'
 export { normalCdf, normalPdf, normalQuantile } from './normal'
 export {
   probabilityOfBacktestOverfitting,
