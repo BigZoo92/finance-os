@@ -1,18 +1,29 @@
 import type { EpistemicStatus, GraphPartition, graphAssertion } from '../schema/graph'
 
 /*
- * The graph as projected: one edge per assertion version, bitemporal.
+ * The graph as projected: one edge per assertion version, with three clocks.
  * - Transaction time: `recordedFrom` is when the journal recorded the version, `recordedTo` when
  *   the next version of the same statement replaced it (open while it is the latest).
+ * - Public time: `availableFrom` is when the version's content became public (the assertion's
+ *   `available_at`, else its source episode's, else its recording time), `availableTo` when the
+ *   next version became public.
  * - Valid time: `validFrom`/`validTo` (calendar days, end exclusive) as the statement says.
- * A question "as known at T" keeps the versions known at T and valid on T's UTC day; a RETRACTED
- * statement is never valid. The same rules run in Cypher (the serving graph) and here (the
- * in-memory reference used by the demo and by the projection parity tests).
+ * Two questions are answered at an instant T, both on T's UTC day and never with a RETRACTED
+ * statement:
+ * - "as recorded by Finance-OS at T" (clock `recorded`, the default): versions recorded by T and
+ *   public by T — what a decision taken at T could have read;
+ * - "as publicly known at T" (clock `public`): versions public by T, including those recorded
+ *   later (backfilled sources), never one published after T.
+ * The `research` partition (quarantined claims) is excluded unless a reader asks for it. The same
+ * rules run in Cypher (the serving graph) and here (the in-memory reference used by the demo and
+ * by the projection parity tests).
  */
 
 export type JournalAssertionRow = typeof graphAssertion.$inferSelect
 
 export type GraphEntityRef = { type: string; id: string }
+
+export type KnowledgeClock = 'recorded' | 'public'
 
 export type GraphEdgeVersion = {
   assertionId: number
@@ -30,7 +41,35 @@ export type GraphEdgeVersion = {
   validTo: string | null
   recordedFrom: string
   recordedTo: string | null
+  availableFrom: string
+  availableTo: string | null
+  /** Numeric measure of the statement (`weight`, `share` or `stake` property), when it has one. */
+  measure: number | null
   properties: Record<string, unknown> | null
+}
+
+export type KnownAtOptions = {
+  clock?: KnowledgeClock
+  /** Include the quarantined `research` partition (off by default). */
+  includeResearch?: boolean
+}
+
+const MEASURE_PROPERTIES = ['weight', 'share', 'stake'] as const
+
+/** The statement's measure: the first finite numeric `weight`, `share` or `stake` property. */
+export const measureOf = (properties: Record<string, unknown> | null): number | null => {
+  if (!properties) return null
+  for (const name of MEASURE_PROPERTIES) {
+    const value = properties[name]
+    const numeric =
+      typeof value === 'number'
+        ? value
+        : typeof value === 'string' && /^-?\d+(\.\d+)?$/.test(value)
+          ? Number(value)
+          : Number.NaN
+    if (Number.isFinite(numeric)) return numeric
+  }
+  return null
 }
 
 export const entityKey = (ref: GraphEntityRef) => `${ref.type}:${ref.id}`
@@ -42,46 +81,78 @@ export const byCodePoint = (left: string, right: string) =>
 /** Relationship types are code-controlled predicates; anything else is refused before Cypher. */
 export const PREDICATE_PATTERN = /^[A-Z][A-Z0-9_]{0,63}$/
 
+/**
+ * When a version became public: the assertion's own `available_at`, else its source episode's,
+ * else its recording time.
+ */
+export const availableFromOf = (
+  row: JournalAssertionRow,
+  episodeAvailableAt?: (episodeId: string) => Date | null | undefined
+) => (row.availableAt ?? episodeAvailableAt?.(row.episodeId) ?? row.recordedAt).toISOString()
+
 /** Edge versions of journal rows, each closed by the next version of the same statement. */
-export const toEdgeVersions = (rows: readonly JournalAssertionRow[]): GraphEdgeVersion[] => {
-  const nextRecordedAt = new Map<string, Date>()
+export const toEdgeVersions = (
+  rows: readonly JournalAssertionRow[],
+  options: { episodeAvailableAt?: (episodeId: string) => Date | null | undefined } = {}
+): GraphEdgeVersion[] => {
+  const next = new Map<string, JournalAssertionRow>()
   const byKey = new Map<string, JournalAssertionRow[]>()
   for (const row of rows) byKey.set(row.assertionKey, [...(byKey.get(row.assertionKey) ?? []), row])
   for (const versions of byKey.values()) {
     const ordered = versions.toSorted((left, right) => left.version - right.version)
     for (const [index, row] of ordered.entries()) {
-      const next = ordered[index + 1]
-      if (next) nextRecordedAt.set(`${row.assertionKey}#${row.version}`, next.recordedAt)
+      const successor = ordered[index + 1]
+      if (successor) next.set(`${row.assertionKey}#${row.version}`, successor)
     }
   }
   return rows
     .filter(row => row.objectId !== null)
-    .map(row => ({
-      assertionId: row.id,
-      assertionKey: row.assertionKey,
-      version: row.version,
-      predicate: row.predicate,
-      subject: { type: row.subjectType, id: row.subjectId },
-      object: { type: row.objectType, id: row.objectId ?? '' },
-      status: row.status,
-      partition: row.partition,
-      episodeId: row.episodeId,
-      method: row.method,
-      confidence: row.confidence === null ? null : Number(row.confidence),
-      validFrom: row.validFrom,
-      validTo: row.validTo,
-      recordedFrom: row.recordedAt.toISOString(),
-      recordedTo: nextRecordedAt.get(`${row.assertionKey}#${row.version}`)?.toISOString() ?? null,
-      properties: row.properties,
-    }))
+    .map(row => {
+      const successor = next.get(`${row.assertionKey}#${row.version}`)
+      return {
+        assertionId: row.id,
+        assertionKey: row.assertionKey,
+        version: row.version,
+        predicate: row.predicate,
+        subject: { type: row.subjectType, id: row.subjectId },
+        object: { type: row.objectType, id: row.objectId ?? '' },
+        status: row.status,
+        partition: row.partition,
+        episodeId: row.episodeId,
+        method: row.method,
+        confidence: row.confidence === null ? null : Number(row.confidence),
+        validFrom: row.validFrom,
+        validTo: row.validTo,
+        recordedFrom: row.recordedAt.toISOString(),
+        recordedTo: successor?.recordedAt.toISOString() ?? null,
+        availableFrom: availableFromOf(row, options.episodeAvailableAt),
+        availableTo: successor ? availableFromOf(successor, options.episodeAvailableAt) : null,
+        measure: measureOf(row.properties),
+        properties: row.properties,
+      }
+    })
     .toSorted((left, right) => left.assertionId - right.assertionId)
 }
 
 export const utcDay = (instant: Date) => instant.toISOString().slice(0, 10)
 
-export const isKnownAt = (edge: GraphEdgeVersion, knownAt: Date) =>
-  Date.parse(edge.recordedFrom) <= knownAt.getTime() &&
-  (edge.recordedTo === null || Date.parse(edge.recordedTo) > knownAt.getTime())
+/** Whether a version is the one known at an instant, on the given clock. */
+export const isKnownAt = (
+  edge: GraphEdgeVersion,
+  knownAt: Date,
+  clock: KnowledgeClock = 'recorded'
+) => {
+  const at = knownAt.getTime()
+  const publicBy = Date.parse(edge.availableFrom) <= at
+  if (clock === 'public') {
+    return publicBy && (edge.availableTo === null || Date.parse(edge.availableTo) > at)
+  }
+  return (
+    publicBy &&
+    Date.parse(edge.recordedFrom) <= at &&
+    (edge.recordedTo === null || Date.parse(edge.recordedTo) > at)
+  )
+}
 
 export const isValidOn = (edge: GraphEdgeVersion, day: string) =>
   edge.status !== 'RETRACTED' &&
@@ -89,9 +160,18 @@ export const isValidOn = (edge: GraphEdgeVersion, day: string) =>
   (edge.validTo === null || edge.validTo > day)
 
 /** The statements that hold "as known at" an instant, on that instant's UTC day. */
-export const edgesAsKnownAt = (edges: readonly GraphEdgeVersion[], knownAt: Date) => {
+export const edgesAsKnownAt = (
+  edges: readonly GraphEdgeVersion[],
+  knownAt: Date,
+  options: KnownAtOptions = {}
+) => {
   const day = utcDay(knownAt)
-  return edges.filter(edge => isKnownAt(edge, knownAt) && isValidOn(edge, day))
+  return edges.filter(
+    edge =>
+      (options.includeResearch === true || edge.partition !== 'research') &&
+      isKnownAt(edge, knownAt, options.clock) &&
+      isValidOn(edge, day)
+  )
 }
 
 // ---------------------------------------------------------------------------

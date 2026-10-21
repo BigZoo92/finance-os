@@ -1,10 +1,13 @@
 export {
   assembleExposure,
+  availableFromOf,
   changeKindOf,
   changesBetween,
   edgesAsKnownAt,
   entityKey,
   historyOf,
+  isKnownAt,
+  measureOf,
   reachOf,
   toEdgeVersions,
   utcDay,
@@ -13,9 +16,23 @@ export {
   type GraphEntityRef,
   type HouseholdExposure,
   type JournalAssertionRow,
+  type KnowledgeClock,
+  type KnownAtOptions,
   type ReachedEntity,
   type VenueAtRisk,
 } from './model'
+export {
+  aggregateLookThrough,
+  eventPropagationOf,
+  lookThroughOf,
+  LOOK_THROUGH_TARGET_TYPES,
+  MAX_PATH_HOPS,
+  MIN_PATH_HOPS,
+  pathWeight,
+  type LookThroughPath,
+  type PathStep,
+  type PropagationPath,
+} from './paths'
 export {
   createNeo4jHttpClient,
   GraphQueryError,

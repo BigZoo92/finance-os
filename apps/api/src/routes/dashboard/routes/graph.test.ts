@@ -64,6 +64,8 @@ describe('graph routes in demo mode', () => {
         changesBetween: unreachable,
         entityHistory: unreachable,
         reach: unreachable,
+        lookThrough: unreachable,
+        eventPropagation: unreachable,
         entities: unreachable,
       })
     )
@@ -189,6 +191,8 @@ describe('graph routes for the admin', () => {
         changesBetween: failing,
         entityHistory: failing,
         reach: failing,
+        lookThrough: failing,
+        eventPropagation: failing,
         entities: failing,
       })
     )
