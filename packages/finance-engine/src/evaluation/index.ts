@@ -49,6 +49,13 @@ export {
   type HitRateCanary,
 } from './canary'
 export {
+  effectiveResolutions,
+  effectiveSampleSize,
+  nonOverlappingSubset,
+  type EffectiveResolutions,
+  type ResolutionWindow,
+} from './effective-sample'
+export {
   forecastLongRunVariance,
   longRunVariance,
   neweyWestLag,
