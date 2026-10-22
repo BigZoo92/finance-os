@@ -1,7 +1,9 @@
 import { sha256Hex } from '../ledger/canonical'
 import type { GraphJournalRepository } from '../research/repository'
 import {
+  availableFromOf,
   entityKey,
+  measureOf,
   PREDICATE_PATTERN,
   toEdgeVersions,
   type GraphEdgeVersion,
@@ -22,12 +24,20 @@ import type { CypherStatement, Neo4jHttpClient } from './neo4j-http'
  */
 
 export const PROJECTOR_VERSION = '1'
-export const ONTOLOGY_VERSION = 'household-1'
+/**
+ * `world-1` (alphafabric AF-07): the world, household and research partitions, the public clock
+ * (`availableFrom`/`availableTo`) and the numeric measure on every edge. A projection built for
+ * another ontology is rebuilt from the journal, never continued.
+ */
+export const ONTOLOGY_VERSION = 'world-1'
 const STATE_ID = 'finance-os-graph'
 
 export type GraphProjectorDeps = {
   neo4j: Neo4jHttpClient
-  journal: Pick<GraphJournalRepository, 'changelogSince' | 'headAssertionId' | 'recordSnapshot'>
+  journal: Pick<
+    GraphJournalRepository,
+    'changelogSince' | 'headAssertionId' | 'recordSnapshot' | 'episodesByIds'
+  >
   now: () => Date
   newId: () => string
   batchSize?: number
@@ -51,9 +61,15 @@ type ProjectedEdgeRow = {
   validTo: string | null
   recordedFrom: string
   recordedTo: string | null
+  partition: string
+  availableFrom: string
+  availableTo: string | null
+  measure: number | null
 }
 
-const toCypherRow = (row: JournalAssertionRow) => {
+type EpisodeClock = (episodeId: string) => Date | null | undefined
+
+const toCypherRow = (row: JournalAssertionRow, episodeAvailableAt: EpisodeClock) => {
   if (!PREDICATE_PATTERN.test(row.predicate)) {
     throw new Error(`Predicate outside the ontology: ${row.predicate.slice(0, 64)}`)
   }
@@ -79,6 +95,8 @@ const toCypherRow = (row: JournalAssertionRow) => {
     validFrom: row.validFrom,
     validTo: row.validTo,
     recordedFrom: row.recordedAt.toISOString(),
+    availableFrom: availableFromOf(row, episodeAvailableAt),
+    measure: measureOf(row.properties),
     propertiesJson: row.properties === null ? null : JSON.stringify(row.properties),
   }
 }
@@ -104,12 +122,15 @@ SET r.assertionKey = row.assertionKey,
     r.validFrom = CASE WHEN row.validFrom IS NULL THEN null ELSE date(row.validFrom) END,
     r.validTo = CASE WHEN row.validTo IS NULL THEN null ELSE date(row.validTo) END,
     r.recordedFrom = datetime(row.recordedFrom),
+    r.availableFrom = datetime(row.availableFrom),
+    r.measure = row.measure,
     r.propertiesJson = row.propertiesJson
 WITH s, o, row
 OPTIONAL MATCH (s)-[previous:${predicate}]->(o)
   WHERE previous.assertionId = row.supersedesId
 FOREACH (closed IN CASE WHEN previous IS NULL THEN [] ELSE [previous] END |
-  SET closed.recordedTo = datetime(row.recordedFrom))`
+  SET closed.recordedTo = datetime(row.recordedFrom),
+      closed.availableTo = datetime(row.availableFrom))`
 
 const SAVE_CHECKPOINT = `
 MERGE (state:FoProjectorState {id: $id})
@@ -135,6 +156,10 @@ export const fingerprintOf = (rows: ProjectedEdgeRow[]) =>
           row.validTo ?? '',
           Date.parse(row.recordedFrom),
           row.recordedTo === null ? '' : Date.parse(row.recordedTo),
+          row.partition,
+          Date.parse(row.availableFrom),
+          row.availableTo === null ? '' : Date.parse(row.availableTo),
+          row.measure ?? '',
         ].join('|')
       )
       .join('\n')
@@ -150,6 +175,10 @@ const expectedRowOf = (edge: GraphEdgeVersion): ProjectedEdgeRow => ({
   validTo: edge.validTo,
   recordedFrom: edge.recordedFrom,
   recordedTo: edge.recordedTo,
+  partition: edge.partition,
+  availableFrom: edge.availableFrom,
+  availableTo: edge.availableTo,
+  measure: edge.measure,
 })
 
 export const createGraphProjector = (deps: GraphProjectorDeps) => {
@@ -188,9 +217,24 @@ export const createGraphProjector = (deps: GraphProjectorDeps) => {
     return row ?? null
   }
 
+  /** Public time of the source episodes of statements that carry no `available_at` of their own. */
+  const episodeClockOf = async (rows: readonly JournalAssertionRow[]): Promise<EpisodeClock> => {
+    const ids = [...new Set(rows.filter(row => row.availableAt === null).map(row => row.episodeId))]
+    const episodes = new Map<string, Date>()
+    for (let index = 0; index < ids.length; index += 1_000) {
+      for (const episode of await deps.journal.episodesByIds(ids.slice(index, index + 1_000))) {
+        episodes.set(episode.id, episode.availableAt)
+      }
+    }
+    return episodeId => episodes.get(episodeId)
+  }
+
   const projectBatch = async (rows: JournalAssertionRow[]) => {
+    const episodeClock = await episodeClockOf(rows)
     // A statement with a literal object has no second node: the graph keeps entity links only.
-    const cypherRows = rows.filter(row => row.objectId !== null).map(toCypherRow)
+    const cypherRows = rows
+      .filter(row => row.objectId !== null)
+      .map(row => toCypherRow(row, episodeClock))
     const nodes = new Map<string, { key: string; type: string; id: string; name: string | null }>()
     for (const row of cypherRows) {
       const subject = nodes.get(row.subjectKey)
@@ -294,7 +338,9 @@ export const createGraphProjector = (deps: GraphProjectorDeps) => {
        RETURN r.assertionId AS assertionId, type(r) AS predicate,
               s.key AS subjectKey, o.key AS objectKey, r.status AS status,
               toString(r.validFrom) AS validFrom, toString(r.validTo) AS validTo,
-              toString(r.recordedFrom) AS recordedFrom, toString(r.recordedTo) AS recordedTo`
+              toString(r.recordedFrom) AS recordedFrom, toString(r.recordedTo) AS recordedTo,
+              r.partition AS partition, toString(r.availableFrom) AS availableFrom,
+              toString(r.availableTo) AS availableTo, r.measure AS measure`
     )
 
   const journalUpTo = async (lastAssertionId: number) => {
@@ -318,7 +364,10 @@ export const createGraphProjector = (deps: GraphProjectorDeps) => {
     const started = Date.now()
     const state = await readState()
     const lastAssertionId = state?.lastAssertionId ?? 0
-    const expectedEdges = toEdgeVersions(await journalUpTo(lastAssertionId))
+    const journalRows = await journalUpTo(lastAssertionId)
+    const expectedEdges = toEdgeVersions(journalRows, {
+      episodeAvailableAt: await episodeClockOf(journalRows),
+    })
     const expected = fingerprintOf(expectedEdges.map(expectedRowOf))
     const projectedEdges = await readProjectedEdges()
     const actual = fingerprintOf(projectedEdges)

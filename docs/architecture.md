@@ -70,6 +70,34 @@ The intelligence layer (design: `docs/finance-os-intelligence/`) adds a point-in
 - The research registry (forecasts, models, trials, lab hypotheses, theses, discarded opportunities) is evaluated with `src/evaluation`; nothing in it feeds the core engine. An edge is only reported when a pre-registered anytime-valid test rejects.
 - Execution is simulation only: `/dashboard/simulation/*` proposes intents from stored recommendations, applies pre-trade controls, requires an approval bound to the order hash, and fills with a deterministic simulator. The database refuses any intent outside the `simulation` environment and no broker adapter exists; a real connection needs a new adapter, a migration and the owner's separate written authorization.
 
+## AlphaFabric: forecast, decide, learn
+
+AlphaFabric (design records in `docs/finance-os-intelligence/alphafabric/`) stacks four layers on the decision system. Each layer reads the one below as known at its own cutoff; none writes back into a lower layer.
+
+```mermaid
+flowchart TB
+  M[(Market data plane<br/>bars, series vintages, compositions)] --> P[Point-in-time panel]
+  KG[(World knowledge graph<br/>promoted claims only)] --> X[Event exposures]
+  P --> F[Forecast Engine<br/>M0 reference + challengers]
+  X --> F
+  F --> R[(Forecast registry<br/>append-only)]
+  R --> G[Governance<br/>sealed pre-registrations, gates]
+  R --> D[Meta Decision Engine<br/>over the Wealth Core]
+  G --> D
+  D --> E[(Decision episode<br/>hash-chained)]
+  E --> S[(Shadow decisions)]
+  E --> C[Counterfactual portfolios]
+  S --> O[Outcomes, postmortems]
+  R --> L[Learning loop]
+  L --> G
+```
+
+- **World model.** `packages/market-data` fetches licensed public sources (ECB, Binance public, Kraken, SEC EDGAR; EODHD with a key; a strict manual CSV import) into the bitemporal market plane (migration 0047, append-only). `src/market/panel.ts` serves a `PointInTimePanel`: in `replay` mode only what was available and recorded at the cutoff, in `research` mode what was publicly available. Total returns are rebuilt from raw closes and corporate events. Look-ahead canaries assert that adding future data changes no forecast.
+- **Forecast Engine** (`src/forecast/market`). The reference `market.m0.fhs_shrunk` (EWMA volatility, shrunk premium priors, yield anchor for bonds) is the champion from day one and is never removed. Challengers (trend, cross-sectional momentum, GARCH, HAR, regime-scaled, event-conditioned, and parametric challengers born from postmortems) forecast the same targets on common random numbers, as 23-quantile return distributions. Models that cannot be tested cleanly with lawful data are listed in `UNTESTED_FAMILIES` with the reason. The daily worker job issues, resolves and scores every forecast prospectively (`apps/worker/src/forecasts/market-cycle.ts`).
+- **Governance.** Each challenger is pre-registered once per horizon (sealed and hashed before any prospective evidence, with the grid its parameters came from), judged by `evaluateMarketGate` on paired prospective resolutions only, and every verdict is recorded, CONTINUE and REJECT included (migration 0049). Status changes only with the verdict; a REJECT after a PROMOTE is a rollback. A backtest never promotes.
+- **Meta Decision Engine** (`src/decision/meta-engine`). The Wealth Core's output is turned into a complete CandidateSet per resource (surplus, each holding, satellites). Every candidate is scored on one shared scenario cube after fees and the dated French tax rules, by certainty equivalent and CVaR from the after-tax liquidation value. A candidate is selected only if it beats doing nothing by `max(minActionGain, 2·SE)`. Satellite tilts need a promoted strategy, and an LLM never sets an amount, tax, limit or probability. The engine fails soft: without forecasts or on error, the core decides alone (`DECISION_META_ENGINE_ENABLED`).
+- **Evidence after the decision.** Rejected serious alternatives are frozen as shadow decisions and scored at 3 months and 1 year against the selection, with the same simulator, costs and taxes (`forecasts/alternatives-cycle.ts`). Counterfactual portfolios replay every arm from the candidates each episode recorded at decision time (`forecasts/counterfactual-cycle.ts`). The learning loop diagnoses the reference's calibration per segment and turns a significant miss into a lab hypothesis and a sealed, shadow-run challenger (`forecasts/market-learning.ts`). It never changes production directly.
+
 ## Request and job observability
 
 The edge accepts or creates `x-request-id`; web, API, jobs, worker callbacks, logs, and safe error payloads propagate it. Logs are structured and secret-safe. Provider failures are isolated and reported as degraded states.

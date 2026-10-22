@@ -1,3 +1,14 @@
+export { applyMetaDecision } from './apply'
+export {
+  aggregateByInstrument,
+  DECISION_HORIZONS,
+  decisionHorizonOf,
+  panelCorrelation,
+  PROMOTED_MEMBER_WEIGHT,
+  proxiesFor,
+  satelliteSignals,
+  vehiclesFromPanel,
+} from './inputs'
 export {
   applyPrimitives,
   baselineState,

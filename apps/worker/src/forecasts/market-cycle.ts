@@ -5,12 +5,15 @@ import { resolveOutcome, scoreForecast } from '@finance-os/finance-engine/backte
 import {
   createMarketModelCatalog,
   horizonsFor,
+  learnedCatalogEntries,
   type CatalogEntry,
   type ForecastHorizon,
   type MarketForecast,
 } from '@finance-os/finance-engine/forecast-market'
 import { createMarketIndex, type MarketStore } from '@finance-os/finance-engine/market'
 import { computeRegimeState } from '@finance-os/finance-engine/regime'
+import { runMarketGovernance } from './market-governance'
+import { runLearningLoop } from './market-learning'
 
 /**
  * Daily market forecast cycle: what makes prospective evidence accrue.
@@ -30,9 +33,24 @@ type Deps = {
   market: Pick<MarketDataRepository, 'loadMarketStore'>
   research: Pick<
     ResearchRepository,
-    'registerModel' | 'issueForecast' | 'dueForResolution' | 'recordResolution'
+    | 'registerModel'
+    | 'issueForecast'
+    | 'dueForResolution'
+    | 'recordResolution'
+    | 'modelStatus'
+    | 'recordModelStatus'
+    | 'recordHypothesis'
   >
-  alpha: Pick<AlphaRepository, 'recordRegimeState'>
+  alpha: Pick<
+    AlphaRepository,
+    | 'recordRegimeState'
+    | 'listRegistrations'
+    | 'registerExperiment'
+    | 'recordVerdict'
+    | 'latestVerdicts'
+    | 'resolvedMarketPairs'
+    | 'resolvedForecastsOfModel'
+  >
 }
 
 /** 32-bit seed of the day: reruns of a day reproduce the same draws. */
@@ -89,7 +107,11 @@ export const runMarketForecastCycle = async (
   deps: Deps,
   input: { now: Date; store?: MarketStore; catalog?: readonly CatalogEntry[] }
 ) => {
-  const catalog = input.catalog ?? createMarketModelCatalog()
+  // The fixed catalog plus the challengers born from postmortems (rebuilt from their registrations).
+  const catalog = input.catalog ?? [
+    ...createMarketModelCatalog(),
+    ...learnedCatalogEntries(await deps.alpha.listRegistrations()),
+  ]
   const store =
     input.store ?? (await deps.market.loadMarketStore({ fxPairs: [{ base: 'EUR', quote: 'USD' }] }))
   const panel = createMarketIndex(store).panelAt(input.now.toISOString(), 'replay')
@@ -120,6 +142,7 @@ export const runMarketForecastCycle = async (
     const crypto = calendar === 'crypto'
     for (const horizon of horizonsFor({ calendar: crypto ? 'CRYPTO' : 'XPAR' })) {
       for (const entry of catalog) {
+        if (entry.horizons && !entry.horizons.includes(horizon.label)) continue
         for (const forecast of entry.forecaster.forecast({ panel, instrumentIds, horizon, seed })) {
           const origin = panel.totalReturns(forecast.instrumentId).dates.at(-1)
           if (!origin) continue
@@ -220,6 +243,26 @@ export const runMarketForecastCycle = async (
     resolved += 1
   }
 
+  // Postmortems of the reference's resolved forecasts may propose new challengers.
+  const universeByAssetClass = new Map<string, string[]>()
+  for (const instrument of instruments) {
+    universeByAssetClass.set(instrument.assetClass, [
+      ...(universeByAssetClass.get(instrument.assetClass) ?? []),
+      instrument.id,
+    ])
+  }
+  const learning = await runLearningLoop(deps, {
+    now: input.now,
+    universeByAssetClass,
+    challengerCount: catalog.filter(entry => entry.kind === 'challenger').length,
+  })
+  const verdicts = await runMarketGovernance(deps, {
+    now: input.now,
+    catalog,
+    universe: { listed: byCalendar.get('listed') ?? [], crypto: byCalendar.get('crypto') ?? [] },
+  })
+  const verdictCounts: Record<string, number> = {}
+  for (const row of verdicts) verdictCounts[row.verdict] = (verdictCounts[row.verdict] ?? 0) + 1
   return {
     status: 'ran' as const,
     issued,
@@ -227,5 +270,7 @@ export const runMarketForecastCycle = async (
     resolved,
     awaiting,
     regime: regime.mostLikely,
+    verdicts: verdictCounts,
+    learnedChallengers: learning.created,
   }
 }

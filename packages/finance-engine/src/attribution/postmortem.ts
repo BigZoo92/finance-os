@@ -25,6 +25,13 @@ export type PostmortemInput = {
   readonly forecast: ForecastAttribution | null
   /** PITs of the same model on the same segment, recent first (to tell bad luck from a pattern). */
   readonly recentSegmentPits: readonly number[]
+  /**
+   * p-value of a calibration test of the segment (PIT uniformity, interval
+   * coverage), when one was run: a rejection is a pattern even when few PITs
+   * fall in the outer tails (a distribution too narrow by 30 % sends most
+   * misses just outside its 90 % interval).
+   */
+  readonly segmentPitPValue?: number | null
   readonly action: ActionAttribution | null
   /** ΔCE ex ante of the chosen action vs the best rejected candidate (negative: the process chose worse). */
   readonly exAnteMarginEur: number | null
@@ -46,14 +53,21 @@ export type Postmortem = {
 /** Share of recent PITs in the outer 5 % tails beyond which misses are a pattern, not luck. */
 const PATTERN_TAIL_SHARE = 0.2
 const PATTERN_MIN_COUNT = 10
+/** Level of the segment's PIT uniformity test below which misses are a pattern. */
+const PATTERN_PIT_P_VALUE = 0.05
 
 export const computePostmortem = (input: PostmortemInput): Postmortem => {
   const causes: PostmortemCause[] = []
   const facts: string[] = []
   const tails = input.recentSegmentPits.filter(pit => pit < 0.025 || pit > 0.975)
-  const pattern =
-    input.recentSegmentPits.length >= PATTERN_MIN_COUNT &&
-    tails.length / input.recentSegmentPits.length > PATTERN_TAIL_SHARE
+  const enough = input.recentSegmentPits.length >= PATTERN_MIN_COUNT
+  const tailPattern = enough && tails.length / input.recentSegmentPits.length > PATTERN_TAIL_SHARE
+  const testPattern =
+    enough &&
+    input.segmentPitPValue !== undefined &&
+    input.segmentPitPValue !== null &&
+    input.segmentPitPValue < PATTERN_PIT_P_VALUE
+  const pattern = tailPattern || testPattern
 
   if (input.retractedClaimsUsed > 0) {
     causes.push('data_quality')
@@ -82,6 +96,9 @@ export const computePostmortem = (input: PostmortemInput): Postmortem => {
       facts.push(
         `${tails.length}/${input.recentSegmentPits.length} PIT récents dans les queues à 5 %`
       )
+      if (testPattern) {
+        facts.push(`calibration du segment rejetée (p = ${input.segmentPitPValue?.toPrecision(2)})`)
+      }
     }
   }
   if (input.exAnteMarginEur !== null && input.exAnteMarginEur < 0) {

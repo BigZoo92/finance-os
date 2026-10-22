@@ -1,4 +1,5 @@
 import { createAnthropicMessagesClient } from '@finance-os/ai/providers'
+import { createAlphaRepository } from '@finance-os/db/alpha'
 import { createDecisionRepository } from '@finance-os/db/decision'
 import { createPaperExecutionRepository } from '@finance-os/db/execution'
 import {
@@ -7,6 +8,7 @@ import {
   createNeo4jHttpClient,
 } from '@finance-os/db/graph-projection'
 import { createLedgerRepository } from '@finance-os/db/ledger'
+import { createMarketDataRepository } from '@finance-os/db/market-data'
 import { createProductionHealthRepository } from '@finance-os/db/ops'
 import {
   createExecutionRepository,
@@ -25,6 +27,7 @@ import { toDecisionGoals } from './domain/intelligence/build-decision-input'
 import { createIntelligenceUseCases } from './domain/intelligence/create-intelligence-use-cases'
 import { createGraphExplorer } from './domain/intelligence/graph-explorer'
 import { createLabUseCases } from './domain/intelligence/lab'
+import { createMarketIntelligence } from './domain/intelligence/market-intelligence'
 import type { NARRATIVE_SCHEMA, NarrativeOutput } from './domain/intelligence/narrative'
 import { createRegulatoryStatusEvaluator } from './domain/intelligence/regulatory-status'
 import { createSimulationUseCases } from './domain/simulation/create-simulation-use-cases'
@@ -196,6 +199,7 @@ export const createDashboardRoutes = ({
   graphProjection,
   legacyAdvisorRecommendationsEnabled,
   brokerEnv,
+  decisionMetaEngineEnabled = true,
 }: {
   db: ApiDb
   redisClient: RedisClient
@@ -325,6 +329,8 @@ export const createDashboardRoutes = ({
   appCommitSha: string | undefined
   decisionNarrativeEnabled: boolean
   legacyAdvisorRecommendationsEnabled: boolean
+  /** Meta decision engine over the Wealth Core; `false` lets the core decide alone (rollback). */
+  decisionMetaEngineEnabled?: boolean
   /** Serving graph (Neo4j HTTP API); the explorer answers only when enabled and authenticated. */
   graphProjection: { enabled: boolean; httpUrl: string; username?: string; password?: string }
   /** `BROKER_ENVIRONMENT`, `IBKR_PAPER_*`, `PAPER_TRADING_AUTHORIZATION_PUBLIC_KEY` (server only). */
@@ -487,11 +493,21 @@ export const createDashboardRoutes = ({
         })
       })()
     : null
+  const alpha = createAlphaRepository(db)
   const intelligenceUseCases = createIntelligenceUseCases({
     ledger,
     decision,
     research,
     graph: graphJournal,
+    alpha,
+    ...(decisionMetaEngineEnabled
+      ? {
+          marketIntelligence: createMarketIntelligence({
+            market: createMarketDataRepository(db),
+            alpha,
+          }),
+        }
+      : {}),
     listGoals: async () => toDecisionGoals(await runtime.repositories.readModel.listGoals()),
     // Register snapshots recorded by the worker; a missing or stale register
     // reports "unknown", never "authorized".

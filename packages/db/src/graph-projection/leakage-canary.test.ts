@@ -6,8 +6,9 @@
  * Each case appends to the journal what was learnt after the cutoff — future
  * news (a world-partition episode and its claim), a post-event edge, a later
  * revision or retraction of a statement known at the cutoff — and every
- * "as known at the cutoff" read must stay identical. A deliberately leaky
- * reader that ignores transaction time must be caught on every case.
+ * "as known at the cutoff" read must stay identical, on the recorded and the
+ * public clock and with the research partition included. A deliberately
+ * leaky reader that ignores the knowledge clocks must be caught on every case.
  */
 import { describe, expect, it } from 'bun:test'
 import { createMemoryGraphReader } from './memory-reader'
@@ -195,6 +196,14 @@ const readsAtCutoff = async (reader: Reader) =>
     exposure: await reader.householdExposure({ knownAt: CUTOFF }),
     reachExchange: await reader.reach({ key: 'Venue:exchange', knownAt: CUTOFF, maxHops: 3 }),
     reachPea: await reader.reach({ key: 'Account:pea', knownAt: CUTOFF, maxHops: 3 }),
+    reachPublicWithResearch: await reader.reach({
+      key: 'Venue:exchange',
+      knownAt: CUTOFF,
+      maxHops: 3,
+      clock: 'public',
+      includeResearch: true,
+    }),
+    lookThrough: await reader.lookThrough({ knownAt: CUTOFF, maxHops: 3 }),
     historyExchange: (await reader.entityHistory({ key: 'Venue:exchange', knownAt: CUTOFF }))
       ?.edges,
     historyPea: (await reader.entityHistory({ key: 'Account:pea', knownAt: CUTOFF }))?.edges,
@@ -203,10 +212,16 @@ const readsAtCutoff = async (reader: Reader) =>
 
 const honest = (edges: readonly GraphEdgeVersion[]) => createMemoryGraphReader({ edges })
 
-/** MUTANT: a reader that ignores transaction time (every version looks known, none superseded). */
-const ignoresTransactionTime = (edges: readonly GraphEdgeVersion[]) =>
+/** MUTANT: a reader that ignores the knowledge clocks (every version looks known, none superseded). */
+const ignoresKnowledgeClocks = (edges: readonly GraphEdgeVersion[]) =>
   createMemoryGraphReader({
-    edges: edges.map(edge => ({ ...edge, recordedFrom: EARLIER.toISOString(), recordedTo: null })),
+    edges: edges.map(edge => ({
+      ...edge,
+      recordedFrom: EARLIER.toISOString(),
+      recordedTo: null,
+      availableFrom: EARLIER.toISOString(),
+      availableTo: null,
+    })),
   })
 
 const findLeaks = async (
@@ -239,7 +254,7 @@ describe('LEAKAGE CANARIES: graph reads as known at the cutoff', () => {
     })
   }
 
-  it('bites: a reader ignoring transaction time is caught on every case', async () => {
-    expect(await findLeaks(ignoresTransactionTime)).toEqual(CASES.map(graphCase => graphCase.id))
+  it('bites: a reader ignoring the knowledge clocks is caught on every case', async () => {
+    expect(await findLeaks(ignoresKnowledgeClocks)).toEqual(CASES.map(graphCase => graphCase.id))
   })
 })

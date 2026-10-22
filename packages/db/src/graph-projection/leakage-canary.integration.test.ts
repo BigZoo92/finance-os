@@ -130,16 +130,33 @@ describe.skipIf(!baseUrl || !neo4jUrl || !neo4jPassword)(
         exposure: await reader.householdExposure({ knownAt }),
         reachExchange: await reader.reach({ key: 'Venue:exchange', knownAt, maxHops: 3 }),
         reachPea: await reader.reach({ key: 'Account:pea', knownAt, maxHops: 3 }),
+        reachPublicWithResearch: await reader.reach({
+          key: 'Venue:exchange',
+          knownAt,
+          maxHops: 3,
+          clock: 'public',
+          includeResearch: true,
+        }),
+        lookThrough: await reader.lookThrough({ knownAt, maxHops: 3 }),
         historyExchange: (await reader.entityHistory({ key: 'Venue:exchange', knownAt }))?.edges,
         historyPea: (await reader.entityHistory({ key: 'Account:pea', knownAt }))?.edges,
         changes: await reader.changesBetween({ from: start, to: knownAt, limit: 500 }),
       })
     const journalAt = async (knownAt: Date) =>
       JSON.stringify(await journal.assertionsAsOf({ knownAt }))
-    const oracle = async () =>
-      createMemoryGraphReader({
-        edges: toEdgeVersions(await journal.changelogSince({ afterId: 0, limit: 10_000 })),
+    const oracle = async () => {
+      const rows = await journal.changelogSince({ afterId: 0, limit: 10_000 })
+      // Public time comes from the source episodes, as the projector reads it.
+      const episodes = new Map(
+        (await journal.episodesByIds(rows.map(row => row.episodeId))).map(item => [
+          item.id,
+          item.availableAt,
+        ])
+      )
+      return createMemoryGraphReader({
+        edges: toEdgeVersions(rows, { episodeAvailableAt: id => episodes.get(id) }),
       })
+    }
 
     beforeAll(async () => {
       if (!baseUrl || !neo4jUrl) return

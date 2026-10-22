@@ -7,6 +7,8 @@ import {
   createRegimeScaledForecaster,
   createTimeSeriesMomentumForecaster,
 } from './models/challengers'
+import { createEventConditionedForecaster, type EventExposure } from './models/event-conditioned'
+import { createLearnedVolatilityForecaster, LEARNED_VOLATILITY_PREFIX } from './models/learned'
 import {
   createReferenceForecaster,
   REFERENCE_MODEL_CONFIG,
@@ -32,12 +34,16 @@ export type CatalogEntry = {
   readonly forecaster: MarketForecaster
   readonly kind: 'reference' | 'challenger'
   readonly initialStatus: 'champion' | 'shadow'
+  /** Horizons the model forecasts (all of the calendar's when absent). */
+  readonly horizons?: readonly ForecastHorizon['label'][]
 }
 
 export const createMarketModelCatalog = (
   options: {
     readonly referenceConfig?: ReferenceModelConfig
     readonly regimeConfig?: RegimeConfigInput
+    /** Graph-derived event exposures known now (null: no source, the event model abstains). */
+    readonly eventExposures?: readonly EventExposure[] | null
   } = {}
 ): CatalogEntry[] => [
   {
@@ -55,6 +61,11 @@ export const createMarketModelCatalog = (
   { forecaster: createHarForecaster(), kind: 'challenger', initialStatus: 'shadow' },
   {
     forecaster: createRegimeScaledForecaster(options.regimeConfig ?? {}),
+    kind: 'challenger',
+    initialStatus: 'shadow',
+  },
+  {
+    forecaster: createEventConditionedForecaster(options.eventExposures ?? null),
     kind: 'challenger',
     initialStatus: 'shadow',
   },
@@ -92,15 +103,6 @@ export const UNTESTED_FAMILIES: ReadonlyArray<{
   },
   { family: 'regularized_linear', reason: 'reporté pour la même raison que tree' },
   {
-    family: 'event',
-    reason:
-      'extraction d’événements par LLM sans clé API dans cet environnement ; GDELT limité (429)',
-  },
-  {
-    family: 'graph',
-    reason: 'aucune caractéristique de graphe promue dans la partition world à ce jour',
-  },
-  {
     family: 'llm',
     reason: 'challenger LLM prêt à être scoré en shadow mais sans clé API configurée',
   },
@@ -115,3 +117,36 @@ export const horizonsFor = (
   instrument: Pick<MarketInstrument, 'calendar'>
 ): readonly ForecastHorizon[] =>
   instrument.calendar === 'CRYPTO' ? CRYPTO_HORIZONS : EQUITY_HORIZONS
+
+/**
+ * Challengers born from postmortems, rebuilt from their registered model id
+ * and version (`market.learned.vol_scale.<assetClass>.<horizon>`,
+ * `scale=1.40`): the parameters are part of the sealed pre-registration.
+ */
+export const learnedCatalogEntries = (
+  models: ReadonlyArray<{ readonly modelId: string; readonly modelVersion: string }>
+): CatalogEntry[] => {
+  const entries = new Map<string, CatalogEntry>()
+  for (const model of models) {
+    if (!model.modelId.startsWith(`${LEARNED_VOLATILITY_PREFIX}.`)) continue
+    const [assetClass, horizon] = model.modelId
+      .slice(LEARNED_VOLATILITY_PREFIX.length + 1)
+      .split('.')
+    const scale = Number(model.modelVersion.replace('scale=', ''))
+    if (!assetClass || !horizon || !(scale > 0)) continue
+    const forecaster = createLearnedVolatilityForecaster({
+      assetClass: assetClass as Parameters<
+        typeof createLearnedVolatilityForecaster
+      >[0]['assetClass'],
+      horizon: horizon as ForecastHorizon['label'],
+      scale,
+    })
+    entries.set(`${forecaster.id}@${forecaster.version}`, {
+      forecaster,
+      kind: 'challenger',
+      initialStatus: 'shadow',
+      horizons: [horizon as ForecastHorizon['label']],
+    })
+  }
+  return [...entries.values()]
+}

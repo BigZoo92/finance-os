@@ -72,8 +72,19 @@ const captureDeps = (market: MarketDataRepository) => {
         },
         dueForResolution: async () => [],
         recordResolution: async () => undefined,
+        modelStatus: async () => null,
+        recordHypothesis: async () => undefined,
+        recordModelStatus: async () => undefined,
       },
-      alpha: { recordRegimeState: async (input: Row) => void regimes.push(input) },
+      alpha: {
+        recordRegimeState: async (input: Row) => void regimes.push(input),
+        listRegistrations: async () => [],
+        registerExperiment: async () => ({ created: true }),
+        recordVerdict: async () => undefined,
+        latestVerdicts: async () => [],
+        resolvedMarketPairs: async () => [],
+        resolvedForecastsOfModel: async () => [],
+      },
     },
   }
 }

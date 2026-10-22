@@ -440,6 +440,7 @@ const registerAppRoutes = (app: Elysia) => {
           IBKR_PAPER_TIMEOUT_MS: env.IBKR_PAPER_TIMEOUT_MS,
           PAPER_TRADING_AUTHORIZATION_PUBLIC_KEY: env.PAPER_TRADING_AUTHORIZATION_PUBLIC_KEY,
         },
+        decisionMetaEngineEnabled: env.DECISION_META_ENGINE_ENABLED,
       })
     )
     .use(

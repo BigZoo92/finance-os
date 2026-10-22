@@ -843,6 +843,14 @@ export const getApiEnv = () => {
       .string()
       .optional()
       .transform(value => (value === undefined ? false : toBooleanEnv(value))),
+    // Meta decision engine over the Wealth Core in each decision cycle (registered market
+    // forecasts, scenario comparison with doing nothing, shadow decisions). On by default; it
+    // only acts when market data and forecasts exist and falls back to the core on any error.
+    // `false` is the rollback switch: the core decides alone.
+    DECISION_META_ENGINE_ENABLED: z
+      .string()
+      .optional()
+      .transform(value => (value === undefined ? true : toBooleanEnv(value))),
     // Serving graph (Neo4j HTTP API, rebuildable projection of the assertion journal): read-only
     // questions of the explorer. Credentials are NEO4J_USERNAME / NEO4J_PASSWORD.
     GRAPH_PROJECTION_ENABLED: z
@@ -1182,6 +1190,28 @@ export const getWorkerEnv = () =>
     GRAPH_PROJECTION_HTTP_URL: urlEnv('GRAPH_PROJECTION_HTTP_URL').default('http://127.0.0.1:7474'),
     NEO4J_USERNAME: z.string().min(1).optional(),
     NEO4J_PASSWORD: z.string().min(1).optional(),
+    // World knowledge pipeline (alphafabric AF-07): world seed, SEC filings and stored news
+    // captured as raw episodes, deterministic then model extraction into the research
+    // quarantine, deterministic promotion. Off by default and off in safe mode.
+    KNOWLEDGE_PIPELINE_ENABLED: z
+      .string()
+      .optional()
+      .transform(value => (value === undefined ? false : toBooleanEnv(value))),
+    KNOWLEDGE_PIPELINE_INTERVAL_MS: z.coerce
+      .number()
+      .int()
+      .positive()
+      .default(6 * 60 * 60 * 1000),
+    // EDGAR fair-access policy: a declared User-Agent with a contact; without it no SEC request is sent.
+    SEC_EDGAR_USER_AGENT: z.string().min(1).max(200).optional(),
+    // Root of the content-addressed raw episode bytes; unset = not kept on disk.
+    KNOWLEDGE_RAW_DIR: z.string().min(1).optional(),
+    // Model tiers of the extraction router: none without a key (tasks return not_configured).
+    AI_ANTHROPIC_API_KEY: z.string().min(1).optional(),
+    AI_OPENAI_API_KEY: z.string().min(1).optional(),
+    AI_USD_TO_EUR_RATE: z.coerce.number().positive().default(0.92),
+    KNOWLEDGE_EXTRACTION_DAILY_BUDGET_USD: z.coerce.number().nonnegative().default(1),
+    KNOWLEDGE_EXTRACTION_MONTHLY_BUDGET_USD: z.coerce.number().nonnegative().default(20),
     AI_DAILY_MARKET_OPEN_WINDOW_ENABLED: z
       .string()
       .optional()

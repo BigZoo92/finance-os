@@ -122,10 +122,12 @@ RUN pnpm install --frozen-lockfile --prod --filter @finance-os/worker...
 
 FROM deps-worker AS bundle-worker
 COPY apps/worker apps/worker
+COPY packages/ai packages/ai
 COPY packages/db packages/db
 COPY packages/env packages/env
 COPY packages/external-investments packages/external-investments
 COPY packages/finance-engine packages/finance-engine
+COPY packages/market-data packages/market-data
 COPY packages/powens packages/powens
 COPY packages/prelude packages/prelude
 COPY packages/provider-contract packages/provider-contract
@@ -152,10 +154,12 @@ RUN mkdir -p /var/run/finance-os \
     && chown -R app:app /var/lib/finance-os
 COPY --from=bundle-worker --chown=app:app /app/node_modules ./node_modules
 COPY --from=bundle-worker --chown=app:app /app/apps/worker ./apps/worker
+COPY --from=bundle-worker --chown=app:app /app/packages/ai ./packages/ai
 COPY --from=bundle-worker --chown=app:app /app/packages/db ./packages/db
 COPY --from=bundle-worker --chown=app:app /app/packages/env ./packages/env
 COPY --from=bundle-worker --chown=app:app /app/packages/external-investments ./packages/external-investments
 COPY --from=bundle-worker --chown=app:app /app/packages/finance-engine ./packages/finance-engine
+COPY --from=bundle-worker --chown=app:app /app/packages/market-data ./packages/market-data
 COPY --from=bundle-worker --chown=app:app /app/packages/powens ./packages/powens
 COPY --from=bundle-worker --chown=app:app /app/packages/prelude ./packages/prelude
 COPY --from=bundle-worker --chown=app:app /app/packages/provider-contract ./packages/provider-contract

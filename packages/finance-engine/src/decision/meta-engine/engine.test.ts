@@ -6,6 +6,7 @@ import { DEFAULT_COST_MODEL } from '../../market/costs'
 import { FRENCH_TAX_RULES_2026 } from '../../tax/rules'
 import { runCoreDecision } from '../engine'
 import type { DecisionHolding, DecisionInput } from '../types'
+import { applyMetaDecision } from './apply'
 import { buildCandidateSet } from './candidates'
 import { impliedRiskAversion, runMetaDecision } from './engine'
 import { DEFAULT_META_ENGINE_CONFIG, type MetaDecisionInput } from './types'
@@ -373,5 +374,36 @@ describe('meta decision engine', () => {
       [WORLD, BONDS].sort()
     )
     expect(runMetaDecision(metaInput(coreInput())).initialWealthEur).toBe(68_000)
+  })
+})
+
+describe('applying the meta decision to the recommendations', () => {
+  it('keeps the core plan when it wins and adds the comparison', () => {
+    const input = metaInput(coreInput())
+    const decision = runMetaDecision(input)
+    const applied = applyMetaDecision(input.core.output, decision, '2026-11-02')
+    const buys = applied.recommendations.filter(
+      rec => rec.action === 'BUY' || rec.action === 'CONTRIBUTE'
+    )
+    expect(buys.length).toBeGreaterThan(0)
+    for (const rec of buys) {
+      expect(rec.why.some(line => line.includes('Équivalent certain'))).toBe(true)
+      expect(
+        rec.alternativesRejected.some(alternative => alternative.action.includes('liquidités'))
+      ).toBe(true)
+    }
+  })
+
+  it('turns a "do nothing" win into a WAIT recommendation and a HOLD headline', () => {
+    const core = coreInput()
+    const input = metaInput({ ...core, policy: { ...core.policy, minActionGainEur: 1_000_000 } })
+    const applied = applyMetaDecision(input.core.output, runMetaDecision(input), '2026-11-02')
+    const wait = applied.recommendations.find(rec => rec.action === 'WAIT')
+    expect(wait?.summary).toContain('Garder l’excédent en liquidités')
+    expect(wait?.why[0]).toContain('Ne rien faire est une décision')
+    expect(
+      applied.recommendations.some(rec => rec.action === 'BUY' || rec.action === 'CONTRIBUTE')
+    ).toBe(false)
+    expect(applied.headline.verdict).toBe('HOLD')
   })
 })

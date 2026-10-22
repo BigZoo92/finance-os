@@ -16,6 +16,7 @@ export type * from './types'
 export {
   DEFAULT_COST_MODEL,
   DEFAULT_VENUE_FEES,
+  feeSchedulesOfVenues,
   tradeCost,
   type CostModel,
   type TradeCost,

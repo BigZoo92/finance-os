@@ -4,6 +4,8 @@ import { createDecisionRepository } from '@finance-os/db/decision'
 import { createLedgerRepository, type LedgerDb } from '@finance-os/db/ledger'
 import { createMarketDataRepository } from '@finance-os/db/market-data'
 import { createResearchRepository } from '@finance-os/db/research'
+import { runShadowOutcomeCycle } from './alternatives-cycle'
+import { runCounterfactualCycle } from './counterfactual-cycle'
 import {
   issueHouseholdFlowForecasts,
   registerHouseholdFlowModels,
@@ -67,7 +69,35 @@ export const runForecastsOnce = async (input: {
     resolved: market.resolved,
     awaitingData: market.awaiting,
   })
-  return { issued, resolved, market }
+  const counterfactuals = await runCounterfactualCycle(
+    {
+      decision: createDecisionRepository(input.db),
+      market: createMarketDataRepository(input.db),
+      alpha: createAlphaRepository(input.db),
+    },
+    { now: input.now }
+  )
+  input.log({
+    level: 'info',
+    msg: 'worker counterfactual portfolios run completed',
+    status: counterfactuals.status,
+    arms: counterfactuals.arms,
+  })
+  const shadows = await runShadowOutcomeCycle(
+    {
+      decision: createDecisionRepository(input.db),
+      market: createMarketDataRepository(input.db),
+      alpha: createAlphaRepository(input.db),
+    },
+    { now: input.now }
+  )
+  input.log({
+    level: 'info',
+    msg: 'worker shadow decisions scored',
+    scored: shadows.scored,
+    ...shadows.verdicts,
+  })
+  return { issued, resolved, market, counterfactuals, shadows }
 }
 
 export const startForecastJobs = ({ db, log }: { db: LedgerDb; log: ForecastsLogger }) => {

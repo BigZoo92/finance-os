@@ -22,6 +22,19 @@ The graph is internal derived memory, not a transaction source. Records retain s
 
 Knowledge and prompts use the minimum redacted bundle. Raw provider payloads, credentials, session values, and unnecessary personal detail never enter prompts or logs.
 
+## World knowledge graph
+
+The assertion journal (PostgreSQL) holds three partitions under ontology `world-1` (`packages/finance-engine/src/knowledge`): `household` (ledger and decisions), `world` (authoritative or deterministic statements), and `research` (the quarantine). Every statement is checked by `validateAssertion` before it is journaled; a database constraint keeps a model extraction out of `world` unless it is a promotion.
+
+The worker pipeline (`apps/worker/src/knowledge`, behind `KNOWLEDGE_PIPELINE_ENABLED`) runs, on the durable queue:
+
+1. **World seed**: dated, licence-clean statements (GLEIF, SEC, EIA, ISO code lists, the curated research universe), each from an episode dated when its source was public. Applying it again writes nothing. No index weight is seeded: the factsheets that publish them forbid storing them.
+2. **Capture**: SEC filings of the watchlist (only with `SEC_EDGAR_USER_AGENT`) and stored news become content-addressed raw episodes; same content, same episode. The independence group is the registrant or the publisher.
+3. **Extraction** through the model router of `packages/ai/src/extraction`: deterministic extractors first (8-K items and periodic reports become `Event -AFFECTS-> registrant` in `world`, method `parser`), then the cheap, medium or frontier tier chosen per task and document. Every call goes through the extraction cache (document hash, task, extractor version, schema version, model) and is logged with tokens, latency, cost estimate and cache hit. Model claims carry a verbatim evidence span and enter `research` only, as `REPORTED_CLAIM`. Without a model key a tier answers `not_configured` and nothing is written. Each mention is resolved against the entity registry; ambiguous or conflicting mentions are quarantined and recorded (`kg_mention`), never merged.
+4. **Promotion**: `decidePromotion` promotes a research claim to `world` (a new version, `confidence_method = 'promotion:corroboration-v1'`) only when at least two independent sources state it, no contradiction is open, and the extractor's precision on that predicate was measured on a gold set of at least 30 examples; an authoritative statement that contradicts it retracts it. A retraction cascades invalidations over `kg_dependency`; history is never edited. A model may flag a contradiction, never decide one.
+
+The Neo4j projection carries every partition, the numeric measure and the public time of each edge. Readers answer "as recorded by Finance-OS at T" (default) or "as publicly known at T", exclude `research` unless asked, and add household look-through (Account → Instrument → index or exposure → country, industry, company, commodity) and event-to-portfolio propagation (Event → affected entity → … → held instrument), both weighted over 2 to 4 statements. A missing weight makes a path's weight unknown, never zero. An edge recorded or published after T never answers a question asked at T.
+
 ## Advisor workflow
 
 The dashboard domain under `apps/api/src/routes/dashboard/domain/advisor/` builds bundles, runs deterministic and optional model stages, records runs/costs, and exposes daily brief, decision journal, replay, post-mortem, learning, and manual refresh/orchestration surfaces. Provider/data-quality status narrows recommendations when evidence is stale or incomplete.

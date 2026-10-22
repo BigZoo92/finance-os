@@ -443,7 +443,13 @@ export type GraphAssertionInput = {
   evidenceId?: string | null
 }
 
-/** Stable identity of a statement: the same triple across versions. */
+/**
+ * Stable identity of a statement: the same triple across versions. A claim
+ * extracted by a model is also identified by the episode it was read in: two
+ * sources stating the same triple are two claims that corroborate each other,
+ * not one statement restated (a promotion or retraction stays a version of the
+ * claim, same episode).
+ */
 export const assertionKeyOf = (
   input: Pick<
     GraphAssertionInput,
@@ -454,7 +460,8 @@ export const assertionKeyOf = (
     | 'objectId'
     | 'objectValue'
     | 'validFrom'
-  >
+  > &
+    Partial<Pick<GraphAssertionInput, 'method' | 'episodeId'>>
 ) =>
   sha256Hex(
     canonicalJson({
@@ -466,6 +473,8 @@ export const assertionKeyOf = (
         input.objectId ? null : (input.objectValue ?? null),
       ],
       validFrom: input.validFrom ?? null,
+      // Only extracted claims carry their episode: every other key is unchanged.
+      ...(input.method === 'llm_extraction' ? { claimEpisode: input.episodeId ?? null } : {}),
     })
   )
 

@@ -11,6 +11,7 @@ import type {
   PerformanceViewDto,
   PolicyInputDto,
 } from '@finance-os/api-contract/intelligence'
+import type { AlphaRepository } from '@finance-os/db/alpha'
 import type { DecisionRepository } from '@finance-os/db/decision'
 import { canonicalJson, sha256Hex } from '@finance-os/db/ledger'
 import type { LedgerRepository } from '@finance-os/db/ledger'
@@ -25,6 +26,7 @@ import {
   type Recommendation,
   type SaleTaxContext,
 } from '@finance-os/finance-engine/decision'
+import { applyMetaDecision } from '@finance-os/finance-engine/decision/meta-engine'
 import { FRENCH_TAX_RULES_2026 } from '@finance-os/finance-engine/tax'
 import {
   buildDecisionInput,
@@ -54,6 +56,7 @@ import {
   householdFactsFromDecision,
   openManagedStatements,
 } from './graph-journal'
+import type { MarketIntelligence, MarketIntelligenceResult } from './market-intelligence'
 import { buildMonthlyReport, pickMonthEpisode, previousMonthOf } from './monthly-report'
 import {
   buildNarrativePrompt,
@@ -129,6 +132,13 @@ export type IntelligenceUseCasesDeps = {
   now: () => Date
   newId: () => string
   codeCommit: string | null
+  /**
+   * Meta decision engine over the Wealth Core (forecasts, scenarios, after-tax
+   * comparison with doing nothing); absent or failing = the core decides alone.
+   */
+  marketIntelligence?: MarketIntelligence
+  /** Where the meta engine's rejected candidates are kept as shadow decisions. */
+  alpha?: Pick<AlphaRepository, 'recordShadowDecisions'>
   /** Language model used only to explain stored decisions; absent = feature off. */
   narrator?: (input: {
     systemPrompt: string
@@ -338,9 +348,32 @@ export const createIntelligenceUseCases = (deps: IntelligenceUseCasesDeps) => {
       decidedAt: now,
     })
     const taxContext = await taxContextOf({ decision: decisionInput, asOf: now, knownAt: now })
-    const output = runCoreDecision(decisionInput, {
+    const coreOutput = runCoreDecision(decisionInput, {
       estimateSaleTax: createSaleTaxEstimator(taxContext),
     })
+    // The meta engine compares every candidate with doing nothing; it is
+    // fail-soft: without market data, forecasts or on error the core decides.
+    let market: MarketIntelligenceResult | null = null
+    let metaIssue: string | null = null
+    if (deps.marketIntelligence) {
+      try {
+        market = await deps.marketIntelligence({ decisionInput, output: coreOutput, knownAt: now })
+        if (!market)
+          metaIssue =
+            'moteur méta : pas de données de marché ou de prévisions, décision du cœur seule'
+      } catch (error) {
+        metaIssue = `moteur méta indisponible (${error instanceof Error ? error.name : 'erreur'}) : décision du cœur seule`
+      }
+    }
+    const merged = market
+      ? applyMetaDecision(coreOutput, market.meta, decisionInput.asOf)
+      : coreOutput
+    const output = metaIssue
+      ? {
+          ...merged,
+          dataQuality: { ...merged.dataQuality, issues: [...merged.dataQuality.issues, metaIssue] },
+        }
+      : merged
     const fingerprint = sha256Hex(canonicalJson(decisionFingerprintMaterial(output)))
 
     const latestId = await latestCycleId()
@@ -379,8 +412,44 @@ export const createIntelligenceUseCases = (deps: IntelligenceUseCasesDeps) => {
         withdrawn,
         fingerprint,
         taxRuleSetId: FRENCH_TAX_RULES_2026.id,
+        ...(market
+          ? {
+              meta: {
+                ...market.meta,
+                forecastIds: market.forecastIds,
+                context: market.context,
+              },
+            }
+          : {}),
       })
     )
+
+    // Every serious alternative the meta engine did not take is kept, frozen at
+    // decision time, so it can be scored later (shadow decisions).
+    if (market && deps.alpha && market.meta.shadow.length > 0) {
+      await deps.alpha.recordShadowDecisions(
+        market.meta.shadow.map(item => {
+          const evaluation = market.meta.candidates.find(
+            candidate => candidate.id === item.candidateId
+          )
+          return {
+            id: `${episodeId}:${item.candidateId}`.slice(0, 250),
+            episodeId,
+            candidateId: item.candidateId,
+            resource: item.resource,
+            kind: item.kind,
+            origin: evaluation?.origin ?? 'meta',
+            reason: item.reason,
+            deltaCeEur:
+              item.deltaCeEur === null ? null : String(Math.round(item.deltaCeEur * 100) / 100),
+            primitives: [...item.primitives],
+            metrics: [...(evaluation?.metrics ?? [])],
+            decidedAt: now,
+            knowledgeCutoff: now,
+          }
+        })
+      )
+    }
 
     // The household graph journal follows each decision: what the decision saw
     // becomes the graph's current statements; what stopped being true is closed.

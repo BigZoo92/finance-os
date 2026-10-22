@@ -4,6 +4,30 @@ import type {
   DecisionOutput,
   Recommendation,
 } from '@finance-os/finance-engine/decision'
+import type { MetaDecision } from '@finance-os/finance-engine/decision/meta-engine'
+
+/** The meta engine's full CandidateSet and comparison, with the forecast ids it read. */
+/** What a meta decision stood on, frozen with it (absent on episodes before it existed). */
+export type MetaDecisionContext = {
+  regime: {
+    asOf: string
+    modelVersion: string
+    mostLikely: string
+    probabilities: Readonly<Record<string, number>>
+    volatilityScale: number
+    outOfDistribution: boolean
+  } | null
+  /** Every model@version whose forecast entered the decision. */
+  models: string[]
+  /** Evidence level of each model@horizon at decision time. */
+  standings: Record<string, string>
+  promotedStrategies: string[]
+}
+
+export type StoredMetaDecision = MetaDecision & {
+  forecastIds: string[]
+  context?: MetaDecisionContext
+}
 
 /**
  * One decision episode as written to the hash-chained journal and read back
@@ -28,6 +52,8 @@ export type StoredDecisionBody = Pick<
   /** Stable digest of what the owner would be told; unchanged digest = no new episode. */
   fingerprint: string
   taxRuleSetId: string | null
+  /** Absent when the core decided alone (no market data, no forecast, or an error). */
+  meta?: StoredMetaDecision
 }
 
 export type StoredDecision = {
@@ -110,6 +136,7 @@ export const toEpisodeRecord = (params: {
   withdrawn: WithdrawnRecommendation[]
   fingerprint: string
   taxRuleSetId: string | null
+  meta?: StoredMetaDecision
 }): DecisionEpisodeInput => {
   const { output } = params
   const body: StoredDecisionBody = {
@@ -121,6 +148,7 @@ export const toEpisodeRecord = (params: {
     recommendationCount: output.recommendations.length,
     fingerprint: params.fingerprint,
     taxRuleSetId: params.taxRuleSetId,
+    ...(params.meta ? { meta: params.meta } : {}),
   }
   return {
     id: params.id,

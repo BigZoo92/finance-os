@@ -1,6 +1,18 @@
 export {
+  buildMarketPreregistration,
+  evaluateMarketGate,
+  marketEvidencePlan,
+  marketLookSchedule,
+  marketPromotionRule,
+  roundsFromPairs,
+  standingsFromVerdicts,
+  MARKET_MINIMUM_EFFECT,
+  type ResolvedPair,
+} from './governance'
+export {
   createMarketModelCatalog,
   horizonsFor,
+  learnedCatalogEntries,
   UNTESTED_FAMILIES,
   type CatalogEntry,
 } from './catalog'
@@ -12,6 +24,21 @@ export {
   quantileAt,
   sampleFromDistribution,
 } from './distribution'
+export {
+  createEventConditionedForecaster,
+  EVENT_CONDITIONED_CONFIG,
+  EVENT_CONDITIONED_MODEL,
+  eventExposureScore,
+  type EventConditionedConfig,
+  type EventExposure,
+  type EventSeverity,
+} from './models/event-conditioned'
+export {
+  createLearnedVolatilityForecaster,
+  LEARNED_VOLATILITY_PREFIX,
+  learnedVolatilityModelId,
+  type LearnedVolatilityParameters,
+} from './models/learned'
 export {
   createCrossSectionalMomentumForecaster,
   createGarchForecaster,

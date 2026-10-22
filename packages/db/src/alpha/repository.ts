@@ -148,6 +148,28 @@ export const createAlphaRepository = (db: LedgerDb) => {
     }))
   }
 
+  /** Scored shadow decisions at one horizon, oldest first (feeds the shadow scoreboard). */
+  const shadowOutcomes = async (input: { horizon: string }) => {
+    const rows = await db.execute(sql`
+      select o.shadow_decision_id, o.evaluated_at, s.kind, s.origin,
+             o.outcome->>'verdict' as verdict,
+             (o.outcome->>'realisedDifferenceEur')::float8 as realised_difference_eur,
+             (o.outcome->>'exAnteMarginEur')::float8 as ex_ante_margin_eur
+      from shadow_decision_outcome o join shadow_decision s on s.id = o.shadow_decision_id
+      where o.horizon = ${input.horizon}
+      order by s.decided_at, s.id
+    `)
+    return [...rows].map(row => ({
+      shadowDecisionId: row.shadow_decision_id as string,
+      evaluatedAt: new Date(row.evaluated_at as string),
+      kind: row.kind as string,
+      origin: row.origin as string,
+      verdict: row.verdict as 'selection_confirmed' | 'shadow_better' | 'tie',
+      realisedDifferenceEur: Number(row.realised_difference_eur),
+      exAnteMarginEur: row.ex_ante_margin_eur === null ? null : Number(row.ex_ante_margin_eur),
+    }))
+  }
+
   const recordCounterfactualRun = async (input: typeof counterfactualRun.$inferInsert) => {
     await db
       .insert(counterfactualRun)
@@ -184,6 +206,73 @@ export const createAlphaRepository = (db: LedgerDb) => {
     `)
   }
 
+  /**
+   * Resolved forecasts of a model paired with the reference's on the same
+   * target (instrument, horizon, origin session): the rounds of its gate.
+   */
+  const resolvedMarketPairs = async (input: {
+    modelId: string
+    referenceModelId: string
+    horizon: string
+  }) => {
+    const rows = await db.execute(sql`
+      select m.issued_at, greatest(rm.resolved_at, rr.resolved_at) as resolved_at,
+             m.target->>'instrumentId' as instrument_id,
+             (rm.scores->>'crps')::float8 as crps_model, (rr.scores->>'crps')::float8 as crps_reference,
+             (r.distribution->>'stdev')::float8 as reference_stdev,
+             (m.distribution->>'probPositive')::float8 as probability_model,
+             (r.distribution->>'probPositive')::float8 as probability_reference,
+             (rr.outcome->>'value')::float8 > 0 as positive
+      from forecast m
+      join forecast_resolution rm on rm.forecast_id = m.id
+      join forecast r on r.family = 'market_returns' and r.model_id = ${input.referenceModelId}
+        and r.target->>'instrumentId' = m.target->>'instrumentId'
+        and r.target->>'horizon' = m.target->>'horizon'
+        and r.target->>'originSession' = m.target->>'originSession'
+      join forecast_resolution rr on rr.forecast_id = r.id
+      where m.family = 'market_returns' and m.model_id = ${input.modelId} and m.target->>'horizon' = ${input.horizon}
+      order by m.issued_at, instrument_id
+    `)
+    return [...rows].map(row => ({
+      issuedAt: new Date(row.issued_at as string).toISOString(),
+      resolvedAt: new Date(row.resolved_at as string).toISOString(),
+      instrumentId: row.instrument_id as string,
+      crpsModel: Number(row.crps_model),
+      crpsReference: Number(row.crps_reference),
+      referenceStdev: Number(row.reference_stdev),
+      probabilityModel: Number(row.probability_model),
+      probabilityReference: Number(row.probability_reference),
+      positive: Boolean(row.positive),
+    }))
+  }
+
+  /** Resolved forecasts of one model with the asset class of their instrument (the learning loop's input). */
+  const resolvedForecastsOfModel = async (input: { modelId: string }) => {
+    const rows = await db.execute(sql`
+      select f.target->>'instrumentId' as instrument_id, p.asset_class, f.target->>'horizon' as horizon,
+             f.issued_at, r.resolved_at, f.distribution, (r.outcome->>'value')::float8 as realised_return,
+             (r.scores->>'pit')::float8 as pit
+      from forecast f
+      join forecast_resolution r on r.forecast_id = f.id
+      join market_instrument_profile p on p.instrument_id = f.target->>'instrumentId'
+      where f.family = 'market_returns' and f.model_id = ${input.modelId} and f.status = 'issued'
+      order by f.issued_at, instrument_id
+    `)
+    return [...rows].map(row => {
+      const distribution = row.distribution as { levels: number[]; quantiles: number[] }
+      return {
+        instrumentId: row.instrument_id as string,
+        assetClass: row.asset_class as string,
+        horizon: row.horizon as string,
+        issuedAt: new Date(row.issued_at as string).toISOString(),
+        resolvedAt: new Date(row.resolved_at as string).toISOString(),
+        distribution: { levels: distribution.levels, quantiles: distribution.quantiles },
+        realisedReturn: Number(row.realised_return),
+        pit: Number(row.pit),
+      }
+    })
+  }
+
   const forecastsOfModel = async (input: { modelId: string; since: Date }) =>
     db
       .select()
@@ -204,9 +293,12 @@ export const createAlphaRepository = (db: LedgerDb) => {
     shadowDecisionsDue,
     recordShadowOutcome,
     shadowSummary,
+    shadowOutcomes,
     recordCounterfactualRun,
     latestCounterfactualRuns,
     latestMarketForecasts,
+    resolvedMarketPairs,
+    resolvedForecastsOfModel,
     forecastsOfModel,
   }
 }
