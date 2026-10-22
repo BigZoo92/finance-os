@@ -18,7 +18,9 @@
 - `/dashboard/data-quality`: local data-quality/readiness view; it does not trigger provider refresh.
 - `/dashboard/advisor/manual-refresh-and-run`: guarded, locked orchestration with operation status.
 - web `/healthz`, API `/health`, worker heartbeat, and internal service health checks.
-- `infra/docker/ops-alerts`: 5xx probes, service health, heartbeat freshness, and disk capacity.
+- `infra/docker/ops-alerts`: 5xx probes, service health, heartbeat freshness, disk capacity (including the WAL archive volume) and, when `ALERTS_BACKUP_STATUS_FILE` is mounted, backup and restore-verification freshness (`backup_stale`, independent of the database).
+- `/ops/production-health`: admin-only report of the AlphaFabric data plane (see [Production health](#production-health)); the worker evaluates the same checks hourly and routes critical ones to `#finance-system`.
+- `/dashboard/execution/paper/status`: admin-only state of the paper execution boundary (see [Paper execution boundary](#paper-execution-boundary)).
 
 Exact route prefixes are mounted by `apps/api/src/routes/dashboard/router.ts`; tests beside each route are the contract.
 
@@ -60,9 +62,13 @@ If only Advisor/knowledge/quant is unavailable, keep deterministic cockpit featu
 pnpm env:check:prod
 pnpm docker:check
 node --test infra/docker/ops-alerts/monitor.test.mjs
+pnpm check:secrets
+pnpm ci:gate --list
 pnpm smoke:api
 pnpm smoke:prod
 ```
+
+`pnpm ci:gate <id>` runs one named CI gate locally (`scripts/ci-gates.mjs`); the database gates need `TEST_DATABASE_URL`, `TEST_NEO4J_URL`, `TEST_NEO4J_PASSWORD` and, for the restore drill, `TEST_PG_CONTAINER`.
 
 Release and rollback procedures are in [Deployment](deployment.md); provider boundaries are in [Integrations](integrations.md).
 
@@ -71,16 +77,32 @@ Release and rollback procedures are in [Deployment](deployment.md); provider bou
 A backup is usable only after a restore has been verified; writing a dump proves nothing. `scripts/db-backup.ts` runs everything inside the PostgreSQL container (`docker exec`), so no password or client tools are needed on the host.
 
 ```text
-bun scripts/db-backup.ts backup --container=<postgres container> --database=finance_os --user=finance_os --out=<directory outside the repository>
-bun scripts/db-backup.ts verify --container=<postgres container> --user=finance_os --dump=<file>.dump
+bun scripts/db-backup.ts backup --container=<postgres container> --database=finance_os --user=finance_os --out=<directory outside the repository> --record
+bun scripts/db-backup.ts verify --container=<postgres container> --user=finance_os --dump=<file>.dump --record
+bun scripts/db-backup.ts drill --container=<postgres container> --user=finance_os --database-url=<URL of any database on that server> --out=<scratch directory>
+bun scripts/db-backup.ts basebackup --container=<postgres container> --user=finance_os --out=<directory outside the repository>
 ```
 
 - `backup` writes `<db>-<UTC timestamp>.dump` (pg_dump custom format), its `.sha256` and a `.manifest.json` with the exact row count of every table read before and after the dump, the applied migrations and the number of append-only triggers. Files are owner-only, never overwritten, and refused inside the repository.
-- `verify` restores into a scratch database on the same server, checks the checksum, the `pg_restore` exit code, every table's row count against the manifest range, the migrations, the append-only triggers and the decision journal's hash chain recomputed from the restored rows, drops the scratch database and writes a `.verify-<timestamp>.json` report. It prints `RESTORE VERIFIED` and exits 0 only when every check passes.
+- `verify` restores into a scratch database on the same server, checks the checksum, the `pg_restore` exit code, every table's row count against the manifest range, the migrations, the append-only triggers, the decision journal's hash chain and every ledger transaction's content hash (`ledger_hashes`) recomputed from the restored rows, drops the scratch database and writes a `.verify-<timestamp>.json` report. It prints `RESTORE VERIFIED` and exits 0 only when every check passes.
+- Both commands keep `backup-status.json` (latest backup, latest verification and its result) in the output directory for the ops-alerts monitor; with `--record` they also append the run to `ops_backup_run` in the source database (append-only, migration 0051), which production health reads (`backup_age`, `restore_verification_age`). A failed record is a warning: the backup itself stands.
+- `drill` is the automated restore drill, run by CI against its own PostgreSQL on every pull request: it creates a disposable database, applies the migrations, writes a ledger, a three-episode decision chain and a graph journal, backs it up, verifies the restore (all the checks above), proves that a copy of the dump with one flipped byte is rejected, and drops everything. It prints `RESTORE DRILL PASSED` or exits 1.
 - Verified locally on 2026-10-11 against the disposable test database: 133 tables, 44 migrations, 33 append-only triggers, 27 decision episodes recomputed with no problem; a copy with 4 corrupted bytes was rejected (checksum and `pg_restore` failures, exit 1) and its scratch database removed.
 - Production cadence (to schedule on the host): a daily `backup` followed by `verify` on the same host, then an offsite copy of the dump, checksum and manifest. Dumps contain personal financial data: encrypt before any offsite copy (the architecture study recommends `age` with an offline private key) and keep the private key off the server.
-- Not yet in place, and blocked without production access: running the procedure on the production database, the offsite target, continuous WAL archiving for point-in-time recovery (pgBackRest or WAL-G), and a restore drill on a separate host.
+- Not yet in place, and blocked without production access: running the procedure on the production database, the offsite target (including the WAL archive), and a restore drill on a separate host.
 - Before any destructive migration or data retirement: run `backup` then `verify`, and keep the verified dump until the change is confirmed.
+
+### Point-in-time recovery (WAL archive)
+
+`docker-compose.prod.yml` runs PostgreSQL with `archive_mode=on`: every completed WAL segment is copied to the separate `postgres_wal_archive` volume (`/var/lib/postgresql/wal-archive`, owned by `postgres` through the one-shot `postgres-wal-archive-init` service), at least every 5 minutes of activity (`archive_timeout=300`). Archiving that fails keeps the WAL in `pg_wal` (disk alert on `/mnt/postgres`) and is reported by production health (`wal_archiving`, from `pg_stat_archiver`).
+
+A point-in-time restore needs a physical base backup taken while archiving runs, and the archived WAL since then:
+
+1. Take base backups regularly (weekly, and before any risky change): `bun scripts/db-backup.ts basebackup --container=… --user=finance_os --out=…` writes `base-<timestamp>.tar.gz` (`pg_basebackup`, tar, gzip, with the WAL needed for consistency) and its checksum. Logical dumps cannot be replayed with WAL; keep both.
+2. Retention: keep the WAL from the oldest base backup you keep onwards (`pg_archivecleanup /var/lib/postgresql/wal-archive <oldest needed segment>` inside the container); copy base backups and the archive offsite, encrypted.
+3. To restore to an instant T: stop the stack's writers (API, worker, migrate) and PostgreSQL; move the current data volume aside (never delete it); extract the base backup into an empty data volume; copy the WAL archive next to it (read-only); add to `postgresql.auto.conf` `restore_command = 'cp /var/lib/postgresql/wal-archive/%f %p'`, `recovery_target_time = '<T, with time zone>'` and `recovery_target_action = 'pause'`; create an empty `recovery.signal` in the data directory; start PostgreSQL alone.
+4. Verify while paused: row counts, `select max(recorded_at) from decision_episode`, and the decision chain and ledger hashes (`bun scripts/db-backup.ts backup` then `verify` against that server checks both). Then `select pg_wal_replay_resume()` to open the database, remove the recovery settings, start the writers, and take a fresh base backup: the timeline changed.
+5. Record what was lost between T and the incident; never edit a restored decision episode or ledger row to make it match.
 
 ## Decision system
 
@@ -127,6 +149,23 @@ Migrations 0047-0049 add the market data plane, the world graph provenance and t
 - **Read the state.** `select verdict, count(*) from experiment_verdict v join (select registration_hash, max(evaluated_at) e from experiment_verdict group by 1) l on l.registration_hash = v.registration_hash and l.e = v.evaluated_at group by 1` gives the current standings; `select model_id, model_version, registered_at from experiment_registration order by registered_at` lists every pre-registered model, the learned ones included (`market.learned.*`). Until a gate says PROMOTE, the honest status is "evidence collection active, no edge demonstrated".
 - **Research, never promotion.** `bun scripts/research/walk-forward.ts` and `bun scripts/research/learning-loop.ts` run on the recorded history in research mode; every run is a `trial_registry` row or a `lab_hypothesis` labelled `research_backtest`. Their output motivates hypotheses and counts toward the trial number; it never changes a model's status.
 - **Incidents.** A learned challenger that should not exist: it is only a candidate in shadow; let its gate reject it rather than deleting anything (a registration is never edited). A market source down: forecasts abstain as stale after their freshness limit and the decision falls back to the core. A meta engine error: the cycle logs it and the core decides alone; `DECISION_META_ENGINE_ENABLED=false` turns it off without a redeploy.
+
+### Production health
+
+`@finance-os/db/ops` evaluates the data plane from PostgreSQL (and the graph projector when it runs): market data freshness (latest bar of each tradable instrument against its calendar: one session late warns, three are critical), market forecasts issued today and resolutions overdue by more than 3 days (critical from 50), M0 calibration drift (90-day coverage of the 90 % interval outside [80 %, 97 %] with at least 30 resolutions is critical), graph projector lag (warning from 1 statement, critical from 500 or when a rebuild is required), decision-cycle recency (none for 36 h is critical), its slowest duration and abstention rate (warnings), notification dead letters over 7 days and notifications pending for over 6 h (warnings), backup age (critical after 26 h) and restore-verification age (critical after 8 days or when the last one failed), and WAL archiving (critical when the last archiving attempt failed).
+
+- `GET /ops/production-health` gives the admin every check with its status, summary and metrics; visitors get a placeholder.
+- The worker runs the same rules every `PRODUCTION_HEALTH_ALERTS_INTERVAL_MS` (1 h) and enqueues one P0 `discord_system` message per critical check and UTC day (idempotency key `system:health:<check>:<day>`); the relay delivers it when `NOTIFICATION_RELAY_ENABLED` and the system webhook are set. Messages carry counts, durations and technical percentages only, and are checked against the privacy guard before they are written. Warnings stay in the report and the logs.
+- A critical check is a P1 until understood: stale market data means forecasts abstain; an overdue backlog or a calibration alarm means the evidence is not accruing honestly; an old backup or a failed verification means the next destructive step must wait.
+
+### Paper execution boundary
+
+The paper broker boundary (`packages/broker`, design record AF-08) is wired to PostgreSQL but stays disabled: no route proposes, approves or submits a paper order, and nothing anywhere can reach a live account (`live: does_not_exist`).
+
+- `GET /dashboard/execution/paper/status` (admin): resolved environment (`simulation` unless the full `IBKR_PAPER_*` configuration and `PAPER_TRADING_AUTHORIZATION_PUBLIC_KEY` are valid; only variable names are reported), kill switch, and the authorization governing the paper account (window, caps, validity).
+- `POST /dashboard/execution/paper/authorizations` (admin): stores an owner-signed authorization after verifying its Ed25519 signature with the configured public key; a window starting later may be stored ahead of time. Without a complete paper configuration it answers `409 paper_not_configured`; a bad signature or a reused nonce is refused and trips the kill switch.
+- `POST /dashboard/execution/paper/authorizations/:nonce/revoke` (admin): records a revocation event (always allowed, configuration or not). Rows are append-only; never delete one.
+- Executions, intents and approvals of the future paper path live in the same `exec_*` tables as the simulation (`environment = 'paper'`); `exec_paper_fill` keeps one row per broker execution id.
 
 ### Rollback
 

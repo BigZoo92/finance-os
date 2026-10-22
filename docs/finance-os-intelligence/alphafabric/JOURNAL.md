@@ -49,14 +49,15 @@
 | 13 | Shadow decisions scored at 3 m / 1 y against the selection (same simulator), sign-test scoreboard; episodes freeze regime, model versions and standings | done (`10d55ef`) |
 | 14 | Event-conditioned challenger (families `event` and `graph`) fed by point-in-time graph exposures | done (`be48ec7`) |
 | G | World seed (GLEIF/SEC/EIA/ISO/universe, 13 of 26 fund managers mapped, no index weights: licences), capture → raw episodes, model router with deterministic 8-K tier (gold set 40: precision 1.00, recall 41/42), research quarantine, mention resolution (migration 0050 `kg_mention`), promotion/retraction/cascade, projection `world-1` (public clock, look-through, event propagation, look-ahead canary on Neo4j), `KNOWLEDGE_PIPELINE_ENABLED` | done (worktree branch; model tiers tested with fakes only; 0050 collides with another lot's 0050 in `finance_os_af`, tests ran in `finance_os_af_kg`) |
-| H–I | Parallel agents: ops foundation (CI gates, leakage canary suite, paper journal, observability), product surfaces (Investments v2, Performance dashboard, monthly report) | stopped by the session limit, to resume |
+| H | Ops foundation (agent): named CI gates with a PostgreSQL 16 + Neo4j 5.26 integration job and a single `CI gate` check, secret scan; leakage canary suite (engine, PostgreSQL, Neo4j; two leaky mutants caught; it found and fixed a graph look-ahead: as-known-at reads exposed later revisions' closing instants); PostgreSQL paper journal and nonce store, admin authorization routes, `UNKNOWN → SUBMITTED`, still no submission route; production health checks to `#finance-system`; WAL archiving, restore drill in CI, ledger hash verification; migration 0051 | done (`b525b67`…`3d9d582`, merged `2200658`); the CI run itself, production WAL/PITR and backups not exercised (no access) |
+| I | Parallel agent: product surfaces (Investments v2, Performance dashboard, monthly report) | stopped by the session limit, to resume |
 
 ## Blocked external actions
 
 | Action | Reason | What exists instead |
 |---|---|---|
 | Production deployment, smoke tests on the deployed service | No access | Local validation |
-| Production backups, PITR, offsite copy | No access | `scripts/db-backup.ts` |
+| Production backups, PITR, offsite copy | No access | `scripts/db-backup.ts` (backup, verify with ledger hashes, drill, basebackup); WAL archiving configured in Compose; restore drill in CI |
 | Real provider history (IBKR, Binance, Trade Republic, banks) | Credentials only in production | Import tools tested with fakes |
 | Live LLM calls (extraction, LLM challenger, faithfulness) | No API key | Deterministic tiers; LLM tiers tested with fakes |
 | Discord delivery | No webhook | Relay tested with fakes |
