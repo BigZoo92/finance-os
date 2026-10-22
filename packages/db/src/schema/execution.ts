@@ -81,6 +81,9 @@ export const execIntentEvent = pgTable(
     fromState: text('from_state').$type<IntentState | null>(),
     toState: text('to_state').notNull().$type<IntentState>(),
     detail: jsonb('detail').$type<Record<string, unknown>>().notNull(),
+    // The executor's clock when the transition happened (paper journal); null for
+    // simulation rows, whose instant is `recorded_at`.
+    occurredAt: timestamp('occurred_at', { withTimezone: true }),
     recordedAt: recordedAt(),
   },
   table => [index('exec_intent_event_intent_idx').on(table.intentId)]
@@ -163,6 +166,30 @@ export const execPaperAuthorizationEvent = pgTable(
     recordedAt: recordedAt(),
   },
   table => [index('exec_paper_authorization_event_nonce_idx').on(table.nonce)]
+)
+
+/**
+ * Executions reported by the paper broker, one row per broker execution id
+ * (an order can fill in several parts). Append-only; a duplicated callback or
+ * reconciliation pass inserts nothing.
+ */
+export const execPaperFill = pgTable(
+  'exec_paper_fill',
+  {
+    id: integer('id').primaryKey().generatedAlwaysAsIdentity(),
+    intentId: text('intent_id')
+      .notNull()
+      .references(() => execIntent.id),
+    executionId: text('execution_id').notNull(),
+    quantity: numeric('quantity', { precision: 30, scale: 12 }).notNull(),
+    price: numeric('price', { precision: 24, scale: 10 }).notNull(),
+    executedAt: timestamp('executed_at', { withTimezone: true }),
+    recordedAt: recordedAt(),
+  },
+  table => [
+    uniqueIndex('exec_paper_fill_execution_unique').on(table.executionId),
+    index('exec_paper_fill_intent_idx').on(table.intentId),
+  ]
 )
 
 /** One authorization consumed once per intent hash. */

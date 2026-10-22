@@ -49,14 +49,23 @@ const holdsAt = (r: string) =>
 const simplePath = (path: string) =>
   `all(n IN nodes(${path}) WHERE single(m IN nodes(${path}) WHERE m = n))`
 
-const EDGE_FIELDS = `
+/**
+ * Edge columns as known at the instant held by the Cypher parameter `horizon` (null: now). A
+ * replacement recorded or published after that instant did not exist yet, so its closing
+ * instants are not returned (`asKnownAt` in `model.ts`).
+ */
+const edgeFields = (horizon: 'knownAt' | 'to') => `
   r.assertionId AS assertionId, r.assertionKey AS assertionKey, r.version AS version,
   type(r) AS predicate, s.type AS subjectType, s.id AS subjectId,
   o.type AS objectType, o.id AS objectId, r.status AS status, r.partition AS partition,
   r.episodeId AS episodeId, r.method AS method, r.confidence AS confidence,
   toString(r.validFrom) AS validFrom, toString(r.validTo) AS validTo,
-  toString(r.recordedFrom) AS recordedFrom, toString(r.recordedTo) AS recordedTo,
-  toString(r.availableFrom) AS availableFrom, toString(r.availableTo) AS availableTo,
+  toString(r.recordedFrom) AS recordedFrom,
+  CASE WHEN $${horizon} IS NOT NULL AND r.recordedTo > datetime($${horizon}) THEN null
+       ELSE toString(r.recordedTo) END AS recordedTo,
+  toString(r.availableFrom) AS availableFrom,
+  CASE WHEN $${horizon} IS NOT NULL AND r.availableTo > datetime($${horizon}) THEN null
+       ELSE toString(r.availableTo) END AS availableTo,
   r.measure AS measure, r.propertiesJson AS propertiesJson`
 
 type EdgeRow = {
@@ -135,7 +144,7 @@ export const createGraphQueries = (neo4j: Neo4jHttpClient) => {
       {
         statement: `MATCH (s:FoEntity)-[r]->(o:FoEntity)
           WHERE r.partition = 'household' AND ${holdsAt('r')}
-          RETURN ${EDGE_FIELDS}
+          RETURN ${edgeFields('knownAt')}
           ORDER BY r.assertionId`,
         parameters: at(input.knownAt),
       },
@@ -186,7 +195,7 @@ export const createGraphQueries = (neo4j: Neo4jHttpClient) => {
       (await neo4j.query(
         `MATCH (s:FoEntity)-[r]->(o:FoEntity)
          WHERE r.recordedFrom > datetime($from) AND r.recordedFrom <= datetime($to)
-         RETURN ${EDGE_FIELDS}
+         RETURN ${edgeFields('to')}
          ORDER BY r.recordedFrom, r.assertionId
          LIMIT $limit`,
         { from: input.from.toISOString(), to: input.to.toISOString(), limit: input.limit }
@@ -212,7 +221,7 @@ export const createGraphQueries = (neo4j: Neo4jHttpClient) => {
           ORDER BY r.recordedFrom DESC, r.assertionId DESC
           LIMIT $limit
           WITH r, startNode(r) AS s, endNode(r) AS o
-          RETURN ${EDGE_FIELDS}
+          RETURN ${edgeFields('knownAt')}
           ORDER BY r.recordedFrom, r.assertionId`,
         parameters: {
           key: input.key,

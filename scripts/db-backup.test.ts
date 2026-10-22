@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'bun:test'
-import { type BackupManifest, compareCounts, parseCounts } from './db-backup'
+import { mkdtemp, readFile, stat } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { type BackupManifest, compareCounts, parseCounts, updateBackupStatus } from './db-backup'
 
 const manifest = (
   before: Record<string, number>,
@@ -49,5 +52,31 @@ describe('db backup verification', () => {
       ['rows:public.b', false],
       ['rows:public.c', false],
     ])
+  })
+
+  it('keeps the latest backup and verification in an owner-only status file', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'finance-os-status-'))
+    await updateBackupStatus(directory, {
+      latestBackup: {
+        completedAt: '2026-10-21T02:00:00.000Z',
+        dumpFile: 'a.dump',
+        database: 'finance_os',
+      },
+    })
+    const status = await updateBackupStatus(directory, {
+      latestVerify: { completedAt: '2026-10-21T03:00:00.000Z', dumpFile: 'a.dump', passed: true },
+    })
+    expect(status).toEqual({
+      format: 'finance-os-backup-status/1',
+      latestBackup: {
+        completedAt: '2026-10-21T02:00:00.000Z',
+        dumpFile: 'a.dump',
+        database: 'finance_os',
+      },
+      latestVerify: { completedAt: '2026-10-21T03:00:00.000Z', dumpFile: 'a.dump', passed: true },
+    })
+    const path = join(directory, 'backup-status.json')
+    expect(JSON.parse(await readFile(path, 'utf8'))).toEqual(status)
+    expect((await stat(path)).mode & 0o777).toBe(0o600)
   })
 })

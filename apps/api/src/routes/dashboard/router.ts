@@ -1,6 +1,7 @@
 import { createAnthropicMessagesClient } from '@finance-os/ai/providers'
 import { createAlphaRepository } from '@finance-os/db/alpha'
 import { createDecisionRepository } from '@finance-os/db/decision'
+import { createPaperExecutionRepository } from '@finance-os/db/execution'
 import {
   createGraphProjector,
   createGraphQueries,
@@ -8,6 +9,7 @@ import {
 } from '@finance-os/db/graph-projection'
 import { createLedgerRepository } from '@finance-os/db/ledger'
 import { createMarketDataRepository } from '@finance-os/db/market-data'
+import { createProductionHealthRepository } from '@finance-os/db/ops'
 import {
   createExecutionRepository,
   createGraphJournalRepository,
@@ -16,8 +18,10 @@ import {
 import { Elysia } from 'elysia'
 import { createOpsEnvDiagnosticsRoute } from '../ops/env-diagnostics'
 import { createOpsKnowledgeEnrichmentStatusRoute } from '../ops/knowledge-enrichment-status'
+import { createOpsProductionHealthRoute } from '../ops/production-health'
 import { createOpsRefreshRoute } from '../ops/refresh'
 import { createOpsSchedulerRoute } from '../ops/scheduler'
+import { createPaperBoundaryUseCases } from './domain/execution'
 import type { FailsoftSource } from './domain/failsoft-policy'
 import { toDecisionGoals } from './domain/intelligence/build-decision-input'
 import { createIntelligenceUseCases } from './domain/intelligence/create-intelligence-use-cases'
@@ -47,6 +51,7 @@ import { createInvestmentStrategyRoute } from './routes/investment-strategy'
 import { createManualAssetsRoute } from './routes/manual-assets'
 import { createMarketsRoute } from './routes/markets'
 import { createNewsRoute } from './routes/news'
+import { createPaperExecutionRoute } from './routes/paper-execution'
 import { createProvidersDiagnosticsRoute } from './routes/providers-diagnostics'
 import { createSignalSourcesRoute } from './routes/signal-sources'
 import { createSimulationRoute } from './routes/simulation'
@@ -193,6 +198,7 @@ export const createDashboardRoutes = ({
   decisionNarrativeEnabled,
   graphProjection,
   legacyAdvisorRecommendationsEnabled,
+  brokerEnv,
   decisionMetaEngineEnabled = true,
 }: {
   db: ApiDb
@@ -327,6 +333,8 @@ export const createDashboardRoutes = ({
   decisionMetaEngineEnabled?: boolean
   /** Serving graph (Neo4j HTTP API); the explorer answers only when enabled and authenticated. */
   graphProjection: { enabled: boolean; httpUrl: string; username?: string; password?: string }
+  /** `BROKER_ENVIRONMENT`, `IBKR_PAPER_*`, `PAPER_TRADING_AUTHORIZATION_PUBLIC_KEY` (server only). */
+  brokerEnv: Readonly<Record<string, string | undefined>>
 }) => {
   const knowledgeConfig = {
     enabled: knowledgeServiceEnabled,
@@ -441,8 +449,19 @@ export const createDashboardRoutes = ({
   const decision = createDecisionRepository(db)
   const research = createResearchRepository(db)
   const regulatoryStatus = createRegulatoryStatusEvaluator({ decision, ledger })
+  const execution = createExecutionRepository(db)
+  // Paper execution stays disabled: status and the signed authorization only (no submission route).
+  const paperBoundary = createPaperBoundaryUseCases({
+    env: brokerEnv,
+    paper: createPaperExecutionRepository(db),
+    killSwitch: {
+      state: async () => (await execution.killSwitchState())?.state ?? null,
+      trip: reason => execution.recordKillSwitch({ state: 'TRIPPED', reason, actor: 'system' }),
+    },
+    now: () => new Date(),
+  })
   const graphJournal = createGraphJournalRepository(db)
-  const graphExplorer =
+  const graphServing =
     graphProjection.enabled && graphProjection.username && graphProjection.password
       ? (() => {
           const neo4j = createNeo4jHttpClient({
@@ -457,17 +476,23 @@ export const createDashboardRoutes = ({
             now: () => new Date(),
             newId: () => crypto.randomUUID(),
           })
-          return createGraphExplorer({
-            mode: 'admin',
-            engine: 'neo4j',
-            reader: createGraphQueries(neo4j),
-            sources: ids => graphJournal.episodesByIds(ids),
-            projectionStatus: () => projector.status(),
-            latestSnapshot: () => graphJournal.latestReadySnapshot(),
-            now: () => new Date(),
-          })
+          return { neo4j, projector }
         })()
       : null
+  const graphExplorer = graphServing
+    ? (() => {
+        const { neo4j, projector } = graphServing
+        return createGraphExplorer({
+          mode: 'admin',
+          engine: 'neo4j',
+          reader: createGraphQueries(neo4j),
+          sources: ids => graphJournal.episodesByIds(ids),
+          projectionStatus: () => projector.status(),
+          latestSnapshot: () => graphJournal.latestReadySnapshot(),
+          now: () => new Date(),
+        })
+      })()
+    : null
   const alpha = createAlphaRepository(db)
   const intelligenceUseCases = createIntelligenceUseCases({
     ledger,
@@ -536,7 +561,7 @@ export const createDashboardRoutes = ({
         .use(
           createSimulationRoute({
             useCases: createSimulationUseCases({
-              execution: createExecutionRepository(db),
+              execution,
               decision,
               ledger,
               evaluateRegulatoryStatus: regulatoryStatus,
@@ -545,6 +570,7 @@ export const createDashboardRoutes = ({
             }),
           })
         )
+        .use(createPaperExecutionRoute({ useCases: paperBoundary }))
         .use(createSummaryRoute())
         .use(createNewsRoute())
         .use(
@@ -727,4 +753,10 @@ export const createDashboardRoutes = ({
       })
     )
     .use(createOpsEnvDiagnosticsRoute())
+    .use(
+      createOpsProductionHealthRoute({
+        health: createProductionHealthRepository(db),
+        projectorStatus: graphServing ? () => graphServing.projector.status() : null,
+      })
+    )
 }

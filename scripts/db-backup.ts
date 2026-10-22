@@ -20,13 +20,43 @@
  * database afterwards and writes a `.verify.json` report. A backup counts as
  * usable only once `verify` has passed: creating the dump proves nothing.
  *
+ * `verify` also recomputes the content hash of every restored ledger
+ * transaction (`ledger_hashes`). Both commands keep `backup-status.json` in
+ * the output directory (latest backup, latest verification) for the
+ * ops-alerts monitor, and with `--record` append the run to `ops_backup_run`
+ * in the source database, which production health alerts on.
+ *
+ *   bun scripts/db-backup.ts drill --container=<pg container> --user=finance_os \
+ *     --database-url=postgres://…/<any database> --out=/tmp/finance-os-drill
+ *
+ * `drill` is the automated restore drill (CI runs it against its PostgreSQL):
+ * it creates a disposable database, applies the migrations, writes a ledger,
+ * a hash-chained decision journal and a graph journal, backs it up, verifies
+ * the restore (counts, triggers, decision chain, ledger hashes), proves the
+ * verification rejects a corrupted copy of the dump, and drops everything.
+ *
+ *   bun scripts/db-backup.ts basebackup --container=<pg container> --user=finance_os \
+ *     --out=/secure/backups
+ *
+ * `basebackup` writes a physical base backup (`pg_basebackup`, tar, gzip,
+ * with the WAL needed for consistency): with the WAL archive it is the
+ * starting point of a point-in-time restore (docs/operations.md).
+ *
  * Dumps contain personal financial data: the output directory must be outside
  * the repository; files are owner-only and never overwritten.
  */
 import { createHash } from 'node:crypto'
-import { readFile, stat } from 'node:fs/promises'
+import { copyFile, readFile, rename, stat, writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
-import { verifyEpisodeRows } from '../packages/db/src/decision/repository'
+import { createDbClient } from '../packages/db/src/client'
+import { createDecisionRepository, verifyEpisodeRows } from '../packages/db/src/decision/repository'
+import {
+  createLedgerRepository,
+  transactionContentHash,
+  type LedgerTransactionInput,
+} from '../packages/db/src/ledger/repository'
+import { runMigrations } from '../packages/db/src/migrate'
+import { createGraphJournalRepository } from '../packages/db/src/research/repository'
 import {
   CliError,
   fileTimestamp,
@@ -118,6 +148,67 @@ const psql = async (container: string, user: string, database: string, sql: stri
   return result.stdout.trim()
 }
 
+/** SQL string literal (single quotes doubled); values here are generated, never user text. */
+const literal = (value: string) => `'${value.replaceAll("'", "''")}'`
+
+export type BackupStatus = {
+  format: 'finance-os-backup-status/1'
+  latestBackup?: { completedAt: string; dumpFile: string; database: string }
+  latestVerify?: { completedAt: string; dumpFile: string; passed: boolean }
+}
+
+/** `backup-status.json` next to the dumps: the latest backup and verification (read by ops-alerts). */
+export const updateBackupStatus = async (
+  directory: string,
+  patch: Omit<BackupStatus, 'format'>
+): Promise<BackupStatus> => {
+  const path = join(directory, 'backup-status.json')
+  let current: BackupStatus = { format: 'finance-os-backup-status/1' }
+  try {
+    current = { ...current, ...(JSON.parse(await readFile(path, 'utf8')) as BackupStatus) }
+  } catch {
+    // First run, or an unreadable file: rewritten below.
+  }
+  const next: BackupStatus = { ...current, ...patch, format: 'finance-os-backup-status/1' }
+  const temporary = `${path}.${process.pid}.tmp`
+  await writeFile(temporary, `${JSON.stringify(next, null, 2)}\n`, { mode: 0o600 })
+  await rename(temporary, path)
+  return next
+}
+
+/**
+ * Appends the run to `ops_backup_run` in the source database. Fail soft: the
+ * backup or verification already happened; only the record is missing, which
+ * production health then reports as an old backup.
+ */
+const recordRun = async (
+  container: string,
+  user: string,
+  database: string,
+  run: {
+    kind: 'backup' | 'verify'
+    passed: boolean
+    dumpFile: string
+    completedAt: Date
+    detail: Record<string, unknown>
+  }
+) => {
+  try {
+    await psql(
+      container,
+      user,
+      database,
+      `insert into ops_backup_run (kind, passed, dump_file, detail, completed_at) values (${literal(run.kind)}, ${run.passed}, ${literal(run.dumpFile)}, ${literal(JSON.stringify(run.detail))}::jsonb, ${literal(run.completedAt.toISOString())}::timestamptz)`
+    )
+    return true
+  } catch (error) {
+    console.error(
+      `warning: the ${run.kind} run could not be recorded in ${database}: ${error instanceof Error ? error.message.slice(0, 200) : 'unknown error'}`
+    )
+    return false
+  }
+}
+
 const COUNTS_SQL = `
 select table_schema || '.' || table_name || '|' ||
   (xpath('/row/c/text()', query_to_xml(format('select count(*) as c from %I.%I', table_schema, table_name), false, true, '')))[1]::text
@@ -180,6 +271,8 @@ export const backup = async (input: {
   user: string
   out: string
   now?: Date
+  /** Append the run to `ops_backup_run` in the backed-up database. */
+  record?: boolean
 }) => {
   const directory = await prepareOutputDirectory(input.out)
   const stamp = fileTimestamp(input.now ?? new Date())
@@ -226,6 +319,22 @@ export const backup = async (input: {
     decisionChainHead: after.chainHead,
   }
   await writePrivateFile(directory, `${dumpName}.sha256`, `${sha256}  ${dumpName}\n`)
+  await updateBackupStatus(directory, {
+    latestBackup: { completedAt: manifest.createdAt, dumpFile: dumpName, database: input.database },
+  })
+  if (input.record) {
+    await recordRun(input.container, input.user, input.database, {
+      kind: 'backup',
+      passed: true,
+      dumpFile: dumpName,
+      completedAt: new Date(manifest.createdAt),
+      detail: {
+        sizeBytes,
+        sha256Prefix: sha256.slice(0, 12),
+        tables: Object.keys(after.counts).length,
+      },
+    })
+  }
   await writePrivateFile(
     directory,
     `${dumpName}.manifest.json`,
@@ -353,12 +462,71 @@ const verifyRestoredChain = async (container: string, user: string, database: st
   return verifyEpisodeRows(episodeRows, recommendationRows)
 }
 
+type JsonTransaction = {
+  content_hash: string
+  account_id: string
+  instrument_id: string | null
+  kind: LedgerTransactionInput['kind']
+  quantity: string | null
+  unit_price: string | null
+  gross_amount: string | null
+  fees: string | null
+  taxes: string | null
+  currency: string
+  counter_instrument_id: string | null
+  counter_quantity: string | null
+  occurred_at: string
+  settled_at: string | null
+  label: string | null
+  category: string | null
+  is_void: boolean
+}
+
+/** Recomputes the content hash of every restored ledger transaction (the ledger's own integrity). */
+export const verifyLedgerHashes = async (container: string, user: string, database: string) => {
+  const rows = JSON.parse(
+    await psql(
+      container,
+      user,
+      database,
+      `select coalesce(json_agg(json_build_object('content_hash', t.content_hash, 'account_id', t.account_id, 'instrument_id', t.instrument_id, 'kind', t.kind, 'quantity', t.quantity::text, 'unit_price', t.unit_price::text, 'gross_amount', t.gross_amount::text, 'fees', t.fees::text, 'taxes', t.taxes::text, 'currency', t.currency, 'counter_instrument_id', t.counter_instrument_id, 'counter_quantity', t.counter_quantity::text, 'occurred_at', t.occurred_at, 'settled_at', t.settled_at, 'label', t.label, 'category', t.category, 'is_void', t.is_void)), '[]') from ledger_transaction t`
+    )
+  ) as JsonTransaction[]
+  const mismatches = rows.filter(
+    row =>
+      transactionContentHash({
+        sourceKey: '',
+        source: 'manual',
+        availableAt: new Date(0),
+        accountId: row.account_id,
+        instrumentId: row.instrument_id,
+        kind: row.kind,
+        quantity: row.quantity,
+        unitPrice: row.unit_price,
+        grossAmount: row.gross_amount,
+        fees: row.fees,
+        taxes: row.taxes,
+        currency: row.currency,
+        counterInstrumentId: row.counter_instrument_id,
+        counterQuantity: row.counter_quantity,
+        occurredAt: new Date(row.occurred_at),
+        settledAt: row.settled_at ? new Date(row.settled_at) : null,
+        label: row.label,
+        category: row.category,
+        isVoid: row.is_void,
+      }) !== row.content_hash
+  ).length
+  return { checked: rows.length, mismatches }
+}
+
 export const verify = async (input: {
   container: string
   user: string
   dump: string
   keep?: boolean
   now?: Date
+  /** Append the result to `ops_backup_run` in the database the dump came from. */
+  record?: boolean
 }) => {
   const manifestPath = `${input.dump}.manifest.json`
   const manifest = JSON.parse(await readFile(manifestPath, 'utf8')) as BackupManifest
@@ -422,6 +590,12 @@ export const verify = async (input: {
         passed: chain.problems.length === 0,
         detail: `${chain.checked} episodes recomputed, ${chain.problems.length} problems`,
       })
+      const ledger = await verifyLedgerHashes(input.container, input.user, scratch)
+      checks.push({
+        check: 'ledger_hashes',
+        passed: ledger.mismatches === 0,
+        detail: `${ledger.checked} transactions recomputed, ${ledger.mismatches} mismatches`,
+      })
     }
   } finally {
     if (!input.keep) {
@@ -445,17 +619,218 @@ export const verify = async (input: {
     `${basename(input.dump)}.verify-${fileTimestamp(input.now ?? new Date())}.json`,
     `${JSON.stringify(report, null, 2)}\n`
   )
+  await updateBackupStatus(dirname(input.dump), {
+    latestVerify: {
+      completedAt: report.verifiedAt,
+      dumpFile: report.dumpFile,
+      passed: report.passed,
+    },
+  })
+  if (input.record) {
+    await recordRun(input.container, input.user, manifest.database, {
+      kind: 'verify',
+      passed: report.passed,
+      dumpFile: report.dumpFile,
+      completedAt: new Date(report.verifiedAt),
+      detail: { failed: report.checks.filter(check => !check.passed).map(check => check.check) },
+    })
+  }
   return report
 }
 
+/** Deterministic drill content: a ledger, a hash-chained decision journal, a graph journal. */
+const seedDrill = async (databaseUrl: string, now: Date) => {
+  const client = createDbClient(databaseUrl)
+  try {
+    const ledger = createLedgerRepository(client.db)
+    await ledger.upsertAccount({
+      id: 'drill-current',
+      wrapper: 'CURRENT',
+      displayName: 'Drill account',
+      currency: 'EUR',
+      source: 'manual',
+    })
+    await ledger.recordTransactions(
+      Array.from({ length: 12 }, (_, index) => ({
+        sourceKey: `drill:${index}`,
+        accountId: 'drill-current',
+        kind: 'BANK_EXPENSE' as const,
+        grossAmount: `-${100 + index}.25`,
+        currency: 'EUR',
+        occurredAt: new Date(now.getTime() - (index + 1) * 86_400_000),
+        source: 'manual' as const,
+        availableAt: new Date(now.getTime() - index * 86_400_000),
+        label: `drill ${index}`,
+      }))
+    )
+    const decision = createDecisionRepository(client.db)
+    for (let index = 0; index < 3; index += 1) {
+      await decision.appendEpisode({
+        id: `drill-episode-${index}`,
+        kind: 'cycle',
+        trigger: { drill: true },
+        decidedAt: new Date(now.getTime() - (3 - index) * 3_600_000),
+        knowledgeWatermark: new Date(now.getTime() - (3 - index) * 3_600_000),
+        engineVersion: 'drill',
+        rules: [],
+        inputs: { index },
+        candidates: [],
+        decision: { headline: `drill ${index}` },
+        riskGate: {},
+        dataQuality: {},
+        recommendations: [
+          {
+            id: `drill-episode-${index}:r1`,
+            book: 'core',
+            action: 'HOLD',
+            amountEur: '800.50',
+            priority: 1,
+            payload: { index },
+          },
+        ],
+      })
+    }
+    const graph = createGraphJournalRepository(client.db)
+    await graph.recordEpisode({
+      id: 'drill-graph-episode',
+      sourceKind: 'ledger',
+      sourceRef: 'drill',
+      title: 'Drill',
+      availableAt: now,
+      firstSeenAt: now,
+      independenceGroup: 'ledger',
+      partition: 'household',
+    })
+    await graph.assert({
+      subjectType: 'Account',
+      subjectId: 'drill-current',
+      predicate: 'IS_WRAPPER',
+      objectType: 'Wrapper',
+      objectId: 'CURRENT',
+      status: 'AUTHORITATIVE_FACT',
+      partition: 'household',
+      episodeId: 'drill-graph-episode',
+      method: 'ledger',
+    })
+  } finally {
+    await client.close()
+  }
+}
+
+/**
+ * The automated restore drill: disposable database → migrations → content →
+ * backup → verified restore → a corrupted copy must be rejected → cleanup.
+ */
+export const drill = async (input: {
+  container: string
+  user: string
+  /** Any database URL of the same server (credentials and host are reused). */
+  databaseUrl: string
+  out: string
+  now?: Date
+}) => {
+  const now = input.now ?? new Date()
+  const source = `drill_source_${fileTimestamp(now).toLowerCase().replaceAll('-', '_')}`
+  await psql(input.container, input.user, 'postgres', `create database "${source}"`)
+  try {
+    const url = new URL(input.databaseUrl)
+    url.pathname = `/${source}`
+    await runMigrations({ databaseUrl: url.toString() })
+    await seedDrill(url.toString(), now)
+    const { dumpPath, manifest } = await backup({
+      container: input.container,
+      user: input.user,
+      database: source,
+      out: input.out,
+      now,
+    })
+    const report = await verify({
+      container: input.container,
+      user: input.user,
+      dump: dumpPath,
+      now,
+    })
+    // The verification must bite: one flipped byte in a copy of the dump is rejected.
+    const tampered = `${dumpPath}.tampered.dump`
+    const bytes = new Uint8Array(await readFile(dumpPath))
+    const middle = Math.floor(bytes.length / 2)
+    bytes[middle] = (bytes[middle] ?? 0) ^ 0xff
+    await writeFile(tampered, bytes, { flag: 'wx', mode: 0o600 })
+    await copyFile(`${dumpPath}.manifest.json`, `${tampered}.manifest.json`)
+    const tamperedReport = await verify({
+      container: input.container,
+      user: input.user,
+      dump: tampered,
+      now: new Date(now.getTime() + 1_000),
+    })
+    const rejected = !tamperedReport.passed
+    return {
+      passed: report.passed && rejected && manifest.decisionEpisodes === 3,
+      manifest,
+      report,
+      tamperedRejected: rejected,
+    }
+  } finally {
+    await psql(
+      input.container,
+      input.user,
+      'postgres',
+      `drop database if exists "${source}" with (force)`
+    )
+  }
+}
+
+/** Physical base backup for point-in-time recovery (tar, gzip, with the WAL it needs). */
+export const basebackup = async (input: {
+  container: string
+  user: string
+  out: string
+  now?: Date
+}) => {
+  const directory = await prepareOutputDirectory(input.out)
+  const name = `base-${fileTimestamp(input.now ?? new Date())}.tar.gz`
+  const path = join(directory, name)
+  await writePrivateFile(directory, name, '')
+  const result = await run(
+    [
+      'docker',
+      'exec',
+      input.container,
+      'pg_basebackup',
+      '-U',
+      input.user,
+      '-D',
+      '-',
+      '-F',
+      't',
+      '-X',
+      'fetch',
+      '-z',
+      '--checkpoint=fast',
+    ],
+    { stdoutFile: path }
+  )
+  if (result.exitCode !== 0) {
+    throw new CliError(
+      `pg_basebackup failed (${result.exitCode}): ${result.stderr.trim().slice(0, 300)}`,
+      1
+    )
+  }
+  const sha256 = await sha256File(path)
+  await writePrivateFile(directory, `${name}.sha256`, `${sha256}  ${name}\n`)
+  return { path, sizeBytes: (await stat(path)).size, sha256 }
+}
+
 const HELP = `Usage:
-  bun scripts/db-backup.ts backup --container=NAME --database=DB --user=USER --out=DIR
-  bun scripts/db-backup.ts verify --container=NAME --user=USER --dump=FILE [--keep]`
+  bun scripts/db-backup.ts backup --container=NAME --database=DB --user=USER --out=DIR [--record]
+  bun scripts/db-backup.ts verify --container=NAME --user=USER --dump=FILE [--keep] [--record]
+  bun scripts/db-backup.ts drill --container=NAME --user=USER --database-url=URL --out=DIR
+  bun scripts/db-backup.ts basebackup --container=NAME --user=USER --out=DIR`
 
 const main = async () => {
   const args = parseCliArgs(process.argv.slice(2), {
-    valueOptions: ['container', 'database', 'user', 'out', 'dump'],
-    flagOptions: ['keep'],
+    valueOptions: ['container', 'database', 'user', 'out', 'dump', 'database-url'],
+    flagOptions: ['keep', 'record'],
   })
   const [command] = args.positionals
   if (args.flags.has('help') || !command) {
@@ -470,6 +845,7 @@ const main = async () => {
       user,
       database: required(singleValue(args, 'database'), 'database', IDENTIFIER),
       out: singleValue(args, 'out') ?? '',
+      record: args.flags.has('record'),
     })
     console.log(
       `backup written: ${result.dumpPath} (${result.manifest.sizeBytes} bytes, sha256 ${result.manifest.sha256.slice(0, 12)}…). Not usable until verify passes.`
@@ -479,7 +855,13 @@ const main = async () => {
   if (command === 'verify') {
     const dump = singleValue(args, 'dump')
     if (!dump) throw new CliError('--dump is required.')
-    const report = await verify({ container, user, dump, keep: args.flags.has('keep') })
+    const report = await verify({
+      container,
+      user,
+      dump,
+      keep: args.flags.has('keep'),
+      record: args.flags.has('record'),
+    })
     for (const check of report.checks.filter(
       item => !item.passed || !item.check.startsWith('rows:')
     )) {
@@ -493,6 +875,35 @@ const main = async () => {
     )
     console.log(report.passed ? 'RESTORE VERIFIED' : 'RESTORE NOT VERIFIED')
     return report.passed ? 0 : 1
+  }
+  if (command === 'drill') {
+    const databaseUrl = singleValue(args, 'database-url')
+    if (!databaseUrl) throw new CliError('--database-url is required.')
+    const result = await drill({
+      container,
+      user,
+      databaseUrl,
+      out: singleValue(args, 'out') ?? '',
+    })
+    for (const check of result.report.checks.filter(item => !item.check.startsWith('rows:'))) {
+      console.log(`${check.passed ? 'ok  ' : 'FAIL'} ${check.check}: ${check.detail}`)
+    }
+    const rows = result.report.checks.filter(item => item.check.startsWith('rows:'))
+    console.log(
+      `${rows.length > 0 && rows.every(item => item.passed) ? 'ok  ' : 'FAIL'} row counts: ${rows.length} tables`
+    )
+    console.log(
+      `${result.tamperedRejected ? 'ok  ' : 'FAIL'} corrupted dump rejected by verification`
+    )
+    console.log(result.passed ? 'RESTORE DRILL PASSED' : 'RESTORE DRILL FAILED')
+    return result.passed ? 0 : 1
+  }
+  if (command === 'basebackup') {
+    const result = await basebackup({ container, user, out: singleValue(args, 'out') ?? '' })
+    console.log(
+      `base backup written: ${result.path} (${result.sizeBytes} bytes, sha256 ${result.sha256.slice(0, 12)}…)`
+    )
+    return 0
   }
   throw new CliError(`Unknown command ${command}. Run with --help.`)
 }

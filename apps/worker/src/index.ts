@@ -5,6 +5,7 @@ import { createDbClient, schema } from '@finance-os/db'
 import { createDecisionRepository } from '@finance-os/db/decision'
 import { createGraphProjector, createNeo4jHttpClient } from '@finance-os/db/graph-projection'
 import { createLedgerRepository } from '@finance-os/db/ledger'
+import { createProductionHealthRepository } from '@finance-os/db/ops'
 import { createGraphJournalRepository } from '@finance-os/db/research'
 import {
   EXTERNAL_INVESTMENTS_JOB_QUEUE_KEY,
@@ -58,6 +59,10 @@ import {
 import { startDashboardNewsScheduler, triggerDashboardNewsIngest } from './news-ingest-scheduler'
 import { logWorkerEvent } from './observability/logger'
 import { toSafeErrorMessage } from './observability/safe-error-message'
+import {
+  runProductionHealthAlerts,
+  startProductionHealthAlerts,
+} from './ops/production-health-alerts'
 import { startPostMortemScheduler, triggerAdvisorPostMortemRun } from './post-mortem-scheduler'
 import {
   collectNormalizedIbans,
@@ -150,6 +155,7 @@ let attentionSchedulerTimer: ReturnType<typeof setInterval> | null = null
 let decisionCycleTimer: ReturnType<typeof setInterval> | null = null
 let notificationRelayTimer: ReturnType<typeof setInterval> | null = null
 let graphProjectionTimer: ReturnType<typeof setInterval> | null = null
+let productionHealthTimer: ReturnType<typeof setInterval> | null = null
 let statusServer: Server | null = null
 let keepRunning = true
 
@@ -1634,6 +1640,34 @@ const startAttentionScheduler = () => {
     log: logWorkerEvent,
   })
 
+  const graphProjectionConfigured =
+    env.GRAPH_PROJECTION_ENABLED && Boolean(env.NEO4J_USERNAME && env.NEO4J_PASSWORD)
+  productionHealthTimer = startProductionHealthAlerts({
+    enabled: env.PRODUCTION_HEALTH_ALERTS_ENABLED,
+    intervalMs: env.PRODUCTION_HEALTH_ALERTS_INTERVAL_MS,
+    run: () =>
+      runProductionHealthAlerts({
+        health: createProductionHealthRepository(dbClient.db),
+        decision: decisionRepository,
+        projectorStatus: graphProjectionConfigured
+          ? () =>
+              createGraphProjector({
+                neo4j: createNeo4jHttpClient({
+                  url: env.GRAPH_PROJECTION_HTTP_URL,
+                  username: env.NEO4J_USERNAME ?? '',
+                  password: env.NEO4J_PASSWORD ?? '',
+                }),
+                journal: createGraphJournalRepository(dbClient.db),
+                now: () => new Date(),
+                newId: () => randomUUID(),
+              }).status()
+          : null,
+        now: new Date(),
+        log: logWorkerEvent,
+      }),
+    log: logWorkerEvent,
+  })
+
   notificationRelayTimer = startNotificationRelay({
     enabled: env.NOTIFICATION_RELAY_ENABLED,
     intervalMs: env.NOTIFICATION_RELAY_INTERVAL_MS,
@@ -1990,6 +2024,11 @@ const shutdown = async (signal: string) => {
   if (graphProjectionTimer) {
     clearInterval(graphProjectionTimer)
     graphProjectionTimer = null
+  }
+
+  if (productionHealthTimer) {
+    clearInterval(productionHealthTimer)
+    productionHealthTimer = null
   }
 
   if (notificationRelayTimer) {

@@ -52,16 +52,17 @@
 | 15 | Gate power: pre-registered group-sequential looks (Pocock-type spending, DM-HLN at looks counted in non-overlapping resolutions) beside the e-process; coverage test in the learning loop; postmortem pattern from the segment test (found by demonstration 2) | done (`157cc0e`) |
 | 16 | Event exposures from the PostgreSQL journal (recorded clock, research partition excluded, unknown weights counted) feed the event-conditioned challenger; forecasts store their explaining paths | done (`de72e8a`) |
 | 17 | Demonstration 2, failed forecast → promotion or rejection (`demos/02-learning-loop.md`) and demonstration 1, world event → champion/challenger verdict (`demos/01-world-event.md`), both on the production worker code in simulated time | done (`998c387`, `1947e5b`) |
-| 19 | Pre-data amendment of registrations sealed without looks; real cycle of 2026-10-22 on `finance_os_research`: 86 forecasts, 22 amendments, event challenger registered (no world graph there yet, so it abstains) | done (`75173a3`) |
 | 18 | GraphRAG versus RAG with a router and a hand-written gold set plus held-out phrasings (`benchmarks/2026-10-22-graphrag-vs-rag.md`) | done (`b5e8646`) |
-| H–I | Parallel agents: ops foundation (CI gates, leakage canary suite, paper journal, observability), product surfaces (Investments v2, Performance dashboard, monthly report) | resumed on 2026-10-22, running |
+| 19 | Pre-data amendment of registrations sealed without looks; real cycle of 2026-10-22 on `finance_os_research`: 86 forecasts, 22 amendments, event challenger registered (no world graph there yet, so it abstains) | done (`75173a3`) |
+| H | Ops foundation (agent): named CI gates with a PostgreSQL 16 + Neo4j 5.26 integration job and a single `CI gate` check, secret scan; leakage canary suite (engine, PostgreSQL, Neo4j; two leaky mutants caught; it found and fixed a graph look-ahead: as-known-at reads exposed later revisions' closing instants); PostgreSQL paper journal and nonce store, admin authorization routes, `UNKNOWN → SUBMITTED`, still no submission route; production health checks to `#finance-system`; WAL archiving, restore drill in CI, ledger hash verification; migration 0051 | done (`b525b67`…`3d9d582`, merged `2200658`); the CI run itself, production WAL/PITR and backups not exercised (no access) |
+| I | Parallel agent: product surfaces (Investments v2, Performance dashboard, monthly report) | resumed on 2026-10-22, running |
 
 ## Blocked external actions
 
 | Action | Reason | What exists instead |
 |---|---|---|
 | Production deployment, smoke tests on the deployed service | No access | Local validation |
-| Production backups, PITR, offsite copy | No access | `scripts/db-backup.ts` |
+| Production backups, PITR, offsite copy | No access | `scripts/db-backup.ts` (backup, verify with ledger hashes, drill, basebackup); WAL archiving configured in Compose; restore drill in CI |
 | Real provider history (IBKR, Binance, Trade Republic, banks) | Credentials only in production | Import tools tested with fakes |
 | Live LLM calls (extraction, LLM challenger, faithfulness) | No API key | Deterministic tiers; LLM tiers tested with fakes |
 | Discord delivery | No webhook | Relay tested with fakes |

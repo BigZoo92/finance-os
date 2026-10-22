@@ -19,7 +19,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import path from 'node:path'
 
 const dashboardRoot = path.resolve(import.meta.dir)
-const MODULES = ['advisor', 'data-quality', 'trading-lab', 'valuation'] as const
+const MODULES = ['advisor', 'data-quality', 'execution', 'trading-lab', 'valuation'] as const
 
 const listSourceFiles = (dir: string): string[] =>
   readdirSync(dir).flatMap(entry => {

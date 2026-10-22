@@ -384,6 +384,10 @@ export const FORBIDDEN_KEYS_BY_SERVICE: Record<ServiceName, readonly string[]> =
     'IBKR_FLEX_QUERY_IDS',
     'BINANCE_SPOT_API_KEY',
     'BINANCE_SPOT_API_SECRET',
+    // Paper broker configuration belongs to the API only.
+    'IBKR_PAPER_GATEWAY_URL',
+    'IBKR_PAPER_ACCOUNT_ID',
+    'PAPER_TRADING_AUTHORIZATION_PUBLIC_KEY',
     // SSR calls act with the visitor's session only; the server-to-server
     // token on the web container let anonymous renders read admin data.
     'PRIVATE_ACCESS_TOKEN',
@@ -406,6 +410,10 @@ export const FORBIDDEN_KEYS_BY_SERVICE: Record<ServiceName, readonly string[]> =
     'IBKR_FLEX_QUERY_IDS',
     'BINANCE_SPOT_API_KEY',
     'BINANCE_SPOT_API_SECRET',
+    // Paper broker configuration belongs to the API only.
+    'IBKR_PAPER_GATEWAY_URL',
+    'IBKR_PAPER_ACCOUNT_ID',
+    'PAPER_TRADING_AUTHORIZATION_PUBLIC_KEY',
   ],
   'quant-service': [
     'AI_OPENAI_API_KEY',
@@ -417,6 +425,10 @@ export const FORBIDDEN_KEYS_BY_SERVICE: Record<ServiceName, readonly string[]> =
     'IBKR_FLEX_QUERY_IDS',
     'BINANCE_SPOT_API_KEY',
     'BINANCE_SPOT_API_SECRET',
+    // Paper broker configuration belongs to the API only.
+    'IBKR_PAPER_GATEWAY_URL',
+    'IBKR_PAPER_ACCOUNT_ID',
+    'PAPER_TRADING_AUTHORIZATION_PUBLIC_KEY',
   ],
   'ops-alerts': [
     'AI_OPENAI_API_KEY',
@@ -432,6 +444,10 @@ export const FORBIDDEN_KEYS_BY_SERVICE: Record<ServiceName, readonly string[]> =
     'IBKR_FLEX_QUERY_IDS',
     'BINANCE_SPOT_API_KEY',
     'BINANCE_SPOT_API_SECRET',
+    // Paper broker configuration belongs to the API only.
+    'IBKR_PAPER_GATEWAY_URL',
+    'IBKR_PAPER_ACCOUNT_ID',
+    'PAPER_TRADING_AUTHORIZATION_PUBLIC_KEY',
   ],
 }
 

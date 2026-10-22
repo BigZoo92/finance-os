@@ -159,6 +159,21 @@ export const isValidOn = (edge: GraphEdgeVersion, day: string) =>
   (edge.validFrom === null || edge.validFrom <= day) &&
   (edge.validTo === null || edge.validTo > day)
 
+/**
+ * A version as it looked at `knownAt`: a replacement recorded or published later did not exist
+ * yet, so its closing instants are not shown (they would reveal what was learnt after `knownAt`).
+ */
+export const asKnownAt = (edge: GraphEdgeVersion, knownAt: Date): GraphEdgeVersion => {
+  const at = knownAt.getTime()
+  const recordedTo =
+    edge.recordedTo !== null && Date.parse(edge.recordedTo) > at ? null : edge.recordedTo
+  const availableTo =
+    edge.availableTo !== null && Date.parse(edge.availableTo) > at ? null : edge.availableTo
+  return recordedTo === edge.recordedTo && availableTo === edge.availableTo
+    ? edge
+    : { ...edge, recordedTo, availableTo }
+}
+
 /** The statements that hold "as known at" an instant, on that instant's UTC day. */
 export const edgesAsKnownAt = (
   edges: readonly GraphEdgeVersion[],
@@ -328,7 +343,7 @@ export const changeKindOf = (edge: GraphEdgeVersion): GraphChangeKind =>
         ? 'retracted'
         : 'changed'
 
-/** Versions recorded in `(from, to]`, oldest first. */
+/** Versions recorded in `(from, to]`, oldest first, as known at `to`. */
 export const changesBetween = (
   edges: readonly GraphEdgeVersion[],
   window: { from: Date; to: Date }
@@ -339,6 +354,7 @@ export const changesBetween = (
         Date.parse(edge.recordedFrom) > window.from.getTime() &&
         Date.parse(edge.recordedFrom) <= window.to.getTime()
     )
+    .map(edge => asKnownAt(edge, window.to))
     .toSorted(byRecordedThenId)
 
 /** Every version of every statement touching an entity, oldest first. */
@@ -346,6 +362,12 @@ export const historyOf = (edges: readonly GraphEdgeVersion[], key: string) =>
   edges
     .filter(edge => entityKey(edge.subject) === key || entityKey(edge.object) === key)
     .toSorted(byRecordedThenId)
+
+/** The versions touching an entity that were recorded by `knownAt`, as they looked then. */
+export const historyAsKnownAt = (edges: readonly GraphEdgeVersion[], key: string, knownAt: Date) =>
+  historyOf(edges, key)
+    .filter(edge => Date.parse(edge.recordedFrom) <= knownAt.getTime())
+    .map(edge => asKnownAt(edge, knownAt))
 
 const byRecordedThenId = (left: GraphEdgeVersion, right: GraphEdgeVersion) =>
   byCodePoint(left.recordedFrom, right.recordedFrom) || left.assertionId - right.assertionId

@@ -14,7 +14,10 @@ import {
   type ScenarioCubeResult,
 } from '../../packages/finance-engine/src/decision/meta/scenario-cube'
 
-export const DEFAULT_HYPERCUBE_BINARY = join(import.meta.dir, '../../crates/hypercube/target/release/hypercube')
+export const DEFAULT_HYPERCUBE_BINARY = join(
+  import.meta.dir,
+  '../../crates/hypercube/target/release/hypercube'
+)
 
 export type HypercubeMode = 'reference' | 'parallel' | 'both'
 
@@ -77,7 +80,11 @@ const FLOAT_FIELDS = [
 ] as const
 
 const finiteArray = (value: unknown, length: number): Float64Array => {
-  if (!Array.isArray(value) || value.length !== length || !value.every(item => typeof item === 'number' && Number.isFinite(item))) {
+  if (
+    !Array.isArray(value) ||
+    value.length !== length ||
+    !value.every(item => typeof item === 'number' && Number.isFinite(item))
+  ) {
     throw new Error('malformed metric array')
   }
   return Float64Array.from(value as number[])
@@ -99,20 +106,27 @@ export const fromCliResult = (raw: unknown, input: ScenarioCubeInput): ScenarioC
     throw new Error('result shape does not match the input')
   }
   const labels = record.labels
-  if (!Array.isArray(labels) || labels.some((label, index) => label !== input.candidates[index]?.label)) {
+  if (
+    !Array.isArray(labels) ||
+    labels.some((label, index) => label !== input.candidates[index]?.label)
+  ) {
     throw new Error('result labels do not match the input')
   }
   const size = candidateCount * horizonCount
-  const metrics = Object.fromEntries(FLOAT_FIELDS.map(field => [field, finiteArray(record[field], size)])) as Record<
-    (typeof FLOAT_FIELDS)[number],
-    Float64Array
-  >
+  const metrics = Object.fromEntries(
+    FLOAT_FIELDS.map(field => [field, finiteArray(record[field], size)])
+  ) as Record<(typeof FLOAT_FIELDS)[number], Float64Array>
   const clamped = record.clampedCount
-  if (!Array.isArray(clamped) || clamped.length !== size || !clamped.every(value => Number.isInteger(value) && value >= 0)) {
+  if (
+    !Array.isArray(clamped) ||
+    clamped.length !== size ||
+    !clamped.every(value => Number.isInteger(value) && value >= 0)
+  ) {
     throw new Error('malformed clampedCount')
   }
   const expectsGoal = input.utility.goalThresholdEur !== undefined
-  if (expectsGoal !== Array.isArray(record.probBelowGoal)) throw new Error('probBelowGoal presence mismatch')
+  if (expectsGoal !== Array.isArray(record.probBelowGoal))
+    throw new Error('probBelowGoal presence mismatch')
   return {
     version: 'scenario-cube/1',
     scenarioCount: input.scenarioCount,
@@ -170,7 +184,12 @@ export const runHypercube = async (
       options.timeoutMs ?? 30_000
     )
     const result = fromCliResult(output[mode], input)
-    return { engine: mode === 'parallel' ? 'rust-parallel' : 'rust-reference', result, fallbackReason: null, elapsedMs: performance.now() - started }
+    return {
+      engine: mode === 'parallel' ? 'rust-parallel' : 'rust-reference',
+      result,
+      fallbackReason: null,
+      elapsedMs: performance.now() - started,
+    }
   } catch (error) {
     const result = evaluateScenarioCube(input)
     return {

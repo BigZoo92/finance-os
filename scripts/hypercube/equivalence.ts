@@ -25,7 +25,13 @@ import {
   type ScenarioCubeResult,
 } from '../../packages/finance-engine/src/decision/meta/scenario-cube'
 import { createPrng } from '../../packages/finance-engine/src/evaluation/prng'
-import { DEFAULT_HYPERCUBE_BINARY, fromCliResult, runCli, runHypercube, toCliInput } from './run-hypercube'
+import {
+  DEFAULT_HYPERCUBE_BINARY,
+  fromCliResult,
+  runCli,
+  runHypercube,
+  toCliInput,
+} from './run-hypercube'
 import { buildWorkload, type WorkloadShape } from './workload'
 
 const TOLERANCE = 1e-9
@@ -60,7 +66,13 @@ const stats = new Map<Field, { compared: number; identical: number; maxRelative:
 const arrayOf = (result: ScenarioCubeResult, field: Field): ArrayLike<number> | null =>
   field === 'probBelowGoal' ? result.probBelowGoal : result[field]
 
-const scaleFor = (field: Field, result: ScenarioCubeResult, index: number, a: number, b: number) => {
+const scaleFor = (
+  field: Field,
+  result: ScenarioCubeResult,
+  index: number,
+  a: number,
+  b: number
+) => {
   const own = Math.max(Math.abs(a), Math.abs(b))
   if (field === 'deltaCeEur' || field === 'ceStdErrEur' || field === 'deltaCeStdErrEur') {
     return Math.max(own, Math.abs(result.certaintyEquivalentEur[index] ?? 0))
@@ -69,7 +81,11 @@ const scaleFor = (field: Field, result: ScenarioCubeResult, index: number, a: nu
   return own
 }
 
-const compareToOracle = (label: string, oracle: ScenarioCubeResult, candidate: ScenarioCubeResult) => {
+const compareToOracle = (
+  label: string,
+  oracle: ScenarioCubeResult,
+  candidate: ScenarioCubeResult
+) => {
   for (const field of FIELDS) {
     const expected = arrayOf(oracle, field)
     const actual = arrayOf(candidate, field)
@@ -89,7 +105,10 @@ const compareToOracle = (label: string, oracle: ScenarioCubeResult, candidate: S
       const scale = scaleFor(field, oracle, index, a, b)
       const relative = scale === 0 ? Number.POSITIVE_INFINITY : Math.abs(a - b) / scale
       entry.maxRelative = Math.max(entry.maxRelative, relative)
-      if (!(relative <= TOLERANCE)) failures.push(`${label}: ${field}[${String(index)}] ts=${String(a)} rust=${String(b)} rel=${String(relative)}`)
+      if (!(relative <= TOLERANCE))
+        failures.push(
+          `${label}: ${field}[${String(index)}] ts=${String(a)} rust=${String(b)} rel=${String(relative)}`
+        )
     }
   }
 }
@@ -100,7 +119,8 @@ const bitIdentical = (left: ScenarioCubeResult, right: ScenarioCubeResult) =>
     const b = arrayOf(right, field)
     if (a === null || b === null) return a === b
     if (a.length !== b.length) return false
-    for (let index = 0; index < a.length; index += 1) if (!Object.is(a[index], b[index])) return false
+    for (let index = 0; index < a.length; index += 1)
+      if (!Object.is(a[index], b[index])) return false
     return true
   })
 
@@ -134,13 +154,16 @@ const checkCase = async (label: string, input: ScenarioCubeInput) => {
   const reference = fromCliResult(output.reference, input)
   const parallel = fromCliResult(output.parallel, input)
   if (output.bitIdentical !== true) failures.push(`${label}: CLI reports parallel ≠ reference`)
-  if (!bitIdentical(reference, parallel)) failures.push(`${label}: parallel is not bit-identical to reference`)
+  if (!bitIdentical(reference, parallel))
+    failures.push(`${label}: parallel is not bit-identical to reference`)
   compareToOracle(label, oracle, reference)
   return oracle
 }
 
 if (!(await Bun.file(binary).exists())) {
-  console.error(`Rust binary not found at ${binary}; build it with:\n  cargo build --release --manifest-path crates/hypercube/Cargo.toml`)
+  console.error(
+    `Rust binary not found at ${binary}; build it with:\n  cargo build --release --manifest-path crates/hypercube/Cargo.toml`
+  )
   process.exit(1)
 }
 
@@ -179,9 +202,18 @@ const temporary = join(process.env.TMPDIR ?? '/tmp', 'hypercube-equivalence')
 mkdirSync(temporary, { recursive: true })
 const fileCase = buildWorkload(99, randomShape(99))
 const returnsPath = join(temporary, 'returns-99.f64')
-writeFileSync(returnsPath, new Uint8Array(fileCase.returns.buffer, fileCase.returns.byteOffset, fileCase.returns.byteLength))
-const viaFile = fromCliResult((await runCli(binary, toCliInput(fileCase, returnsPath), 'reference', 60_000)).reference, fileCase)
-const inline = fromCliResult((await runCli(binary, toCliInput(fileCase), 'reference', 60_000)).reference, fileCase)
+writeFileSync(
+  returnsPath,
+  new Uint8Array(fileCase.returns.buffer, fileCase.returns.byteOffset, fileCase.returns.byteLength)
+)
+const viaFile = fromCliResult(
+  (await runCli(binary, toCliInput(fileCase, returnsPath), 'reference', 60_000)).reference,
+  fileCase
+)
+const inline = fromCliResult(
+  (await runCli(binary, toCliInput(fileCase), 'reference', 60_000)).reference,
+  fileCase
+)
 if (!bitIdentical(viaFile, inline)) failures.push('returnsFile result differs from inline returns')
 
 // Both engines reject the same malformed input.
@@ -198,11 +230,18 @@ try {
 } catch (error) {
   rustRejected = error instanceof Error && error.message.startsWith('exit 2')
 }
-if (!(tsRejected && rustRejected)) failures.push(`malformed input: ts rejected=${String(tsRejected)} rust rejected=${String(rustRejected)}`)
+if (!(tsRejected && rustRejected))
+  failures.push(
+    `malformed input: ts rejected=${String(tsRejected)} rust rejected=${String(rustRejected)}`
+  )
 
 // Fail-soft wrapper: Rust when healthy, TypeScript otherwise.
 const small = buildWorkload(5, randomShape(5))
-const fallbacks: Array<{ name: string; binaryPath: string; expect: 'rust-parallel' | 'typescript' }> = [
+const fallbacks: Array<{
+  name: string
+  binaryPath: string
+  expect: 'rust-parallel' | 'typescript'
+}> = [
   { name: 'healthy binary', binaryPath: binary, expect: 'rust-parallel' },
   { name: 'absent binary', binaryPath: join(temporary, 'does-not-exist'), expect: 'typescript' },
   { name: 'failing binary (/usr/bin/false)', binaryPath: '/usr/bin/false', expect: 'typescript' },
@@ -211,22 +250,35 @@ const fallbacks: Array<{ name: string; binaryPath: string; expect: 'rust-paralle
 const fallbackLines: string[] = []
 for (const scenario of fallbacks) {
   const outcome = await runHypercube(small, { binaryPath: scenario.binaryPath })
-  const ok = outcome.engine === scenario.expect && (scenario.expect === 'typescript') === (outcome.fallbackReason !== null)
+  const ok =
+    outcome.engine === scenario.expect &&
+    (scenario.expect === 'typescript') === (outcome.fallbackReason !== null)
   if (!ok) failures.push(`fallback ${scenario.name}: engine=${outcome.engine}`)
   compareToOracle(`fallback ${scenario.name}`, evaluateScenarioCube(small), outcome.result)
-  fallbackLines.push(`  ${ok ? 'ok  ' : 'FAIL'} ${scenario.name} → ${outcome.engine}${outcome.fallbackReason === null ? '' : ` (${outcome.fallbackReason.slice(0, 70)})`}`)
+  fallbackLines.push(
+    `  ${ok ? 'ok  ' : 'FAIL'} ${scenario.name} → ${outcome.engine}${outcome.fallbackReason === null ? '' : ` (${outcome.fallbackReason.slice(0, 70)})`}`
+  )
 }
 
 const elapsed = (performance.now() - started) / 1000
-console.log(`Scenario Hypercube equivalence — ${String(caseCount)} random workloads + household case, ${(cells / 1e6).toFixed(1)} M candidate·scenario·horizon cells, ${elapsed.toFixed(1)} s`)
-console.log(`  clamped-wealth cases: ${String(clampedCases)}, PSD-repaired correlation cases: ${String(jitterCases)}`)
+console.log(
+  `Scenario Hypercube equivalence — ${String(caseCount)} random workloads + household case, ${(cells / 1e6).toFixed(1)} M candidate·scenario·horizon cells, ${elapsed.toFixed(1)} s`
+)
+console.log(
+  `  clamped-wealth cases: ${String(clampedCases)}, PSD-repaired correlation cases: ${String(jitterCases)}`
+)
 console.log('  field                      compared  bit-identical  max relative |Δ|')
 for (const [field, entry] of stats) {
   console.log(
     `  ${field.padEnd(26)} ${String(entry.compared).padStart(8)}  ${String(entry.identical).padStart(13)}  ${entry.maxRelative.toExponential(2)}`
   )
 }
-console.log('  Rust parallel vs reference: bit-identical in every case' + (failures.some(line => line.includes('bit-identical') || line.includes('parallel ≠')) ? ' — NO' : ''))
+console.log(
+  '  Rust parallel vs reference: bit-identical in every case' +
+    (failures.some(line => line.includes('bit-identical') || line.includes('parallel ≠'))
+      ? ' — NO'
+      : '')
+)
 console.log('  fail-soft wrapper:')
 for (const line of fallbackLines) console.log(line)
 if (failures.length > 0) {
@@ -234,4 +286,6 @@ if (failures.length > 0) {
   for (const line of failures.slice(0, 30)) console.error(`  ${line}`)
   process.exit(1)
 }
-console.log('\nPASS: |Δ| ≤ 1e-9 relative on every output, parallel bit-identical to reference, fallback to TypeScript works.')
+console.log(
+  '\nPASS: |Δ| ≤ 1e-9 relative on every output, parallel bit-identical to reference, fallback to TypeScript works.'
+)

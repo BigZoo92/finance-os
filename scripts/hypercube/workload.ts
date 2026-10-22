@@ -8,9 +8,12 @@ import type {
   CubePosition,
   ScenarioCubeInput,
 } from '../../packages/finance-engine/src/decision/meta/scenario-cube'
-import { generateScenarios, type MarginalQuantiles } from '../../packages/finance-engine/src/decision/meta/scenario-generator'
-import { createPrng, type Prng } from '../../packages/finance-engine/src/evaluation/prng'
+import {
+  generateScenarios,
+  type MarginalQuantiles,
+} from '../../packages/finance-engine/src/decision/meta/scenario-generator'
 import { normalQuantile } from '../../packages/finance-engine/src/evaluation/normal'
+import { createPrng, type Prng } from '../../packages/finance-engine/src/evaluation/prng'
 import { RETURN_QUANTILE_LEVELS } from '../../packages/finance-engine/src/forecast/market/types'
 
 export type WorkloadShape = {
@@ -59,7 +62,10 @@ const correlationMatrix = (prng: Prng, size: number, indefinite: boolean) => {
   )
 }
 
-export const buildWorkload = (seed: number, shape: WorkloadShape): ScenarioCubeInput & { appliedJitter: number } => {
+export const buildWorkload = (
+  seed: number,
+  shape: WorkloadShape
+): ScenarioCubeInput & { appliedJitter: number } => {
   const prng = createPrng(seed)
   const { instruments, horizonsYears, accounts: accountCount } = shape
   const marginals = Array.from({ length: instruments }, (_, i) => {
@@ -103,7 +109,11 @@ export const buildWorkload = (seed: number, shape: WorkloadShape): ScenarioCubeI
     Array.from(doNothing.cashEur).reduce((sum, cash) => sum + cash, 0)
   const last = candidates.at(-1)
   if (shape.withRuin && candidates.length > 1 && last !== undefined) {
-    candidates[candidates.length - 1] = { ...last, label: 'RUIN', immediateCostEur: 10 * initialWealthEur + 1_000_000 }
+    candidates[candidates.length - 1] = {
+      ...last,
+      label: 'RUIN',
+      immediateCostEur: 10 * initialWealthEur + 1_000_000,
+    }
   }
   return {
     instrumentCount: instruments,
@@ -115,7 +125,9 @@ export const buildWorkload = (seed: number, shape: WorkloadShape): ScenarioCubeI
     utility: {
       relativeRiskAversion: shape.gamma,
       initialWealthEur: Math.max(1, initialWealthEur),
-      ...(shape.withGoal ? { goalThresholdEur: horizonsYears.map(years => initialWealthEur * 1.03 ** years) } : {}),
+      ...(shape.withGoal
+        ? { goalThresholdEur: horizonsYears.map(years => initialWealthEur * 1.03 ** years) }
+        : {}),
     },
     baselineIndex: Math.min(shape.baselineIndex, shape.candidates - 1),
     appliedJitter: scenarios.appliedJitter,
