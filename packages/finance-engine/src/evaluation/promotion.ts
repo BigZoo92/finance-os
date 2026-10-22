@@ -111,6 +111,12 @@ export type Preregistration = {
   readonly strategyRule?: StrategyRule
   /** ISO instant of registration; prospective evidence is issued after it. */
   readonly registeredAt: string
+  /**
+   * Hash of the pre-registration this one replaces. Allowed only before any
+   * prospective evidence of the replaced one resolved (a protocol amendment
+   * before data): the replaced document stays in the registry, unchanged.
+   */
+  readonly amends?: string
   /** `hashPreregistration` of every other field, recorded in the registry at registration. */
   readonly hash: string
 }
@@ -325,6 +331,9 @@ const validatePreregistration = (preregistration: Preregistration) => {
     parseInstant(datasetWatermark, 'datasetWatermark') > parseInstant(registeredAt, 'registeredAt')
   ) {
     throw new RangeError('datasetWatermark must not be after registeredAt.')
+  }
+  if (preregistration.amends !== undefined && !/^[0-9a-f]{64}$/.test(preregistration.amends)) {
+    throw new RangeError('amends must be the SHA-256 hash of the replaced pre-registration.')
   }
   assertPositive(metric.differenceBound, 'metric.differenceBound')
   assertNonNegative(minimumEffect, 'minimumEffect')

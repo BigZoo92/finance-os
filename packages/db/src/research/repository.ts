@@ -1,4 +1,5 @@
 import { and, desc, eq, inArray, sql } from 'drizzle-orm'
+import { PROPAGATION_PREDICATES } from '../graph-projection/paths'
 import { canonicalJson, sha256Hex } from '../ledger/canonical'
 import type { LedgerDb } from '../ledger/repository'
 import {
@@ -599,6 +600,26 @@ export const createGraphJournalRepository = (db: LedgerDb) => {
     return results.sort((left, right) => left.id - right.id)
   }
 
+  /**
+   * What an event can propagate along, as recorded by `recordedUpTo`: every version of the
+   * `world` exposure statements (EXPOSED_TO, TRACKS, HOLDS, TRANSITS, DEPENDS_ON) and of the
+   * AFFECTS statements whose event became public since `eventsSince`, each with the public time
+   * of its source episode (for statements that carry none of their own).
+   */
+  const propagationStatements = async (input: { recordedUpTo: Date; eventsSince: Date }) =>
+    db
+      .select({ assertion: graphAssertion, episodeAvailableAt: graphEpisode.availableAt })
+      .from(graphAssertion)
+      .leftJoin(graphEpisode, eq(graphEpisode.id, graphAssertion.episodeId))
+      .where(
+        and(
+          eq(graphAssertion.partition, 'world'),
+          sql`${graphAssertion.recordedAt} <= ${ts(input.recordedUpTo)}`,
+          sql`(${inArray(graphAssertion.predicate, [...PROPAGATION_PREDICATES])} or (${graphAssertion.predicate} = 'AFFECTS' and coalesce(${graphAssertion.availableAt}, ${graphEpisode.availableAt}, ${graphAssertion.recordedAt}) >= ${ts(input.eventsSince)}))`
+        )
+      )
+      .orderBy(graphAssertion.id)
+
   /** Engine-neutral changelog: every assertion version after `afterId`, in order. */
   const changelogSince = async (input: { afterId: number; limit: number }) =>
     db
@@ -644,6 +665,7 @@ export const createGraphJournalRepository = (db: LedgerDb) => {
     assert,
     assertionsAsOf,
     changelogSince,
+    propagationStatements,
     headAssertionId,
     episodesByIds,
     recordSnapshot,

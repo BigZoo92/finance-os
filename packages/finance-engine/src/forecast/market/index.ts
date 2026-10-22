@@ -1,4 +1,5 @@
 export {
+  amendWithGroupSequential,
   buildMarketPreregistration,
   evaluateMarketGate,
   marketEvidencePlan,
@@ -28,7 +29,9 @@ export {
   createEventConditionedForecaster,
   EVENT_CONDITIONED_CONFIG,
   EVENT_CONDITIONED_MODEL,
+  EVENT_SEVERITY_BY_TYPE,
   eventExposureScore,
+  eventSeverityOf,
   type EventConditionedConfig,
   type EventExposure,
   type EventSeverity,

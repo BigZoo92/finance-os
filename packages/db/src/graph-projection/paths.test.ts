@@ -6,7 +6,13 @@ import {
 } from './__fixtures__/world'
 import { createMemoryGraphReader } from './memory-reader'
 import { edgesAsKnownAt, toEdgeVersions } from './model'
-import { aggregateLookThrough, eventPropagationOf, lookThroughOf, pathWeight } from './paths'
+import {
+  aggregateLookThrough,
+  eventPropagationOf,
+  instrumentEventExposuresOf,
+  lookThroughOf,
+  pathWeight,
+} from './paths'
 
 const edges = toEdgeVersions(worldFixtureRows(), { episodeAvailableAt: worldFixtureEpisodeClock })
 const { early, late } = WORLD_FIXTURE_PROBES
@@ -146,6 +152,39 @@ describe('world-1 paths', () => {
         maxHops: 4,
       })
     ).toEqual([])
+  })
+
+  it('exposes instruments to events for the market forecaster, held or not', () => {
+    const exposures = (clock: 'recorded' | 'public', at: Date) =>
+      instrumentEventExposuresOf(edgesAsKnownAt(edges, at, { clock }), { maxHops: 4 }).map(
+        path => `${path.eventId}>${path.instrumentId}=${path.weight}@${path.hops}`
+      )
+    // The household account is not part of the path: one statement fewer than eventPropagationOf.
+    expect(exposures('recorded', early)).toEqual(
+      expect.arrayContaining(['event:apple>isin:ETFW=0.05@3', 'event:gold>isin:GOLD=1@2'])
+    )
+    const apple = instrumentEventExposuresOf(edgesAsKnownAt(edges, early), { maxHops: 4 }).find(
+      path => path.eventId === 'event:apple'
+    )
+    expect(apple).toMatchObject({
+      eventPublicAt: '2026-10-02T20:30:00.000Z',
+      path: [
+        'Event:event:apple',
+        'LegalEntity:cik:0000320193',
+        'Index:index:world',
+        'Instrument:isin:ETFW',
+      ],
+    })
+    // LOOK-AHEAD: the backfilled transit share is unknown on the recorded clock until recorded.
+    expect(exposures('recorded', early).some(row => row.startsWith('event:hormuz'))).toBe(false)
+    expect(exposures('public', early)).toContain('event:hormuz>isin:ENERGY=0.12@3')
+    expect(exposures('recorded', late).some(row => row.startsWith('event:apple'))).toBe(false)
+    // Fewer hops allowed, fewer instruments reached.
+    expect(
+      instrumentEventExposuresOf(edgesAsKnownAt(edges, early), { maxHops: 2 }).some(
+        path => path.eventId === 'event:apple'
+      )
+    ).toBe(false)
   })
 
   it('weights paths and aggregates exposure by value, keeping unknown weights apart', () => {

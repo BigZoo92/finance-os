@@ -105,6 +105,32 @@ export const buildMarketPreregistration = (input: {
     registeredAt: input.registeredAt,
   })
 
+/**
+ * Protocol amendment before data: the same experiment (hypothesis, metric,
+ * universe, alpha, stopping rule, search space) re-sealed with the
+ * group-sequential looks of `marketLookSchedule`, registered now and naming
+ * the replaced hash. The caller must only use it while no prospective
+ * evidence of the replaced registration has resolved. Null when the
+ * registration already has looks.
+ */
+export const amendWithGroupSequential = (
+  replaced: Preregistration,
+  horizon: ForecastHorizon,
+  now: string
+): Preregistration | null => {
+  if (replaced.promotionRule.groupSequential !== undefined) return null
+  const { hash, ...content } = replaced
+  return sealPreregistration({
+    ...content,
+    promotionRule: {
+      ...content.promotionRule,
+      groupSequential: { looks: marketLookSchedule(horizon) },
+    },
+    registeredAt: now,
+    amends: hash,
+  })
+}
+
 export type ResolvedPair = {
   readonly issuedAt: string
   readonly resolvedAt: string
