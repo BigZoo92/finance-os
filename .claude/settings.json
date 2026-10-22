@@ -1,7 +1,6 @@
 {
   "permissions": {
     "defaultMode": "auto",
-    "disableAutoMode": "disable",
     "allow": ["*"]
   }
 }
