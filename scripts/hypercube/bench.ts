@@ -1,4 +1,5 @@
 #!/usr/bin/env bun
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 /**
  * Scenario Hypercube benchmark: TypeScript (production reference) vs Rust
  * reference (1 thread) vs Rust parallel (Rayon), on the pre-registered grid
@@ -14,7 +15,6 @@
  * Writes crates/hypercube/BENCHMARK.md (or `--out PATH`).
  */
 import { cpus, totalmem, release, platform, arch } from 'node:os'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   evaluateScenarioCube,
@@ -39,7 +39,9 @@ const median = (values: readonly number[]) => {
 
 /** Rebuilds a `ScenarioCubeInput` from a CLI document whose returns live in a raw f64 file. */
 const loadCliDocument = (path: string): ScenarioCubeInput => {
-  const document = JSON.parse(readFileSync(path, 'utf8')) as ReturnType<typeof toCliInput> & { returnsFile: string }
+  const document = JSON.parse(readFileSync(path, 'utf8')) as ReturnType<typeof toCliInput> & {
+    returnsFile: string
+  }
   const bytes = readFileSync(document.returnsFile)
   const returns = new Float64Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / 8)
   return { ...document, returns }
@@ -86,7 +88,8 @@ const measured = async (command: readonly string[]) => {
     child.exited,
   ])
   const wallMs = performance.now() - started
-  if (code !== 0) throw new Error(`${command.join(' ')} failed (${String(code)}): ${stderr.slice(0, 400)}`)
+  if (code !== 0)
+    throw new Error(`${command.join(' ')} failed (${String(code)}): ${stderr.slice(0, 400)}`)
   const maxRss = child.resourceUsage()?.maxRSS ?? Number.NaN
   const bytes = platform() === 'darwin' ? maxRss : maxRss * 1024
   return { stdout, wallMs, peakRssMiB: bytes / 1024 / 1024 }
@@ -124,7 +127,10 @@ for (const scenarios of SCENARIOS) {
   })
   lossOffsetAccounts = full.accounts.filter(account => account.lossOffset).length
   const returnsPath = join(workDir, `returns-${String(scenarios)}.f64`)
-  writeFileSync(returnsPath, new Uint8Array(full.returns.buffer, full.returns.byteOffset, full.returns.byteLength))
+  writeFileSync(
+    returnsPath,
+    new Uint8Array(full.returns.buffer, full.returns.byteOffset, full.returns.byteLength)
+  )
   for (const candidates of CANDIDATES) {
     const input: ScenarioCubeInput = { ...full, candidates: full.candidates.slice(0, candidates) }
     const workloadPath = join(workDir, `workload-${String(candidates)}-${String(scenarios)}.json`)
@@ -132,19 +138,48 @@ for (const scenarios of SCENARIOS) {
     const outputPath = join(workDir, `output-${String(candidates)}-${String(scenarios)}.json`)
     const label = `C=${String(candidates)} S=${String(scenarios)}`
 
-    const ts = await measured([process.execPath, import.meta.path, '--ts-worker', workloadPath, '--repeat', String(repeat)])
+    const ts = await measured([
+      process.execPath,
+      import.meta.path,
+      '--ts-worker',
+      workloadPath,
+      '--repeat',
+      String(repeat),
+    ])
     const tsTimes = (JSON.parse(ts.stdout) as { timesMs: number[] }).timesMs
 
     const rustTimes = async (mode: 'reference' | 'parallel') => {
-      const run = await measured([binary, '--mode', mode, '--repeat', String(repeat), '--input', workloadPath, '--output', outputPath])
+      const run = await measured([
+        binary,
+        '--mode',
+        mode,
+        '--repeat',
+        String(repeat),
+        '--input',
+        workloadPath,
+        '--output',
+        outputPath,
+      ])
       const output = JSON.parse(readFileSync(outputPath, 'utf8')) as {
         timings: { parseMs: number; referenceMs: number[]; parallelMs: number[] }
       }
-      return { run, timings: output.timings, times: mode === 'reference' ? output.timings.referenceMs : output.timings.parallelMs }
+      return {
+        run,
+        timings: output.timings,
+        times: mode === 'reference' ? output.timings.referenceMs : output.timings.parallelMs,
+      }
     }
     const reference = await rustTimes('reference')
     const parallel = await rustTimes('parallel')
-    const endToEnd = await measured([binary, '--mode', 'parallel', '--input', workloadPath, '--output', outputPath])
+    const endToEnd = await measured([
+      binary,
+      '--mode',
+      'parallel',
+      '--input',
+      workloadPath,
+      '--output',
+      outputPath,
+    ])
 
     const row: Row = {
       candidates,
@@ -191,7 +226,8 @@ const machine = {
   rustc: process.env.HYPERCUBE_RUSTC ?? 'unknown',
 }
 
-const fmt = (value: number) => (value >= 100 ? value.toFixed(0) : value >= 10 ? value.toFixed(1) : value.toFixed(2))
+const fmt = (value: number) =>
+  value >= 100 ? value.toFixed(0) : value >= 10 ? value.toFixed(1) : value.toFixed(2)
 const household = rows.find(row => row.candidates === 200 && row.scenarios === 10_000)
 const largest = rows.at(-1)
 if (largest === undefined) throw new Error('no benchmark cell was measured.')
@@ -201,8 +237,9 @@ const gpuWarranted = household !== undefined && household.rustParMs > gpuThresho
 const table = [
   '| C | S | cells (C·S·H) | TypeScript ms | Rust ref ms | Rust par ms | TS / par | TS RSS MiB | Rust ref RSS MiB | Rust par RSS MiB | Rust e2e ms (1 run) | Rust load ms |',
   '|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|',
-  ...rows.map(row =>
-    `| ${String(row.candidates)} | ${row.scenarios.toLocaleString('en-US')} | ${row.cells.toExponential(1)} | ${fmt(row.tsMs)} | ${fmt(row.rustRefMs)} | ${fmt(row.rustParMs)} | ${(row.tsMs / row.rustParMs).toFixed(1)}× | ${row.tsRssMiB.toFixed(0)} | ${row.rustRefRssMiB.toFixed(0)} | ${row.rustParRssMiB.toFixed(0)} | ${fmt(row.rustEndToEndMs)} | ${fmt(row.rustParseMs)} |`
+  ...rows.map(
+    row =>
+      `| ${String(row.candidates)} | ${row.scenarios.toLocaleString('en-US')} | ${row.cells.toExponential(1)} | ${fmt(row.tsMs)} | ${fmt(row.rustRefMs)} | ${fmt(row.rustParMs)} | ${(row.tsMs / row.rustParMs).toFixed(1)}× | ${row.tsRssMiB.toFixed(0)} | ${row.rustRefRssMiB.toFixed(0)} | ${row.rustParRssMiB.toFixed(0)} | ${fmt(row.rustEndToEndMs)} | ${fmt(row.rustParseMs)} |`
   ),
 ]
 
