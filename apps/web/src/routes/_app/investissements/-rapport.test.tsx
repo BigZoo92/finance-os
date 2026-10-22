@@ -43,6 +43,7 @@ vi.mock('@tanstack/react-router', async importOriginal => ({
   },
 }))
 
+import { shiftMonth } from '@/features/intelligence/labels'
 import { Route } from './rapport'
 
 afterEach(() => {
@@ -54,6 +55,45 @@ beforeEach(() => {
 })
 
 const REPORT_PATH = '/dashboard/intelligence/report'
+
+// The alpha lines of a month without registry figures: nothing known, nothing claimed.
+const quietAlphaLines = (
+  month: string,
+  hasDecision: boolean
+): Pick<MonthlyReportDto, 'alpha' | 'calibration' | 'signals' | 'nextMonth'> => ({
+  alpha: {
+    status: 'NO_ALPHA_DEMONSTRATED',
+    level: 'NONE',
+    alphaTiltApplied: false,
+    statement: hasDecision
+      ? 'Le cœur a décidé seul ce mois-ci : aucune prévision de marché n’a été comparée.'
+      : 'Aucune décision enregistrée pour ce mois.',
+  },
+  calibration: {
+    status: 'no_resolutions',
+    modelId: null,
+    horizon: null,
+    resolved: 0,
+    effectiveResolutions: 0,
+    coverage90: null,
+    meanBrierPositive: null,
+    pitUniformityPValue: null,
+  },
+  signals: {
+    compared: 0,
+    shadowDecisions: 0,
+    alphaTiltApplied: false,
+    scored: 0,
+    meanValueVsSelectedEur: null,
+    shareBetterThanSelected: null,
+  },
+  nextMonth: {
+    month: shiftMonth(month, 1),
+    reviewAt: hasDecision ? `${shiftMonth(month, 1)}-01` : null,
+    carryOver: [],
+    gatesCollecting: 0,
+  },
+})
 
 const readyReport = (mode: 'demo' | 'admin', month = '2026-10'): MonthlyReportDto => ({
   mode,
@@ -82,8 +122,13 @@ const readyReport = (mode: 'demo' | 'admin', month = '2026-10'): MonthlyReportDt
   ],
   withdrawn: [{ recommendationId: 'ep-09:BUY', summary: 'Acheter la ligne B.' }],
   capital: { financialWealthEur: 71_800, changeSincePreviousEur: 2_000, investableEur: null },
-  dataQuality: { score: 0.82, issues: ['Valorisation de la ligne B datée de 9 jours.'] },
+  dataQuality: {
+    score: 0.82,
+    issues: ['Valorisation de la ligne B datée de 9 jours.'],
+    marketIssues: [],
+  },
   previousMonth: { month: '2026-09', actionable: 3, executed: 1, notFollowed: 1, unanswered: 1 },
+  ...quietAlphaLines(month, true),
   notes: ['Aucun avantage prédictif démontré : le cœur suit la politique.'],
 })
 
@@ -97,8 +142,9 @@ const noEpisode = (mode: 'demo' | 'admin', month: string): MonthlyReportDto => (
   actions: [],
   withdrawn: [],
   capital: { financialWealthEur: null, changeSincePreviousEur: null, investableEur: null },
-  dataQuality: { score: null, issues: [] },
+  dataQuality: { score: null, issues: [], marketIssues: [] },
   previousMonth: null,
+  ...quietAlphaLines(month, false),
   notes: ['Aucune décision enregistrée pour ce mois.'],
 })
 
@@ -208,6 +254,87 @@ describe('Monthly report page', () => {
     expect(screen.getByText('Aucune décision le mois précédent.')).toBeTruthy()
     expect(screen.queryByRole('region', { name: 'Actions du mois' })).toBeNull()
     expect(screen.queryByText(/0\s€/)).toBeNull()
+  })
+
+  it('adds the alpha status, calibration, signal contribution and next month to the report', async () => {
+    const report: MonthlyReportDto = {
+      ...readyReport('admin'),
+      dataQuality: {
+        score: 0.82,
+        issues: [],
+        marketIssues: ['aucune prévision pour Jeton X : hypothèse de classe (stablecoin) utilisée'],
+      },
+      alpha: {
+        status: 'NO_ALPHA_DEMONSTRATED',
+        level: 'SHADOW',
+        alphaTiltApplied: false,
+        statement: 'Aucun avantage prédictif démontré : le cœur suit la référence M0.',
+      },
+      calibration: {
+        status: 'ready',
+        modelId: 'market.m0.fhs_shrunk',
+        horizon: '21s',
+        resolved: 144,
+        effectiveResolutions: 10,
+        coverage90: { estimate: 0.7847, lower: 0.4752, upper: 0.9362 },
+        meanBrierPositive: 0.2485,
+        pitUniformityPValue: 0.425,
+      },
+      signals: {
+        compared: 11,
+        shadowDecisions: 4,
+        alphaTiltApplied: false,
+        scored: 33,
+        meanValueVsSelectedEur: { estimate: -14, lower: -27, upper: -1 },
+        shareBetterThanSelected: { estimate: 0.33, lower: 0.2, upper: 0.5 },
+      },
+      nextMonth: {
+        month: '2026-11',
+        reviewAt: '2026-11-01',
+        carryOver: [
+          {
+            recommendationId: 'ep-10:MOVE',
+            action: 'MOVE',
+            summary: 'Sortir de JETONX : convertir ou vendre, puis retirer.',
+            notAfter: '2026-12-31',
+          },
+        ],
+        gatesCollecting: 10,
+      },
+    }
+    apiFetchMock.mockImplementation(answer('admin', () => Promise.resolve(report)))
+    renderPage()
+
+    const engine = await screen.findByRole('region', { name: 'Moteur alpha' })
+    expect(within(engine).getByText('Aucun alpha démontré à ce jour')).toBeTruthy()
+    expect(within(engine).getByText('E2 Observation prospective')).toBeTruthy()
+    expect(within(engine).getByText(/M0 référence à 21 séances/)).toBeTruthy()
+    // Coverage comes with its interval at the effective count, never alone.
+    expect(within(engine).getByText('78,5 %')).toBeTruthy()
+    expect(within(engine).getByText('(47,5 % à 93,6 %)')).toBeTruthy()
+    expect(within(engine).getByText(/11 options comparées, 4 gardées en observation/)).toBeTruthy()
+    expect(within(engine).getByText(/sur 33/)).toBeTruthy()
+
+    const next = screen.getByRole('region', { name: 'Plan de novembre 2026' })
+    expect(within(next).getByText('Prochaine revue le 1 nov. 2026.')).toBeTruthy()
+    expect(within(next).getByText(/À reporter : déplacer, Sortir de JETONX/)).toBeTruthy()
+    expect(
+      within(next).getByText('10 tests préenregistrés continuent de collecter des preuves.')
+    ).toBeTruthy()
+    expect(screen.getByText(/aucune prévision pour Jeton X/)).toBeTruthy()
+  })
+
+  it('says plainly when nothing is known yet about calibration or signals', async () => {
+    apiFetchMock.mockImplementation(answer('admin', () => Promise.resolve(readyReport('admin'))))
+    renderPage()
+
+    const engine = await screen.findByRole('region', { name: 'Moteur alpha' })
+    expect(
+      within(engine).getByText('Aucune prévision de marché résolue pour le moment.')
+    ).toBeTruthy()
+    expect(within(engine).getByText('Aucune option écartée n’est encore évaluée.')).toBeTruthy()
+    expect(within(engine).getByText('E0 Aucune preuve')).toBeTruthy()
+    expect(screen.getByText('Aucune action à reporter.')).toBeTruthy()
   })
 
   it('renders a failed admin read as unavailable with a retry, never demo figures', async () => {

@@ -7,7 +7,7 @@ import { css } from '@finance-os/styled-system/css'
 import { styled } from '@finance-os/styled-system/jsx'
 import { Amount, Badge, Status } from '@finance-os/ui/components'
 import { formatDecisionDate, formatRatio, VERDICT_VIEW } from '@/features/intelligence/labels'
-import { bulletList, detailLabel } from './decision-styles'
+import { detailLabel } from './decision-styles'
 
 const metaGrid = css({
   mt: '6',
@@ -29,6 +29,17 @@ const capitalGrid = css({
     gridTemplateColumns: 'repeat(5, minmax(0, 1fr))',
     '& > div:not(:first-child)': { borderLeftWidth: '1px', borderColor: 'border/70', pl: '4' },
   },
+})
+
+const issuesLink = css({
+  display: 'inline-flex',
+  minH: '11',
+  alignItems: 'center',
+  rounded: 'control',
+  outlineStyle: 'none',
+  _hover: { textDecorationLine: 'underline' },
+  _focusVisible: { boxShadow: '0 0 0 2px color-mix(in srgb, {colors.ring} 70%, transparent)' },
+  sm: { minH: '0' },
 })
 
 const capitalAmount = css({ mt: '2', display: 'block', textStyle: 'lg', fontWeight: 'medium' })
@@ -88,17 +99,14 @@ export function DecisionVerdict({
         </div>
       </dl>
       {issues.length > 0 ? (
-        <styled.div mt="5" borderLeftWidth="2px" borderColor="warning" pl="3">
-          <Status
-            tone="attention"
-            label={`${issues.length} point${issues.length > 1 ? 's' : ''} de données à vérifier`}
-          />
-          <ul className={bulletList}>
-            {issues.map(issue => (
-              <li key={issue}>{issue}</li>
-            ))}
-          </ul>
-        </styled.div>
+        <styled.p mt="5" borderLeftWidth="2px" borderColor="warning" pl="3">
+          <a href="#decision-missing-title" className={issuesLink}>
+            <Status
+              tone="attention"
+              label={`${issues.length} point${issues.length > 1 ? 's' : ''} de données à vérifier`}
+            />
+          </a>
+        </styled.p>
       ) : null}
     </section>
   )
@@ -108,13 +116,22 @@ export function CapitalStrip({ capital }: { capital: InvestmentsDecisionView['ca
   return (
     <section aria-labelledby="decision-capital-title">
       <h2 id="decision-capital-title" className={detailLabel}>
-        Capital
+        Capital disponible
       </h2>
       <styled.dl mt="3" className={capitalGrid}>
         <div>
-          <dt className={detailLabel}>Patrimoine financier</dt>
+          <dt className={detailLabel}>Investissable</dt>
           <dd>
-            <Amount value={capital.financialWealthEur} decimals={0} className={capitalAmount} />
+            <Amount
+              value={capital.investableEur}
+              decimals={0}
+              unavailableLabel="Non calculable"
+              className={capitalAmount}
+              fontWeight="semibold"
+            />
+            <styled.span display="block" mt="1" textStyle="xs" color="muted.foreground">
+              Au-delà du tampon de sécurité
+            </styled.span>
           </dd>
         </div>
         <div>
@@ -140,17 +157,6 @@ export function CapitalStrip({ capital }: { capital: InvestmentsDecisionView['ca
           </dd>
         </div>
         <div>
-          <dt className={detailLabel}>Investissable</dt>
-          <dd>
-            <Amount
-              value={capital.investableEur}
-              decimals={0}
-              unavailableLabel="Non calculable"
-              className={capitalAmount}
-            />
-          </dd>
-        </div>
-        <div>
           <dt className={detailLabel}>Déficit du tampon</dt>
           <dd>
             {capital.deficitEur !== null && capital.deficitEur > 0 ? (
@@ -168,6 +174,12 @@ export function CapitalStrip({ capital }: { capital: InvestmentsDecisionView['ca
                 className={capitalAmount}
               />
             )}
+          </dd>
+        </div>
+        <div>
+          <dt className={detailLabel}>Patrimoine financier</dt>
+          <dd>
+            <Amount value={capital.financialWealthEur} decimals={0} className={capitalAmount} />
           </dd>
         </div>
       </styled.dl>

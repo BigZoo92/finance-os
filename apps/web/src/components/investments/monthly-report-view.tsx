@@ -1,7 +1,9 @@
 /**
  * Monthly report — the month's decision in short: verdict, actions with their deadline and
- * amount, withdrawn advice, wealth and its change, data points to check, and how the previous
- * month's actions were followed. Read from the stored episodes; nothing is recomputed here.
+ * amount, withdrawn advice, wealth and its change, the alpha status, the calibration of the
+ * reference forecasts, what the signals changed (alternatives kept in shadow and their scores),
+ * data points to check, next month's plan, and how the previous month's actions were followed.
+ * Read from the stored episodes and registries; nothing is recomputed here.
  */
 import type { MonthlyReportDto } from '@finance-os/api-contract/intelligence'
 import { css } from '@finance-os/styled-system/css'
@@ -10,7 +12,14 @@ import { Amount, Badge, Button, Status } from '@finance-os/ui/components'
 import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import {
+  EVIDENCE_LEVEL_VIEW,
+  horizonLabel,
+  modelLabel,
+  ratioInterval,
+} from '@/features/intelligence/alpha'
+import {
   ACTION_LABEL,
+  formatDecimal,
   formatDecisionDate,
   formatMonth,
   formatRatio,
@@ -251,7 +260,7 @@ function ReportWithdrawn({ withdrawn }: { withdrawn: MonthlyReportDto['withdrawn
 }
 
 function ReportDataQuality({ dataQuality }: { dataQuality: MonthlyReportDto['dataQuality'] }) {
-  const issues = dataQuality.issues
+  const issues = [...dataQuality.issues, ...dataQuality.marketIssues]
   return (
     <section aria-labelledby="report-quality-title">
       <styled.div display="flex" flexWrap="wrap" alignItems="baseline" gap="3">
@@ -332,6 +341,162 @@ export function ReportNotes({ notes }: { notes: string[] }) {
         </styled.li>
       ))}
     </ul>
+  )
+}
+
+const lineGrid = css({
+  display: 'grid',
+  gap: '6',
+  borderYWidth: '1px',
+  borderColor: 'border',
+  py: '5',
+  md: { gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' },
+})
+
+const lineText = css({ mt: '2', textStyle: 'sm', color: 'foreground', lineHeight: 'relaxed' })
+
+const numeric = css({ textStyle: 'financial' })
+
+function AlphaLine({ alpha }: { alpha: MonthlyReportDto['alpha'] }) {
+  const level = EVIDENCE_LEVEL_VIEW[alpha.level]
+  return (
+    <div>
+      <h3 className={detailLabel}>Statut alpha</h3>
+      <styled.div mt="2" display="flex" flexWrap="wrap" gap="2">
+        <Status
+          tone={alpha.status === 'ALPHA_DEMONSTRATED' ? 'positive' : 'neutral'}
+          label={
+            alpha.status === 'ALPHA_DEMONSTRATED'
+              ? 'Alpha démontré par un test préenregistré'
+              : 'Aucun alpha démontré à ce jour'
+          }
+        />
+        <Status tone={level.tone} label={`${level.code} ${level.label}`} />
+      </styled.div>
+      <p className={lineText}>{alpha.statement}</p>
+    </div>
+  )
+}
+
+function CalibrationLine({ calibration }: { calibration: MonthlyReportDto['calibration'] }) {
+  return (
+    <div>
+      <h3 className={detailLabel}>Calibration des prévisions</h3>
+      {calibration.status === 'no_resolutions' || !calibration.modelId ? (
+        <p className={lineText}>Aucune prévision de marché résolue pour le moment.</p>
+      ) : (
+        <>
+          <p className={lineText}>
+            {modelLabel(calibration.modelId)}
+            {calibration.horizon ? ` à ${horizonLabel(calibration.horizon)}` : ''} :{' '}
+            <span className={numeric}>{calibration.resolved}</span> résolutions, dont{' '}
+            <span className={numeric}>{calibration.effectiveResolutions}</span> effectives.
+          </p>
+          <styled.p mt="1" textStyle="sm" color="foreground">
+            Couverture à 90 %{' '}
+            {calibration.coverage90 ? (
+              <>
+                <span className={numeric}>{ratioInterval(calibration.coverage90).estimate}</span>{' '}
+                <styled.span color="muted.foreground">
+                  ({ratioInterval(calibration.coverage90).bounds})
+                </styled.span>
+              </>
+            ) : (
+              <styled.span color="muted.foreground">non calculable</styled.span>
+            )}
+          </styled.p>
+          <styled.p mt="1" textStyle="xs" color="muted.foreground">
+            Brier P(r &gt; 0){' '}
+            {calibration.meanBrierPositive === null
+              ? 'non calculable'
+              : formatDecimal(calibration.meanBrierPositive, 3)}
+            {calibration.pitUniformityPValue === null
+              ? ''
+              : `, uniformité des PIT p = ${formatDecimal(calibration.pitUniformityPValue, 3)}`}
+          </styled.p>
+        </>
+      )}
+    </div>
+  )
+}
+
+function SignalsLine({ signals }: { signals: MonthlyReportDto['signals'] }) {
+  return (
+    <div>
+      <h3 className={detailLabel}>Apport des signaux</h3>
+      <p className={lineText}>
+        {signals.compared > 0
+          ? `${signals.compared} options comparées, ${signals.shadowDecisions} gardées en observation. `
+          : 'Aucune option comparée ce mois-ci. '}
+        {signals.alphaTiltApplied
+          ? 'Une prévision promue a incliné le plan.'
+          : 'Aucune prévision n’a incliné le plan.'}
+      </p>
+      <styled.p mt="1" textStyle="sm" color="foreground">
+        {signals.scored > 0 && signals.meanValueVsSelectedEur ? (
+          <>
+            Options écartées face au plan choisi :{' '}
+            <Amount value={signals.meanValueVsSelectedEur.estimate} decimals={0} signed />{' '}
+            <styled.span color="muted.foreground">
+              (<Amount value={signals.meanValueVsSelectedEur.lower} decimals={0} signed /> à{' '}
+              <Amount value={signals.meanValueVsSelectedEur.upper} decimals={0} signed />, sur{' '}
+              {signals.scored})
+            </styled.span>
+          </>
+        ) : (
+          <styled.span color="muted.foreground">Aucune option écartée n’est encore évaluée.</styled.span>
+        )}
+      </styled.p>
+    </div>
+  )
+}
+
+/** Alpha status, calibration and signal contribution of the month. */
+export function ReportAlphaLines({ report }: { report: MonthlyReportDto }) {
+  return (
+    <section aria-labelledby="report-alpha-title">
+      <h2 id="report-alpha-title" className={subsectionTitle}>
+        Moteur alpha
+      </h2>
+      <div className={lineGrid}>
+        <AlphaLine alpha={report.alpha} />
+        <CalibrationLine calibration={report.calibration} />
+        <SignalsLine signals={report.signals} />
+      </div>
+    </section>
+  )
+}
+
+/** What the next month holds: the review, the open actions to carry over, the gates running. */
+export function ReportNextMonth({ next }: { next: MonthlyReportDto['nextMonth'] }) {
+  return (
+    <section aria-labelledby="report-next-title">
+      <h2 id="report-next-title" className={subsectionTitle}>
+        Plan de {formatMonth(next.month).toLowerCase()}
+      </h2>
+      <ul className={bulletList}>
+        <styled.li textStyle="sm">
+          {next.reviewAt
+            ? `Prochaine revue le ${formatDecisionDate(next.reviewAt)}.`
+            : 'Aucune revue planifiée sans décision enregistrée.'}
+        </styled.li>
+        {next.carryOver.length === 0 ? (
+          <styled.li textStyle="sm">Aucune action à reporter.</styled.li>
+        ) : (
+          next.carryOver.map(item => (
+            <styled.li key={item.recommendationId} textStyle="sm">
+              À reporter : {ACTION_LABEL[item.action].toLowerCase()}, {item.summary}
+              {item.notAfter ? ` (avant le ${formatDecisionDate(item.notAfter)})` : ''}
+            </styled.li>
+          ))
+        )}
+        <styled.li textStyle="sm">
+          {next.gatesCollecting > 0
+            ? `${next.gatesCollecting} test${next.gatesCollecting > 1 ? 's' : ''} préenregistré${next.gatesCollecting > 1 ? 's' : ''} continue${next.gatesCollecting > 1 ? 'nt' : ''} de collecter des preuves.`
+            : 'Aucun test préenregistré en cours de collecte.'}
+        </styled.li>
+      </ul>
+    </section>
   )
 }
 

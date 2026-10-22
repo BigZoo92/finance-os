@@ -124,7 +124,7 @@ export function AccountActions({
   return (
     <section aria-labelledby="decision-accounts-title">
       <h2 id="decision-accounts-title" className={sectionTitle}>
-        Actions par compte
+        Détail par compte
       </h2>
       {accounts.length === 0 ? (
         <styled.p mt="3" className={mutedText}>
