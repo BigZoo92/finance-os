@@ -19,6 +19,12 @@ export type SyntheticInstrumentSpec = {
   garch?: { alpha: number; beta: number }
   /** Daily log-return shock added on given sessions (event studies). */
   shocks?: Readonly<Record<string, number>>
+  /**
+   * AR(1) coefficient of the daily shocks (default 0). Positive values make
+   * h-day variance exceed h times the daily one: a model that scales daily
+   * volatility by √h is then too narrow (variance-ratio misspecification).
+   */
+  autocorrelation?: number
   startClose?: number
 }
 
@@ -70,12 +76,17 @@ export const createSyntheticMarket = (spec: SyntheticMarketSpec): MarketStore =>
     const drift = (instrumentSpec.annualDrift ?? 0) / 252
     let variance = longRunDaily
     let close = instrumentSpec.startClose ?? 100
+    const phi = instrumentSpec.autocorrelation ?? 0
+    let previous = 0
     sessions.forEach((session, index) => {
       if (index > 0) {
-        const shock = Math.sqrt(variance) * prng.normal()
+        const innovation = Math.sqrt(variance) * prng.normal()
+        // Stationary AR(1) with the same unconditional daily variance as the innovations.
+        const shock = phi * previous + Math.sqrt(1 - phi * phi) * innovation
+        previous = shock
         const extra = instrumentSpec.shocks?.[session] ?? 0
         close *= Math.exp(drift + shock + extra)
-        variance = omega + alpha * shock * shock + beta * variance
+        variance = omega + alpha * innovation * innovation + beta * variance
       }
       bars.push({
         instrumentId: instrumentSpec.id,

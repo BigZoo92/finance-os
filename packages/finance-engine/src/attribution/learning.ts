@@ -1,5 +1,6 @@
 import type { AssetClass } from '../decision/types'
 import { nonOverlappingSubset } from '../evaluation/effective-sample'
+import { normalCdf } from '../evaluation/normal'
 import { pitUniformityTest } from '../evaluation/pit-tests'
 import { quantileAt } from '../forecast/market/distribution'
 import type { ForecastHorizon, ReturnDistribution } from '../forecast/market/types'
@@ -33,6 +34,14 @@ export type SegmentDiagnostics = {
   readonly coverage90: number
   readonly pitKs: number
   readonly pitPValue: number
+  /**
+   * Two-sided test of 90 % coverage on the independent resolutions only
+   * (normal approximation of the binomial): far more powerful than KS
+   * against a distribution that is too narrow or too wide.
+   */
+  readonly coveragePValue: number
+  /** Bonferroni combination of the PIT and coverage tests: min(1, 2·min(p)). */
+  readonly calibrationPValue: number
   /** Scale of the 90 % interval that would have covered 90 % (from the grid). */
   readonly impliedScale: number
 }
@@ -40,7 +49,8 @@ export type SegmentDiagnostics = {
 export type LearningPolicy = {
   readonly minEffectiveResolutions: number
   readonly coverageBand: { readonly low: number; readonly high: number }
-  readonly maxPitPValue: number
+  /** Level of the combined calibration test (`calibrationPValue`). */
+  readonly maxCalibrationPValue: number
   readonly minScaleChange: number
   /** The declared grid of scales: its size is a floor on the trial count. */
   readonly scaleGrid: readonly number[]
@@ -49,7 +59,7 @@ export type LearningPolicy = {
 export const DEFAULT_LEARNING_POLICY: LearningPolicy = {
   minEffectiveResolutions: 20,
   coverageBand: { low: 0.85, high: 0.95 },
-  maxPitPValue: 0.05,
+  maxCalibrationPValue: 0.05,
   minScaleChange: 0.1,
   scaleGrid: Array.from({ length: 19 }, (_, index) => Math.round((0.7 + index * 0.05) * 100) / 100),
 }
@@ -108,14 +118,20 @@ export const segmentDiagnostics = (
               meanBlockLength: 5,
             })
           : null
+      const effective = nonOverlappingSubset(windows).length
+      const pitPValue = pit?.pValue ?? 1
+      const coverageZ = (coverage - 0.9) / Math.sqrt((0.9 * 0.1) / Math.max(1, effective))
+      const coveragePValue = Math.min(1, 2 * (1 - normalCdf(Math.abs(coverageZ))))
       return {
         assetClass,
         horizon,
         resolutions: members.length,
-        effectiveResolutions: nonOverlappingSubset(windows).length,
+        effectiveResolutions: effective,
         coverage90: coverage,
         pitKs: pit?.statistic ?? Number.NaN,
-        pitPValue: pit?.pValue ?? 1,
+        pitPValue,
+        coveragePValue,
+        calibrationPValue: Math.min(1, 2 * Math.min(pitPValue, coveragePValue)),
         impliedScale: impliedScaleOf(members, policy.scaleGrid),
       }
     })
@@ -141,7 +157,7 @@ export const proposeChallengers = (
       diagnostics.effectiveResolutions >= policy.minEffectiveResolutions &&
       (diagnostics.coverage90 < policy.coverageBand.low ||
         diagnostics.coverage90 > policy.coverageBand.high) &&
-      diagnostics.pitPValue < policy.maxPitPValue &&
+      diagnostics.calibrationPValue < policy.maxCalibrationPValue &&
       Math.abs(diagnostics.impliedScale - 1) >= policy.minScaleChange
     if (!miscalibrated) return []
     const segment = forecasts.filter(
@@ -170,6 +186,7 @@ export const proposeChallengers = (
         regimeChanged: null,
       },
       recentSegmentPits: tailPits.slice(-Math.max(10, Math.min(tailPits.length, 200))),
+      segmentPitPValue: diagnostics.calibrationPValue,
       action: null,
       exAnteMarginEur: null,
       dataQualityAtDecision: 1,
@@ -189,7 +206,7 @@ export const proposeChallengers = (
           scale: diagnostics.impliedScale,
         },
         hypothesis: {
-          statement: `Les distributions de référence ${diagnostics.assetClass} à ${diagnostics.horizon} sont trop ${widen ? 'étroites' : 'larges'} (couverture à 90 % : ${(diagnostics.coverage90 * 100).toFixed(1)} %, PIT p = ${diagnostics.pitPValue.toFixed(3)}, ${diagnostics.effectiveResolutions} résolutions indépendantes) : multiplier leur volatilité par ${diagnostics.impliedScale.toFixed(2)} améliore le CRPS.`,
+          statement: `Les distributions de référence ${diagnostics.assetClass} à ${diagnostics.horizon} sont trop ${widen ? 'étroites' : 'larges'} (couverture à 90 % : ${(diagnostics.coverage90 * 100).toFixed(1)} %, test de calibration p = ${diagnostics.calibrationPValue.toPrecision(2)}, ${diagnostics.effectiveResolutions} résolutions indépendantes) : multiplier leur volatilité par ${diagnostics.impliedScale.toFixed(2)} améliore le CRPS.`,
           falsification:
             'Challenger pré-enregistré évalué en shadow sur des prévisions émises après son enregistrement ; rejeté si son e-process ne dépasse pas le seuil avant la règle d’arrêt, ou si la calibration se dégrade.',
         },

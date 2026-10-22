@@ -50,6 +50,14 @@ describe('learning loop', () => {
     expect(proposal?.hypothesis.statement).toContain('trop étroites')
   })
 
+  it('calls a moderate but significant miscalibration a pattern, not bad luck', () => {
+    // 36 % too narrow: KS barely notices (p ≈ 0.08), the coverage test does.
+    const [proposal] = proposeChallengers(resolved(0.05, 0.068, 300, 4))
+    expect(proposal?.diagnostics.pitPValue as number).toBeGreaterThan(0.05)
+    expect(proposal?.diagnostics.coveragePValue as number).toBeLessThan(1e-6)
+    expect(proposal?.postmortem.primaryCause).toBe('forecast_miscalibrated')
+  })
+
   it('proposes nothing for a calibrated segment or thin evidence', () => {
     expect(proposeChallengers(resolved(0.05, 0.05, 150, 2))).toEqual([])
     expect(proposeChallengers(resolved(0.05, 0.075, 12, 3))).toEqual([])

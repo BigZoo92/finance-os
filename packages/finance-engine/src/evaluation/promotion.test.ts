@@ -4,9 +4,11 @@ import { createPrng } from './prng'
 import {
   evaluateForecastPromotion,
   evaluateStrategyPromotion,
+  groupSequentialLooks,
   hashPreregistration,
   historicalExpectedShortfall,
   maxDrawdown,
+  pocockSpending,
   sealPreregistration,
   type DecisionRound,
   type ForecastEvidence,
@@ -543,5 +545,104 @@ describe('evaluateStrategyPromotion', () => {
         benchmarkReturns: evidence.benchmarkReturns.slice(1),
       })
     ).toThrow(RangeError)
+  })
+})
+
+describe('group-sequential promotion', () => {
+  it('spends exactly α by the last look, increasingly', () => {
+    expect(pocockSpending(0.05, 0)).toBe(0)
+    expect(pocockSpending(0.05, 1)).toBeCloseTo(0.05, 15)
+    expect(pocockSpending(0.05, 0.25)).toBeGreaterThan(0.05 / 3)
+    expect(pocockSpending(0.05, 0.5)).toBeGreaterThan(pocockSpending(0.05, 0.25))
+  })
+
+  /** Daily rounds of an h-day horizon: overlapping windows make d_t an MA(h − 1). */
+  const overlappingRounds = (seed: number, count: number, mean: number, h: number) => {
+    const prng = createPrng(seed)
+    const shocks = Array.from({ length: count + h }, () => prng.normal())
+    return Array.from({ length: count }, (_, day) => ({
+      issuedMs: REGISTERED_AT + day * DAY_MS,
+      resolvedMs: REGISTERED_AT + (day + h) * DAY_MS,
+      scoreDifference:
+        mean + (0.05 / Math.sqrt(h)) * shocks.slice(day, day + h).reduce((a, b) => a + b, 0),
+    }))
+  }
+  const looks = [24, 36, 48, 72, 96]
+
+  it('keeps the chance of any false promotion over all looks at or below α', () => {
+    const experiments = 400
+    let promoted = 0
+    for (let seed = 1; seed <= experiments; seed += 1) {
+      // On the boundary of H0: the mean improvement equals the minimum effect.
+      const results = groupSequentialLooks({
+        rounds: overlappingRounds(seed, 96 * 7, 0.01, 7),
+        looks,
+        alpha: 0.05,
+        minimumEffect: 0.01,
+        horizonPeriods: 7,
+      })
+      expect(results).toHaveLength(looks.length)
+      if (results.some(look => look.crossed)) promoted += 1
+    }
+    // α = 0.05 with 400 experiments: the Monte Carlo standard error is about 0.011.
+    expect(promoted / experiments).toBeLessThan(0.075)
+  })
+
+  it('has power where the bounded e-process has none', () => {
+    let promoted = 0
+    let firstLookSum = 0
+    for (let seed = 1; seed <= 100; seed += 1) {
+      const results = groupSequentialLooks({
+        rounds: overlappingRounds(1_000 + seed, 96 * 7, 0.033, 7),
+        looks,
+        alpha: 0.05 / 6,
+        minimumEffect: 0.01,
+        horizonPeriods: 7,
+      })
+      const first = results.findIndex(look => look.crossed)
+      if (first >= 0) {
+        promoted += 1
+        firstLookSum += valueAtLook(first)
+      }
+    }
+    expect(promoted / 100).toBeGreaterThan(0.9)
+    // On average well before the last look.
+    expect(firstLookSum / promoted).toBeLessThan(72)
+  })
+  const valueAtLook = (index: number) => looks[index] as number
+
+  it('promotes through a crossed look when the e-process is still short of 1/α', () => {
+    const design = sealPreregistration({
+      ...CONTENT,
+      promotionRule: { ...CONTENT.promotionRule, groupSequential: { looks: [100, 200, 300, 400] } },
+    })
+    const evidence = forecastEvidence({
+      seed: 22,
+      rounds: 120,
+      edge: 0.1,
+      registeredHash: design.hash,
+    })
+    const evaluation = evaluateForecastPromotion(design, evidence)
+    expect(byId(evaluation, 'e_process')?.passed).toBe(false)
+    expect(byId(evaluation, 'group_sequential')?.passed).toBe(true)
+    expect(evaluation.verdict).toBe('PROMOTE')
+    // The same evidence under a pre-registration sealed without the design: the e-process alone.
+    const legacy = evaluateForecastPromotion(PREREGISTRATION, {
+      ...evidence,
+      registeredHash: PREREGISTRATION.hash,
+    })
+    expect(byId(legacy, 'group_sequential')).toBeUndefined()
+    expect(legacy.verdict).toBe('CONTINUE')
+  })
+
+  it('refuses a look schedule that is not strictly increasing', () => {
+    for (const bad of [[], [10, 10], [1, 5], [20, 10]]) {
+      expect(() =>
+        sealPreregistration({
+          ...CONTENT,
+          promotionRule: { ...CONTENT.promotionRule, groupSequential: { looks: bad } },
+        })
+      ).toThrow(RangeError)
+    }
   })
 })

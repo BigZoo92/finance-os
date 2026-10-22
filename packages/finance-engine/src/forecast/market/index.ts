@@ -2,6 +2,7 @@ export {
   buildMarketPreregistration,
   evaluateMarketGate,
   marketEvidencePlan,
+  marketLookSchedule,
   marketPromotionRule,
   roundsFromPairs,
   standingsFromVerdicts,
