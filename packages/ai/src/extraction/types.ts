@@ -22,8 +22,10 @@ export type ExtractionTaskName =
   | 'supply_chain'
   | 'guidance_change'
   | 'contradiction'
+  /** Not an extraction: a shadow forecast challenger's answer, routed for its cache, budget and log. */
+  | 'market_return_quantiles'
 
-export type ExtractionDocumentKind = 'sec_filing' | 'news' | 'claim_pair'
+export type ExtractionDocumentKind = 'sec_filing' | 'news' | 'claim_pair' | 'market_context'
 
 /** The document as extracted: its content hash keys the cache, its text bounds every evidence span. */
 export type ExtractionDocument = {

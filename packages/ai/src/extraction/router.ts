@@ -52,6 +52,8 @@ export const chooseLlmTier = (task: ExtractionTaskName, document: ExtractionDocu
       return length <= 30_000 ? 'medium' : 'frontier'
     case 'contradiction':
       return 'frontier'
+    case 'market_return_quantiles':
+      return 'medium'
   }
 }
 

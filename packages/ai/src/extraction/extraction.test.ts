@@ -5,7 +5,7 @@ import { extractorQualityOf, runGoldSet, scoreMultiLabel } from './gold'
 import { SEC_8K_GOLD_SET } from './gold/sec-8k-events'
 import { chooseLlmTier, createModelRouter } from './router'
 import { classify8kItems, SEC_8K_EXTRACTOR_VERSION } from './sec-8k'
-import { anchorEvidence, claimsTask } from './tasks'
+import { anchorEvidence, claimsTask, marketReturnQuantilesTask } from './tasks'
 import type { ExtractionCacheStore, ExtractionDocument, StructuredClient } from './types'
 
 const memoryCache = () => {
@@ -327,5 +327,30 @@ describe('model router', () => {
       recall: 0.5,
     })
     expect(score.perLabel.map(label => label.label)).toEqual(['x', 'y', 'z'])
+  })
+})
+
+describe('market return quantiles task', () => {
+  const document: ExtractionDocument = { sha256: 'x', kind: 'market_context', text: 'context' }
+  const answer = { q05: -0.12, q25: -0.03, q50: 0.01, q75: 0.05, q95: 0.14, rationale: 'ok' }
+
+  it('accepts strictly increasing, bounded quantiles and routes them to the medium tier', () => {
+    expect(marketReturnQuantilesTask.validate(answer, document)).toMatchObject({
+      ok: true,
+      value: answer,
+    })
+    expect(chooseLlmTier('market_return_quantiles', document)).toBe('medium')
+  })
+
+  it('rejects crossing, non-finite or impossible quantiles', () => {
+    for (const bad of [
+      { ...answer, q25: -0.2 },
+      { ...answer, q50: Number.NaN },
+      { ...answer, q05: -1.2 },
+      { ...answer, q95: 12 },
+      'not an object',
+    ]) {
+      expect(marketReturnQuantilesTask.validate(bad, document).ok).toBe(false)
+    }
   })
 })

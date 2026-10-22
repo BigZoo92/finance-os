@@ -34,6 +34,7 @@ export {
   contradictionTask,
   guidanceChangeTask,
   LLM_TASKS,
+  marketReturnQuantilesTask,
   MENTION_TYPES,
   sec8kTextTask,
   SUPPLY_CHAIN_PREDICATES,
@@ -43,6 +44,7 @@ export {
   type ExtractedClaim,
   type ExtractedGuidanceChange,
   type ExtractedMention,
+  type MarketReturnQuantiles,
   type MentionType,
   type Sec8kTextEvents,
 } from './tasks'
