@@ -48,7 +48,8 @@
 | 12 | Learning loop: segment diagnostics → postmortem → lab hypothesis → sealed challenger with its search grid → shadow; one open challenger per segment | done (`26d8e10`) |
 | 13 | Shadow decisions scored at 3 m / 1 y against the selection (same simulator), sign-test scoreboard; episodes freeze regime, model versions and standings | done (`10d55ef`) |
 | 14 | Event-conditioned challenger (families `event` and `graph`) fed by point-in-time graph exposures | done (`be48ec7`) |
-| G–I | Parallel agents: world KG runtime (capture, deterministic 8-K classifier, model router, promotion), ops foundation (CI gates, leakage canary suite, paper journal, observability), product surfaces (Investments v2, Performance dashboard, monthly report) | running |
+| G | World seed (GLEIF/SEC/EIA/ISO/universe, 13 of 26 fund managers mapped, no index weights: licences), capture → raw episodes, model router with deterministic 8-K tier (gold set 40: precision 1.00, recall 41/42), research quarantine, mention resolution (migration 0050 `kg_mention`), promotion/retraction/cascade, projection `world-1` (public clock, look-through, event propagation, look-ahead canary on Neo4j), `KNOWLEDGE_PIPELINE_ENABLED` | done (worktree branch; model tiers tested with fakes only; 0050 collides with another lot's 0050 in `finance_os_af`, tests ran in `finance_os_af_kg`) |
+| H–I | Parallel agents: ops foundation (CI gates, leakage canary suite, paper journal, observability), product surfaces (Investments v2, Performance dashboard, monthly report) | stopped by the session limit, to resume |
 
 ## Blocked external actions
 

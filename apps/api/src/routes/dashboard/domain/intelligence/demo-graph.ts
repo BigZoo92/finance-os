@@ -95,6 +95,11 @@ export const createDemoGraphJournal = () => {
       confidenceMethod: input.confidenceMethod ?? null,
       evidenceId: input.evidenceId ?? null,
       supersedesId: latest?.id ?? null,
+      // The demo household states no provenance beyond its episode.
+      availableAt: null,
+      extractorVersion: null,
+      confidenceMethod: null,
+      evidenceId: null,
       // One millisecond apart, in statement order, like successive inserts.
       recordedAt: new Date(recordedAt.getTime() + rows.length),
     })

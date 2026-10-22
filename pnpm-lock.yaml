@@ -274,6 +274,9 @@ importers:
 
   apps/worker:
     dependencies:
+      '@finance-os/ai':
+        specifier: workspace:*
+        version: link:../../packages/ai
       '@finance-os/db':
         specifier: workspace:*
         version: link:../../packages/db
@@ -286,6 +289,9 @@ importers:
       '@finance-os/finance-engine':
         specifier: workspace:*
         version: link:../../packages/finance-engine
+      '@finance-os/market-data':
+        specifier: workspace:*
+        version: link:../../packages/market-data
       '@finance-os/powens':
         specifier: workspace:*
         version: link:../../packages/powens

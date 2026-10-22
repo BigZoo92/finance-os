@@ -150,6 +150,41 @@ export const kgContradiction = pgTable(
   table => [index('kg_contradiction_pair_idx').on(table.leftKey, table.rightKey, table.recordedAt)]
 )
 
+export type KgMentionResolution = 'matched' | 'new' | 'ambiguous' | 'conflict'
+
+/**
+ * Resolution of an extracted mention to a canonical entity. `ambiguous` and
+ * `conflict` are the quarantine: no statement is written about them until a
+ * later resolution (new alias, owner review) matches them. Only state changes
+ * are new rows (`mention_key` hashes the mention and its outcome).
+ */
+export const kgMention = pgTable(
+  'kg_mention',
+  {
+    id: integer('id').primaryKey().generatedAlwaysAsIdentity(),
+    mentionKey: text('mention_key').notNull(),
+    episodeId: text('episode_id')
+      .notNull()
+      .references(() => graphEpisode.id),
+    evidenceId: text('evidence_id'),
+    mentionType: text('mention_type').notNull(),
+    mentionName: text('mention_name').notNull(),
+    identifiers: jsonb('identifiers').$type<Array<{ scheme: string; value: string }>>().notNull(),
+    resolution: text('resolution').notNull().$type<KgMentionResolution>(),
+    entityId: text('entity_id'),
+    candidates: jsonb('candidates').$type<Array<{ entityId: string; score: number }>>().notNull(),
+    reason: text('reason'),
+    extractorVersion: text('extractor_version').notNull(),
+    resolverVersion: text('resolver_version').notNull(),
+    recordedAt: recordedAt(),
+  },
+  table => [
+    uniqueIndex('kg_mention_key_unique').on(table.mentionKey),
+    index('kg_mention_episode_idx').on(table.episodeId),
+    index('kg_mention_resolution_idx').on(table.resolution, table.recordedAt),
+  ]
+)
+
 export type ExtractionTier = 'deterministic' | 'cheap' | 'medium' | 'frontier'
 
 /**

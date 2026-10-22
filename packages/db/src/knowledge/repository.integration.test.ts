@@ -7,7 +7,12 @@ import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { createDbClient } from '../client'
 import { runMigrations } from '../migrate'
 import { createGraphJournalRepository } from '../research/repository'
-import { createKnowledgeRepository, episodeIdOf, type KnowledgeRepository } from './repository'
+import {
+  createKnowledgeRepository,
+  episodeIdOf,
+  extractionCacheKey,
+  type KnowledgeRepository,
+} from './repository'
 
 const databaseUrl = process.env.TEST_DATABASE_URL
 const run = `t${Date.now().toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}`
@@ -167,6 +172,45 @@ describe.skipIf(!databaseUrl)('knowledge repository against PostgreSQL', () => {
     expect(await knowledge.invalidationsOf('thesis', `${run}:th`)).toHaveLength(1)
   })
 
+  it('records mention resolutions as states and lists the quarantine', async () => {
+    const episode = await capture('m', 'news:m', 'research')
+    const mention = {
+      episodeId: episode.id,
+      mentionType: 'LegalEntity',
+      mentionName: `Acme ${run}`,
+      identifiers: [],
+      extractorVersion: 'claims-llm-v1',
+      resolverVersion: 'resolve-v1',
+    }
+    const ambiguous = {
+      ...mention,
+      resolution: 'ambiguous' as const,
+      candidates: [
+        { entityId: 'a', score: 0.96 },
+        { entityId: 'b', score: 0.95 },
+      ],
+      reason: 'no clearly leading candidate',
+    }
+    expect((await knowledge.recordMentionResolutions([ambiguous])).created).toBe(1)
+    expect((await knowledge.recordMentionResolutions([ambiguous])).created).toBe(0)
+    const quarantined = () =>
+      knowledge
+        .quarantinedMentions(10_000)
+        .then(rows => rows.filter(row => row.mentionName === mention.mentionName))
+    expect(await quarantined()).toMatchObject([{ resolution: 'ambiguous', episodeId: episode.id }])
+    await knowledge.recordMentionResolutions([
+      { ...mention, resolution: 'matched', entityId: 'a', candidates: [] },
+    ])
+    expect(await quarantined()).toEqual([])
+    let refused = 'none'
+    try {
+      await client.sql`update kg_mention set reason = 'edited' where mention_name = ${mention.mentionName}`
+    } catch {
+      refused = 'refused'
+    }
+    expect(refused).toBe('refused')
+  })
+
   it('caches an extraction by document, task, versions and model', async () => {
     const input = {
       documentSha256: `${run}doc`,
@@ -180,6 +224,16 @@ describe.skipIf(!databaseUrl)('knowledge repository against PostgreSQL', () => {
     }
     const key = await knowledge.storeExtraction(input)
     expect(await knowledge.storeExtraction(input)).toBe(key)
+    // The key is the document, task, versions and model: a lookup never needs the output.
+    expect(key).toBe(
+      extractionCacheKey({
+        documentSha256: input.documentSha256,
+        task: input.task,
+        extractorVersion: input.extractorVersion,
+        schemaVersion: input.schemaVersion,
+        modelId: input.modelId,
+      })
+    )
     expect((await knowledge.cachedExtraction(key))?.output).toEqual({ relations: [] })
     await knowledge.logExtractionCall({
       cacheKey: key,
