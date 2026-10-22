@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'bun:test'
 import { createPrng } from '../../evaluation/prng'
-import { hashPreregistration } from '../../evaluation/promotion'
+import { hashPreregistration, sealPreregistration } from '../../evaluation/promotion'
 import {
+  amendWithGroupSequential,
   buildMarketPreregistration,
   evaluateMarketGate,
   marketEvidencePlan,
@@ -64,6 +65,33 @@ describe('market governance', () => {
       // Non-overlapping windows available before the stopping rule.
       expect(plan.maxDurationDays / days).toBeGreaterThanOrEqual(plan.minEffectiveResolutions)
     }
+  })
+
+  it('amends a registration sealed without looks, keeping everything else', () => {
+    const { groupSequential: _looks, ...legacyRule } = prereg.promotionRule
+    const { hash: _hash, ...content } = prereg
+    const legacy = sealPreregistration({ ...content, promotionRule: legacyRule })
+    const amended = amendWithGroupSequential(legacy, H21, '2026-10-22T18:00:00.000Z')
+    expect(amended).not.toBeNull()
+    expect(amended?.amends).toBe(legacy.hash)
+    expect(amended?.registeredAt).toBe('2026-10-22T18:00:00.000Z')
+    expect(amended?.promotionRule).toEqual({
+      ...legacyRule,
+      groupSequential: { looks: [24, 36, 48] },
+    })
+    expect(amended?.hypothesis).toBe(legacy.hypothesis)
+    expect(amended?.universe).toEqual(legacy.universe)
+    expect(amended?.metric).toEqual(legacy.metric)
+    const { hash, ...rest } = amended as NonNullable<typeof amended>
+    expect(hashPreregistration(rest)).toBe(hash)
+    // Already has looks: nothing to amend.
+    expect(
+      amendWithGroupSequential(
+        amended as NonNullable<typeof amended>,
+        H21,
+        '2026-10-23T00:00:00.000Z'
+      )
+    ).toBeNull()
   })
 
   it('plans group-sequential looks that the stopping rule can reach', () => {

@@ -1,4 +1,5 @@
 export {
+  amendWithGroupSequential,
   buildMarketPreregistration,
   evaluateMarketGate,
   marketEvidencePlan,

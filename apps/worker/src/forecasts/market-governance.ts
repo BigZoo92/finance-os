@@ -2,6 +2,7 @@ import type { AlphaRepository } from '@finance-os/db/alpha'
 import type { ResearchRepository } from '@finance-os/db/research'
 import type { Preregistration } from '@finance-os/finance-engine/evaluation'
 import {
+  amendWithGroupSequential,
   buildMarketPreregistration,
   evaluateMarketGate,
   horizonsFor,
@@ -53,7 +54,8 @@ export const runMarketGovernance = async (
     for (const entry of challengers) {
       for (const horizon of horizons) {
         if (entry.horizons && !entry.horizons.includes(horizon.label)) continue
-        let registration = registrations.find(
+        // The latest registration of the experiment (an amendment supersedes the original).
+        let registration = registrations.findLast(
           row =>
             row.kind === 'forecast' &&
             row.modelId === entry.forecaster.id &&
@@ -93,6 +95,34 @@ export const runMarketGovernance = async (
           referenceModelId: REFERENCE_MODEL.id,
           horizon: horizon.label,
         })
+        // Sealed before the gate had group-sequential looks, and no prospective evidence
+        // resolved yet: amended before data, the original kept unchanged in the registry.
+        const original = registration
+        const amended = pairs.some(pair => pair.issuedAt > original.registeredAt.toISOString())
+          ? null
+          : amendWithGroupSequential(
+              original.preregistration as unknown as Preregistration,
+              horizon,
+              input.now.toISOString()
+            )
+        if (amended) {
+          await deps.alpha.registerExperiment({
+            modelId: entry.forecaster.id,
+            modelVersion: entry.forecaster.version,
+            kind: 'forecast',
+            preregistration: amended,
+            hash: amended.hash,
+            registeredAt: input.now,
+          })
+          registration = {
+            ...original,
+            id: 0,
+            preregistration: amended as unknown as Record<string, unknown>,
+            hash: amended.hash,
+            registeredAt: input.now,
+            recordedAt: input.now,
+          }
+        }
         const { evaluation, rounds } = evaluateMarketGate({
           // The stored document, as registered: the gate re-checks its hash.
           preregistration: registration.preregistration as unknown as Preregistration,
