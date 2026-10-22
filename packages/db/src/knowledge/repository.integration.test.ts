@@ -56,6 +56,48 @@ describe.skipIf(!databaseUrl)('knowledge repository against PostgreSQL', () => {
     expect(again.created).toBe(false)
   })
 
+  it('stores the independence fingerprint of an episode, which stays as first captured', async () => {
+    const fingerprint = { version: 'independence-v1', kind: 'news', keys: ['publisher:fp'] }
+    const input = {
+      sourceKind: 'news' as const,
+      sourceRef: `${run}:fp`,
+      title: 'fp',
+      availableAt: new Date('2026-10-01T08:00:00Z'),
+      firstSeenAt: new Date('2026-10-01T09:00:00Z'),
+      rawArtifactSha256: null,
+      independenceGroup: 'news:fp',
+      independence: fingerprint,
+      partition: 'research' as const,
+    }
+    const episode = await knowledge.captureEpisode(input)
+    // Same content, same episode: a later fingerprint never replaces the first (append-only).
+    await knowledge.captureEpisode({ ...input, independence: { ...fingerprint, keys: ['x'] } })
+    const [row] = await client.sql<{ independence: unknown }[]>`
+      select independence from graph_episode where id = ${episode.id}`
+    expect(row?.independence).toEqual(fingerprint)
+    await journal.assert({
+      subjectType: 'LegalEntity',
+      subjectId: `test:${run}:fp`,
+      predicate: 'DOMICILED_IN',
+      objectType: 'Country',
+      objectId: 'country:FR',
+      status: 'REPORTED_CLAIM',
+      partition: 'research',
+      episodeId: episode.id,
+      method: 'llm_extraction',
+      extractorVersion: 'x1',
+    })
+    const [live] = await knowledge.liveStatements({
+      subjects: [{ type: 'LegalEntity', id: `test:${run}:fp` }],
+    })
+    expect(live).toMatchObject({ sourceKind: 'news', independence: fingerprint })
+    // An episode captured without a fingerprint reads back as unassessed (null).
+    const legacy = await capture('legacy', 'news:legacy', 'research')
+    const [legacyRow] = await client.sql<{ independence: unknown }[]>`
+      select independence from graph_episode where id = ${legacy.id}`
+    expect(legacyRow?.independence ?? null).toBeNull()
+  })
+
   it('stores entities with aliases for resolution', async () => {
     await knowledge.upsertEntities([
       { id: `test:${run}:acme`, type: 'LegalEntity', name: 'Acme SA', source: 'test' },

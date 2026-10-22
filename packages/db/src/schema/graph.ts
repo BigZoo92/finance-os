@@ -56,6 +56,9 @@ export const graphEpisode = pgTable(
     rawArtifactSha256: text('raw_artifact_sha256'),
     independenceGroup: text('independence_group').notNull(),
     reliability: jsonb('reliability').$type<{ source: string; grade?: string } | null>(),
+    // Independence fingerprint (finance-engine `knowledge/independence.ts`): publisher, origins
+    // and near-duplicate signatures, so syndicated copies are never counted as corroboration.
+    independence: jsonb('independence').$type<Record<string, unknown> | null>(),
     partition: text('partition').notNull().$type<GraphPartition>(),
     recordedAt: recordedAt(),
   },

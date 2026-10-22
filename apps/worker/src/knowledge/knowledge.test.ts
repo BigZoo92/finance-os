@@ -9,7 +9,7 @@ import type { EpisodeCapture } from '@finance-os/db/knowledge'
 import { episodeIdOf } from '@finance-os/db/knowledge'
 import type { GraphAssertionInput } from '@finance-os/db/research'
 import { MarketDataError, type HttpClient, type RawPayload } from '@finance-os/market-data'
-import { captureSecFilings, filingUrl, newsIndependenceGroup } from './capture'
+import { captureSecFilings, filingUrl, newsFingerprintOf, newsIndependenceGroup } from './capture'
 import { extractFilingEvents, extractNewsClaims } from './extract'
 
 const NOW = new Date('2026-10-21T20:00:00.000Z')
@@ -230,11 +230,40 @@ describe('capture', () => {
     expect(result.failures).toEqual([{ cik: '0000320193', code: 'CONFIGURATION_MISSING' }])
   })
 
-  it('groups news by publisher', () => {
-    expect(newsIndependenceGroup({ sourceDomain: 'Reuters.com', sourceName: 'Reuters' })).toBe(
-      'news:reuters.com'
+  it('groups news by the origin of the copy, not by the domain carrying it (synthetic items)', () => {
+    const row = (overrides: Partial<Parameters<typeof newsFingerprintOf>[0]>) => {
+      const item = {
+        url: 'https://example.com/a',
+        canonicalUrl: null,
+        sourceName: 'Example',
+        sourceDomain: 'example.com',
+        title: 'Widget maker wins order',
+        summary: 'TAIPEI (Reuters) - Taiwan Widget Corp won an order from Apple, sources said.',
+        contentSnippet: null,
+        ...overrides,
+      }
+      return newsIndependenceGroup(item, newsFingerprintOf(item))
+    }
+    // A Reuters dateline carried by two domains is one group.
+    expect(row({ sourceDomain: 'Reuters.com', url: 'https://www.reuters.com/x' })).toBe(
+      'news:reuters'
     )
-    expect(newsIndependenceGroup({ sourceDomain: null, sourceName: 'AFP ' })).toBe('news:afp')
+    expect(row({ sourceDomain: 'usnews.com', url: 'https://www.usnews.com/x' })).toBe(
+      'news:reuters'
+    )
+    // Own reporting stays with its publisher.
+    expect(row({ summary: 'Taiwan Widget Corp won an order from Apple, people said.' })).toBe(
+      'news:example.com'
+    )
+    // An aggregator item naming no origin is unresolved (never counted as corroboration).
+    expect(
+      row({
+        sourceDomain: 'msn.com',
+        sourceName: 'MSN',
+        url: 'https://www.msn.com/x',
+        summary: 'Taiwan Widget Corp won an order from Apple, people said.',
+      })
+    ).toBe('news:unresolved:msn.com')
   })
 })
 

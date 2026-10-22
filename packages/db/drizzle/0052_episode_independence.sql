@@ -1,0 +1,1 @@
+ALTER TABLE "graph_episode" ADD COLUMN "independence" jsonb;

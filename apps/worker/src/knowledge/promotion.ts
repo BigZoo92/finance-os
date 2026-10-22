@@ -6,6 +6,7 @@ import {
   AUTHORITATIVE_METHODS,
   decidePromotion,
   detectContradictions,
+  readFingerprint,
   retractionCascade,
   validateAssertion,
   type AssertionMethod,
@@ -17,7 +18,9 @@ import {
 
 /**
  * Resolution of the research quarantine by deterministic rules
- * (`decidePromotion`): a claim corroborated by independent sources, without an
+ * (`decidePromotion`): a claim corroborated by independent sources (distinct
+ * independence clusters: syndicated, edited or attributed copies of one story
+ * are one source; see `independence.ts`), without an
  * open contradiction, from an extractor whose precision on the predicate was
  * measured on a gold set, is promoted; a claim an authoritative statement
  * contradicts is retracted; everything else stays in quarantine. Promotion and
@@ -28,7 +31,7 @@ import {
  * (recorded as a research HYPOTHESIS); it never decides one.
  */
 
-export const PROMOTION_RULE = 'promotion:corroboration-v1'
+export const PROMOTION_RULE = 'promotion:corroboration-v2'
 
 export type PromotionDeps = {
   knowledge: Pick<
@@ -75,6 +78,9 @@ export const toClaimView = (statement: LiveStatement): ClaimView => ({
   partition: statement.partition,
   method: statement.method as AssertionMethod,
   independenceGroup: statement.independenceGroup,
+  episodeId: statement.episodeId,
+  sourceKind: statement.sourceKind,
+  independence: readFingerprint(statement.independence),
   extractorVersion: statement.extractorVersion,
 })
 

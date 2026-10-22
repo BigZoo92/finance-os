@@ -36,6 +36,8 @@ export type EpisodeCapture = {
   /** Same publisher or wire = same group: corroboration needs different groups. */
   independenceGroup: string
   reliability?: { source: string; grade?: string } | null
+  /** Independence fingerprint (finance-engine `knowledge/independence.ts`), opaque here. */
+  independence?: Record<string, unknown> | null
   partition: GraphPartition
 }
 
@@ -82,6 +84,10 @@ export type LiveStatement = {
   evidenceId: string | null
   independenceGroup: string
   episodeId: string
+  /** Kind of the source episode (`news`, `document`, `register`, ...). */
+  sourceKind: string
+  /** Independence fingerprint of the source episode, if one was recorded. */
+  independence: Record<string, unknown> | null
   /** When the version became public (its own `available_at`, else its episode's). */
   publicFrom: Date
   recordedAt: Date
@@ -151,10 +157,13 @@ export const createKnowledgeRepository = (db: LedgerDb) => {
         rawArtifactSha256: input.rawArtifactSha256 ?? null,
         independenceGroup: input.independenceGroup,
         reliability: input.reliability ?? null,
+        independence: input.independence ?? null,
         partition: input.partition,
       })
       .onConflictDoNothing({ target: graphEpisode.id })
       .returning({ id: graphEpisode.id })
+    // Episodes are append-only: one captured before fingerprints existed stays without one, and
+    // its claims are never counted as independent corroboration (fail closed).
     return { id, created: inserted.length > 0 }
   }
 
@@ -294,6 +303,7 @@ export const createKnowledgeRepository = (db: LedgerDb) => {
           a.assertion_key, a.version, a.subject_type, a.subject_id, a.predicate, a.object_type, a.object_id,
           a.object_value, a.properties, a.valid_from, a.valid_to, a.status, a.partition, a.method,
           a.extractor_version, a.confidence_method, a.evidence_id, e.independence_group, a.episode_id,
+          e.source_kind, e.independence,
           coalesce(a.available_at, e.available_at) as public_from, a.recorded_at
         from graph_assertion a join graph_episode e on e.id = a.episode_id
         where ${sql.join(conditions, sql` and `)}
@@ -321,6 +331,8 @@ export const createKnowledgeRepository = (db: LedgerDb) => {
       evidenceId: row.evidence_id as string | null,
       independenceGroup: String(row.independence_group),
       episodeId: String(row.episode_id),
+      sourceKind: String(row.source_kind),
+      independence: (row.independence as Record<string, unknown> | null) ?? null,
       publicFrom: new Date(row.public_from as string),
       recordedAt: new Date(row.recorded_at as string),
     }))
