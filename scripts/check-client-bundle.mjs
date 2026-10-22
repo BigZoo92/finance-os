@@ -21,6 +21,8 @@ export const FORBIDDEN_CLIENT_TOKENS = [
   '@finance-os/external-investments',
   '@finance-os/provider-runtime',
   '@finance-os/redis',
+  '@finance-os/broker',
+  '@finance-os/market-data',
   // Server-only libraries.
   'drizzle-orm',
   'postgres-js',
@@ -44,6 +46,10 @@ export const FORBIDDEN_CLIENT_TOKENS = [
   'AI_OPENAI_API_KEY',
   'AI_ANTHROPIC_API_KEY',
   'NEWS_PROVIDER_X_TWITTER_BEARER_TOKEN',
+  'DISCORD_WEBHOOK_',
+  'IBKR_PAPER_',
+  'PAPER_TRADING_AUTHORIZATION_PUBLIC_KEY',
+  'NEO4J_PASSWORD',
 ]
 
 const listJavaScriptFiles = directory => {
