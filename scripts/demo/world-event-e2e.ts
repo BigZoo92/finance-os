@@ -62,7 +62,7 @@ const EFFECT_SESSIONS = 15
 /** Extra daily volatility of a fund after a severe event, per unit of exposure, in daily σ. */
 const EFFECT_PER_WEIGHT = 3
 const sessions = weekdaySessions(HISTORY_START, HISTORY_SESSIONS + weeks * 5 + 300)
-const demoStartSession = sessions[HISTORY_SESSIONS] as string
+const demoStartSession = sessions[HISTORY_SESSIONS]
 const demoStart = Date.parse(`${demoStartSession}T18:00:00.000Z`)
 
 // The world: four funds and the companies they hold (weights from the issuers' holdings files).
@@ -90,15 +90,13 @@ for (const cik of COMPANIES) {
     index += Math.max(1, Math.round(-Math.log(prng.uniform()) * 30))
     if (index >= HISTORY_SESSIONS + weeks * 5) break
     const severe = prng.uniform() < 0.6
-    const item = severe
-      ? (SEVERE_ITEMS[Math.floor(prng.uniform() * SEVERE_ITEMS.length)] as string)
-      : '7.01'
+    const item = severe ? SEVERE_ITEMS[Math.floor(prng.uniform() * SEVERE_ITEMS.length)] : '7.01'
     filings.push({
       cik,
-      session: sessions[index] as string,
+      session: sessions[index],
       items: `${item},9.01`,
       severe,
-      accession: `${cik}-${(sessions[index] as string).slice(2, 4)}-${String(filings.length).padStart(6, '0')}`,
+      accession: `${cik}-${sessions[index].slice(2, 4)}-${String(filings.length).padStart(6, '0')}`,
     })
   }
 }
@@ -342,7 +340,7 @@ try {
     const [m0] = [...reference]
     const band = (distribution: unknown) => {
       const d = distribution as { levels: number[]; quantiles: number[] }
-      const at = (level: number) => d.quantiles[d.levels.indexOf(level)] as number
+      const at = (level: number) => d.quantiles[d.levels.indexOf(level)]
       return `[${(at(0.05) * 100).toFixed(1)} % ; ${(at(0.95) * 100).toFixed(1)} %]`
     }
     out('## Exemple suivi de bout en bout')
