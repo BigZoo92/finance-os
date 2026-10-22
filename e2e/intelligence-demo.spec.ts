@@ -71,6 +71,57 @@ test.describe('decision system (demo)', () => {
     await expect(page.locator('body')).not.toContainText(APP_ERRORS)
     await expect(page.locator('body')).toContainText('USDX')
     await expect(page.getByRole('button', { name: /Lancer un cycle/i })).toHaveCount(0)
+    // Investments v2: evidence, the month's plan and why it beats the alternatives.
+    await expect(page.getByRole('region', { name: 'Niveau de preuve' })).toContainText(
+      'E2 Observation prospective'
+    )
+    await expect(page.getByRole('region', { name: 'Ce qu’il faut faire' })).toContainText(
+      'Maintenant'
+    )
+    await expect(page.getByRole('region', { name: 'Pourquoi ce plan' })).toContainText(
+      'Excédent investissable'
+    )
+    await expect(
+      page.getByRole('region', { name: 'Sur quoi repose cette décision' })
+    ).toContainText('M0 référence')
+  })
+
+  test('the Performance dashboard states that no alpha is demonstrated, with its evidence', async ({
+    page,
+    request,
+  }) => {
+    const performance = await (await request.get('/api/dashboard/intelligence/performance')).json()
+    expect(performance.mode).toBe('demo')
+    expect(performance.evidence.status).toBe('NO_ALPHA_DEMONSTRATED')
+    expect(performance.shadow.horizons.map((board: { horizon: string }) => board.horizon)).toEqual([
+      '3m',
+      '1y',
+    ])
+
+    const response = await page.goto('/investissements/performance', {
+      waitUntil: 'domcontentloaded',
+    })
+    expect(response?.status()).toBe(200)
+    await expect(page.locator('#main-content')).toBeVisible()
+    await expect(page.locator('body')).not.toContainText(APP_ERRORS)
+    const status = page.getByRole('region', { name: 'État du moteur alpha' })
+    await expect(status).toContainText('Moteur alpha opérationnel')
+    await expect(status).toContainText('Collecte de preuves active')
+    await expect(status).toContainText('Aucun alpha démontré à ce jour')
+    await expect(page.getByRole('region', { name: 'Portefeuilles contrefactuels' })).toContainText(
+      'Indicatif seulement'
+    )
+    await expect(page.getByRole('table', { name: 'Prévisions de marché' })).toBeVisible()
+    await expect(
+      page.getByRole('region', { name: 'Le choix bat-il ce qu’il a écarté ?' })
+    ).toContainText('Test du signe')
+
+    const report = await page.goto('/investissements/rapport', { waitUntil: 'domcontentloaded' })
+    expect(report?.status()).toBe(200)
+    await expect(page.getByRole('region', { name: 'Moteur alpha' })).toContainText(
+      'Aucun alpha démontré à ce jour'
+    )
+    await expect(page.getByRole('region', { name: 'Plan de novembre 2026' })).toBeVisible()
   })
 
   test('the household graph explorer reads the demo graph, an entity and its changes', async ({
