@@ -55,7 +55,10 @@
 | 18 | GraphRAG versus RAG with a router and a hand-written gold set plus held-out phrasings (`benchmarks/2026-10-22-graphrag-vs-rag.md`) | done (`b5e8646`) |
 | 19 | Pre-data amendment of registrations sealed without looks; real cycle of 2026-10-22 on `finance_os_research`: 86 forecasts, 22 amendments, event challenger registered (no world graph there yet, so it abstains) | done (`75173a3`) |
 | H | Ops foundation (agent): named CI gates with a PostgreSQL 16 + Neo4j 5.26 integration job and a single `CI gate` check, secret scan; leakage canary suite (engine, PostgreSQL, Neo4j; two leaky mutants caught; it found and fixed a graph look-ahead: as-known-at reads exposed later revisions' closing instants); PostgreSQL paper journal and nonce store, admin authorization routes, `UNKNOWN → SUBMITTED`, still no submission route; production health checks to `#finance-system`; WAL archiving, restore drill in CI, ledger hash verification; migration 0051 | done (`b525b67`…`3d9d582`, merged `2200658`); the CI run itself, production WAL/PITR and backups not exercised (no access) |
-| I | Parallel agent: product surfaces (Investments v2, Performance dashboard, monthly report) | resumed on 2026-10-22, running |
+| I | Product surfaces (agent): Investments v2 (plan versus doing nothing, options by resource, decision context), Performance dashboard (honest alpha status, counterfactual arms with intervals, forecast calibration, research ledger, shadow scoreboard), monthly report | done (merged `2ad85c4`) |
+| 20 | Language-model forecast challenger, prospective only, opt-in (`MARKET_LLM_CHALLENGER_ENABLED`), versioned by model | done (`bf6688a`, `c2fbfe7`) |
+| 21 | Security review of the whole branch: no critical, high or medium finding; four low findings fixed, one documented (corroboration by distinct publisher domains) | done (`a6897c9`) |
+| 22 | Final report (`FINAL_REPORT.md`) | done |
 
 ## Blocked external actions
 
