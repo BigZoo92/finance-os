@@ -26,7 +26,16 @@ const hoursFrom = (date: Date, hours: number) =>
 
 export const intentInput = (
   overrides: Partial<ExecutionIntentInput> = {}
-): ExecutionIntentInput => ({
+): ExecutionIntentInput => {
+  const input = baseIntentInput(overrides)
+  // Unless a test sets it, the declared notional is the exposure at the limit (EUR instrument).
+  const exposure = input.size.kind === 'quantity' ? input.size.quantity * input.limitPrice : null
+  return overrides.notionalEur === undefined && exposure !== null && exposure > 0
+    ? { ...input, notionalEur: exposure }
+    : input
+}
+
+const baseIntentInput = (overrides: Partial<ExecutionIntentInput>): ExecutionIntentInput => ({
   id: 'intent-1',
   environment: 'paper',
   venueId: 'ibkr',

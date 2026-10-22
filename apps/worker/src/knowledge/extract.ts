@@ -9,7 +9,7 @@ import type {
 import { SEC_8K_EXTRACTOR_VERSION } from '@finance-os/ai/extraction'
 import type { KnowledgeRepository } from '@finance-os/db/knowledge'
 import { canonicalJson, sha256Hex } from '@finance-os/db/ledger'
-import type { GraphJournalRepository } from '@finance-os/db/research'
+import type { GraphAssertionInput, GraphJournalRepository } from '@finance-os/db/research'
 import {
   normaliseName,
   PREDICATES,
@@ -46,7 +46,7 @@ export type ExtractionDeps = {
     | 'recordEvidence'
     | 'recordMentionResolutions'
   >
-  journal: Pick<GraphJournalRepository, 'assert'>
+  journal: Pick<GraphJournalRepository, 'assert' | 'latestVersionOf'>
   requestId: string
 }
 
@@ -230,6 +230,8 @@ export type ExtractionCounters = {
   failed: number
   invalid: number
   claimsWritten: number
+  /** Claims left untouched because their statement was already promoted or retracted. */
+  settled: number
   quarantined: number
   rejected: number
 }
@@ -242,6 +244,7 @@ const emptyCounters = (): ExtractionCounters => ({
   failed: 0,
   invalid: 0,
   claimsWritten: 0,
+  settled: 0,
   quarantined: 0,
   rejected: 0,
 })
@@ -253,6 +256,19 @@ export const extractNewsClaims = async (
 ) => {
   const counters = emptyCounters()
   const resolve = createMentionResolver(deps)
+
+  /**
+   * A claim promoted to `world` or retracted is settled: reading its source again (news is
+   * re-read for 48 hours) must not demote it back into the research quarantine.
+   */
+  const assertUnlessSettled = async (input: GraphAssertionInput) => {
+    const current = await deps.journal.latestVersionOf(input)
+    if (current && (current.partition !== 'research' || current.status === 'RETRACTED')) {
+      counters.settled += 1
+      return { created: false }
+    }
+    return deps.journal.assert(input)
+  }
 
   const evidenceOf = (episodeId: string, span: { quote: string; start: number; end: number }) =>
     deps.knowledge.recordEvidence({
@@ -292,7 +308,7 @@ export const extractNewsClaims = async (
       return
     }
     const measure = PREDICATES[claim.predicate]?.measure
-    const result = await deps.journal.assert({
+    const result = await assertUnlessSettled({
       subjectType: claim.subject.type,
       subjectId,
       predicate: claim.predicate,
@@ -345,7 +361,7 @@ export const extractNewsClaims = async (
     const eventId = `event:guidance:${sha256Hex(
       canonicalJson([context.episodeId, entityId, change.metric, change.direction, change.period])
     ).slice(0, 24)}`
-    const result = await deps.journal.assert({
+    const result = await assertUnlessSettled({
       subjectType: 'Event',
       subjectId: eventId,
       predicate: 'AFFECTS',

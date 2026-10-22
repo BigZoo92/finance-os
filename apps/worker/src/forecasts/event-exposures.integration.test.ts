@@ -143,6 +143,47 @@ describe.skipIf(!baseUrl)('event exposures from the graph journal', () => {
     ])
   })
 
+  it('stops using a promoted statement once a later version supersedes it', async () => {
+    const journal = createGraphJournalRepository(client.db)
+    const claim = {
+      subjectType: 'Instrument',
+      subjectId: 'isin:PROMOTED',
+      predicate: 'EXPOSED_TO',
+      objectType: 'LegalEntity',
+      objectId: 'cik:1',
+      episodeId: 'ep:news',
+      method: 'llm_extraction' as const,
+    }
+    await journal.assert({
+      ...claim,
+      properties: { weight: 0.5 },
+      status: 'REPORTED_CLAIM',
+      partition: 'research',
+      confidence: 0.6,
+    })
+    // Promoted by corroboration: the statement enters world under the same key.
+    await journal.assert({
+      ...claim,
+      properties: { weight: 0.5 },
+      status: 'VERIFIED_FACT',
+      partition: 'world',
+      confidence: 0.9,
+      confidenceMethod: 'promotion:corroboration-v1',
+    })
+    const promoted = await loadEventExposures(journal, after())
+    expect(promoted.exposures.map(row => row.instrumentId)).toContain('isin:PROMOTED')
+    // A later research version of the same key (the claim read again) closes the promoted one.
+    await journal.assert({
+      ...claim,
+      properties: { weight: 0.7 },
+      status: 'REPORTED_CLAIM',
+      partition: 'research',
+      confidence: 0.6,
+    })
+    const superseded = await loadEventExposures(journal, after())
+    expect(superseded.exposures.map(row => row.instrumentId)).not.toContain('isin:PROMOTED')
+  })
+
   it('LOOK-AHEAD CANARY: nothing recorded after the cutoff is seen, whatever its publication date', async () => {
     const snapshot = await loadEventExposures(createGraphJournalRepository(client.db), BEFORE)
     expect(snapshot.exposures).toEqual([])

@@ -602,9 +602,12 @@ export const createGraphJournalRepository = (db: LedgerDb) => {
 
   /**
    * What an event can propagate along, as recorded by `recordedUpTo`: every version of the
-   * `world` exposure statements (EXPOSED_TO, TRACKS, HOLDS, TRANSITS, DEPENDS_ON) and of the
-   * AFFECTS statements whose event became public since `eventsSince`, each with the public time
-   * of its source episode (for statements that carry none of their own).
+   * exposure statements (EXPOSED_TO, TRACKS, HOLDS, TRANSITS, DEPENDS_ON) and of the AFFECTS
+   * statements whose event became public since `eventsSince`, each with the public time of its
+   * source episode (for statements that carry none of their own). Versions of both `world` and
+   * `research` are returned: a promoted statement later superseded under the same key (re-read
+   * into research, retracted) must be closed by its successor. Readers keep `world` only
+   * (`edgesAsKnownAt` drops research versions).
    */
   const propagationStatements = async (input: { recordedUpTo: Date; eventsSince: Date }) =>
     db
@@ -613,12 +616,23 @@ export const createGraphJournalRepository = (db: LedgerDb) => {
       .leftJoin(graphEpisode, eq(graphEpisode.id, graphAssertion.episodeId))
       .where(
         and(
-          eq(graphAssertion.partition, 'world'),
+          inArray(graphAssertion.partition, ['world', 'research']),
           sql`${graphAssertion.recordedAt} <= ${ts(input.recordedUpTo)}`,
           sql`(${inArray(graphAssertion.predicate, [...PROPAGATION_PREDICATES])} or (${graphAssertion.predicate} = 'AFFECTS' and coalesce(${graphAssertion.availableAt}, ${graphEpisode.availableAt}, ${graphAssertion.recordedAt}) >= ${ts(input.eventsSince)}))`
         )
       )
       .orderBy(graphAssertion.id)
+
+  /** The latest version of a statement, if any (the same key `assert` would write). */
+  const latestVersionOf = async (input: GraphAssertionInput) => {
+    const [latest] = await db
+      .select()
+      .from(graphAssertion)
+      .where(eq(graphAssertion.assertionKey, assertionKeyOf(input)))
+      .orderBy(desc(graphAssertion.version))
+      .limit(1)
+    return latest ?? null
+  }
 
   /** Engine-neutral changelog: every assertion version after `afterId`, in order. */
   const changelogSince = async (input: { afterId: number; limit: number }) =>
@@ -665,6 +679,7 @@ export const createGraphJournalRepository = (db: LedgerDb) => {
     assert,
     assertionsAsOf,
     changelogSince,
+    latestVersionOf,
     propagationStatements,
     headAssertionId,
     episodesByIds,

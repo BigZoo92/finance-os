@@ -60,6 +60,25 @@ describe('execution intent', () => {
     expect(executionIntentHash(modified)).not.toBe(intent.canonicalHash)
   })
 
+  it('refuses a declared notional that understates the exposure the caps are checked on', () => {
+    expect(createExecutionIntent(intentInput({ notionalEur: 100 }))).toEqual({
+      ok: false,
+      problems: ['notionalEur'],
+    })
+    const usd = { conid: '265598', isin: 'US0378331005', symbol: 'AAPL', currency: 'USD' }
+    // A foreign instrument needs an explicit rate; its notional in EUR must cover quantity × limit × rate.
+    expect(createExecutionIntent(intentInput({ instrument: usd, notionalEur: 201 }))).toEqual({
+      ok: false,
+      problems: ['fxToEur'],
+    })
+    expect(
+      createExecutionIntent(intentInput({ instrument: usd, fxToEur: 0.92, notionalEur: 150 }))
+    ).toEqual({ ok: false, problems: ['notionalEur'] })
+    expect(
+      createExecutionIntent(intentInput({ instrument: usd, fxToEur: 0.92, notionalEur: 185 })).ok
+    ).toBe(true)
+  })
+
   it('refuses invalid material instead of correcting it', () => {
     const result = createExecutionIntent(
       intentInput({

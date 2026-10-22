@@ -124,12 +124,21 @@ const memoryKnowledge = () => {
 
 const memoryJournal = () => {
   const asserted: GraphAssertionInput[] = []
+  // Latest version per triple, as the journal would find it (promotion is simulated by the tests).
+  const latest = new Map<string, { partition: string; status: string }>()
+  const tripleOf = (input: GraphAssertionInput) =>
+    `${input.subjectType}:${input.subjectId}|${input.predicate}|${input.objectType}:${input.objectId}`
   return {
     asserted,
+    latest,
+    tripleOf,
     assert: async (input: GraphAssertionInput) => {
       asserted.push(input)
+      latest.set(tripleOf(input), { partition: input.partition, status: input.status })
       return { key: `k${asserted.length}`, version: 1, created: true }
     },
+    latestVersionOf: async (input: GraphAssertionInput) =>
+      (latest.get(tripleOf(input)) ?? null) as never,
   }
 }
 
@@ -373,6 +382,17 @@ describe('extraction', () => {
       ['Acme Industrie', 'ambiguous'],
       ['Apple Inc.', 'matched'],
     ])
+    // Once promoted, reading the same news again must not demote the claim to research.
+    journal.latest.set(journal.tripleOf(claim as never), {
+      partition: 'world',
+      status: 'VERIFIED_FACT',
+    })
+    const again = await extractNewsClaims(
+      { router, knowledge: knowledge.repo, journal, requestId: 'req', tasks: ['supply_chain'] },
+      [{ episodeId: 'ep:news-1', created: false, sha256: 'news-1', text }]
+    )
+    expect(again).toMatchObject({ claimsWritten: 0, settled: 1 })
+    expect(journal.asserted).toHaveLength(1)
   })
 
   it('writes nothing when no model is configured', async () => {

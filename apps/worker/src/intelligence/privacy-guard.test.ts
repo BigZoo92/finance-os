@@ -6,6 +6,13 @@ const NARROW_NBSP = ' '
 
 /** Text that must never reach Discord at P0 nor at P1, with the rule that refuses it. */
 const PRIVATE_AT_EVERY_LEVEL: Array<[string, PrivacyRule]> = [
+  // Figures hidden by fullwidth digits or invisible characters.
+  ['Réduire de ９００ €', 'currency_amount'],
+  ['Réduire de 900\u200b€', 'currency_amount'],
+  ['Réduire de 9\u200d0\u200d0 €', 'currency_amount'],
+  // Brokerage account ids on their own.
+  ['U1234567 à revoir', 'account_number'],
+  ['Ordre paper sur DU7654321', 'account_number'],
   // Amounts with a currency, in every written form.
   ['Vendre 1 156 € de X', 'currency_amount'],
   ['Réduire de 900 EUR', 'currency_amount'],
@@ -132,6 +139,17 @@ describe('Discord privacy guard', () => {
       '[DIGEST · 2026-11-03] Données 92 % (fonds euros périmé) · sauvegarde OK, restauration testée le 01/11 · projection du graphe OK (0 violation) · 1 challenger en shadow (J+41).'
     expect(findPrivacyViolation('P0', digest)).toBeNull()
     expect(findPrivacyViolation('P1', digest)).toBe('percentage')
+  })
+
+  it('refuses a number grouped by thousands in a decision (P1), currency or not', () => {
+    for (const text of [
+      'Plafond 1 234 567 atteint',
+      'Seuil de 12.345 franchi',
+      `Reste 25${NARROW_NBSP}000`,
+    ]) {
+      expect(findPrivacyViolation('P1', text)).toBe('money_format')
+    }
+    expect(findPrivacyViolation('P1', '3 anomalies détectées sur 120 épisodes')).toBeNull()
   })
 
   it('never lets P2 or an unknown level through, whatever the text', () => {

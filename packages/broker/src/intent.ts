@@ -87,6 +87,8 @@ export type ExecutionIntentInput = Readonly<{
   limitPrice: number
   collar: PriceCollar
   notionalEur: number
+  /** EUR per unit of the instrument's currency, required for a non-EUR instrument. */
+  fxToEur?: number
   timeInForce: ExecutionIntent['timeInForce']
   source: IntentSource
   createdAt: string
@@ -140,6 +142,15 @@ export const createExecutionIntent = (
   if (!ID.test(input.source.decisionEpisodeId)) problems.push('source.decisionEpisodeId')
   if (!ID.test(input.source.selectedActionId)) problems.push('source.selectedActionId')
   if (!isIsoInstant(input.createdAt)) problems.push('createdAt')
+  if (problems.length === 0) {
+    // Every cap (owner authorization, pre-trade controls) reads `notionalEur`: it may never
+    // understate the order's exposure at its limit, converted at an explicit rate if foreign.
+    const exposure =
+      input.size.kind === 'quantity' ? input.size.quantity * input.limitPrice : input.size.notional
+    const fx = instrument.currency === 'EUR' ? 1 : input.fxToEur
+    if (fx === undefined || !positive(fx)) problems.push('fxToEur')
+    else if (input.notionalEur < exposure * fx * (1 - 1e-9)) problems.push('notionalEur')
+  }
   if (problems.length > 0) return { ok: false, problems }
 
   const material: IntentMaterial = {

@@ -86,16 +86,36 @@ export const buildNarrativePrompt = (stored: StoredDecision) => ({
   userPrompt: `Explique cette décision au propriétaire en quelques phrases, puis donne jusqu’à quatre réserves.\nDonnées (JSON) :\n${JSON.stringify(narrativeFacts(stored))}`,
 })
 
+const NUMBER_WORDS =
+  'zéro|zero|une?|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|douze|treize|quatorze|quinze|seize|vingts?|trente|quarante|cinquante|soixante|cents?|one|two|three|four|five|seven|eight|nine|ten|twenty|thirty|forty|fifty|hundred'
+
+/** The narrative states no figure at all: digits of any script, spelled out, or as a fraction. */
 const FORBIDDEN: Array<[RegExp, string]> = [
-  [/\d/, 'contains a figure'],
+  [/\p{Nd}/u, 'contains a figure'],
   [/[€$%£]/, 'contains a currency or percent sign'],
+  [
+    new RegExp(
+      `(?<!\\p{L})(?:${NUMBER_WORDS})(?:[\\s-]+(?:et[\\s-]+)?(?:${NUMBER_WORDS}))*\\s*(?:euros?|dollars?|pour\\s?cents?|percent)(?!\\p{L})`,
+      'iu'
+    ),
+    'spells out an amount',
+  ],
+  [
+    /(?<!\p{L})(?:mille|millions?|milliards?|thousands?|billions?)(?!\p{L})/iu,
+    'contains a magnitude',
+  ],
+  [/(?<!\p{L})(?:moitié|tiers|quarts?|half|third|quarter)(?!\p{L})/iu, 'states a proportion'],
   [/https?:\/\/|www\./i, 'contains a link'],
   [/garanti|sans risque|certain(e)? de gagner|rendement assuré/i, 'makes a promise'],
 ]
 
 /** A narrative is shown only if it passes every check. */
 export const verifyNarrative = (output: NarrativeOutput) => {
-  const text = [output.narrative, ...output.caveats].join('\n')
+  // Compatibility forms folded and invisible characters removed: neither can hide a figure.
+  const text = [output.narrative, ...output.caveats]
+    .join('\n')
+    .normalize('NFKC')
+    .replace(/\p{Cf}/gu, '')
   const violations = FORBIDDEN.filter(([pattern]) => pattern.test(text)).map(([, reason]) => reason)
   if (output.narrative.trim().length < 20) violations.push('too short')
   if (output.narrative.length > 1200 || output.caveats.length > 4) violations.push('too long')

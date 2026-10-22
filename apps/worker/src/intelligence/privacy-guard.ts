@@ -136,7 +136,15 @@ const RULES: ReadonlyArray<{
       rule(String.raw`(?<!\p{N})\d{4}(?:[  -]\d{4}){2,}(?!\p{N})`),
       // Ten digits or more on their own, except the cited short ids.
       rule(String.raw`(?<!${IDENTIFIER_CONTEXT})(?<![\p{L}\p{N}])\d{10,}(?![\p{L}\p{N}])`),
+      // Brokerage account ids (IBKR: U…, DU… for paper, F…/DF… for advisors).
+      rule(String.raw`(?<![\p{L}\p{N}])(?:DU|DF|U|F)\d{6,}(?![\p{L}\p{N}])`, 'u'),
     ],
+  },
+  {
+    rule: 'money_format',
+    levels: ['P1'],
+    // 1 234 567 or 12.345: a number grouped by thousands, even without currency or cents.
+    patterns: [rule(String.raw`(?<![\p{N}.,])\d{1,3}(?:[\s.’']\d{3})+(?!\p{N}|[.,]\d)`, 'u')],
   },
   {
     rule: 'isin',
@@ -145,18 +153,28 @@ const RULES: ReadonlyArray<{
   },
 ]
 
+/**
+ * Compatibility forms folded (fullwidth digits, non-breaking spaces) and
+ * invisible format characters (zero-width spaces, joiners) removed, so that
+ * neither can hide a figure from the rules.
+ */
+const canonical = (text: string) => text.normalize('NFKC').replace(/\p{Cf}/gu, '')
+
 /** The first privacy rule the message breaks at this level, or null when it may go to Discord. */
 export const findPrivacyViolation = (privacyLevel: string, text: string): PrivacyRule | null => {
   if (privacyLevel !== 'P0' && privacyLevel !== 'P1') return 'privacy_level'
+  const forms = [...new Set([text, canonical(text)])]
   for (const { rule: name, levels, patterns, accept } of RULES) {
     if (!levels.includes(privacyLevel)) continue
     for (const pattern of patterns) {
-      if (!accept) {
-        if (pattern.test(text)) return name
-        continue
-      }
-      for (const match of text.matchAll(pattern)) {
-        if (accept(match[0])) return name
+      for (const form of forms) {
+        if (!accept) {
+          if (pattern.test(form)) return name
+          continue
+        }
+        for (const match of form.matchAll(pattern)) {
+          if (accept(match[0])) return name
+        }
       }
     }
   }
