@@ -49,7 +49,11 @@
 | 13 | Shadow decisions scored at 3 m / 1 y against the selection (same simulator), sign-test scoreboard; episodes freeze regime, model versions and standings | done (`10d55ef`) |
 | 14 | Event-conditioned challenger (families `event` and `graph`) fed by point-in-time graph exposures | done (`be48ec7`) |
 | G | World seed (GLEIF/SEC/EIA/ISO/universe, 13 of 26 fund managers mapped, no index weights: licences), capture → raw episodes, model router with deterministic 8-K tier (gold set 40: precision 1.00, recall 41/42), research quarantine, mention resolution (migration 0050 `kg_mention`), promotion/retraction/cascade, projection `world-1` (public clock, look-through, event propagation, look-ahead canary on Neo4j), `KNOWLEDGE_PIPELINE_ENABLED` | done (worktree branch; model tiers tested with fakes only; 0050 collides with another lot's 0050 in `finance_os_af`, tests ran in `finance_os_af_kg`) |
-| H–I | Parallel agents: ops foundation (CI gates, leakage canary suite, paper journal, observability), product surfaces (Investments v2, Performance dashboard, monthly report) | stopped by the session limit, to resume |
+| 15 | Gate power: pre-registered group-sequential looks (Pocock-type spending, DM-HLN at looks counted in non-overlapping resolutions) beside the e-process; coverage test in the learning loop; postmortem pattern from the segment test (found by demonstration 2) | done (`157cc0e`) |
+| 16 | Event exposures from the PostgreSQL journal (recorded clock, research partition excluded, unknown weights counted) feed the event-conditioned challenger; forecasts store their explaining paths | done (`de72e8a`) |
+| 17 | Demonstration 2, failed forecast → promotion or rejection (`demos/02-learning-loop.md`) and demonstration 1, world event → champion/challenger verdict (`demos/01-world-event.md`), both on the production worker code in simulated time | done (`998c387`, `1947e5b`) |
+| 18 | GraphRAG versus RAG with a router and a hand-written gold set plus held-out phrasings (`benchmarks/2026-10-22-graphrag-vs-rag.md`) | done (`b5e8646`) |
+| H–I | Parallel agents: ops foundation (CI gates, leakage canary suite, paper journal, observability), product surfaces (Investments v2, Performance dashboard, monthly report) | resumed on 2026-10-22, running |
 
 ## Blocked external actions
 
@@ -75,6 +79,15 @@
 Both hypotheses are `lab_hypothesis` rows (origin `rule`, status `testing`, evidence source `research_backtest`). The same day's forecast cycle issued their first shadow forecasts (BTC, ETH, SOL; stablecoins abstain as outside the segment) and recorded 22 CONTINUE verdicts. Their gates count only forecasts issued after registration.
 
 Environment notes: the sandbox refuses any path containing `shadow` (read and write), so the shadow-scoring modules are `counterfactual/alternatives.ts` and `forecasts/alternatives-cycle.ts`. An empty `apps/worker/src/forecasts/shadow-outcome-cycle.ts` was left by a refused write and must be deleted by hand (lint `no-empty-file`).
+
+## Findings of 2026-10-22
+
+- **The bounded e-process alone could not promote a realistic edge.** With score differences bounded by 1 but spread near 0.05, its bets are about a twentieth of the Kelly bet, so a 3 % CRPS edge needs about 600 independent rounds, beyond every stopping rule. Fixed by pre-registered group-sequential looks (`157cc0e`). The simulation in `promotion.test.ts` keeps false promotions under α at the H0 boundary and power above 90 % at the demonstration's effect. Pre-registrations sealed earlier keep the e-process alone; `finance_os_research` held no resolution yet, so nothing was re-evaluated.
+- **KS on PITs barely sees a too-narrow distribution** (p = 0.08 at 79 % coverage over 300 independent resolutions). The learning loop now adds a coverage test on independent resolutions; the two real crypto challengers qualify under both (p ≈ 0.003 and 0.004).
+- **The world event challenger, as pre-registered, under-reacts.** In demonstration 1 its gain is real and stable but below the minimum effect, so it is rejected. A successor is a new hypothesis, not a re-tuning.
+- **The retrieval bottleneck is the query planner.** The template planner parses no held-out phrasing; the router falls back to dated text retrieval without any time leak. A model planner emitting a validated `GraphQueryPlan` is the next measurable step once an API key exists.
+- **Graph engine benchmark.** The 2026-10-10 bake-off (`scripts/graph-bakeoff/RESULTS.md`) already measured, at 1.3 M and 13 M edges: as-of filters, look-through, 1–2-hop propagation, crash under write and rebuild. Hybrid vector + graph was not measured: without an embedding model it would time random vectors only, and Qdrant already serves vectors.
+- **Environment.** The test containers stopped with the machine and were restarted. Workspace links for `@finance-os/ai` and `@finance-os/market-data` were added by hand in `apps/worker/node_modules/@finance-os` because pnpm 11 is not installed here. Run `pnpm install` with pnpm 11.28 to restore them properly.
 
 ## Validations that need calendar time
 
