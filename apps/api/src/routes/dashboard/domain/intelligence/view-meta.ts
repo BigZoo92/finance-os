@@ -1,13 +1,14 @@
-import type {
-  MetaCandidateDto,
-  MetaDecisionViewDto,
-  MetaResourceDto,
+import {
+  evidenceLevelSchema,
+  type MetaCandidateDto,
+  type MetaDecisionViewDto,
+  type MetaResourceDto,
 } from '@finance-os/api-contract/intelligence'
 import type {
   CandidateEvaluation,
   CandidateMetrics,
 } from '@finance-os/finance-engine/decision/meta-engine'
-import type { StoredDecision } from './episode-record'
+import type { MetaDecisionContext, StoredDecision } from './episode-record'
 
 /**
  * The meta engine's comparison as the Investments page reads it: one block per
@@ -118,6 +119,40 @@ const KIND_ORDER: Record<MetaResourceDto['kind'], number> = {
   other: 3,
 }
 
+/** `market.vol.har@63s` → `{ id: 'market.vol.har', suffix: '63s' }` (ids may hold dots, not `@`). */
+const splitAt = (value: string) => {
+  const index = value.lastIndexOf('@')
+  return index === -1
+    ? { id: value, suffix: '' }
+    : { id: value.slice(0, index), suffix: value.slice(index + 1) }
+}
+
+/** The regime, models, evidence standings and promoted strategies a decision stood on. */
+const toContextView = (context: MetaDecisionContext): MetaDecisionViewDto['context'] => ({
+  regime: context.regime
+    ? {
+        asOf: context.regime.asOf,
+        mostLikely: context.regime.mostLikely,
+        probabilities: Object.entries(context.regime.probabilities).map(([state, probability]) => ({
+          state,
+          probability: ratio(probability),
+        })),
+        outOfDistribution: context.regime.outOfDistribution,
+        volatilityScale: ratio(context.regime.volatilityScale),
+      }
+    : null,
+  models: context.models.map(model => {
+    const { id, suffix } = splitAt(model)
+    return { modelId: id, version: suffix }
+  }),
+  standings: Object.entries(context.standings).map(([key, level]) => {
+    const { id, suffix } = splitAt(key)
+    const parsed = evidenceLevelSchema.safeParse(level)
+    return { modelId: id, horizon: suffix, level: parsed.success ? parsed.data : 'NONE' }
+  }),
+  promotedStrategies: [...context.promotedStrategies],
+})
+
 export const toMetaView = (stored: StoredDecision): MetaDecisionViewDto | null => {
   const meta = stored.episode.decision.meta
   if (!meta) return null
@@ -193,5 +228,6 @@ export const toMetaView = (stored: StoredDecision): MetaDecisionViewDto | null =
     },
     shadowCount: meta.shadow.length,
     issues: readableMetaIssues(meta.issues, id => names.get(id) ?? null),
+    context: meta.context ? toContextView(meta.context) : null,
   }
 }

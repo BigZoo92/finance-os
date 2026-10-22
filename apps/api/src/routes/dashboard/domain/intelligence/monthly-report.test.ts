@@ -275,9 +275,7 @@ describe('monthly report alpha lines', () => {
       compared: 0,
       shadowDecisions: 0,
       alphaTiltApplied: false,
-      scored: 0,
-      meanValueVsSelectedEur: null,
-      shareBetterThanSelected: null,
+      scoreboard: null,
     })
     expect(report.dataQuality.marketIssues).toEqual([])
   })
@@ -300,10 +298,16 @@ describe('monthly report alpha lines', () => {
           meanBrierPositive: 0.249,
           pitUniformityPValue: 0.4,
         },
-        shadow: {
+        scoreboard: {
+          horizon: '3m',
           scored: 7,
-          meanValueVsSelectedEur: { estimate: -12, lower: -30, upper: 5 },
-          shareBetterThanSelected: { estimate: 0.29, lower: 0.08, upper: 0.64 },
+          selectionConfirmed: 5,
+          shadowBetter: 2,
+          ties: 0,
+          confirmedShare: { estimate: 0.71, lower: 0.36, upper: 0.92 },
+          meanRealisedDifferenceEur: { estimate: -12, lower: -30, upper: 5 },
+          meanExAnteMarginEur: 14,
+          signTestPValue: 0.2266,
         },
         gatesCollecting: 10,
       },
@@ -322,7 +326,14 @@ describe('monthly report alpha lines', () => {
       gatesCollecting: 10,
     })
     expect(report.calibration.coverage90?.lower).toBe(0.5)
-    expect(report.signals).toMatchObject({ scored: 7, meanValueVsSelectedEur: { estimate: -12 } })
+    expect(report.signals.scoreboard).toEqual({
+      horizon: '3m',
+      scored: 7,
+      selectionConfirmed: 5,
+      shadowBetter: 2,
+      ties: 0,
+      signTestPValue: 0.2266,
+    })
     // The note stays the same: no registry figure turns into a claim.
     expect(report.notes).toEqual([
       `${ALPHA_STATUS} : le cœur suit la politique, la liquidité et la fiscalité.`,

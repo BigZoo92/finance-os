@@ -1,7 +1,7 @@
 import type {
   AlphaStatusDto,
   MonthlyReportDto,
-  ShadowDecisionSummaryDto,
+  ShadowScoreboardDto,
 } from '@finance-os/api-contract/intelligence'
 import { isActionable, type StoredDecision } from './episode-record'
 import { instrumentNamesOf, readableMetaIssues } from './view-meta'
@@ -41,10 +41,8 @@ const SETTLED = new Set(['executed', 'modified', 'not_followed'])
 export type MonthlyReportContext = {
   alphaStatus: AlphaStatusDto
   calibration: MonthlyReportDto['calibration']
-  shadow: Pick<
-    ShadowDecisionSummaryDto,
-    'scored' | 'meanValueVsSelectedEur' | 'shareBetterThanSelected'
-  >
+  /** The shadow scoreboard with the most scored alternatives, null before any horizon passed. */
+  scoreboard: ShadowScoreboardDto | null
   gatesCollecting: number
 }
 
@@ -60,7 +58,7 @@ const NO_CONTEXT: MonthlyReportContext = {
     meanBrierPositive: null,
     pitUniformityPValue: null,
   },
-  shadow: { scored: 0, meanValueVsSelectedEur: null, shareBetterThanSelected: null },
+  scoreboard: null,
   gatesCollecting: 0,
 }
 
@@ -124,9 +122,16 @@ const alphaLines = (input: {
         : 0,
       shadowDecisions: meta?.shadow.length ?? 0,
       alphaTiltApplied: meta?.evidence.alphaTiltApplied ?? false,
-      scored: context.shadow.scored,
-      meanValueVsSelectedEur: context.shadow.meanValueVsSelectedEur,
-      shareBetterThanSelected: context.shadow.shareBetterThanSelected,
+      scoreboard: context.scoreboard
+        ? {
+            horizon: context.scoreboard.horizon,
+            scored: context.scoreboard.scored,
+            selectionConfirmed: context.scoreboard.selectionConfirmed,
+            shadowBetter: context.scoreboard.shadowBetter,
+            ties: context.scoreboard.ties,
+            signTestPValue: context.scoreboard.signTestPValue,
+          }
+        : null,
     },
     nextMonth: {
       month: next,

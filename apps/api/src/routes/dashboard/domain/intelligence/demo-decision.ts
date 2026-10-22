@@ -376,7 +376,9 @@ const buildDemo = () => {
       withdrawn,
       fingerprint: sha256Hex(canonicalJson(decisionFingerprintMaterial(output))),
       taxRuleSetId: null,
-      ...(market ? { meta: { ...market.meta, forecastIds: market.forecastIds } } : {}),
+      ...(market
+        ? { meta: { ...market.meta, forecastIds: market.forecastIds, context: market.context } }
+        : {}),
     })
     const hash = computeEpisodeHash(record, prevHash)
     // The September purchase in the PEA was reported as done.

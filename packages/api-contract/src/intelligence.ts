@@ -295,6 +295,27 @@ export const metaDecisionViewSchema = z.object({
   /** Serious alternatives kept as shadow decisions, scored later. */
   shadowCount: z.number(),
   issues: z.array(z.string()),
+  /** What the decision stood on, frozen with it; null on episodes recorded before it existed. */
+  context: z
+    .object({
+      regime: z
+        .object({
+          asOf: z.string(),
+          mostLikely: z.string(),
+          probabilities: z.array(z.object({ state: z.string(), probability: z.number() })),
+          outOfDistribution: z.boolean(),
+          volatilityScale: z.number(),
+        })
+        .nullable(),
+      /** Every model@version whose forecast entered the decision. */
+      models: z.array(z.object({ modelId: z.string(), version: z.string() })),
+      /** Evidence level of each model at each forecast horizon, at decision time. */
+      standings: z.array(
+        z.object({ modelId: z.string(), horizon: z.string(), level: evidenceLevelSchema })
+      ),
+      promotedStrategies: z.array(z.string()),
+    })
+    .nullable(),
 })
 export type MetaDecisionViewDto = z.infer<typeof metaDecisionViewSchema>
 
@@ -746,6 +767,27 @@ export const researchViewSchema = z.object({
 })
 export type ResearchViewDto = z.infer<typeof researchViewSchema>
 
+/**
+ * Rejected alternatives replayed against what was selected once a decision horizon has passed
+ * (same prices, fills, costs and taxes, only that choice swapped).
+ */
+export const shadowScoreboardSchema = z.object({
+  horizon: z.string(),
+  scored: z.number(),
+  selectionConfirmed: z.number(),
+  shadowBetter: z.number(),
+  ties: z.number(),
+  /** Share of decided outcomes where the selection did better, Wilson 95 % (ties dropped). */
+  confirmedShare: intervalSchema.nullable(),
+  /** Rejected minus selected, net of costs and taxes (EUR): negative = the selection did better. */
+  meanRealisedDifferenceEur: intervalSchema.nullable(),
+  /** Mean ex-ante margin of the selection over the rejected plan (ΔCE at decision time). */
+  meanExAnteMarginEur: z.number().nullable(),
+  /** One-sided sign test, H0: the choice beats its rejected alternative no more often than a coin. */
+  signTestPValue: z.number().nullable(),
+})
+export type ShadowScoreboardDto = z.infer<typeof shadowScoreboardSchema>
+
 /** Rejected candidates kept frozen at decision time, scored against the plan actually selected. */
 export const shadowDecisionSummarySchema = z.object({
   decisions: z.number(),
@@ -758,10 +800,8 @@ export const shadowDecisionSummarySchema = z.object({
       scored: z.number(),
     })
   ),
-  /** Realised value of the shadow plan minus the selected one, after costs and taxes (EUR). */
-  meanValueVsSelectedEur: intervalSchema.nullable(),
-  /** Share of scored shadow decisions that did better than the selected plan. */
-  shareBetterThanSelected: intervalSchema.nullable(),
+  /** One scoreboard per decision horizon: does the choice beat what it rejected? */
+  horizons: z.array(shadowScoreboardSchema),
 })
 export type ShadowDecisionSummaryDto = z.infer<typeof shadowDecisionSummarySchema>
 
@@ -1022,9 +1062,17 @@ export const monthlyReportSchema = z.object({
     compared: z.number(),
     shadowDecisions: z.number(),
     alphaTiltApplied: z.boolean(),
-    scored: z.number(),
-    meanValueVsSelectedEur: intervalSchema.nullable(),
-    shareBetterThanSelected: intervalSchema.nullable(),
+    /** Scoreboard of the horizon with the most scored alternatives (null before any). */
+    scoreboard: shadowScoreboardSchema
+      .pick({
+        horizon: true,
+        scored: true,
+        selectionConfirmed: true,
+        shadowBetter: true,
+        ties: true,
+        signTestPValue: true,
+      })
+      .nullable(),
   }),
   nextMonth: z.object({
     month: z.string(),

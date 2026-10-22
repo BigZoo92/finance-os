@@ -269,25 +269,27 @@ const alphaFake = (input: { empty?: boolean } = {}) =>
     latestRegimeState: async () => null,
     shadowSummary: async () =>
       input.empty ? [] : [{ kind: 'CORE_PLAN_HALF', origin: 'meta', decisions: 3, scored: 2 }],
-    shadowOutcomes: async () =>
-      input.empty
+    shadowOutcomes: async ({ horizon }: { horizon: string }) =>
+      input.empty || horizon !== '3m'
         ? []
         : [
             {
-              episodeId: 'demo-2026-09',
-              kind: 'CORE_PLAN_HALF',
-              decidedAt: new Date('2026-09-01T06:00:00.000Z'),
-              horizon: '21s',
+              shadowDecisionId: 'demo-2026-09:surplus:CORE_PLAN_HALF',
               evaluatedAt: NOW,
-              valueVsSelectedEur: -8,
+              kind: 'CORE_PLAN_HALF',
+              origin: 'meta',
+              verdict: 'selection_confirmed',
+              realisedDifferenceEur: -8,
+              exAnteMarginEur: 15,
             },
             {
-              episodeId: 'demo-2026-10',
-              kind: 'CORE_PLAN_HALF',
-              decidedAt: new Date('2026-10-01T06:00:00.000Z'),
-              horizon: '21s',
+              shadowDecisionId: 'demo-2026-10:surplus:STAGED_PLAN',
               evaluatedAt: NOW,
-              valueVsSelectedEur: 3,
+              kind: 'STAGED_PLAN',
+              origin: 'meta',
+              verdict: 'shadow_better',
+              realisedDifferenceEur: 3,
+              exAnteMarginEur: 20,
             },
           ],
     latestCounterfactualRuns: async () =>
@@ -351,6 +353,17 @@ describe('AlphaFabric surfaces in demo mode', () => {
     expect(view).toEqual(body as typeof view)
     expect(view.meta?.resources.length).toBe(3)
     expect(view.meta?.evidence.alphaTiltApplied).toBe(false)
+    // What the decision stood on is frozen with it: regime, models, standings, strategies.
+    expect(view.meta?.context).toMatchObject({
+      regime: { mostLikely: 'normal', outOfDistribution: false },
+      models: [{ modelId: 'market.m0.fhs_shrunk', version: '1' }],
+      promotedStrategies: [],
+    })
+    expect(view.meta?.context?.standings).toContainEqual({
+      modelId: 'market.vol.garch11',
+      horizon: '21s',
+      level: 'SHADOW',
+    })
     const september = investmentsDecisionViewSchema.parse(
       await read(demo, '/dashboard/intelligence/episodes/demo-2026-09')
     )
@@ -386,6 +399,8 @@ describe('AlphaFabric surfaces in demo mode', () => {
     expect(view.research.registrations.every(row => row.latest !== null)).toBe(true)
     expect(view.research.evaluations.promote).toBe(0)
     expect(view.shadow.scored).toBeGreaterThan(0)
+    expect(view.shadow.horizons.map(board => board.horizon)).toEqual(['3m', '1y'])
+    expect(view.shadow.horizons[0]?.signTestPValue).not.toBeNull()
     expect(view.forecasting[0]?.family).toBe('household_flows')
   })
 
@@ -462,6 +477,19 @@ describe('AlphaFabric surfaces for the admin, over the real use cases', () => {
       view.research.models.find(model => model.modelId === 'market.trend.tsmom_12m')?.history.at(-1)
     ).toMatchObject({ from: 'champion', to: 'rolled_back' })
     expect(view.shadow).toMatchObject({ decisions: 3, scored: 2 })
+    expect(view.shadow.horizons[0]).toMatchObject({
+      horizon: '3m',
+      scored: 2,
+      selectionConfirmed: 1,
+      shadowBetter: 1,
+      signTestPValue: 0.75,
+    })
+    // Nothing is scored at one year before the first year has passed.
+    expect(view.shadow.horizons[1]).toMatchObject({
+      horizon: '1y',
+      scored: 0,
+      confirmedShare: null,
+    })
     expect(view.decisions).toMatchObject({ episodes: 2, executed: 2, notFollowed: 1 })
     // The September decision's horizon passed without a price: inconclusive, never invented.
     expect(view.counterfactuals[0]).toMatchObject({ episodeId: 'demo-2026-09', deltaEur: null })
@@ -483,7 +511,8 @@ describe('AlphaFabric surfaces for the admin, over the real use cases', () => {
       expect(view.portfolio.status).toBe('no_runs')
       expect(view.marketForecasts.rows).toEqual([])
       expect(view.research.registrations).toEqual([])
-      expect(view.shadow).toMatchObject({ decisions: 0, meanValueVsSelectedEur: null })
+      expect(view.shadow.horizons.every(board => board.scored === 0)).toBe(true)
+      expect(view.shadow.horizons.every(board => board.signTestPValue === null)).toBe(true)
       expect(view).not.toEqual(getDemoPerformance())
     }
   })
@@ -495,7 +524,7 @@ describe('AlphaFabric surfaces for the admin, over the real use cases', () => {
     expect(report.mode).toBe('admin')
     expect(report.alpha).toMatchObject({ status: 'NO_ALPHA_DEMONSTRATED', level: 'SHADOW' })
     expect(report.calibration).toMatchObject({ status: 'ready', resolved: 25 })
-    expect(report.signals).toMatchObject({ scored: 2 })
+    expect(report.signals.scoreboard).toMatchObject({ horizon: '3m', scored: 2 })
     expect(report.signals.shadowDecisions).toBeGreaterThan(0)
     expect(report.nextMonth).toMatchObject({ month: '2026-11', gatesCollecting: 0 })
     expect(report.previousMonth?.month).toBe('2026-09')

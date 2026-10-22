@@ -9,7 +9,9 @@ import type {
   MonthlyReportDto,
   ResearchViewDto,
   ShadowDecisionSummaryDto,
+  ShadowScoreboardDto,
 } from '@finance-os/api-contract/intelligence'
+import { shadowScoreboard } from '@finance-os/finance-engine/counterfactual'
 import {
   bootstrapPercentileInterval,
   effectiveWilsonInterval,
@@ -130,7 +132,11 @@ export type CounterfactualRunRow = {
 }
 
 export type ShadowKindRow = { kind: string; origin: string; decisions: number; scored: number }
-export type ShadowOutcomeRow = { episodeId: string; valueVsSelectedEur: number | null }
+export type ShadowOutcomeRow = {
+  verdict: 'selection_confirmed' | 'shadow_better' | 'tie'
+  realisedDifferenceEur: number
+  exAnteMarginEur: number | null
+}
 
 // ---------------------------------------------------------------------------
 // Market forecasts
@@ -662,23 +668,41 @@ export const gatesCollecting = (research: ResearchViewDto) =>
 // Shadow decisions
 // ---------------------------------------------------------------------------
 
-export const shadowDecisionSummary = (input: {
-  byKind: ShadowKindRow[]
-  outcomes: ShadowOutcomeRow[]
-}): ShadowDecisionSummaryDto => {
-  const values = finite(input.outcomes.map(row => row.valueVsSelectedEur))
-  const better = values.filter(value => value > 0).length
-  const share =
-    values.length > 0 ? wilsonInterval({ successes: better, trials: values.length }) : null
+/**
+ * Does the choice beat what it rejected? The engine's scoreboard (counts and its one-sided sign
+ * test) at one horizon, with the share confirmed (Wilson) and the mean realised difference
+ * (bootstrap) as intervals. Outcomes of one decision are not independent: indicative until many.
+ */
+export const shadowHorizonScoreboard = (
+  horizon: string,
+  outcomes: readonly ShadowOutcomeRow[]
+): ShadowScoreboardDto => {
+  const valid = outcomes.filter(row => Number.isFinite(row.realisedDifferenceEur))
+  const board = shadowScoreboard(valid)
+  const decided = board.selectionConfirmed + board.shadowBetter
+  const differences = valid.map(row => row.realisedDifferenceEur)
+  const margins = finite(valid.map(row => row.exAnteMarginEur))
   return {
-    decisions: input.byKind.reduce((sum, row) => sum + row.decisions, 0),
-    scored: input.byKind.reduce((sum, row) => sum + row.scored, 0),
-    byKind: input.byKind.map(row => ({ ...row })),
-    meanValueVsSelectedEur:
-      values.length >= 2
+    horizon,
+    scored: board.scored,
+    selectionConfirmed: board.selectionConfirmed,
+    shadowBetter: board.shadowBetter,
+    ties: board.ties,
+    confirmedShare:
+      decided > 0
+        ? roundInterval(
+            {
+              estimate: board.selectionConfirmed / decided,
+              ...wilsonInterval({ successes: board.selectionConfirmed, trials: decided }),
+            },
+            4
+          )
+        : null,
+    meanRealisedDifferenceEur:
+      differences.length >= 2
         ? roundInterval(
             bootstrapPercentileInterval({
-              series: values,
+              series: differences,
               statistic: sample => mean(sample) ?? 0,
               seed: SEED,
               replications: 1_000,
@@ -687,8 +711,28 @@ export const shadowDecisionSummary = (input: {
             2
           )
         : null,
-    shareBetterThanSelected: share
-      ? roundInterval({ estimate: better / values.length, ...share }, 4)
-      : null,
+    meanExAnteMarginEur: round(mean(margins), 2),
+    signTestPValue: round(board.signTestPValue, 4),
   }
 }
+
+export const shadowDecisionSummary = (input: {
+  byKind: ShadowKindRow[]
+  outcomesByHorizon: ReadonlyArray<{ horizon: string; outcomes: readonly ShadowOutcomeRow[] }>
+}): ShadowDecisionSummaryDto => ({
+  decisions: input.byKind.reduce((sum, row) => sum + row.decisions, 0),
+  scored: input.byKind.reduce((sum, row) => sum + row.scored, 0),
+  byKind: input.byKind.map(row => ({ ...row })),
+  horizons: input.outcomesByHorizon.map(item =>
+    shadowHorizonScoreboard(item.horizon, item.outcomes)
+  ),
+})
+
+/** The scoreboard with the most scored alternatives (the shortest horizon on a tie). */
+export const leadingScoreboard = (summary: ShadowDecisionSummaryDto) =>
+  summary.horizons
+    .filter(board => board.scored > 0)
+    .reduce<ShadowScoreboardDto | null>(
+      (best, board) => (best === null || board.scored > best.scored ? board : best),
+      null
+    )

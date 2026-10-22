@@ -26,7 +26,10 @@ import {
   type Recommendation,
   type SaleTaxContext,
 } from '@finance-os/finance-engine/decision'
-import { applyMetaDecision } from '@finance-os/finance-engine/decision/meta-engine'
+import {
+  applyMetaDecision,
+  DECISION_HORIZONS,
+} from '@finance-os/finance-engine/decision/meta-engine'
 import { FRENCH_TAX_RULES_2026 } from '@finance-os/finance-engine/tax'
 import {
   buildDecisionInput,
@@ -75,6 +78,7 @@ import {
   MARKET_SCORE_WINDOW_DAYS,
   marketForecastScores,
   researchView,
+  leadingScoreboard,
   shadowDecisionSummary,
   type CounterfactualRunRow,
   type RegisteredModelRow,
@@ -1021,7 +1025,12 @@ export const createIntelligenceUseCases = (deps: IntelligenceUseCasesDeps) => {
         alpha ? alpha.researchCounts() : { trialsByKind: [], verdicts: [] },
         alpha ? alpha.latestRegimeState(now) : null,
         alpha ? alpha.shadowSummary() : [],
-        alpha ? alpha.shadowOutcomes() : [],
+        Promise.all(
+          DECISION_HORIZONS.map(async horizon => ({
+            horizon: horizon.label,
+            outcomes: alpha ? await alpha.shadowOutcomes({ horizon: horizon.label }) : [],
+          }))
+        ),
         deps.research.listModels(),
       ])
     const registered: RegisteredModelRow[] = models.map(model => ({
@@ -1064,7 +1073,7 @@ export const createIntelligenceUseCases = (deps: IntelligenceUseCasesDeps) => {
       }),
       marketForecasts: { windowDays: MARKET_SCORE_WINDOW_DAYS, rows },
       research,
-      shadow: shadowDecisionSummary({ byKind: shadowKinds, outcomes }),
+      shadow: shadowDecisionSummary({ byKind: shadowKinds, outcomesByHorizon: outcomes }),
     }
   }
 
@@ -1145,7 +1154,7 @@ export const createIntelligenceUseCases = (deps: IntelligenceUseCasesDeps) => {
       context: {
         alphaStatus: registries.evidence.status,
         calibration: calibrationSummary(registries.marketForecasts.rows),
-        shadow: registries.shadow,
+        scoreboard: leadingScoreboard(registries.shadow),
         gatesCollecting: gatesCollecting(registries.research),
       },
     })

@@ -4,6 +4,7 @@ import {
   calibrationSummary,
   counterfactualPortfolio,
   gatesCollecting,
+  leadingScoreboard,
   MIN_EFFECTIVE_PER_BUCKET,
   marketForecastScores,
   researchView,
@@ -419,29 +420,71 @@ describe('counterfactual portfolio', () => {
 })
 
 describe('shadow decision summary', () => {
-  it('gives the mean value against the selected plan and the share that did better, with intervals', () => {
+  const outcome = (realisedDifferenceEur: number, exAnteMarginEur: number | null = 10) => ({
+    verdict:
+      Math.abs(realisedDifferenceEur) <= 1
+        ? ('tie' as const)
+        : realisedDifferenceEur > 0
+          ? ('shadow_better' as const)
+          : ('selection_confirmed' as const),
+    realisedDifferenceEur,
+    exAnteMarginEur,
+  })
+
+  it('tells per horizon whether the choice beat what it rejected, with intervals and the sign test', () => {
     const summary = shadowDecisionSummary({
       byKind: [
-        { kind: 'CORE_PLAN_HALF', origin: 'meta', decisions: 4, scored: 3 },
+        { kind: 'CORE_PLAN_HALF', origin: 'meta', decisions: 4, scored: 6 },
         { kind: 'SATELLITE', origin: 'satellite_shadow', decisions: 2, scored: 1 },
       ],
-      outcomes: [
-        { episodeId: 'e1', valueVsSelectedEur: -20 },
-        { episodeId: 'e1', valueVsSelectedEur: 10 },
-        { episodeId: 'e2', valueVsSelectedEur: -5 },
-        { episodeId: 'e2', valueVsSelectedEur: null },
+      outcomesByHorizon: [
+        {
+          horizon: '3m',
+          outcomes: [
+            outcome(-20),
+            outcome(-12),
+            outcome(10, null),
+            outcome(-5),
+            outcome(0.5),
+            outcome(-30),
+          ],
+        },
+        { horizon: '1y', outcomes: [] },
       ],
     })
-    expect(summary).toMatchObject({ decisions: 6, scored: 4 })
-    expect(summary.meanValueVsSelectedEur?.estimate).toBeCloseTo(-5, 6)
-    expect(summary.shareBetterThanSelected?.estimate).toBeCloseTo(1 / 3, 4)
-    expect(summary.shareBetterThanSelected?.lower ?? 1).toBeLessThan(1 / 3)
-    expect(shadowDecisionSummary({ byKind: [], outcomes: [] })).toEqual({
-      decisions: 0,
-      scored: 0,
-      byKind: [],
-      meanValueVsSelectedEur: null,
-      shareBetterThanSelected: null,
+    expect(summary).toMatchObject({ decisions: 6, scored: 7 })
+    const [threeMonths, oneYear] = summary.horizons
+    expect(threeMonths).toMatchObject({
+      horizon: '3m',
+      scored: 6,
+      selectionConfirmed: 4,
+      shadowBetter: 1,
+      ties: 1,
+      meanExAnteMarginEur: 10,
     })
+    // Four of five decided outcomes confirmed the selection: P(X ≥ 4 | n = 5, 1/2) = 6/32.
+    expect(threeMonths?.signTestPValue).toBeCloseTo(6 / 32, 4)
+    expect(threeMonths?.confirmedShare?.estimate).toBeCloseTo(0.8, 4)
+    expect(threeMonths?.confirmedShare?.lower ?? 1).toBeLessThan(0.8)
+    expect(threeMonths?.meanRealisedDifferenceEur?.estimate).toBeCloseTo(
+      (-20 - 12 + 10 - 5 + 0.5 - 30) / 6,
+      2
+    )
+    // Nothing to score before the first horizon passes: no figure, no claim.
+    expect(oneYear).toEqual({
+      horizon: '1y',
+      scored: 0,
+      selectionConfirmed: 0,
+      shadowBetter: 0,
+      ties: 0,
+      confirmedShare: null,
+      meanRealisedDifferenceEur: null,
+      meanExAnteMarginEur: null,
+      signTestPValue: null,
+    })
+    expect(leadingScoreboard(summary)?.horizon).toBe('3m')
+    expect(
+      leadingScoreboard(shadowDecisionSummary({ byKind: [], outcomesByHorizon: [] }))
+    ).toBeNull()
   })
 })

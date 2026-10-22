@@ -29,6 +29,7 @@ import {
 import { DEFAULT_COST_MODEL } from '@finance-os/finance-engine/market'
 import { REGIME_MODEL_VERSION } from '@finance-os/finance-engine/regime'
 import { FRENCH_TAX_RULES_2026 } from '@finance-os/finance-engine/tax'
+import type { MetaDecisionContext } from './episode-record'
 import type { MonthlyReportContext } from './monthly-report'
 import {
   alphaEvidence,
@@ -36,6 +37,7 @@ import {
   counterfactualPortfolio,
   forecastStandings,
   gatesCollecting,
+  leadingScoreboard,
   MARKET_SCORE_WINDOW_DAYS,
   marketForecastScores,
   researchView,
@@ -573,32 +575,64 @@ const buildCounterfactualRuns = (): CounterfactualRunRow[] => {
 // Shadow decisions: kinds of the fictional year and their scored outcomes
 // ---------------------------------------------------------------------------
 
+/** Outcome rows per kind: every decision old enough is scored at 3 months, the first ones at 1 year. */
 const SHADOW_KINDS = [
-  { kind: 'CORE_PLAN_HALF', origin: 'meta', decisions: 12, scored: 9 },
+  { kind: 'CORE_PLAN_HALF', origin: 'meta', decisions: 12, scored: 10 },
   { kind: 'HALF_ACTION', origin: 'meta', decisions: 4, scored: 3 },
-  { kind: 'PARK_DEFENSIVE', origin: 'meta', decisions: 11, scored: 8 },
+  { kind: 'PARK_DEFENSIVE', origin: 'meta', decisions: 11, scored: 9 },
   { kind: 'SATELLITE', origin: 'satellite_shadow', decisions: 6, scored: 4 },
-  { kind: 'STAGED_PLAN', origin: 'meta', decisions: 12, scored: 9 },
+  { kind: 'STAGED_PLAN', origin: 'meta', decisions: 12, scored: 10 },
 ]
 
-const buildShadowOutcomes = () => {
-  const prng = createPrng(9_300)
-  const total = SHADOW_KINDS.reduce((sum, row) => sum + row.scored, 0)
-  return Array.from({ length: total }, (_, index) => ({
-    episodeId: `demo-episode-${index % 12}`,
-    valueVsSelectedEur: Math.round((-14 + 38 * prng.normal()) * 100) / 100,
-  }))
+/**
+ * Fictional outcomes scored like the worker does: the realised difference (rejected minus
+ * selected, after costs and taxes) decides the verdict, ties within one euro.
+ */
+const shadowOutcomesOf = (count: number, seed: number) => {
+  const prng = createPrng(seed)
+  return Array.from({ length: count }, () => {
+    const realisedDifferenceEur = Math.round((-9 + 34 * prng.normal()) * 100) / 100
+    return {
+      verdict:
+        Math.abs(realisedDifferenceEur) <= 1
+          ? ('tie' as const)
+          : realisedDifferenceEur > 0
+            ? ('shadow_better' as const)
+            : ('selection_confirmed' as const),
+      realisedDifferenceEur,
+      exAnteMarginEur: Math.round((8 + 14 * prng.uniform()) * 100) / 100,
+    }
+  })
 }
+
+const buildShadowOutcomes = () => [
+  { horizon: '3m', outcomes: shadowOutcomesOf(33, 9_300) },
+  { horizon: '1y', outcomes: shadowOutcomesOf(3, 9_301) },
+]
 
 // ---------------------------------------------------------------------------
 // Assembled sections
 // ---------------------------------------------------------------------------
 
+let registryCache: ReturnType<typeof buildRegistry> | null = null
+const demoRegistry = () => {
+  registryCache ??= buildRegistry()
+  return registryCache
+}
+
+const DEMO_REGIME = {
+  asOf: '2026-09-30',
+  modelVersion: `${REGIME_MODEL_VERSION}+cfg.demo`,
+  mostLikely: 'normal',
+  probabilities: { calm: 0.22, normal: 0.64, stressed: 0.14 },
+  volatilityScale: 1.04,
+}
+
 const buildSections = (): Pick<
   PerformanceViewDto,
   'evidence' | 'portfolio' | 'marketForecasts' | 'research' | 'shadow'
 > => {
-  const registry = buildRegistry()
+  const registry = demoRegistry()
   const research = researchView({
     trialsByKind: [{ kind: 'backtest', count: 18 }],
     verdictCounts: registry.verdictCounts,
@@ -606,12 +640,13 @@ const buildSections = (): Pick<
     verdicts: registry.verdicts,
     models: registry.models,
     regime: {
-      asOf: '2026-09-30',
-      modelVersion: `${REGIME_MODEL_VERSION}+cfg.demo`,
-      mostLikely: 'normal',
+      asOf: DEMO_REGIME.asOf,
+      modelVersion: DEMO_REGIME.modelVersion,
+      mostLikely: DEMO_REGIME.mostLikely,
       outOfDistribution: 0,
       state: {
-        probabilities: { calm: 0.22, normal: 0.64, stressed: 0.14 },
+        probabilities: DEMO_REGIME.probabilities,
+        volatilityScale: DEMO_REGIME.volatilityScale,
         changepoint: { detected: false, since: null },
         missingDimensions: ['credit', 'inflation', 'macro_surprise'],
       },
@@ -635,7 +670,10 @@ const buildSections = (): Pick<
       }),
     },
     research,
-    shadow: shadowDecisionSummary({ byKind: SHADOW_KINDS, outcomes: buildShadowOutcomes() }),
+    shadow: shadowDecisionSummary({
+      byKind: SHADOW_KINDS,
+      outcomesByHorizon: buildShadowOutcomes(),
+    }),
     portfolio: counterfactualPortfolio(buildCounterfactualRuns()),
   }
 }
@@ -651,7 +689,7 @@ export const getDemoMonthlyContext = (): MonthlyReportContext => {
   return {
     alphaStatus: sections.evidence.status,
     calibration: calibrationSummary(sections.marketForecasts.rows),
-    shadow: sections.shadow,
+    scoreboard: leadingScoreboard(sections.shadow),
     gatesCollecting: gatesCollecting(sections.research),
   }
 }
@@ -727,7 +765,7 @@ const aggregated = (
 export const demoMetaDecision = (
   input: DecisionInput,
   output: DecisionOutput
-): { meta: MetaDecision; forecastIds: string[] } => {
+): { meta: MetaDecision; forecastIds: string[]; context: MetaDecisionContext } => {
   const ids = DECISION_FORECASTS.map(item => item.id)
   const meta = runMetaDecision({
     core: { input, output },
@@ -768,5 +806,16 @@ export const demoMetaDecision = (
     forecastIds: ids.flatMap(id =>
       DECISION_HORIZONS.map(horizon => `demo-forecast:${id}:${horizon.label}`)
     ),
+    // What the decision stood on, as a real cycle freezes it: the fictional registry's standings.
+    context: {
+      regime: { ...DEMO_REGIME, outOfDistribution: false },
+      models: ['market.m0.fhs_shrunk@1'],
+      standings: Object.fromEntries(
+        [
+          ...forecastStandings(demoRegistry().registrations, demoRegistry().verdicts).entries(),
+        ].sort(([left], [right]) => (left < right ? -1 : 1))
+      ),
+      promotedStrategies: [],
+    },
   }
 }
