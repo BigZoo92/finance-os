@@ -131,8 +131,16 @@ const NOT_TO_DO = new Set(['HOLD', 'ABSTAIN'])
 export type PlanRow = {
   recommendation: RecommendationViewDto
   accountName: string | null
-  /** Scenario risk of the option retained for this money, at the decision horizon. */
-  risk: { horizon: string; probLoss: number; cvar95Eur: number } | null
+  /**
+   * What the option retained for this money changes in the household's scenario risk at the
+   * decision horizon, against doing nothing: the worst-5 % mean and the probability of a loss.
+   */
+  risk: {
+    horizon: string
+    cvar95ChangeEur: number
+    probLoss: number
+    probLossWithoutAction: number
+  } | null
 }
 
 /**
@@ -156,14 +164,21 @@ export const planRows = (view: InvestmentsDecisionView) => {
       const selected = resource?.candidates.find(candidate => candidate.status === 'selected')
       const metrics =
         selected && view.meta ? metricsAt(selected.metrics, view.meta.decisionHorizon) : null
+      const nothing = view.meta ? metricsAt(view.meta.doNothing, view.meta.decisionHorizon) : null
       return {
         recommendation,
         accountName: recommendation.accountId
           ? (accountName.get(recommendation.accountId) ?? null)
           : null,
-        risk: metrics
-          ? { horizon: metrics.horizon, probLoss: metrics.probLoss, cvar95Eur: metrics.cvar95Eur }
-          : null,
+        risk:
+          metrics && nothing
+            ? {
+                horizon: metrics.horizon,
+                cvar95ChangeEur: Math.round(metrics.cvar95Eur - nothing.cvar95Eur),
+                probLoss: metrics.probLoss,
+                probLossWithoutAction: nothing.probLoss,
+              }
+            : null,
       }
     })
   return {
@@ -240,11 +255,19 @@ const MODEL_LABEL: Record<string, string> = {
   'market.vol.garch11': 'GARCH(1,1)',
   'market.vol.har': 'HAR',
   'market.regime.vol_scaled': 'Volatilité par régime',
+  'market.event.exposure_vol': 'Volatilité par exposition aux événements',
   'household_flows.trailing_quantiles': 'Flux du foyer, référence',
   'household_flows.ewma_residuals': 'Flux du foyer, challenger',
 }
 
-export const modelLabel = (modelId: string) => MODEL_LABEL[modelId] ?? modelId
+const LEARNED_VOLATILITY_PREFIX = 'market.learned.vol_scale.'
+
+/** Human name of a model; a learned challenger keeps its segment (`equity.21s`). */
+export const modelLabel = (modelId: string) =>
+  MODEL_LABEL[modelId] ??
+  (modelId.startsWith(LEARNED_VOLATILITY_PREFIX)
+    ? `Volatilité apprise (${modelId.slice(LEARNED_VOLATILITY_PREFIX.length)})`
+    : modelId)
 
 export const GATE_VERDICT_VIEW: Record<
   NonNullable<ExperimentRegistrationViewDto['latest']>['verdict'],

@@ -176,7 +176,7 @@ export const toMetaView = (stored: StoredDecision): MetaDecisionViewDto | null =
       kind === 'surplus'
         ? 'Excédent investissable'
         : kind === 'line'
-          ? `${names.get(instrumentId) ?? instrumentId} (${accounts.get(accountId ?? '')?.displayName ?? accountId})`
+          ? `${names.get(instrumentId) ?? instrumentId}, ${accounts.get(accountId ?? '')?.displayName ?? accountId}`
           : kind === 'satellite'
             ? `Idée satellite ${resource.split(':')[1] ?? ''}`.trim()
             : resource

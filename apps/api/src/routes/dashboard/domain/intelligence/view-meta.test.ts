@@ -47,7 +47,7 @@ describe('meta comparison on the Investments page', () => {
     const hold = stablecoin?.candidates.find(candidate => candidate.kind === 'HOLD')
     expect(hold).toMatchObject({ status: 'infeasible', reason: 'sortie réglementaire obligatoire' })
 
-    const stock = resources.find(resource => resource.label === 'Action A (Compte-titres)')
+    const stock = resources.find(resource => resource.label === 'Action A, Compte-titres')
     const reduce = stock?.candidates[0]
     expect(reduce).toMatchObject({ kind: 'CORE_ACTION', status: 'selected' })
     const oneYear = reduce?.metrics.find(row => row.horizon === '1y')

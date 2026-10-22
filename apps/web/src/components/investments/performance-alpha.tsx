@@ -808,8 +808,8 @@ function Scoreboard({ board }: { board: ShadowScoreboardDto }) {
             </span>
             {board.confirmedShare ? (
               <styled.span display="block" textStyle="xs" color="muted.foreground">
-                <span className={numeric}>{ratioInterval(board.confirmedShare).estimate}</span>,{' '}
-                <span className={numeric}>{ratioInterval(board.confirmedShare).bounds}</span>
+                <span className={numeric}>{ratioInterval(board.confirmedShare).estimate}</span> (
+                <span className={numeric}>{ratioInterval(board.confirmedShare).bounds}</span>)
               </styled.span>
             ) : null}
           </Metric>
@@ -819,14 +819,13 @@ function Scoreboard({ board }: { board: ShadowScoreboardDto }) {
               {board.ties} égalité{board.ties > 1 ? 's' : ''}
             </styled.span>
           </Metric>
-          <Metric label="Écart réalisé moyen">
+          <Metric label="Écart moyen, écartée moins choix">
             {board.meanRealisedDifferenceEur ? (
               <>
                 <Amount value={board.meanRealisedDifferenceEur.estimate} decimals={0} signed />
                 <styled.span display="block" textStyle="xs" color="muted.foreground">
                   <Amount value={board.meanRealisedDifferenceEur.lower} decimals={0} signed /> à{' '}
-                  <Amount value={board.meanRealisedDifferenceEur.upper} decimals={0} signed />,
-                  écartée moins choisie
+                  <Amount value={board.meanRealisedDifferenceEur.upper} decimals={0} signed />
                 </styled.span>
               </>
             ) : (

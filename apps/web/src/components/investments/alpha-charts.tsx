@@ -242,29 +242,32 @@ export function GrowthChart({ growth }: { growth: CounterfactualPortfolioDto['gr
           ))}
         </div>
       ) : null}
-      <table className={visuallyHidden}>
-        <caption>Croissance de 100 par portefeuille et par date</caption>
-        <thead>
-          <tr>
-            <th scope="col">Date</th>
-            {growth.map(series => (
-              <th key={series.arm} scope="col">
-                {armLabel(series.arm)}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {dates.map((date, index) => (
-            <tr key={date}>
-              <th scope="row">{date}</th>
+      {/* A table ignores a 1px width: the hidden wrapper clips it instead. */}
+      <div className={visuallyHidden}>
+        <table>
+          <caption>Croissance de 100 par portefeuille et par date</caption>
+          <thead>
+            <tr>
+              <th scope="col">Date</th>
               {growth.map(series => (
-                <td key={series.arm}>{series.points[index]?.value ?? ''}</td>
+                <th key={series.arm} scope="col">
+                  {armLabel(series.arm)}
+                </th>
               ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {dates.map((date, index) => (
+              <tr key={date}>
+                <th scope="row">{date}</th>
+                {growth.map(series => (
+                  <td key={series.arm}>{series.points[index]?.value ?? ''}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </figure>
   )
 }
@@ -334,26 +337,29 @@ export function PitHistogram({ counts, label }: { counts: number[]; label: strin
           </g>
         </svg>
       ) : null}
-      <table className={visuallyHidden}>
-        <caption>{label}</caption>
-        <thead>
-          <tr>
-            <th scope="col">Classe de PIT</th>
-            <th scope="col">Prévisions</th>
-          </tr>
-        </thead>
-        <tbody>
-          {counts.map((count, index) => (
-            <tr key={index}>
-              <th scope="row">
-                {formatDecimal(index / counts.length, 1)} à{' '}
-                {formatDecimal((index + 1) / counts.length, 1)}
-              </th>
-              <td>{count}</td>
+      {/* A table ignores a 1px width: the hidden wrapper clips it instead. */}
+      <div className={visuallyHidden}>
+        <table>
+          <caption>{label}</caption>
+          <thead>
+            <tr>
+              <th scope="col">Classe de PIT</th>
+              <th scope="col">Prévisions</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {counts.map((count, index) => (
+              <tr key={index}>
+                <th scope="row">
+                  {formatDecimal(index / counts.length, 1)} à{' '}
+                  {formatDecimal((index + 1) / counts.length, 1)}
+                </th>
+                <td>{count}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </figure>
   )
 }
@@ -437,33 +443,36 @@ export function CalibrationChart({
           </g>
         </svg>
       ) : null}
-      <table className={visuallyHidden}>
-        <caption>{label}</caption>
-        <thead>
-          <tr>
-            <th scope="col">Probabilité annoncée</th>
-            <th scope="col">Fréquence réalisée</th>
-            <th scope="col">Intervalle à 95 %</th>
-            <th scope="col">Prévisions (effectives)</th>
-          </tr>
-        </thead>
-        <tbody>
-          {points.map(bucket => (
-            <tr key={`${bucket.lower}-${bucket.upper}`}>
-              <th scope="row">{formatRatio(bucket.meanForecast as number)}</th>
-              <td>{formatRatio(bucket.realizedFrequency as number)}</td>
-              <td>
-                {bucket.interval
-                  ? `${formatRatio(bucket.interval.lower)} à ${formatRatio(bucket.interval.upper)}`
-                  : 'Non calculable'}
-              </td>
-              <td>
-                {bucket.count} ({bucket.effectiveCount})
-              </td>
+      {/* A table ignores a 1px width: the hidden wrapper clips it instead. */}
+      <div className={visuallyHidden}>
+        <table>
+          <caption>{label}</caption>
+          <thead>
+            <tr>
+              <th scope="col">Probabilité annoncée</th>
+              <th scope="col">Fréquence réalisée</th>
+              <th scope="col">Intervalle à 95 %</th>
+              <th scope="col">Prévisions (effectives)</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {points.map(bucket => (
+              <tr key={`${bucket.lower}-${bucket.upper}`}>
+                <th scope="row">{formatRatio(bucket.meanForecast as number)}</th>
+                <td>{formatRatio(bucket.realizedFrequency as number)}</td>
+                <td>
+                  {bucket.interval
+                    ? `${formatRatio(bucket.interval.lower)} à ${formatRatio(bucket.interval.upper)}`
+                    : 'Non calculable'}
+                </td>
+                <td>
+                  {bucket.count} ({bucket.effectiveCount})
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </figure>
   )
 }

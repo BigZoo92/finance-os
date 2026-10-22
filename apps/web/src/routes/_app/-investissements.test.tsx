@@ -485,7 +485,7 @@ const metaView = (): NonNullable<InvestmentsDecisionView['meta']> => ({
     {
       resource: 'line:crypto:crypto:JETONX',
       kind: 'line',
-      label: 'Jeton X (fictif) (Portefeuille crypto)',
+      label: 'Jeton X (fictif), Portefeuille crypto',
       accountId: 'crypto',
       mandatory: true,
       candidates: [
@@ -618,8 +618,11 @@ describe('Investments decision v2: what to do and why it beats the alternatives'
     expect(within(buy).getByText('Combien').nextElementSibling?.textContent).toMatch(/^3\s500\s€$/)
     expect(within(buy).getByText('Maintenant, avant le 8 oct. 2026')).toBeTruthy()
     expect(within(buy).getByText(/\+75/)).toBeTruthy()
-    expect(within(buy).getByText('Risque à 1 an')).toBeTruthy()
-    expect(within(buy).getByText('41,8 %')).toBeTruthy()
+    // The risk the purchase adds over doing nothing, not the household's whole tail.
+    const risk = within(buy).getByText('Risque ajouté à 1 an').nextElementSibling as HTMLElement
+    expect(risk.textContent).toMatch(/Pire 5 % [-−]853\s€/)
+    expect(within(risk).getByText('41,8 %')).toBeTruthy()
+    expect(within(risk).getByText('41,9 %')).toBeTruthy()
     expect(
       within(buy).getByText('Ne plus suivre si : Un besoin de liquidité imprévu avant l’exécution.')
     ).toBeTruthy()
@@ -637,7 +640,7 @@ describe('Investments decision v2: what to do and why it beats the alternatives'
     expect(within(keepCash).getByText(/moins bon que « Plan du cœur »/)).toBeTruthy()
     expect(within(comparison).getByText('Sortie obligatoire')).toBeTruthy()
     const exit = within(comparison).getByRole('table', {
-      name: 'Jeton X (fictif) (Portefeuille crypto)',
+      name: 'Jeton X (fictif), Portefeuille crypto',
     })
     const hold = within(exit).getByRole('row', { name: /Conserver Jeton X/ })
     expect(within(hold).getByText('Impossible')).toBeTruthy()
@@ -670,7 +673,7 @@ describe('Investments decision v2: what to do and why it beats the alternatives'
     expect(within(evidence).getByText(/Le cœur a décidé seul/)).toBeTruthy()
     expect(screen.queryByRole('region', { name: 'Pourquoi ce plan' })).toBeNull()
     const plan = screen.getByRole('region', { name: 'Ce qu’il faut faire' })
-    expect(within(plan).queryByText(/Risque à/)).toBeNull()
+    expect(within(plan).queryByText(/Risque ajouté/)).toBeNull()
   })
 })
 

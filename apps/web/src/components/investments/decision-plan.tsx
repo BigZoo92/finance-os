@@ -214,10 +214,15 @@ function PlanItem({ row, index }: { row: PlanRow; index: number }) {
         </div>
         {row.risk ? (
           <div>
-            <dt className={detailLabel}>Risque à {horizonLabel(row.risk.horizon)}</dt>
+            <dt className={detailLabel}>Risque ajouté à {horizonLabel(row.risk.horizon)}</dt>
             <dd>
-              <span className={numeric}>{formatRatio(row.risk.probLoss)}</span> de perte, pire 5 %{' '}
-              <Amount value={row.risk.cvar95Eur} decimals={0} />
+              Pire 5 % <Amount value={row.risk.cvar95ChangeEur} decimals={0} signed />
+              <styled.span display="block" color="muted.foreground">
+                Perte possible <span className={numeric}>{formatRatio(row.risk.probLoss)}</span>,
+                contre{' '}
+                <span className={numeric}>{formatRatio(row.risk.probLossWithoutAction)}</span> sans
+                agir
+              </styled.span>
             </dd>
           </div>
         ) : null}
@@ -408,7 +413,12 @@ function ResourceComparison({ resource, horizon }: { resource: MetaResourceDto; 
               return (
                 <tr key={candidate.id}>
                   <th scope="row">
-                    <styled.span display="block" color="foreground" whiteSpace="normal">
+                    <styled.span
+                      display="block"
+                      color="foreground"
+                      fontWeight="medium"
+                      whiteSpace="normal"
+                    >
                       {candidate.label}
                     </styled.span>
                     <styled.span display="block" mt="1">
@@ -419,6 +429,7 @@ function ResourceComparison({ resource, horizon }: { resource: MetaResourceDto; 
                         display="block"
                         mt="1"
                         textStyle="xs"
+                        fontWeight="normal"
                         color="muted.foreground"
                         whiteSpace="normal"
                         maxW="28rem"
@@ -579,9 +590,9 @@ export function MetaComparison({ meta }: { meta: MetaDecisionViewDto | null }) {
         Pourquoi ce plan
       </h2>
       <styled.p mt="2" maxW="3xl" className={mutedText}>
-        Chaque option est simulée sur les mêmes scénarios, après frais et impôts, et comparée à ne
-        rien faire. Une option n’est retenue que si son gain dépasse le minimum de la politique et
-        deux erreurs de simulation.
+        Chaque option est simulée sur le patrimoine entier, avec les mêmes scénarios, après frais et
+        impôts, et comparée à ne rien faire. Une option n’est retenue que si son gain dépasse le
+        minimum de la politique et deux erreurs de simulation.
       </styled.p>
       <styled.div mt="5" spaceY="8">
         <PlanVersusNothing meta={meta} />
