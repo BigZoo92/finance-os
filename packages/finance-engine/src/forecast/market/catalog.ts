@@ -9,6 +9,7 @@ import {
 } from './models/challengers'
 import { createEventConditionedForecaster, type EventExposure } from './models/event-conditioned'
 import { createLearnedVolatilityForecaster, LEARNED_VOLATILITY_PREFIX } from './models/learned'
+import { createLlmForecaster, type LlmQuantiles } from './models/llm'
 import {
   createReferenceForecaster,
   REFERENCE_MODEL_CONFIG,
@@ -44,6 +45,8 @@ export const createMarketModelCatalog = (
     readonly regimeConfig?: RegimeConfigInput
     /** Graph-derived event exposures known now (null: no source, the event model abstains). */
     readonly eventExposures?: readonly EventExposure[] | null
+    /** Answers of a configured language model; absent, the `llm` challenger is not in the catalog. */
+    readonly llm?: { readonly modelId: string; readonly answers: ReadonlyMap<string, LlmQuantiles> }
   } = {}
 ): CatalogEntry[] => [
   {
@@ -69,6 +72,15 @@ export const createMarketModelCatalog = (
     kind: 'challenger',
     initialStatus: 'shadow',
   },
+  ...(options.llm
+    ? [
+        {
+          forecaster: createLlmForecaster(options.llm),
+          kind: 'challenger' as const,
+          initialStatus: 'shadow' as const,
+        },
+      ]
+    : []),
 ]
 
 /** Families not run, and why (re-examined when data or licences change). */
@@ -104,7 +116,8 @@ export const UNTESTED_FAMILIES: ReadonlyArray<{
   { family: 'regularized_linear', reason: 'reporté pour la même raison que tree' },
   {
     family: 'llm',
-    reason: 'challenger LLM prêt à être scoré en shadow mais sans clé API configurée',
+    reason:
+      'implémenté (`market.llm.quantiles`) mais ne tourne qu’avec une clé de modèle et MARKET_LLM_CHALLENGER_ENABLED ; preuve prospective seulement (les données d’entraînement d’un modèle contaminent tout backtest)',
   },
   {
     family: 'macro_state',

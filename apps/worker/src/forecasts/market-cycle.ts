@@ -1,3 +1,4 @@
+import type { ModelRouter } from '@finance-os/ai/extraction'
 import type { AlphaRepository } from '@finance-os/db/alpha'
 import type { MarketDataRepository } from '@finance-os/db/market-data'
 import type { GraphJournalRepository, ResearchRepository } from '@finance-os/db/research'
@@ -14,6 +15,7 @@ import {
 import { createMarketIndex, type MarketStore } from '@finance-os/finance-engine/market'
 import { computeRegimeState } from '@finance-os/finance-engine/regime'
 import { loadEventExposures, type EventExposureSnapshot } from './event-exposures'
+import { collectLlmForecasts } from './llm-forecasts'
 import { runMarketGovernance } from './market-governance'
 import { runLearningLoop } from './market-learning'
 
@@ -55,6 +57,8 @@ type Deps = {
   >
   /** The graph journal, for event exposures; absent: the event-conditioned model abstains. */
   journal?: Pick<GraphJournalRepository, 'propagationStatements'>
+  /** A configured model router; absent: the language-model challenger is not run. */
+  llm?: Pick<ModelRouter, 'extract'>
 }
 
 /** 32-bit seed of the day: reruns of a day reproduce the same draws. */
@@ -111,21 +115,33 @@ export const runMarketForecastCycle = async (
   deps: Deps,
   input: { now: Date; store?: MarketStore; catalog?: readonly CatalogEntry[] }
 ) => {
-  // Graph-derived event exposures as recorded now feed the event-conditioned challenger.
-  const events: EventExposureSnapshot | null = deps.journal
-    ? await loadEventExposures(deps.journal, input.now)
-    : null
-  // The fixed catalog plus the challengers born from postmortems (rebuilt from their registrations).
-  const catalog = input.catalog ?? [
-    ...createMarketModelCatalog({ eventExposures: events?.exposures ?? null }),
-    ...learnedCatalogEntries(await deps.alpha.listRegistrations()),
-  ]
   const store =
     input.store ?? (await deps.market.loadMarketStore({ fxPairs: [{ base: 'EUR', quote: 'USD' }] }))
   const panel = createMarketIndex(store).panelAt(input.now.toISOString(), 'replay')
   const instruments = panel.instruments().filter(instrument => instrument.tradable)
   if (instruments.length === 0)
     return { status: 'no_market_data' as const, issued: 0, abstained: 0, resolved: 0, awaiting: 0 }
+  // Graph-derived event exposures as recorded now feed the event-conditioned challenger.
+  const events: EventExposureSnapshot | null = deps.journal
+    ? await loadEventExposures(deps.journal, input.now)
+    : null
+  // The language-model challenger runs only with a configured model that answered.
+  const llm =
+    deps.llm && !input.catalog
+      ? await collectLlmForecasts(deps.llm, {
+          panel,
+          instruments,
+          requestId: `market-cycle-${panel.cutoffDate}`,
+        })
+      : null
+  // The fixed catalog plus the challengers born from postmortems (rebuilt from their registrations).
+  const catalog = input.catalog ?? [
+    ...createMarketModelCatalog({
+      eventExposures: events?.exposures ?? null,
+      ...(llm?.modelId ? { llm: { modelId: llm.modelId, answers: llm.answers } } : {}),
+    }),
+    ...learnedCatalogEntries(await deps.alpha.listRegistrations()),
+  ]
   await registerMarketModels(deps, catalog, input.now)
 
   const regime = computeRegimeState(panel)
@@ -285,6 +301,7 @@ export const runMarketForecastCycle = async (
     verdicts: verdictCounts,
     learnedChallengers: learning.created,
     eventExposures: events?.exposures.length ?? null,
+    llmAnswers: llm ? llm.statuses : null,
   }
 }
 

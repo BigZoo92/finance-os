@@ -1736,12 +1736,53 @@ const startXDailySyncSchedulerInstance = () => {
 }
 
 let forecastsJob: { stop: () => void } | null = null
-const startForecastsJob = () => {
+const startForecastsJob = async () => {
   if (!env.FORECASTS_ENABLED) {
     logWorkerEvent({ level: 'info', msg: 'worker forecasts job disabled', reason: 'env_off' })
     return
   }
-  forecastsJob = startForecastJobs({ db: dbClient.db, log: logWorkerEvent })
+  // The language-model challenger: opt-in, never in safe mode, only with a model key.
+  let llm: Awaited<ReturnType<typeof marketLlmRouter>> = null
+  try {
+    llm = await marketLlmRouter()
+  } catch (error) {
+    logWorkerEvent({
+      level: 'error',
+      msg: 'worker market LLM challenger setup failed',
+      errorCode: error instanceof Error ? error.name : 'UNKNOWN',
+    })
+  }
+  forecastsJob = startForecastJobs({
+    db: dbClient.db,
+    log: logWorkerEvent,
+    ...(llm ? { llm } : {}),
+  })
+}
+
+const marketLlmRouter = async () => {
+  if (!env.MARKET_LLM_CHALLENGER_ENABLED || env.EXTERNAL_INTEGRATIONS_SAFE_MODE) return null
+  // Loaded on demand: a worker without the challenger never loads the model clients.
+  const pipeline = await import('./knowledge/pipeline')
+  const tiers = pipeline.llmTierBindings({
+    anthropicApiKey: env.AI_ANTHROPIC_API_KEY,
+    openAiApiKey: env.AI_OPENAI_API_KEY,
+    usdToEurRate: env.AI_USD_TO_EUR_RATE,
+  })
+  logWorkerEvent({
+    level: Object.keys(tiers).length > 0 ? 'info' : 'warn',
+    msg: 'worker market LLM challenger configured',
+    modelTiers: Object.keys(tiers).length > 0 ? Object.keys(tiers) : 'not_configured',
+  })
+  if (Object.keys(tiers).length === 0) return null
+  return pipeline.createPipelineRouter({
+    db: dbClient.db,
+    tiers,
+    budget: {
+      dailyUsd: env.KNOWLEDGE_EXTRACTION_DAILY_BUDGET_USD,
+      monthlyUsd: env.KNOWLEDGE_EXTRACTION_MONTHLY_BUDGET_USD,
+    },
+    now: () => new Date(),
+  })
 }
 
 let regulatoryRegistersJob: { stop: () => void } | null = null
@@ -1958,7 +1999,7 @@ const start = async () => {
   startAttentionScheduler()
   startXDailySyncSchedulerInstance()
   await startRegulatoryRegistersJob()
-  startForecastsJob()
+  await startForecastsJob()
   await startKnowledgePipelineJob()
   await consumeJobs()
 }

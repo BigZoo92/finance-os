@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import type { ModelRouter } from '@finance-os/ai/extraction'
 import { createAlphaRepository } from '@finance-os/db/alpha'
 import { createDecisionRepository } from '@finance-os/db/decision'
 import { createLedgerRepository, type LedgerDb } from '@finance-os/db/ledger'
@@ -35,6 +36,8 @@ export const runForecastsOnce = async (input: {
   db: LedgerDb
   now: Date
   log: ForecastsLogger
+  /** A configured model router for the language-model challenger; absent, it is not run. */
+  llm?: Pick<ModelRouter, 'extract'>
 }) => {
   const ledger = createLedgerRepository(input.db)
   const research = createResearchRepository(input.db)
@@ -57,6 +60,7 @@ export const runForecastsOnce = async (input: {
       research,
       alpha: createAlphaRepository(input.db),
       journal: createGraphJournalRepository(input.db),
+      ...(input.llm ? { llm: input.llm } : {}),
     },
     { now: input.now }
   )
@@ -101,7 +105,15 @@ export const runForecastsOnce = async (input: {
   return { issued, resolved, market, counterfactuals, shadows }
 }
 
-export const startForecastJobs = ({ db, log }: { db: LedgerDb; log: ForecastsLogger }) => {
+export const startForecastJobs = ({
+  db,
+  log,
+  llm,
+}: {
+  db: LedgerDb
+  log: ForecastsLogger
+  llm?: Pick<ModelRouter, 'extract'>
+}) => {
   const jobs = createDecisionRepository(db)
   const workerId = `worker-${process.pid}-${randomUUID().slice(0, 8)}`
   let running = false
@@ -124,7 +136,7 @@ export const startForecastJobs = ({ db, log }: { db: LedgerDb; log: ForecastsLog
       })
       if (!job) return
       try {
-        await runForecastsOnce({ db, now, log })
+        await runForecastsOnce({ db, now, log, ...(llm ? { llm } : {}) })
         await jobs.completeJob({ id: job.id, workerId, now: new Date() })
       } catch (error) {
         log({

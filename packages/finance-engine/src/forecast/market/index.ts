@@ -37,6 +37,15 @@ export {
   type EventSeverity,
 } from './models/event-conditioned'
 export {
+  createLlmForecaster,
+  LLM_FORECAST_MODEL_ID,
+  LLM_PROMPT_VERSION,
+  llmAnswerKey,
+  marketContextOf,
+  samplesFromQuantiles,
+  type LlmQuantiles,
+} from './models/llm'
+export {
   createLearnedVolatilityForecaster,
   LEARNED_VOLATILITY_PREFIX,
   learnedVolatilityModelId,

@@ -195,3 +195,66 @@ describe('market forecast cycle', () => {
     ).toBe('2026-10-28')
   })
 })
+
+describe('language-model challenger in the cycle', () => {
+  it('issues shadow forecasts only from validated answers and counts every outcome', async () => {
+    const { deps, forecasts } = fakeDeps()
+    let calls = 0
+    const llm = {
+      extract: async () => {
+        calls += 1
+        // First answer valid, second refused by the budget, the rest not configured.
+        if (calls === 1) {
+          return {
+            status: 'ok' as const,
+            task: 'market_return_quantiles' as const,
+            tier: 'medium' as const,
+            modelId: 'anthropic:claude-sonnet-4-6',
+            extractorVersion: 'market-llm-quantiles-v1',
+            schemaVersion: 'market-quantiles-1',
+            cacheKey: 'k',
+            cacheHit: false,
+            output: { q05: -0.06, q25: -0.02, q50: 0.005, q75: 0.03, q95: 0.07, rationale: 'r' },
+            rejected: [],
+          }
+        }
+        if (calls === 2) {
+          return {
+            status: 'budget_blocked' as const,
+            task: 'market_return_quantiles' as const,
+            tier: 'medium' as const,
+            reasons: ['daily budget reached'],
+          }
+        }
+        return {
+          status: 'not_configured' as const,
+          task: 'market_return_quantiles' as const,
+          tier: 'medium' as const,
+          reason: 'no model',
+        }
+      },
+    }
+    const now = new Date(`${sessions[2000]}T22:00:00.000Z`)
+    const result = await runMarketForecastCycle({ ...deps, llm } as never, { now, store })
+    expect(result).toMatchObject({ status: 'ran' })
+    expect('llmAnswers' in result ? result.llmAnswers : null).toEqual({
+      ok: 1,
+      budget_blocked: 1,
+      not_configured: 4,
+    })
+    const llmForecasts = [...forecasts.values()].filter(
+      row => row.modelId === 'market.llm.quantiles'
+    )
+    expect(llmForecasts.filter(row => row.status === 'issued')).toHaveLength(1)
+    expect(llmForecasts[0]?.modelVersion).toBe(
+      'anthropic:claude-sonnet-4-6:market-llm-quantiles-v1'
+    )
+  })
+
+  it('leaves the challenger out of the catalog when no model is configured', async () => {
+    const { deps, models } = fakeDeps()
+    const now = new Date(`${sessions[2000]}T22:00:00.000Z`)
+    await runMarketForecastCycle(deps as never, { now, store })
+    expect(models.some(model => model.modelId === 'market.llm.quantiles')).toBe(false)
+  })
+})

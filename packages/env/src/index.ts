@@ -1269,6 +1269,14 @@ export const getWorkerEnv = () =>
       .string()
       .optional()
       .transform(value => (value === undefined ? true : toBooleanEnv(value))),
+    // Language-model challenger of the market forecasts: one routed model call per
+    // instrument and horizon a day, scored in shadow, under the knowledge extraction
+    // budgets. Off by default and off in safe mode; needs AI_ANTHROPIC_API_KEY or
+    // AI_OPENAI_API_KEY on the worker.
+    MARKET_LLM_CHALLENGER_ENABLED: z
+      .string()
+      .optional()
+      .transform(value => (value === undefined ? false : toBooleanEnv(value))),
     // Regulatory registers (ESMA interim MiCA register, AMF PSAN/CASP export):
     // daily download, snapshots and state-change detection. Off by default.
     REGULATORY_REGISTERS_ENABLED: z
