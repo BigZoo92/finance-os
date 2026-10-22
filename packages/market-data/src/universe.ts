@@ -24,9 +24,9 @@ import type { BinanceSymbolMapping } from './providers/binance-public'
  * without a source is `null` / `'unknown'`, never guessed.
  *
  * EODHD symbols follow EODHD's `<TICKER>.<EXCHANGE>` convention (PA, AS,
- * XETRA, INDX; apps/api uses CW8.PA and MEUD.PA) but are NOT verified: no key
- * was available and the public demo token covers a few US tickers only
- * (`verified.eodhdSymbol` is null until a keyed run confirms them).
+ * XETRA, INDX; apps/api uses CW8.PA and MEUD.PA). A keyed run on 2026-10-22
+ * confirmed 18 fund symbols (`EODHD_VERIFIED`); the others keep
+ * `verified.eodhdSymbol` null until a keyed run confirms them.
  *
  * `listedFrom` stays null: provider first-trade dates are the first date they
  * hold data for (C40.PA: 2008, fund inception 2003), so the panel falls back
@@ -70,6 +70,33 @@ export type UniverseEntry = {
 }
 
 const CHECKED: IsoDate = '2026-10-21'
+
+/**
+ * Symbols a keyed EODHD request answered with data, and when
+ * (`scripts/qualification/eodhd-validation.ts`, free plan, one call each).
+ */
+const EODHD_VERIFIED: Readonly<Record<string, IsoDate>> = Object.fromEntries(
+  [
+    'CW8.PA',
+    'EWLD.PA',
+    'DCAM.PA',
+    'WPEA.PA',
+    'PSP5.PA',
+    'ESE.PA',
+    'PUST.PA',
+    'PAEEM.PA',
+    'PAASI.PA',
+    'PTPXE.PA',
+    'MSE.PA',
+    'C40.PA',
+    'RS2K.PA',
+    'MEUD.PA',
+    'IWDA.AS',
+    'SXR8.XETRA',
+    'VWCE.XETRA',
+    'VWRL.AS',
+  ].map(symbol => [symbol, '2026-10-22'])
+)
 const JUSTETF = 'justetf.com/fr'
 const ISIN_BOTH = 'yahoo isin search + justetf.com/fr'
 const STRUCTURAL = 'structural: not ≥ 75 % EU equities'
@@ -105,7 +132,7 @@ const fund = (wrapper: 'pea' | 'cto', spec: FundSpec): UniverseEntry => ({
   providers: { eodhd: spec.eodhd },
   verified: {
     listing: CHECKED,
-    eodhdSymbol: null,
+    eodhdSymbol: EODHD_VERIFIED[spec.eodhd] ?? null,
     isin: spec.isinSource ?? ISIN_BOTH,
     peaEligible: spec.peaSource,
     distribution: JUSTETF,

@@ -89,9 +89,15 @@ describe('research universe', () => {
       const suffix = symbol.split('.').at(-1) ?? ''
       if (entry.kind === 'index') expect(suffix).toBe('INDX')
       else expect(EODHD_EXCHANGE_CALENDAR[suffix]).toBe(entry.calendar)
-      // Unverified until a keyed run: never claimed.
-      expect(entry.verified.eodhdSymbol).toBeNull()
+      // Claimed only for what a keyed run confirmed (2026-10-22): funds, never indices.
+      if (entry.verified.eodhdSymbol !== null) {
+        expect(entry.kind).toBe('etf')
+        expect(entry.verified.eodhdSymbol).toBe('2026-10-22')
+      }
     }
+    const verified = RESEARCH_UNIVERSE.filter(entry => entry.verified.eodhdSymbol !== null)
+    expect(verified.map(entry => entry.providers.eodhd)).toContain('CW8.PA')
+    expect(verified).toHaveLength(18)
   })
 
   test('engine records for every calendar the engine knows', () => {
