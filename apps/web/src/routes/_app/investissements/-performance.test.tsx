@@ -249,6 +249,13 @@ const alphaSections = (): Pick<
               threshold: 0.05,
               detail: 'worse',
             },
+            {
+              id: 'group_sequential',
+              passed: false,
+              value: 0.41,
+              threshold: 2.8,
+              detail: 'look 2 of 5',
+            },
           ],
         },
       },
@@ -262,7 +269,12 @@ const alphaSections = (): Pick<
         status: 'champion',
         hypothesis: 'Référence.',
         history: [
-          { from: null, to: 'champion', reason: 'registered', decidedAt: '2025-10-01T00:00:00.000Z' },
+          {
+            from: null,
+            to: 'champion',
+            reason: 'registered',
+            decidedAt: '2025-10-01T00:00:00.000Z',
+          },
         ],
       },
       {
@@ -310,8 +322,30 @@ const alphaSections = (): Pick<
       { kind: 'CORE_PLAN_HALF', origin: 'meta', decisions: 12, scored: 9 },
       { kind: 'SATELLITE', origin: 'satellite_shadow', decisions: 6, scored: 4 },
     ],
-    meanValueVsSelectedEur: { estimate: -14, lower: -27, upper: -1 },
-    shareBetterThanSelected: { estimate: 0.3333, lower: 0.198, upper: 0.5 },
+    horizons: [
+      {
+        horizon: '3m',
+        scored: 33,
+        selectionConfirmed: 21,
+        shadowBetter: 11,
+        ties: 1,
+        confirmedShare: { estimate: 0.6563, lower: 0.4812, upper: 0.7979 },
+        meanRealisedDifferenceEur: { estimate: -14, lower: -27, upper: -1 },
+        meanExAnteMarginEur: 16,
+        signTestPValue: 0.055,
+      },
+      {
+        horizon: '1y',
+        scored: 0,
+        selectionConfirmed: 0,
+        shadowBetter: 0,
+        ties: 0,
+        confirmedShare: null,
+        meanRealisedDifferenceEur: null,
+        meanExAnteMarginEur: null,
+        signTestPValue: null,
+      },
+    ],
   },
 })
 
@@ -621,8 +655,11 @@ describe('Performance page', () => {
     })
     const tsmom = within(registrations).getByRole('row', { name: /Momentum 12 mois à 21 séances/ })
     expect(within(tsmom).getByText('Rejeté')).toBeTruthy()
-    expect(within(tsmom).getByText('1 contrôle non rempli')).toBeTruthy()
+    expect(within(tsmom).getByText('2 contrôles non remplis')).toBeTruthy()
     expect(within(tsmom).getByText('Pas significativement pire que M0 : non rempli')).toBeTruthy()
+    expect(
+      within(tsmom).getByText('Test séquentiel par paliers préenregistrés : non rempli')
+    ).toBeTruthy()
     expect(within(tsmom).getAllByText('aaaaaaaaaaaa').length).toBeGreaterThanOrEqual(1)
     expect(within(ledger).getByText(/En service puis Retiré après incident/)).toBeTruthy()
     expect(
@@ -630,8 +667,18 @@ describe('Performance page', () => {
     ).toBe('Normal')
     expect(within(ledger).getByText(/3 dimensions sans donnée/)).toBeTruthy()
 
-    const shadow = screen.getByRole('region', { name: 'Décisions fantômes' })
-    expect(within(shadow).getByText('33,3 %')).toBeTruthy()
+    const shadow = screen.getByRole('region', { name: 'Le choix bat-il ce qu’il a écarté ?' })
+    const threeMonths = within(shadow).getByRole('region', { name: 'À 3 mois' })
+    expect(within(threeMonths).getByText('21 sur 32')).toBeTruthy()
+    expect(within(threeMonths).getByText('65,6 %')).toBeTruthy()
+    expect(within(threeMonths).getByText('48,1 % à 79,8 %')).toBeTruthy()
+    expect(within(threeMonths).getByText('p = 0,055')).toBeTruthy()
+    expect(within(threeMonths).getByText('1 égalité')).toBeTruthy()
+    // Nothing to score before the first year has passed: said, not shown as zero.
+    const oneYear = within(shadow).getByRole('region', { name: 'À 1 an' })
+    expect(
+      within(oneYear).getByText(/Rien à évaluer avant que l’horizon de 1 an soit écoulé/)
+    ).toBeTruthy()
     expect(within(shadow).getByText('Non promue')).toBeTruthy()
   })
 
@@ -667,8 +714,17 @@ describe('Performance page', () => {
         decisions: 0,
         scored: 0,
         byKind: [],
-        meanValueVsSelectedEur: null,
-        shareBetterThanSelected: null,
+        horizons: ['3m', '1y'].map(horizon => ({
+          horizon,
+          scored: 0,
+          selectionConfirmed: 0,
+          shadowBetter: 0,
+          ties: 0,
+          confirmedShare: null,
+          meanRealisedDifferenceEur: null,
+          meanExAnteMarginEur: null,
+          signTestPValue: null,
+        })),
       },
     })
     apiFetchMock.mockImplementation(answer('admin', () => Promise.resolve(view)))
@@ -679,7 +735,9 @@ describe('Performance page', () => {
     expect(screen.getByText('Aucune prévision de marché enregistrée pour le moment.')).toBeTruthy()
     expect(screen.getByText('Aucune expérience préenregistrée pour le moment.')).toBeTruthy()
     expect(screen.getByText('Aucun régime de marché calculé.')).toBeTruthy()
-    expect(screen.getAllByText('Pas encore évalué').length).toBeGreaterThanOrEqual(1)
+    expect(
+      screen.getByText(/Rien à évaluer avant que l’horizon de 3 mois soit écoulé/)
+    ).toBeTruthy()
     expect(screen.queryByRole('table', { name: 'Rendement et alpha' })).toBeNull()
   })
 

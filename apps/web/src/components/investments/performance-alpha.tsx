@@ -14,6 +14,7 @@ import type {
   PerformanceViewDto,
   ResearchViewDto,
   ShadowDecisionSummaryDto,
+  ShadowScoreboardDto,
 } from '@finance-os/api-contract/intelligence'
 import { css } from '@finance-os/styled-system/css'
 import { styled } from '@finance-os/styled-system/jsx'
@@ -128,7 +129,14 @@ export function AlphaStatusBanner({ evidence }: { evidence: AlphaEvidenceDto }) 
           </li>
         ))}
       </ul>
-      <styled.div mt="3" display="flex" flexWrap="wrap" alignItems="center" columnGap="5" rowGap="2">
+      <styled.div
+        mt="3"
+        display="flex"
+        flexWrap="wrap"
+        alignItems="center"
+        columnGap="5"
+        rowGap="2"
+      >
         <Status tone={level.tone} label={`Niveau de preuve ${level.code} ${level.label}`} />
         {evidence.since ? (
           <styled.span textStyle="xs" color="muted.foreground">
@@ -174,7 +182,11 @@ function ArmReturns({ arms }: { arms: CounterfactualArmDto[] }) {
                   <Amount value={arm.finalValueEur} decimals={0} unavailableLabel="Inconnue" />
                 </td>
                 <td>
-                  {arm.cagr === null ? <Unknown /> : <span className={numeric}>{formatSignedRatio(arm.cagr)}</span>}
+                  {arm.cagr === null ? (
+                    <Unknown />
+                  ) : (
+                    <span className={numeric}>{formatSignedRatio(arm.cagr)}</span>
+                  )}
                 </td>
                 <td>
                   {arm.arm === 'PASSIVE_REFERENCE' ? (
@@ -255,11 +267,7 @@ function ArmRisks({ arms }: { arms: CounterfactualArmDto[] }) {
 }
 
 /** Counterfactual portfolios of the latest run: same prices, fills, fees and taxes for every arm. */
-export function CounterfactualPortfolios({
-  portfolio,
-}: {
-  portfolio: CounterfactualPortfolioDto
-}) {
+export function CounterfactualPortfolios({ portfolio }: { portfolio: CounterfactualPortfolioDto }) {
   const sufficiency = SUFFICIENCY_VIEW[portfolio.sufficiency]
   return (
     <section aria-labelledby="performance-portfolio-title">
@@ -289,7 +297,12 @@ export function CounterfactualPortfolios({
             </Metric>
             <Metric label="Calculé le">{formatDecisionDate(portfolio.computedAt)}</Metric>
           </styled.dl>
-          <styled.div mt="4" borderLeftWidth="2px" borderColor={sufficiency.tone === 'attention' ? 'warning' : 'border'} pl="3">
+          <styled.div
+            mt="4"
+            borderLeftWidth="2px"
+            borderColor={sufficiency.tone === 'attention' ? 'warning' : 'border'}
+            pl="3"
+          >
             <Status tone={sufficiency.tone} label={sufficiency.label} />
             <styled.p mt="1" textStyle="sm" color="muted.foreground">
               {sufficiency.detail}
@@ -332,7 +345,12 @@ function ForecastDetail({ row }: { row: MarketForecastScoreDto }) {
       <h3 id={titleId} className={subsectionTitle}>
         {modelLabel(row.modelId)} à {horizonLabel(row.horizon)}
       </h3>
-      <styled.div mt="4" display="grid" gap="8" md={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
+      <styled.div
+        mt="4"
+        display="grid"
+        gap="8"
+        md={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}
+      >
         <div>
           <p className={detailLabel}>Histogramme des PIT</p>
           <styled.p mt="1" mb="3" textStyle="xs" color="muted.foreground">
@@ -353,8 +371,7 @@ function ForecastDetail({ row }: { row: MarketForecastScoreDto }) {
         <div>
           <p className={detailLabel}>Fiabilité de P(r &gt; 0)</p>
           <styled.p mt="1" mb="3" textStyle="xs" color="muted.foreground">
-            Probabilité annoncée contre fréquence réalisée, intervalle de Wilson au nombre
-            effectif.{' '}
+            Probabilité annoncée contre fréquence réalisée, intervalle de Wilson au nombre effectif.{' '}
             {measurable
               ? 'Points pleins : classes mesurables.'
               : 'Aucune classe n’atteint encore 30 résolutions effectives : calibration pas encore mesurable.'}
@@ -392,8 +409,8 @@ export function MarketForecasts({
       </h2>
       <styled.p mt="2" maxW="3xl" className={mutedText}>
         Prévisions enregistrées avant leur résultat, résolues sur les{' '}
-        {Math.round(marketForecasts.windowDays / 30)} derniers mois. Les fenêtres qui se
-        chevauchent ne comptent qu’une fois : c’est le nombre effectif qui borne les intervalles.
+        {Math.round(marketForecasts.windowDays / 30)} derniers mois. Les fenêtres qui se chevauchent
+        ne comptent qu’une fois : c’est le nombre effectif qui borne les intervalles.
       </styled.p>
       {rows.length === 0 ? (
         <styled.p mt="3" className={mutedText}>
@@ -474,7 +491,9 @@ export function MarketForecasts({
                             search={{ forecast: key }}
                             resetScroll={false}
                             className={rowLink}
-                            aria-current={detail && forecastKey(detail) === key ? 'true' : undefined}
+                            aria-current={
+                              detail && forecastKey(detail) === key ? 'true' : undefined
+                            }
                           >
                             Voir
                           </Link>
@@ -499,7 +518,11 @@ export function MarketForecasts({
   )
 }
 
-function CheckList({ checks }: { checks: NonNullable<ExperimentRegistrationViewDto['latest']>['checks'] }) {
+function CheckList({
+  checks,
+}: {
+  checks: NonNullable<ExperimentRegistrationViewDto['latest']>['checks']
+}) {
   return (
     <styled.ul mt="2" className={dividedList}>
       {checks.map(check => (
@@ -563,7 +586,12 @@ function Registrations({ registrations }: { registrations: ResearchViewDto['regi
                     {modelLabel(row.modelId)}
                     {row.horizon ? ` à ${horizonLabel(row.horizon)}` : ''}
                   </styled.span>
-                  <styled.span display="block" textStyle="xs" color="muted.foreground" fontFamily="mono">
+                  <styled.span
+                    display="block"
+                    textStyle="xs"
+                    color="muted.foreground"
+                    fontFamily="mono"
+                  >
                     {row.hash.slice(0, 12)}
                   </styled.span>
                 </th>
@@ -577,7 +605,9 @@ function Registrations({ registrations }: { registrations: ResearchViewDto['regi
                       <Status tone={verdict.tone} label={verdict.label} />
                       <styled.span display="block" mt="1" textStyle="xs" color="muted.foreground">
                         {formatDecisionDate(row.latest.evaluatedAt)},{' '}
-                        {row.latest.evidenceKind === 'prospective' ? 'preuves prospectives' : 'backtest'}
+                        {row.latest.evidenceKind === 'prospective'
+                          ? 'preuves prospectives'
+                          : 'backtest'}
                       </styled.span>
                       <details>
                         <summary className={disclosureSummary}>
@@ -603,8 +633,14 @@ function Registrations({ registrations }: { registrations: ResearchViewDto['regi
 
 const MODEL_GROUPS: Array<{ title: string; statuses: Set<string | null> }> = [
   { title: 'En service', statuses: new Set(['champion']) },
-  { title: 'Challengers en observation', statuses: new Set(['shadow', 'research', 'proposed', null]) },
-  { title: 'Rejetés, retirés ou rétrogradés', statuses: new Set(['rejected', 'rolled_back', 'retired']) },
+  {
+    title: 'Challengers en observation',
+    statuses: new Set(['shadow', 'research', 'proposed', null]),
+  },
+  {
+    title: 'Rejetés, retirés ou rétrogradés',
+    statuses: new Set(['rejected', 'rolled_back', 'retired']),
+  },
 ]
 
 function ModelHistory({ models }: { models: ResearchViewDto['models'] }) {
@@ -660,7 +696,8 @@ function Regime({ regime }: { regime: ResearchViewDto['regime'] }) {
       <Metric label="Probabilités">
         {regime.probabilities.map(item => (
           <styled.span key={item.state} display="block">
-            {regimeLabel(item.state)} <span className={numeric}>{formatRatio(item.probability)}</span>
+            {regimeLabel(item.state)}{' '}
+            <span className={numeric}>{formatRatio(item.probability)}</span>
           </styled.span>
         ))}
       </Metric>
@@ -750,53 +787,117 @@ export function ResearchLedger({ research }: { research: ResearchViewDto }) {
   )
 }
 
-/** Alternatives kept frozen at decision time, then scored against the plan actually selected. */
+function Scoreboard({ board }: { board: ShadowScoreboardDto }) {
+  const titleId = useId()
+  const decided = board.selectionConfirmed + board.shadowBetter
+  return (
+    <section aria-labelledby={titleId}>
+      <h3 id={titleId} className={subsectionTitle}>
+        À {horizonLabel(board.horizon)}
+      </h3>
+      {board.scored === 0 ? (
+        <styled.p mt="2" className={mutedText}>
+          Rien à évaluer avant que l’horizon de {horizonLabel(board.horizon)} soit écoulé pour une
+          première décision.
+        </styled.p>
+      ) : (
+        <styled.dl mt="3" className={metricGrid}>
+          <Metric label="Choix confirmé">
+            <span className={numeric}>
+              {board.selectionConfirmed} sur {decided}
+            </span>
+            {board.confirmedShare ? (
+              <styled.span display="block" textStyle="xs" color="muted.foreground">
+                <span className={numeric}>{ratioInterval(board.confirmedShare).estimate}</span>,{' '}
+                <span className={numeric}>{ratioInterval(board.confirmedShare).bounds}</span>
+              </styled.span>
+            ) : null}
+          </Metric>
+          <Metric label="Option écartée meilleure">
+            <span className={numeric}>{board.shadowBetter}</span>
+            <styled.span display="block" textStyle="xs" color="muted.foreground">
+              {board.ties} égalité{board.ties > 1 ? 's' : ''}
+            </styled.span>
+          </Metric>
+          <Metric label="Écart réalisé moyen">
+            {board.meanRealisedDifferenceEur ? (
+              <>
+                <Amount value={board.meanRealisedDifferenceEur.estimate} decimals={0} signed />
+                <styled.span display="block" textStyle="xs" color="muted.foreground">
+                  <Amount value={board.meanRealisedDifferenceEur.lower} decimals={0} signed /> à{' '}
+                  <Amount value={board.meanRealisedDifferenceEur.upper} decimals={0} signed />,
+                  écartée moins choisie
+                </styled.span>
+              </>
+            ) : (
+              <Unknown />
+            )}
+          </Metric>
+          <Metric label="Test du signe">
+            {board.signTestPValue === null ? (
+              <Unknown />
+            ) : (
+              <span className={numeric}>p = {formatDecimal(board.signTestPValue, 3)}</span>
+            )}
+            {board.meanExAnteMarginEur === null ? null : (
+              <styled.span display="block" textStyle="xs" color="muted.foreground">
+                Marge attendue <Amount value={board.meanExAnteMarginEur} decimals={0} signed />
+              </styled.span>
+            )}
+          </Metric>
+        </styled.dl>
+      )}
+    </section>
+  )
+}
+
+/**
+ * Does the advisor's choice beat what it rejected? Every serious alternative is frozen at
+ * decision time, then replayed against the selection once a horizon has passed (same prices,
+ * costs and taxes, only that choice swapped). The sign test asks whether the ranking beats a
+ * coin; outcomes of one decision are not independent, so it stays indicative until many.
+ */
 export function ShadowDecisions({ shadow }: { shadow: ShadowDecisionSummaryDto }) {
   const titleId = useId()
   return (
     <section aria-labelledby="performance-shadow-title">
       <h2 id="performance-shadow-title" className={sectionTitle}>
-        Décisions fantômes
+        Le choix bat-il ce qu’il a écarté ?
       </h2>
       <styled.p mt="2" maxW="3xl" className={mutedText}>
-        Les options sérieuses que la décision n’a pas retenues sont figées au moment de décider,
-        puis comparées au plan choisi, après frais et impôts.
+        Les options sérieuses non retenues sont figées au moment de décider, puis rejouées contre le
+        choix une fois l’horizon passé, après frais et impôts. Un résultat isolé ne prouve rien :
+        seul le décompte sur de nombreuses décisions dit si le classement fait mieux qu’une pièce.
       </styled.p>
       <styled.dl mt="4" className={metricGrid}>
-        <Metric label="Enregistrées">
+        <Metric label="Options écartées enregistrées">
           <span className={numeric}>{shadow.decisions}</span>
         </Metric>
-        <Metric label="Évaluées">
+        <Metric label="Évaluations">
           <span className={numeric}>{shadow.scored}</span>
         </Metric>
-        <Metric label="Écart moyen vs plan choisi">
-          {shadow.meanValueVsSelectedEur ? (
-            <>
-              <Amount value={shadow.meanValueVsSelectedEur.estimate} decimals={0} signed />
-              <styled.span display="block" textStyle="xs" color="muted.foreground">
-                <Amount value={shadow.meanValueVsSelectedEur.lower} decimals={0} signed /> à{' '}
-                <Amount value={shadow.meanValueVsSelectedEur.upper} decimals={0} signed />
-              </styled.span>
-            </>
-          ) : (
-            <Unknown label="Pas encore évalué" />
-          )}
-        </Metric>
-        <Metric label="Part meilleure que le plan">
-          <WithInterval interval={shadow.shareBetterThanSelected} format={ratioInterval} />
-        </Metric>
       </styled.dl>
+      <styled.div
+        mt="6"
+        display="grid"
+        gap="8"
+        lg={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}
+      >
+        {shadow.horizons.map(board => (
+          <Scoreboard key={board.horizon} board={board} />
+        ))}
+      </styled.div>
       {shadow.byKind.length > 0 ? (
-        <styled.div mt="4" overflowX="auto">
+        <styled.div mt="6" overflowX="auto">
           <table className={dataTable} aria-labelledby={titleId}>
             <caption id={titleId} className={css({ srOnly: true })}>
-              Décisions fantômes par type d’option
+              Options écartées par type
             </caption>
             <thead>
               <tr>
                 <th scope="col">Option écartée</th>
                 <th scope="col">Enregistrées</th>
-                <th scope="col">Évaluées</th>
+                <th scope="col">Évaluations</th>
               </tr>
             </thead>
             <tbody>
@@ -825,4 +926,3 @@ export function ShadowDecisions({ shadow }: { shadow: ShadowDecisionSummaryDto }
     </section>
   )
 }
-

@@ -209,6 +209,7 @@ const readyView = (mode: 'demo' | 'admin'): InvestmentsDecisionView => ({
     policyApprovedBy: 'seed',
     rules: [{ ruleKey: 'fr.pfu.rate', version: 2 }],
   },
+  meta: null,
 })
 
 // The API placeholder for "no decision yet": its zero capital must never be shown.
@@ -401,6 +402,275 @@ describe('Investments decision in demo mode', () => {
     expect(
       within(subnav).getByRole('link', { name: 'Décision' }).getAttribute('aria-current')
     ).toBe('page')
+  })
+})
+
+const metrics = (
+  horizon: string,
+  deltaCeEur: number,
+  deltaCeStdErrEur: number,
+  cvar95Eur: number,
+  probLoss: number
+) => ({
+  horizon,
+  meanWealthEur: 71_300 + deltaCeEur,
+  certaintyEquivalentEur: 70_700 + deltaCeEur,
+  deltaCeEur,
+  deltaCeStdErrEur,
+  cvar95Eur,
+  probLoss,
+  probBelowGoal: null,
+})
+
+const BUY_SUMMARY = 'Acheter pour 3 500 € de ETF actions monde (PEA).'
+
+/** The meta engine compared every option of the surplus and of the stablecoin exit. */
+const metaView = (): NonNullable<InvestmentsDecisionView['meta']> => ({
+  engineVersion: 'meta-engine-1.0.0',
+  evidence: {
+    level: 'SHADOW',
+    alphaTiltApplied: false,
+    statement:
+      'Aucun avantage prédictif démontré : le cœur suit la politique et la distribution de référence M0.',
+  },
+  riskAversion: { value: 1.5, source: 'implied_by_policy' },
+  horizons: ['3m', '1y'],
+  decisionHorizon: '1y',
+  scenarioCount: 10_000,
+  initialNetWealthEur: 69_080.16,
+  plan: {
+    metrics: [
+      metrics('3m', 12.52, 2.34, -6_375, 0.4589),
+      metrics('1y', 105.08, 5.08, -11_642, 0.4144),
+    ],
+    immediateCostEur: 107.14,
+    riskGate: { passed: true, detail: 'CVaR 95 % du plan -11642 € pour une tolérance de -17270 €' },
+  },
+  doNothing: [metrics('3m', 0, 0, -6_190, 0.4584), metrics('1y', 0, 0, -11_229, 0.4194)],
+  resources: [
+    {
+      resource: 'surplus',
+      kind: 'surplus',
+      label: 'Excédent investissable',
+      accountId: null,
+      mandatory: false,
+      candidates: [
+        {
+          id: 'surplus:CORE_PLAN',
+          label: 'Plan du cœur',
+          kind: 'CORE_PLAN',
+          origin: 'wealth_core',
+          status: 'selected',
+          reason: null,
+          feesEur: 11.56,
+          taxesEur: 0,
+          metrics: [
+            metrics('3m', 11.3, 2.53, -6_606, 0.46),
+            metrics('1y', 75.04, 5.51, -12_082, 0.418),
+          ],
+        },
+        {
+          id: 'surplus:KEEP_CASH',
+          label: 'Garder l’excédent en liquidités',
+          kind: 'KEEP_CASH',
+          origin: 'meta',
+          status: 'rejected',
+          reason: 'moins bon que « Plan du cœur » (0 € contre 75 €)',
+          feesEur: 0,
+          taxesEur: 0,
+          metrics: [metrics('3m', 0, 0, -6_190, 0.4584), metrics('1y', 0, 0, -11_229, 0.4194)],
+        },
+      ],
+    },
+    {
+      resource: 'line:crypto:crypto:JETONX',
+      kind: 'line',
+      label: 'Jeton X (fictif) (Portefeuille crypto)',
+      accountId: 'crypto',
+      mandatory: true,
+      candidates: [
+        {
+          id: 'line:crypto:crypto:JETONX:CORE_ACTION',
+          label: MOVE_SUMMARY,
+          kind: 'CORE_ACTION',
+          origin: 'wealth_core',
+          status: 'selected',
+          reason: null,
+          feesEur: 1.53,
+          taxesEur: 0,
+          metrics: [
+            metrics('3m', -4.4, 0.2, -6_192, 0.4589),
+            metrics('1y', -13.9, 0.3, -11_241, 0.42),
+          ],
+        },
+        {
+          id: 'line:crypto:crypto:JETONX:HOLD',
+          label: 'Conserver Jeton X (fictif)',
+          kind: 'HOLD',
+          origin: 'meta',
+          status: 'infeasible',
+          reason: 'sortie réglementaire obligatoire',
+          feesEur: 0,
+          taxesEur: 0,
+          metrics: [],
+        },
+      ],
+    },
+  ],
+  forecasts: {
+    used: 10,
+    sources: [
+      { instrumentId: 'crypto:JETONX', name: 'Jeton X (fictif)', source: 'class_prior' },
+      { instrumentId: 'demo:etf-world', name: 'ETF actions monde', source: 'forecast' },
+    ],
+  },
+  shadowCount: 4,
+  issues: ['aucune prévision pour Jeton X (fictif) : hypothèse de classe (stablecoin) utilisée'],
+  context: {
+    regime: {
+      asOf: '2026-09-30',
+      mostLikely: 'normal',
+      probabilities: [
+        { state: 'calm', probability: 0.22 },
+        { state: 'normal', probability: 0.64 },
+        { state: 'stressed', probability: 0.14 },
+      ],
+      outOfDistribution: false,
+      volatilityScale: 1.04,
+    },
+    models: [{ modelId: 'market.m0.fhs_shrunk', version: '1' }],
+    standings: [
+      { modelId: 'market.vol.garch11', horizon: '21s', level: 'SHADOW' },
+      { modelId: 'market.vol.garch11', horizon: '63s', level: 'SHADOW' },
+    ],
+    promotedStrategies: [],
+  },
+})
+
+/** The decision the meta engine compared: a PEA purchase from the surplus, then the exit. */
+const metaReadyView = (mode: 'demo' | 'admin'): InvestmentsDecisionView => {
+  const base = readyView(mode)
+  return {
+    ...base,
+    accounts: [
+      ...base.accounts,
+      {
+        accountId: 'pea',
+        wrapper: 'PEA',
+        displayName: 'PEA',
+        venueName: 'Courtier A (fictif)',
+        venueStatus: 'authorized',
+        executionMode: 'human',
+        valueEur: 38_000,
+        recommendations: [
+          recommendation({
+            id: 'ep-10:CONTRIBUTE:pea:etf-world',
+            action: 'BUY',
+            priority: 40,
+            accountId: 'pea',
+            wrapper: 'PEA',
+            instrument: { id: 'demo:etf-world', name: 'ETF actions monde', isin: null },
+            amountEur: 3_500,
+            summary: BUY_SUMMARY,
+            timing: { mode: 'now', notAfter: '2026-10-08', condition: null },
+            expectedImpact: { deltaCeNetEur: 75.04, deltaCeSeEur: 5.51, taxEur: 0, feesEur: 11.56 },
+            invalidation: [
+              {
+                predicate: 'buffer_need_increases',
+                description: 'Un besoin de liquidité imprévu avant l’exécution.',
+              },
+            ],
+          }),
+        ],
+      },
+    ],
+    meta: metaView(),
+  }
+}
+
+describe('Investments decision v2: what to do and why it beats the alternatives', () => {
+  it('leads with the evidence, the capital available, the plan, the comparison and the gaps', async () => {
+    apiFetchMock.mockImplementation(
+      respondWith('demo', readyAnswers('demo', metaReadyView('demo')))
+    )
+    renderPage(createQueryClient())
+    await findVerdict()
+
+    const evidence = screen.getByRole('region', { name: 'Niveau de preuve' })
+    expect(within(evidence).getByText('E2 Observation prospective')).toBeTruthy()
+    expect(within(evidence).getByText('Aucune prévision appliquée')).toBeTruthy()
+    expect(within(evidence).getByText(/déduite de votre politique/)).toBeTruthy()
+    expect(within(evidence).getByText('3 mois et 1 an, décision à 1 an')).toBeTruthy()
+
+    const capital = screen.getByRole('region', { name: 'Capital disponible' })
+    expect(within(capital).getAllByRole('term')[0]?.textContent).toBe('Investissable')
+
+    const plan = screen.getByRole('region', { name: 'Ce qu’il faut faire' })
+    const now = within(plan).getByRole('list', { name: 'Maintenant' })
+    const rows = within(now).getAllByRole('listitem')
+    // By priority: the regulatory exit, the sale, then the purchase.
+    expect(rows).toHaveLength(3)
+    expect(within(rows[0] as HTMLElement).getByText(MOVE_SUMMARY)).toBeTruthy()
+    expect(within(rows[1] as HTMLElement).getByText(SELL_SUMMARY)).toBeTruthy()
+    const buy = rows[2] as HTMLElement
+    expect(within(buy).getByText(BUY_SUMMARY)).toBeTruthy()
+    expect(within(buy).getByText('PEA')).toBeTruthy()
+    expect(within(buy).getByText('Combien').nextElementSibling?.textContent).toMatch(/^3\s500\s€$/)
+    expect(within(buy).getByText('Maintenant, avant le 8 oct. 2026')).toBeTruthy()
+    expect(within(buy).getByText(/\+75/)).toBeTruthy()
+    expect(within(buy).getByText('Risque à 1 an')).toBeTruthy()
+    expect(within(buy).getByText('41,8 %')).toBeTruthy()
+    expect(
+      within(buy).getByText('Ne plus suivre si : Un besoin de liquidité imprévu avant l’exécution.')
+    ).toBeTruthy()
+    // The plan list is not a second set of cards: answering stays on the account card.
+    expect(within(plan).queryByRole('button', { name: 'Fait' })).toBeNull()
+
+    const comparison = screen.getByRole('region', { name: 'Pourquoi ce plan' })
+    expect(within(comparison).getByText(/Gain d’équivalent certain à 1 an/)).toBeTruthy()
+    expect(
+      within(comparison).getByRole('table', { name: 'Le plan face à ne rien faire' })
+    ).toBeTruthy()
+    const surplus = within(comparison).getByRole('table', { name: 'Excédent investissable' })
+    const keepCash = within(surplus).getByRole('row', { name: /Garder l’excédent en liquidités/ })
+    expect(within(keepCash).getByText('Écarté')).toBeTruthy()
+    expect(within(keepCash).getByText(/moins bon que « Plan du cœur »/)).toBeTruthy()
+    expect(within(comparison).getByText('Sortie obligatoire')).toBeTruthy()
+    const exit = within(comparison).getByRole('table', {
+      name: 'Jeton X (fictif) (Portefeuille crypto)',
+    })
+    const hold = within(exit).getByRole('row', { name: /Conserver Jeton X/ })
+    expect(within(hold).getByText('Impossible')).toBeTruthy()
+    expect(within(hold).getAllByText('Non chiffré')).toHaveLength(3)
+
+    const context = within(comparison).getByRole('region', {
+      name: 'Sur quoi repose cette décision',
+    })
+    expect(within(context).getByText('Normal')).toBeTruthy()
+    expect(within(context).getByText('M0 référence')).toBeTruthy()
+    expect(within(context).getByText('E2 à 21 séances, E2 à 63 séances')).toBeTruthy()
+    expect(within(context).getByText('Aucune : aucune prévision n’incline le plan')).toBeTruthy()
+
+    const missing = screen.getByRole('region', { name: 'Données manquantes ou supposées' })
+    expect(
+      within(missing).getByText('Jeton X (fictif) : hypothèse de classe d’actifs')
+    ).toBeTruthy()
+    expect(within(missing).getByText(/aucune prévision pour Jeton X/)).toBeTruthy()
+    expect(within(missing).getByText('Compte-titres : valeur inconnue')).toBeTruthy()
+    expect(document.body.textContent).not.toMatch(/[·;—]/)
+  })
+
+  it('says when the Wealth Core decided alone, without a comparison', async () => {
+    apiFetchMock.mockImplementation(respondWith('admin', readyAnswers('admin')))
+    renderPage(createQueryClient())
+    await findVerdict()
+
+    const evidence = screen.getByRole('region', { name: 'Niveau de preuve' })
+    expect(within(evidence).getByText('E0 Aucune preuve')).toBeTruthy()
+    expect(within(evidence).getByText(/Le cœur a décidé seul/)).toBeTruthy()
+    expect(screen.queryByRole('region', { name: 'Pourquoi ce plan' })).toBeNull()
+    const plan = screen.getByRole('region', { name: 'Ce qu’il faut faire' })
+    expect(within(plan).queryByText(/Risque à/)).toBeNull()
   })
 })
 

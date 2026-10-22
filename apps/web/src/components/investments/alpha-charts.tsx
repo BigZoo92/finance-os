@@ -193,13 +193,7 @@ export function GrowthChart({ growth }: { growth: CounterfactualPortfolioDto['gr
               )
             })}
             {chart.ends.map(end => (
-              <text
-                key={end.arm}
-                x={innerWidth + 8}
-                y={end.y}
-                dy="0.32em"
-                className={axisText}
-              >
+              <text key={end.arm} x={innerWidth + 8} y={end.y} dy="0.32em" className={axisText}>
                 {armLabel(end.arm)}
               </text>
             ))}
@@ -239,13 +233,7 @@ export function GrowthChart({ growth }: { growth: CounterfactualPortfolioDto['gr
             {formatDecisionDate(activeDate)}
           </styled.p>
           {growth.map(series => (
-            <styled.p
-              key={series.arm}
-              mt="1"
-              display="flex"
-              justifyContent="space-between"
-              gap="3"
-            >
+            <styled.p key={series.arm} mt="1" display="flex" justifyContent="space-between" gap="3">
               <span>{armLabel(series.arm)}</span>
               <styled.span textStyle="financial">
                 {formatDecimal(series.points[active]?.value ?? Number.NaN, 2)}
@@ -391,12 +379,7 @@ export function CalibrationChart({
       {size > 0 && points.length > 0 ? (
         <svg width={size} height={size} role="img" aria-label={label}>
           <g transform={`translate(${margin.left},${margin.top})`}>
-            <rect
-              width={inner}
-              height={inner}
-              fill="none"
-              stroke={tokenColor('colors.border')}
-            />
+            <rect width={inner} height={inner} fill="none" stroke={tokenColor('colors.border')} />
             <line
               x1="0"
               y1={inner}
@@ -426,7 +409,9 @@ export function CalibrationChart({
                     cx={cx}
                     cy={cy}
                     r="4"
-                    fill={bucket.measurable ? tokenColor('colors.chart.1') : tokenColor('colors.card')}
+                    fill={
+                      bucket.measurable ? tokenColor('colors.chart.1') : tokenColor('colors.card')
+                    }
                     stroke={tokenColor('colors.chart.1')}
                     strokeWidth="2"
                   >

@@ -21,7 +21,9 @@ import {
   FORECAST_SOURCE_LABEL,
   horizonLabel,
   metricsAt,
+  modelLabel,
   planRows,
+  regimeLabel,
   RISK_AVERSION_SOURCE_LABEL,
   type PlanRow,
 } from '@/features/intelligence/alpha'
@@ -44,6 +46,8 @@ import {
 
 const numeric = css({ textStyle: 'financial' })
 
+type MetaDecisionContextStanding = NonNullable<MetaDecisionViewDto['context']>['standings'][number]
+
 const evidenceStrip = css({
   display: 'grid',
   gap: '4',
@@ -65,7 +69,10 @@ export function EvidenceStrip({ meta }: { meta: MetaDecisionViewDto | null }) {
             Niveau de preuve
           </h2>
           <styled.div mt="1.5">
-            <Status tone="neutral" label={`${EVIDENCE_LEVEL_VIEW.NONE.code} ${EVIDENCE_LEVEL_VIEW.NONE.label}`} />
+            <Status
+              tone="neutral"
+              label={`${EVIDENCE_LEVEL_VIEW.NONE.code} ${EVIDENCE_LEVEL_VIEW.NONE.label}`}
+            />
           </styled.div>
           <p className={stripValue}>
             Le cœur a décidé seul : aucune alternative n’a été chiffrée face à l’option de ne rien
@@ -109,8 +116,8 @@ export function EvidenceStrip({ meta }: { meta: MetaDecisionViewDto | null }) {
       <div>
         <p className={detailLabel}>Scénarios simulés</p>
         <p className={stripValue}>
-          <span className={numeric}>{meta.scenarioCount.toLocaleString('fr-FR')}</span>, après
-          frais et impôts
+          <span className={numeric}>{meta.scenarioCount.toLocaleString('fr-FR')}</span>, après frais
+          et impôts
         </p>
       </div>
     </section>
@@ -155,7 +162,8 @@ function GainOverNothing({ row }: { row: PlanRow }) {
 
 function PlanItem({ row, index }: { row: PlanRow; index: number }) {
   const { recommendation } = row
-  const where = row.accountName ?? (recommendation.wrapper ? WRAPPER_LABEL[recommendation.wrapper] : null)
+  const where =
+    row.accountName ?? (recommendation.wrapper ? WRAPPER_LABEL[recommendation.wrapper] : null)
   const invalidation = recommendation.invalidation[0]?.description
   return (
     <li className={planRow}>
@@ -218,15 +226,7 @@ function PlanItem({ row, index }: { row: PlanRow; index: number }) {
   )
 }
 
-function PlanGroup({
-  title,
-  rows,
-  offset,
-}: {
-  title: string
-  rows: PlanRow[]
-  offset: number
-}) {
+function PlanGroup({ title, rows, offset }: { title: string; rows: PlanRow[]; offset: number }) {
   const titleId = useId()
   if (rows.length === 0) return null
   return (
@@ -249,7 +249,13 @@ export function PlanSummary({ view }: { view: InvestmentsDecisionView }) {
   const total = plan.now.length + plan.later.length
   return (
     <section aria-labelledby="decision-plan-title">
-      <styled.div display="flex" flexWrap="wrap" alignItems="baseline" justifyContent="space-between" gap="3">
+      <styled.div
+        display="flex"
+        flexWrap="wrap"
+        alignItems="baseline"
+        justifyContent="space-between"
+        gap="3"
+      >
         <h2 id="decision-plan-title" className={sectionTitle}>
           Ce qu’il faut faire
         </h2>
@@ -300,7 +306,14 @@ function PlanVersusNothing({ meta }: { meta: MetaDecisionViewDto }) {
         Le plan face à ne rien faire
       </h3>
       {plan ? (
-        <styled.p mt="2" display="flex" flexWrap="wrap" alignItems="baseline" columnGap="2" textStyle="sm">
+        <styled.p
+          mt="2"
+          display="flex"
+          flexWrap="wrap"
+          alignItems="baseline"
+          columnGap="2"
+          textStyle="sm"
+        >
           <span>Gain d’équivalent certain à {horizonLabel(meta.decisionHorizon)}</span>
           <Amount value={plan.deltaCeEur} decimals={0} signed fontWeight="medium" />
           <styled.span color="muted.foreground">
@@ -331,8 +344,12 @@ function PlanVersusNothing({ meta }: { meta: MetaDecisionViewDto }) {
                   const planMetrics = metricsAt(meta.plan.metrics, horizon)
                   const nothing = metricsAt(meta.doNothing, horizon)
                   return [
-                    <td key={`plan-${horizon}`}>{planMetrics ? row.value(planMetrics) : 'Non chiffré'}</td>,
-                    <td key={`nothing-${horizon}`}>{nothing ? row.value(nothing) : 'Non chiffré'}</td>,
+                    <td key={`plan-${horizon}`}>
+                      {planMetrics ? row.value(planMetrics) : 'Non chiffré'}
+                    </td>,
+                    <td key={`nothing-${horizon}`}>
+                      {nothing ? row.value(nothing) : 'Non chiffré'}
+                    </td>,
                   ]
                 })}
               </tr>
@@ -358,13 +375,7 @@ function PlanVersusNothing({ meta }: { meta: MetaDecisionViewDto }) {
   )
 }
 
-function ResourceComparison({
-  resource,
-  horizon,
-}: {
-  resource: MetaResourceDto
-  horizon: string
-}) {
+function ResourceComparison({ resource, horizon }: { resource: MetaResourceDto; horizon: string }) {
   const titleId = useId()
   return (
     <div>
@@ -458,6 +469,107 @@ function ResourceComparison({
   )
 }
 
+/** What the decision stood on, frozen with it: regime, models, their evidence, promoted strategies. */
+function DecisionContext({ context }: { context: MetaDecisionViewDto['context'] }) {
+  const titleId = useId()
+  if (!context) {
+    return (
+      <section aria-labelledby={titleId}>
+        <h3 id={titleId} className={subsectionTitle}>
+          Sur quoi repose cette décision
+        </h3>
+        <styled.p mt="2" className={mutedText}>
+          Contexte non enregistré : la décision est antérieure à son archivage.
+        </styled.p>
+      </section>
+    )
+  }
+  const standings = new Map<string, MetaDecisionContextStanding[]>()
+  for (const standing of context.standings) {
+    standings.set(standing.modelId, [...(standings.get(standing.modelId) ?? []), standing])
+  }
+  return (
+    <section aria-labelledby={titleId}>
+      <h3 id={titleId} className={subsectionTitle}>
+        Sur quoi repose cette décision
+      </h3>
+      <styled.dl
+        mt="3"
+        display="grid"
+        gap="5"
+        md={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}
+        lg={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}
+      >
+        <div>
+          <dt className={detailLabel}>Régime de marché</dt>
+          <dd className={stripValue}>
+            {context.regime ? (
+              <>
+                {regimeLabel(context.regime.mostLikely)}
+                <styled.span display="block" textStyle="xs" color="muted.foreground">
+                  {context.regime.probabilities
+                    .map(item => `${regimeLabel(item.state)} ${formatRatio(item.probability)}`)
+                    .join(', ')}
+                </styled.span>
+                {context.regime.outOfDistribution ? (
+                  <Status tone="attention" label="Hors du cadre connu" />
+                ) : null}
+              </>
+            ) : (
+              'Non calculé'
+            )}
+          </dd>
+        </div>
+        <div>
+          <dt className={detailLabel}>Modèles utilisés</dt>
+          <dd className={stripValue}>
+            {context.models.length === 0
+              ? 'Aucun'
+              : context.models.map(model => (
+                  <styled.span key={`${model.modelId}@${model.version}`} display="block">
+                    {modelLabel(model.modelId)}{' '}
+                    <styled.span color="muted.foreground">v{model.version}</styled.span>
+                  </styled.span>
+                ))}
+          </dd>
+        </div>
+        <div>
+          <dt className={detailLabel}>Preuves des challengers</dt>
+          <dd className={stripValue}>
+            {standings.size === 0
+              ? 'Aucun challenger enregistré'
+              : [...standings.entries()].map(([modelId, rows]) => (
+                  <styled.span key={modelId} display="block">
+                    {modelLabel(modelId)} :{' '}
+                    <styled.span color="muted.foreground">
+                      {rows
+                        .map(
+                          row =>
+                            `${EVIDENCE_LEVEL_VIEW[row.level].code} à ${horizonLabel(row.horizon)}`
+                        )
+                        .join(', ')}
+                    </styled.span>
+                  </styled.span>
+                ))}
+          </dd>
+        </div>
+        <div>
+          <dt className={detailLabel}>Stratégies promues</dt>
+          <dd className={stripValue}>
+            {context.promotedStrategies.length === 0
+              ? 'Aucune : aucune prévision n’incline le plan'
+              : context.promotedStrategies.map(strategy => (
+                  <styled.span key={strategy} display="block">
+                    {modelLabel(strategy)}
+                  </styled.span>
+                ))}
+          </dd>
+        </div>
+      </styled.dl>
+    </section>
+  )
+}
+
 /** Why the plan beats the alternatives: every option of every resource against doing nothing. */
 export function MetaComparison({ meta }: { meta: MetaDecisionViewDto | null }) {
   if (!meta) return null
@@ -480,6 +592,7 @@ export function MetaComparison({ meta }: { meta: MetaDecisionViewDto | null }) {
             horizon={meta.decisionHorizon}
           />
         ))}
+        <DecisionContext context={meta.context} />
       </styled.div>
     </section>
   )
@@ -487,7 +600,9 @@ export function MetaComparison({ meta }: { meta: MetaDecisionViewDto | null }) {
 
 /** Gaps the decision worked around: data issues, assumed returns and unknown correlations. */
 export function MissingData({ view }: { view: InvestmentsDecisionView }) {
-  const assumed = (view.meta?.forecasts.sources ?? []).filter(source => source.source !== 'forecast')
+  const assumed = (view.meta?.forecasts.sources ?? []).filter(
+    source => source.source !== 'forecast'
+  )
   const issues = [...view.dataQuality.issues, ...(view.meta?.issues ?? [])]
   const unknownValues = view.accounts.filter(account => account.valueEur === null)
   const empty = issues.length === 0 && assumed.length === 0 && unknownValues.length === 0
@@ -501,7 +616,12 @@ export function MissingData({ view }: { view: InvestmentsDecisionView }) {
           Aucune donnée manquante pour cette décision.
         </styled.p>
       ) : (
-        <styled.div mt="4" display="grid" gap="6" lg={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
+        <styled.div
+          mt="4"
+          display="grid"
+          gap="6"
+          lg={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}
+        >
           {assumed.length > 0 || view.meta ? (
             <div>
               <h3 className={subsectionTitle}>Rendements utilisés</h3>
@@ -515,7 +635,8 @@ export function MissingData({ view }: { view: InvestmentsDecisionView }) {
                 <ul className={bulletList}>
                   {assumed.map(source => (
                     <styled.li key={source.instrumentId} textStyle="sm">
-                      {source.name ?? source.instrumentId} : {FORECAST_SOURCE_LABEL[source.source].toLowerCase()}
+                      {source.name ?? source.instrumentId} :{' '}
+                      {FORECAST_SOURCE_LABEL[source.source].toLowerCase()}
                     </styled.li>
                   ))}
                 </ul>

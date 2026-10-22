@@ -433,18 +433,26 @@ function SignalsLine({ signals }: { signals: MonthlyReportDto['signals'] }) {
           : 'Aucune prévision n’a incliné le plan.'}
       </p>
       <styled.p mt="1" textStyle="sm" color="foreground">
-        {signals.scored > 0 && signals.meanValueVsSelectedEur ? (
+        {signals.scoreboard ? (
           <>
-            Options écartées face au plan choisi :{' '}
-            <Amount value={signals.meanValueVsSelectedEur.estimate} decimals={0} signed />{' '}
-            <styled.span color="muted.foreground">
-              (<Amount value={signals.meanValueVsSelectedEur.lower} decimals={0} signed /> à{' '}
-              <Amount value={signals.meanValueVsSelectedEur.upper} decimals={0} signed />, sur{' '}
-              {signals.scored})
-            </styled.span>
+            À {horizonLabel(signals.scoreboard.horizon)}, le choix a battu l’option écartée{' '}
+            <span className={numeric}>{signals.scoreboard.selectionConfirmed}</span> fois sur{' '}
+            <span className={numeric}>
+              {signals.scoreboard.selectionConfirmed + signals.scoreboard.shadowBetter}
+            </span>
+            {signals.scoreboard.signTestPValue === null ? (
+              '.'
+            ) : (
+              <styled.span color="muted.foreground">
+                {' '}
+                (test du signe p = {formatDecimal(signals.scoreboard.signTestPValue, 3)})
+              </styled.span>
+            )}
           </>
         ) : (
-          <styled.span color="muted.foreground">Aucune option écartée n’est encore évaluée.</styled.span>
+          <styled.span color="muted.foreground">
+            Aucune option écartée n’est encore évaluée : rien à mesurer avant le premier horizon.
+          </styled.span>
         )}
       </styled.p>
     </div>

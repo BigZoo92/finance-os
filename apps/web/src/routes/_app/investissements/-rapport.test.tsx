@@ -83,9 +83,7 @@ const quietAlphaLines = (
     compared: 0,
     shadowDecisions: 0,
     alphaTiltApplied: false,
-    scored: 0,
-    meanValueVsSelectedEur: null,
-    shareBetterThanSelected: null,
+    scoreboard: null,
   },
   nextMonth: {
     month: shiftMonth(month, 1),
@@ -284,9 +282,14 @@ describe('Monthly report page', () => {
         compared: 11,
         shadowDecisions: 4,
         alphaTiltApplied: false,
-        scored: 33,
-        meanValueVsSelectedEur: { estimate: -14, lower: -27, upper: -1 },
-        shareBetterThanSelected: { estimate: 0.33, lower: 0.2, upper: 0.5 },
+        scoreboard: {
+          horizon: '3m',
+          scored: 33,
+          selectionConfirmed: 21,
+          shadowBetter: 11,
+          ties: 1,
+          signTestPValue: 0.055,
+        },
       },
       nextMonth: {
         month: '2026-11',
@@ -313,7 +316,8 @@ describe('Monthly report page', () => {
     expect(within(engine).getByText('78,5 %')).toBeTruthy()
     expect(within(engine).getByText('(47,5 % à 93,6 %)')).toBeTruthy()
     expect(within(engine).getByText(/11 options comparées, 4 gardées en observation/)).toBeTruthy()
-    expect(within(engine).getByText(/sur 33/)).toBeTruthy()
+    expect(within(engine).getByText(/À 3 mois, le choix a battu l’option écartée/)).toBeTruthy()
+    expect(within(engine).getByText(/test du signe p = 0,055/)).toBeTruthy()
 
     const next = screen.getByRole('region', { name: 'Plan de novembre 2026' })
     expect(within(next).getByText('Prochaine revue le 1 nov. 2026.')).toBeTruthy()
@@ -332,7 +336,7 @@ describe('Monthly report page', () => {
     expect(
       within(engine).getByText('Aucune prévision de marché résolue pour le moment.')
     ).toBeTruthy()
-    expect(within(engine).getByText('Aucune option écartée n’est encore évaluée.')).toBeTruthy()
+    expect(within(engine).getByText(/rien à mesurer avant le premier horizon/)).toBeTruthy()
     expect(within(engine).getByText('E0 Aucune preuve')).toBeTruthy()
     expect(screen.getByText('Aucune action à reporter.')).toBeTruthy()
   })

@@ -141,7 +141,9 @@ export type PlanRow = {
  * meta engine compared options, the risk of the retained option.
  */
 export const planRows = (view: InvestmentsDecisionView) => {
-  const accountName = new Map(view.accounts.map(account => [account.accountId, account.displayName]))
+  const accountName = new Map(
+    view.accounts.map(account => [account.accountId, account.displayName])
+  )
   const rows: PlanRow[] = [
     ...view.accounts.flatMap(account => account.recommendations),
     ...view.general,
@@ -206,7 +208,9 @@ const ARM_LABEL: Record<string, string> = {
 
 export const armLabel = (arm: string) =>
   ARM_LABEL[arm] ??
-  (arm.startsWith('CHALLENGER:') ? `Challenger ${modelLabel(arm.slice('CHALLENGER:'.length))}` : arm)
+  (arm.startsWith('CHALLENGER:')
+    ? `Challenger ${modelLabel(arm.slice('CHALLENGER:'.length))}`
+    : arm)
 
 export const SUFFICIENCY_VIEW: Record<
   CounterfactualPortfolioDto['sufficiency'],
@@ -262,6 +266,7 @@ const MARKET_GATE_CHECK_LABEL: Record<string, string> = {
   mean_score_improvement: 'Amélioration moyenne du score',
   diebold_mariano: 'Test de Diebold et Mariano',
   e_process: 'Test séquentiel (e-processus)',
+  group_sequential: 'Test séquentiel par paliers préenregistrés',
   calibration_not_degraded: 'Calibration préservée',
   economic_effect: 'Effet économique',
   sign_stability: 'Stabilité sur les sous-périodes',
