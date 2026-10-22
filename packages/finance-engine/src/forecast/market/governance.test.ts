@@ -5,6 +5,7 @@ import {
   buildMarketPreregistration,
   evaluateMarketGate,
   marketEvidencePlan,
+  marketLookSchedule,
   roundsFromPairs,
   type ResolvedPair,
 } from './governance'
@@ -63,6 +64,15 @@ describe('market governance', () => {
       // Non-overlapping windows available before the stopping rule.
       expect(plan.maxDurationDays / days).toBeGreaterThanOrEqual(plan.minEffectiveResolutions)
     }
+  })
+
+  it('plans group-sequential looks that the stopping rule can reach', () => {
+    expect(marketLookSchedule({ sessions: 7, label: '7d' })).toEqual([24, 36, 48, 72, 96])
+    expect(marketLookSchedule({ sessions: 30, label: '30d' })).toEqual([24, 36, 48])
+    expect(marketLookSchedule({ sessions: 21, label: '21s' })).toEqual([24, 36, 48])
+    expect(marketLookSchedule({ sessions: 63, label: '63s' })).toEqual([16, 24])
+    expect(marketLookSchedule({ sessions: 365, label: '365d' })).toEqual([8, 12])
+    expect(prereg.promotionRule.groupSequential?.looks).toEqual([24, 36, 48])
   })
 
   it('promotes a large, stable, prospective improvement and rejects a harmful one', () => {

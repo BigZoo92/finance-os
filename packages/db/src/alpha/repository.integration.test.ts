@@ -109,7 +109,16 @@ describe.skipIf(!databaseUrl)('alpha repository against PostgreSQL', () => {
       shadowDecisionId: `${episodeId}:surplus:CORE_PLAN`,
       horizon: '21s',
       evaluatedAt: new Date(),
-      outcome: { valueVsSelectedEur: -3 },
+      outcome: { verdict: 'selection_confirmed', realisedDifferenceEur: -3, exAnteMarginEur: 12.5 },
+    })
+    const scored = await alpha.shadowOutcomes({ horizon: '21s' })
+    expect(
+      scored.find(row => row.shadowDecisionId === `${episodeId}:surplus:CORE_PLAN`)
+    ).toMatchObject({
+      verdict: 'selection_confirmed',
+      realisedDifferenceEur: -3,
+      exAnteMarginEur: 12.5,
+      origin: 'wealth_core',
     })
     const after = await alpha.shadowDecisionsDue({
       horizon: '21s',
@@ -168,8 +177,8 @@ describe.skipIf(!databaseUrl)('alpha repository against PostgreSQL', () => {
     expect(now.map(row => row.id)).toEqual([`${run}-f2`])
   })
 
-  // Reads back the registration verdicts and the shadow outcome recorded by the tests above.
-  it('reads market scores, forecast counts, research counts and shadow outcomes for the dashboard', async () => {
+  // Reads back the registration verdicts recorded by the first test.
+  it('reads market scores, forecast counts and research counts for the dashboard', async () => {
     const research = createResearchRepository(client.db)
     const modelId = `market.dash.${run}`
     const instrumentId = `test:${run}:dash`
@@ -257,9 +266,6 @@ describe.skipIf(!databaseUrl)('alpha repository against PostgreSQL', () => {
       { registrationHash: `hash-${run}`, verdict: 'CONTINUE', count: 1 },
       { registrationHash: `hash-${run}`, verdict: 'REJECT', count: 1 },
     ])
-
-    const outcomes = (await alpha.shadowOutcomes()).filter(row => row.episodeId === `${run}-ep`)
-    expect(outcomes).toMatchObject([{ kind: 'CORE_PLAN', horizon: '21s', valueVsSelectedEur: -3 }])
   })
 
   it('keeps the latest regime state known at an instant', async () => {

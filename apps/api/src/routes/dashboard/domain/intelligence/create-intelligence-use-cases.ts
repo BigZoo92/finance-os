@@ -441,7 +441,15 @@ export const createIntelligenceUseCases = (deps: IntelligenceUseCasesDeps) => {
         withdrawn,
         fingerprint,
         taxRuleSetId: FRENCH_TAX_RULES_2026.id,
-        ...(market ? { meta: { ...market.meta, forecastIds: market.forecastIds } } : {}),
+        ...(market
+          ? {
+              meta: {
+                ...market.meta,
+                forecastIds: market.forecastIds,
+                context: market.context,
+              },
+            }
+          : {}),
       })
     )
 

@@ -40,6 +40,26 @@ export const marketEvidencePlan = (horizon: ForecastHorizon) => {
   return { minEffectiveResolutions: 8, maxDurationDays: 12 * 365 }
 }
 
+/**
+ * Group-sequential looks, in non-overlapping resolutions: 1, 1.5, 2, 3 and 4
+ * times the minimum, capped at what the stopping rule can reach (a one-month
+ * window yields about 48 independent resolutions in four years, not 96).
+ * The bounded e-process alone cannot promote a realistic edge in time: with
+ * score differences bounded by 1 but a spread near 0.05, its bets are about
+ * twenty times smaller than the Kelly bet, and a 3 % CRPS improvement would
+ * need about 600 independent rounds (the learning-loop demonstration of
+ * 2026-10-21, `docs/finance-os-intelligence/alphafabric/demos/`).
+ */
+export const marketLookSchedule = (horizon: ForecastHorizon) => {
+  const { minEffectiveResolutions, maxDurationDays } = marketEvidencePlan(horizon)
+  const reachable = Math.floor(maxDurationDays / windowDays(horizon))
+  const last = Math.min(4 * minEffectiveResolutions, reachable)
+  const looks = [1, 1.5, 2, 3, 4]
+    .map(multiple => Math.round(multiple * minEffectiveResolutions))
+    .filter(look => look <= last)
+  return looks.at(-1) === last ? looks : [...looks, last]
+}
+
 /** Promotion rule of a market challenger (α split over the challengers registered together). */
 export const marketPromotionRule = (challengerCount: number, horizon: ForecastHorizon) => ({
   alpha: 0.05 / Math.max(1, challengerCount),
@@ -48,6 +68,7 @@ export const marketPromotionRule = (challengerCount: number, horizon: ForecastHo
   // Economic value belongs to the strategy gate; the forecast gate is statistical.
   minEconomicEffect: 0,
   stabilitySubperiods: 3,
+  groupSequential: { looks: marketLookSchedule(horizon) },
 })
 
 export const MARKET_MINIMUM_EFFECT = 0.01
@@ -58,6 +79,8 @@ export const buildMarketPreregistration = (input: {
   readonly universe: readonly string[]
   readonly registeredAt: string
   readonly challengerCount: number
+  /** Values the model's parameters were chosen from (their count floors the trial count). */
+  readonly searchSpace?: Readonly<Record<string, readonly (string | number | boolean)[]>>
 }): Preregistration =>
   sealPreregistration({
     hypothesis: input.forecaster.hypothesis,
@@ -65,8 +88,8 @@ export const buildMarketPreregistration = (input: {
     features: input.forecaster.requires.map(requirement => JSON.stringify(requirement)),
     universe: [...input.universe].sort(),
     model: { id: input.forecaster.id, version: input.forecaster.version },
-    // Every parameter is fixed in code: the search space is a single point.
-    hyperparameterSearchSpace: {},
+    // Fixed-in-code models have a single point; learned models declare their grid.
+    hyperparameterSearchSpace: input.searchSpace ?? {},
     benchmark: REFERENCE_MODEL.id,
     costModel: 'none: forecast gate (statistical); costs belong to the strategy gate',
     taxModel: 'none: forecast gate (statistical); taxes belong to the strategy gate',

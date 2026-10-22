@@ -148,6 +148,28 @@ export const createAlphaRepository = (db: LedgerDb) => {
     }))
   }
 
+  /** Scored shadow decisions at one horizon, oldest first (feeds the shadow scoreboard). */
+  const shadowOutcomes = async (input: { horizon: string }) => {
+    const rows = await db.execute(sql`
+      select o.shadow_decision_id, o.evaluated_at, s.kind, s.origin,
+             o.outcome->>'verdict' as verdict,
+             (o.outcome->>'realisedDifferenceEur')::float8 as realised_difference_eur,
+             (o.outcome->>'exAnteMarginEur')::float8 as ex_ante_margin_eur
+      from shadow_decision_outcome o join shadow_decision s on s.id = o.shadow_decision_id
+      where o.horizon = ${input.horizon}
+      order by s.decided_at, s.id
+    `)
+    return [...rows].map(row => ({
+      shadowDecisionId: row.shadow_decision_id as string,
+      evaluatedAt: new Date(row.evaluated_at as string),
+      kind: row.kind as string,
+      origin: row.origin as string,
+      verdict: row.verdict as 'selection_confirmed' | 'shadow_better' | 'tie',
+      realisedDifferenceEur: Number(row.realised_difference_eur),
+      exAnteMarginEur: row.ex_ante_margin_eur === null ? null : Number(row.ex_ante_margin_eur),
+    }))
+  }
+
   const recordCounterfactualRun = async (input: typeof counterfactualRun.$inferInsert) => {
     await db
       .insert(counterfactualRun)
@@ -307,23 +329,31 @@ export const createAlphaRepository = (db: LedgerDb) => {
     }
   }
 
-  /** Scored shadow decisions: the realised value of each shadow plan against the selected one. */
-  const shadowOutcomes = async () => {
+  /** Resolved forecasts of one model with the asset class of their instrument (the learning loop's input). */
+  const resolvedForecastsOfModel = async (input: { modelId: string }) => {
     const rows = await db.execute(sql`
-      select s.episode_id, s.kind, s.decided_at, o.horizon, o.evaluated_at,
-             (o.outcome->>'valueVsSelectedEur')::float8 as value_vs_selected_eur
-      from shadow_decision_outcome o
-      join shadow_decision s on s.id = o.shadow_decision_id
-      order by o.evaluated_at, o.id
+      select f.target->>'instrumentId' as instrument_id, p.asset_class, f.target->>'horizon' as horizon,
+             f.issued_at, r.resolved_at, f.distribution, (r.outcome->>'value')::float8 as realised_return,
+             (r.scores->>'pit')::float8 as pit
+      from forecast f
+      join forecast_resolution r on r.forecast_id = f.id
+      join market_instrument_profile p on p.instrument_id = f.target->>'instrumentId'
+      where f.family = 'market_returns' and f.model_id = ${input.modelId} and f.status = 'issued'
+      order by f.issued_at, instrument_id
     `)
-    return [...rows].map(row => ({
-      episodeId: row.episode_id as string,
-      kind: row.kind as string,
-      decidedAt: new Date(row.decided_at as string),
-      horizon: row.horizon as string,
-      evaluatedAt: new Date(row.evaluated_at as string),
-      valueVsSelectedEur: toNumber(row.value_vs_selected_eur),
-    }))
+    return [...rows].map(row => {
+      const distribution = row.distribution as { levels: number[]; quantiles: number[] }
+      return {
+        instrumentId: row.instrument_id as string,
+        assetClass: row.asset_class as string,
+        horizon: row.horizon as string,
+        issuedAt: new Date(row.issued_at as string).toISOString(),
+        resolvedAt: new Date(row.resolved_at as string).toISOString(),
+        distribution: { levels: distribution.levels, quantiles: distribution.quantiles },
+        realisedReturn: Number(row.realised_return),
+        pit: Number(row.pit),
+      }
+    })
   }
 
   const forecastsOfModel = async (input: { modelId: string; since: Date }) =>
@@ -346,15 +376,16 @@ export const createAlphaRepository = (db: LedgerDb) => {
     shadowDecisionsDue,
     recordShadowOutcome,
     shadowSummary,
+    shadowOutcomes,
     recordCounterfactualRun,
     latestCounterfactualRuns,
     latestMarketForecasts,
     resolvedMarketPairs,
+    resolvedForecastsOfModel,
     forecastsOfModel,
     marketForecastCounts,
     resolvedMarketScores,
     researchCounts,
-    shadowOutcomes,
   }
 }
 

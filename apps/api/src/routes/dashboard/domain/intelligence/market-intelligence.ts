@@ -26,6 +26,7 @@ import {
 } from '@finance-os/finance-engine/market'
 import type { RegimeState } from '@finance-os/finance-engine/regime'
 import { FRENCH_TAX_RULES_2026 } from '@finance-os/finance-engine/tax'
+import type { MetaDecisionContext } from './episode-record'
 
 /**
  * Market intelligence for a decision cycle: reads the latest registered
@@ -36,7 +37,11 @@ import { FRENCH_TAX_RULES_2026 } from '@finance-os/finance-engine/tax'
  * then the Wealth Core's alone.
  */
 
-export type MarketIntelligenceResult = { meta: MetaDecision; forecastIds: string[] }
+export type MarketIntelligenceResult = {
+  meta: MetaDecision
+  forecastIds: string[]
+  context: MetaDecisionContext
+}
 
 export type MarketIntelligence = (input: {
   decisionInput: DecisionInput
@@ -129,6 +134,7 @@ export const createMarketIntelligence =
     const aggregated = aggregateByInstrument(forecasts, forecastStandings)
     if (aggregated.size === 0) return null
 
+    const regime = (regimeRow?.state as RegimeState | undefined) ?? null
     const meta = runMetaDecision({
       core: { input: decisionInput, output },
       forecasts: aggregated,
@@ -136,12 +142,31 @@ export const createMarketIntelligence =
       correlation: panelCorrelation(panel, [...aggregated.keys()].sort()),
       proxies: proxiesFor(decisionInput.holdings, aggregated, panel),
       vehicles,
-      regime: (regimeRow?.state as RegimeState | undefined) ?? null,
+      regime,
       costModel: DEFAULT_COST_MODEL,
       feeScheduleOfVenue: feeSchedulesOfVenues(decisionInput.venues.map(venue => venue.id)),
       taxRuleSet: FRENCH_TAX_RULES_2026,
       satellite: satelliteSignals(forecasts, forecastStandings, strategyStandings),
       config: DEFAULT_META_ENGINE_CONFIG,
     })
-    return { meta, forecastIds: rows.map(row => row.id as string).sort() }
+    // What the decision stood on, frozen with it: the episode can be explained
+    // and attributed later without asking today's registry.
+    const context: MetaDecisionContext = {
+      regime: regime
+        ? {
+            asOf: regime.asOf,
+            modelVersion: regime.modelVersion,
+            mostLikely: regime.mostLikely,
+            probabilities: regime.probabilities,
+            volatilityScale: regime.volatilityScale,
+            outOfDistribution: regime.outOfDistribution.isOutOfDistribution,
+          }
+        : null,
+      models: [...new Set(forecasts.map(row => `${row.modelId}@${row.modelVersion}`))].sort(),
+      standings: Object.fromEntries(
+        [...forecastStandings.entries()].sort(([a], [b]) => (a < b ? -1 : 1))
+      ),
+      promotedStrategies: [...strategyStandings.keys()].sort(),
+    }
+    return { meta, forecastIds: rows.map(row => row.id as string).sort(), context }
   }

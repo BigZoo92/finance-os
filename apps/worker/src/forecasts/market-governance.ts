@@ -52,6 +52,7 @@ export const runMarketGovernance = async (
     const horizons = horizonsFor({ calendar: group === 'crypto' ? 'CRYPTO' : 'XPAR' })
     for (const entry of challengers) {
       for (const horizon of horizons) {
+        if (entry.horizons && !entry.horizons.includes(horizon.label)) continue
         let registration = registrations.find(
           row =>
             row.kind === 'forecast' &&

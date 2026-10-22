@@ -87,7 +87,14 @@ describe.skipIf(!baseUrl || !neo4jUrl || !neo4jPassword)('graph projection into 
 
   const allEdges = async () => {
     const rows = await journal.changelogSince({ afterId: 0, limit: 10_000 })
-    return toEdgeVersions(rows)
+    // Public time comes from the source episodes, as the projector reads it.
+    const episodes = new Map(
+      (await journal.episodesByIds(rows.map(row => row.episodeId))).map(item => [
+        item.id,
+        item.availableAt,
+      ])
+    )
+    return toEdgeVersions(rows, { episodeAvailableAt: id => episodes.get(id) })
   }
 
   beforeAll(async () => {

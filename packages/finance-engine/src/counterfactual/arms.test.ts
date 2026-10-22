@@ -5,6 +5,7 @@ import { DEFAULT_COST_MODEL } from '../market/costs'
 import { createMarketIndex } from '../market/panel'
 import { createSyntheticMarket, weekdaySessions } from '../market/synthetic'
 import { FRENCH_TAX_RULES_2026 } from '../tax/rules'
+import { scoreShadowDecision, shadowScoreboard } from './alternatives'
 import { primitivesForArm, runCounterfactuals, type EpisodeForCounterfactual } from './arms'
 
 const sessions = weekdaySessions('2025-01-01', 300)
@@ -176,5 +177,87 @@ describe('counterfactual arms', () => {
     // Internal transfers are not counted as contributions.
     for (const result of results)
       expect(result.simulation.valuations.at(-1)?.cumulativeExternalFlowsEur).toBeCloseTo(0, 10)
+  })
+})
+
+describe('shadow decisions', () => {
+  const base = {
+    index: createMarketIndex(store),
+    mode: 'research' as const,
+    priceCutoff: `${sessions.at(-1)}T23:00:00.000Z`,
+    costModel: DEFAULT_COST_MODEL,
+    feeScheduleOfVenue: { trade_republic: 'trade_republic' },
+    taxRuleSet: FRENCH_TAX_RULES_2026,
+  }
+  // The engine parked the surplus; the core's purchase of a fund rising 40 % a year was rejected.
+  const shadow = {
+    id: 'ep-1:core',
+    resource: 'surplus',
+    primitives: [buy(6_000)],
+    metrics: [{ horizon: '1y', deltaCeEur: 20 }],
+  }
+  const withSelectedMetrics: EpisodeForCounterfactual = {
+    ...episode,
+    candidates: episode.candidates.map(item =>
+      item.id === 'park'
+        ? {
+            ...item,
+            metrics: [
+              {
+                horizon: '1y',
+                meanWealthEur: 10_120,
+                certaintyEquivalentEur: 10_110,
+                deltaCeEur: 50,
+                deltaCeStdErrEur: 5,
+                cvar95Eur: 9_900,
+                probLoss: 0,
+                probBelowGoal: null,
+              },
+            ],
+          }
+        : item
+    ),
+  }
+
+  it('replays the rejected plan against the selection and explains the miss', () => {
+    const outcome = scoreShadowDecision({
+      base,
+      episode: withSelectedMetrics,
+      shadow,
+      horizon: { label: '1y', endDate: sessions[270] as string },
+    })
+    expect(outcome.verdict).toBe('shadow_better')
+    expect(outcome.realisedDifferenceEur).toBeGreaterThan(1_000)
+    expect(outcome.feesEur.shadow).toBeGreaterThan(outcome.feesEur.selected)
+    // The process ranked the selection higher ex ante: the miss is luck, not process.
+    expect(outcome.exAnteMarginEur).toBe(30)
+    expect(outcome.postmortem?.primaryCause).toBe('bad_luck')
+  })
+
+  it('confirms the selection when the rejected plan would have done worse', () => {
+    const outcome = scoreShadowDecision({
+      base,
+      episode: withSelectedMetrics,
+      shadow: { ...shadow, id: 'ep-1:nothing', primitives: [] },
+      horizon: { label: '1y', endDate: sessions[270] as string },
+    })
+    // Parking at 3 % beats leaving the money idle.
+    expect(outcome.verdict).toBe('selection_confirmed')
+    expect(outcome.postmortem).toBeNull()
+  })
+
+  it('scores the ranking with a sign test', () => {
+    const board = shadowScoreboard([
+      ...Array.from({ length: 9 }, () => ({
+        verdict: 'selection_confirmed' as const,
+        realisedDifferenceEur: -10,
+      })),
+      { verdict: 'shadow_better' as const, realisedDifferenceEur: 5 },
+      { verdict: 'tie' as const, realisedDifferenceEur: 0 },
+    ])
+    expect(board).toMatchObject({ scored: 11, selectionConfirmed: 9, shadowBetter: 1, ties: 1 })
+    // P(X ≥ 9 | n = 10, p = 1/2) = 11/1024.
+    expect(board.signTestPValue as number).toBeCloseTo(11 / 1024, 10)
+    expect(shadowScoreboard([]).signTestPValue).toBeNull()
   })
 })

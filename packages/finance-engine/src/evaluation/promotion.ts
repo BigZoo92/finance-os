@@ -53,6 +53,17 @@ export type PromotionRule = {
   readonly minEconomicEffect: number
   /** Number of consecutive subperiods that must each show a positive mean improvement. */
   readonly stabilitySubperiods: number
+  /**
+   * Pre-registered group-sequential looks, in non-overlapping resolutions
+   * (strictly increasing). At look k the HLN-corrected DM test runs on the
+   * rounds resolved when the count first reached `looks[k]`, at the k-th
+   * increment of the Pocock-type spending function (`pocockSpending`); the
+   * increments sum to α, so by the union bound the chance of any false
+   * promotion over all looks is at most α. Promotion then needs a crossed
+   * look OR the e-process; every other check still applies. Absent: the
+   * e-process alone (pre-registrations sealed before this rule existed).
+   */
+  readonly groupSequential?: { readonly looks: readonly number[] }
 }
 
 export type StrategyRule = {
@@ -172,6 +183,7 @@ export type GateCheckId =
   | 'mean_score_improvement'
   | 'diebold_mariano'
   | 'e_process'
+  | 'group_sequential'
   | 'calibration_not_degraded'
   | 'economic_effect'
   | 'sign_stability'
@@ -206,17 +218,27 @@ const FATAL_CHECKS: ReadonlySet<GateCheckId> = new Set<GateCheckId>([
   'not_significantly_worse',
 ])
 
+/** Each of these, alone, is enough sequential evidence (the other checks still apply). */
+const SEQUENTIAL_EVIDENCE: ReadonlySet<GateCheckId> = new Set<GateCheckId>([
+  'e_process',
+  'group_sequential',
+])
+
 /**
- * REJECT on a fatal failure; PROMOTE when every check passed (the stopping
- * check passes up to and including the budget); otherwise REJECT once the
- * stopping budget is used up (value ≥ 1: no further evidence may be
- * collected), CONTINUE before.
+ * REJECT on a fatal failure; PROMOTE when every check passed, the sequential
+ * evidence checks counting as alternatives (the stopping check passes up to
+ * and including the budget); otherwise REJECT once the stopping budget is
+ * used up (value ≥ 1: no further evidence may be collected), CONTINUE before.
  */
 const verdictOf = (checks: readonly GateCheck[]): GateVerdict => {
   if (checks.some(check => !check.passed && FATAL_CHECKS.has(check.id))) {
     return 'REJECT'
   }
-  if (checks.every(check => check.passed)) {
+  const sequential = checks.filter(check => SEQUENTIAL_EVIDENCE.has(check.id))
+  if (
+    checks.every(check => check.passed || SEQUENTIAL_EVIDENCE.has(check.id)) &&
+    (sequential.length === 0 || sequential.some(check => check.passed))
+  ) {
     return 'PROMOTE'
   }
   const budgetUsed = checks.find(check => check.id === 'stopping_rule')?.value
@@ -317,6 +339,20 @@ const validatePreregistration = (preregistration: Preregistration) => {
   )
   assertFinite(promotionRule.minEconomicEffect, 'promotionRule.minEconomicEffect')
   assertPositiveInteger(promotionRule.stabilitySubperiods, 'promotionRule.stabilitySubperiods')
+  if (promotionRule.groupSequential !== undefined) {
+    const { looks } = promotionRule.groupSequential
+    if (looks.length === 0) {
+      throw new RangeError('promotionRule.groupSequential.looks must list at least one look.')
+    }
+    looks.forEach((look, index) => {
+      assertPositiveInteger(look, 'promotionRule.groupSequential.looks[]')
+      if (look < 2 || (index > 0 && look <= valueAt(looks, index - 1))) {
+        throw new RangeError(
+          'promotionRule.groupSequential.looks must be strictly increasing integers ≥ 2.'
+        )
+      }
+    })
+  }
   if (strategyRule !== undefined) {
     assertOpenUnitInterval(strategyRule.minDeflatedSharpe, 'strategyRule.minDeflatedSharpe')
     assertOpenUnitInterval(
@@ -503,6 +539,87 @@ const excessMiscalibration = (
   return observed - nullTotal / CONSISTENCY_RESAMPLES
 }
 
+/**
+ * Pocock-type alpha-spending function of Lan & DeMets, "Discrete sequential
+ * boundaries for clinical trials", Biometrika 70(3), 1983:
+ * α(t) = α·ln(1 + (e − 1)·t) for the information fraction t ∈ [0, 1]. It
+ * spends α nearly evenly over the looks, so a clear edge can be promoted at
+ * an early look, unlike O'Brien–Fleming-type spending, which keeps almost all
+ * of α for the last one.
+ */
+export const pocockSpending = (alpha: number, fraction: number): number =>
+  alpha * Math.log(1 + (Math.E - 1) * Math.min(1, Math.max(0, fraction)))
+
+export type SequentialLook = {
+  /** Non-overlapping resolutions at which the look was planned. */
+  readonly target: number
+  /** Rounds (overlapping included) resolved when the look was reached. */
+  readonly rounds: number
+  /** One-sided HLN-corrected DM p-value of H0: E[d] ≤ δ on those rounds (null: undefined statistic). */
+  readonly pValue: number | null
+  /** Alpha spent at this look: α(t_k) − α(t_{k−1}). */
+  readonly level: number
+  readonly crossed: boolean
+}
+
+/**
+ * Looks of a pre-registered group-sequential design that have been reached.
+ * Rounds are taken in resolution order and a look is reached by the first
+ * prefix whose non-overlapping count attains its target: that count depends
+ * only on issue and resolution times, never on the scores, so the look times
+ * cannot be steered by the results, and re-evaluating the gate later
+ * recomputes the same looks on the same rounds.
+ */
+export const groupSequentialLooks = (input: {
+  readonly rounds: ReadonlyArray<{
+    readonly issuedMs: number
+    readonly resolvedMs: number
+    readonly scoreDifference: number
+  }>
+  readonly looks: readonly number[]
+  readonly alpha: number
+  readonly minimumEffect: number
+  readonly horizonPeriods: number
+}): SequentialLook[] => {
+  const ordered = input.rounds.toSorted(
+    (left, right) => left.resolvedMs - right.resolvedMs || left.issuedMs - right.issuedMs
+  )
+  const final = input.looks.at(-1) ?? 1
+  const results: SequentialLook[] = []
+  // Greedy earliest-resolution-first count, as `nonOverlappingSubset`, extended one round at a time.
+  let count = 0
+  let lastResolvedAt = Number.NEGATIVE_INFINITY
+  let next = 0
+  for (const [index, round] of ordered.entries()) {
+    if (round.issuedMs >= lastResolvedAt) {
+      count += 1
+      lastResolvedAt = round.resolvedMs
+    }
+    while (next < input.looks.length && count >= valueAt(input.looks, next)) {
+      const target = valueAt(input.looks, next)
+      const previous = next === 0 ? 0 : valueAt(input.looks, next - 1)
+      const level =
+        pocockSpending(input.alpha, target / final) - pocockSpending(input.alpha, previous / final)
+      const test = dieboldMarianoTest({
+        differences: ordered
+          .slice(0, index + 1)
+          .map(item => item.scoreDifference - input.minimumEffect),
+        horizon: input.horizonPeriods,
+      })
+      const pValue = test === null ? null : test.pValueGreater
+      results.push({
+        target,
+        rounds: index + 1,
+        pValue,
+        level,
+        crossed: pValue !== null && pValue <= level,
+      })
+      next += 1
+    }
+  }
+  return results
+}
+
 const forecastStatisticalChecks = (
   preregistration: Preregistration,
   rounds: readonly TimedRound<ForecastRound>[]
@@ -574,6 +691,33 @@ const forecastStatisticalChecks = (
       `e-process for H0: E[d] ≤ ${delta} on ${sequence.length} non-overlapping rounds; promotion needs 1/α.`
     ),
   ]
+  const design = preregistration.promotionRule.groupSequential
+  if (design !== undefined) {
+    const looks = groupSequentialLooks({
+      rounds,
+      looks: design.looks,
+      alpha,
+      minimumEffect: delta,
+      horizonPeriods: horizon,
+    })
+    const crossed = looks.find(look => look.crossed)
+    checks.push(
+      check(
+        'group_sequential',
+        crossed !== undefined,
+        looks.length,
+        design.looks.length,
+        looks.length === 0
+          ? `No look reached yet (first at ${valueAt(design.looks, 0)} non-overlapping resolutions).`
+          : `Looks reached: ${looks
+              .map(
+                look =>
+                  `${look.target} → p ${look.pValue === null ? 'undefined' : look.pValue.toExponential(2)} vs ${look.level.toExponential(2)}${look.crossed ? ' (crossed)' : ''}`
+              )
+              .join('; ')}. H0: E[d] ≤ ${delta}; Pocock-type spending, increments summing to α.`
+      )
+    )
+  }
 
   if (rounds.length === 0) {
     checks.push(

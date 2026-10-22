@@ -8,6 +8,7 @@ import {
   reachOf,
   type GraphEdgeVersion,
 } from './model'
+import { eventPropagationOf, lookThroughOf } from './paths'
 import {
   MAX_HISTORY_VERSIONS,
   MAX_REACH_HOPS,
@@ -17,8 +18,8 @@ import {
 
 /**
  * The read questions of `queries.ts` answered from edge versions in memory, with the reference
- * rules of `model.ts`. Used for the deterministic demo (no database) and as the oracle the Neo4j
- * answers are compared with.
+ * rules of `model.ts` and `paths.ts`. Used for the deterministic demo (no database) and as the
+ * oracle the Neo4j answers are compared with.
  */
 export const createMemoryGraphReader = (input: {
   edges: readonly GraphEdgeVersion[]
@@ -61,12 +62,19 @@ export const createMemoryGraphReader = (input: {
       )
       return { entity, edges: known.slice(-MAX_HISTORY_VERSIONS) }
     },
-    reach: async ({ key, knownAt, maxHops }) =>
+    reach: async ({ key, knownAt, maxHops, ...options }) =>
       reachOf(
-        edgesAsKnownAt(edges, knownAt),
+        edgesAsKnownAt(edges, knownAt, options),
         key,
         Math.min(MAX_REACH_HOPS, Math.max(1, Math.trunc(maxHops)))
       ).slice(0, MAX_REACH_RESULTS),
+    lookThrough: async ({ knownAt, maxHops, accountId, ...options }) =>
+      lookThroughOf(edgesAsKnownAt(edges, knownAt, options), {
+        maxHops,
+        ...(accountId === undefined ? {} : { accountId }),
+      }),
+    eventPropagation: async ({ eventKey, knownAt, maxHops, ...options }) =>
+      eventPropagationOf(edgesAsKnownAt(edges, knownAt, options), { eventKey, maxHops }),
     entities: async ({ type, limit }) =>
       entityList()
         .filter(entity => type === undefined || entity.type === type)

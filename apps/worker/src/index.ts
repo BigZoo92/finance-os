@@ -1738,6 +1738,78 @@ const startRegulatoryRegistersJob = async () => {
   }
 }
 
+let knowledgePipelineJob: { stop: () => void } | null = null
+const startKnowledgePipelineJob = async () => {
+  if (!env.KNOWLEDGE_PIPELINE_ENABLED || env.EXTERNAL_INTEGRATIONS_SAFE_MODE) {
+    logWorkerEvent({
+      level: 'info',
+      msg: 'worker knowledge pipeline disabled',
+      reason: env.KNOWLEDGE_PIPELINE_ENABLED ? 'safe_mode' : 'env_off',
+    })
+    return
+  }
+  try {
+    // Loaded on demand: a worker with the pipeline off never loads extraction or providers.
+    const [pipeline, marketData, rawStore] = await Promise.all([
+      import('./knowledge/pipeline'),
+      import('@finance-os/market-data'),
+      import('./registers/raw-store'),
+    ])
+    const tiers = pipeline.llmTierBindings({
+      anthropicApiKey: env.AI_ANTHROPIC_API_KEY,
+      openAiApiKey: env.AI_OPENAI_API_KEY,
+      usdToEurRate: env.AI_USD_TO_EUR_RATE,
+    })
+    const http = marketData.createHttpClient()
+    const raw = env.KNOWLEDGE_RAW_DIR
+      ? rawStore.createFileRawArtifactStore({ root: env.KNOWLEDGE_RAW_DIR })
+      : null
+    logWorkerEvent({
+      level: env.SEC_EDGAR_USER_AGENT ? 'info' : 'warn',
+      msg: 'worker knowledge pipeline configured',
+      secCapture: env.SEC_EDGAR_USER_AGENT ? 'on' : 'off: SEC_EDGAR_USER_AGENT missing',
+      modelTiers: Object.keys(tiers).length > 0 ? Object.keys(tiers) : 'not_configured',
+      rawArtifacts: raw ? 'kept' : 'not kept',
+    })
+    knowledgePipelineJob = pipeline.startKnowledgePipeline({
+      enabled: true,
+      safeMode: false,
+      db: dbClient.db,
+      intervalMs: env.KNOWLEDGE_PIPELINE_INTERVAL_MS,
+      log: logWorkerEvent,
+      run: () =>
+        pipeline.runKnowledgePipelineOnce({
+          db: dbClient.db,
+          router: pipeline.createPipelineRouter({
+            db: dbClient.db,
+            tiers,
+            budget: {
+              dailyUsd: env.KNOWLEDGE_EXTRACTION_DAILY_BUDGET_USD,
+              monthlyUsd: env.KNOWLEDGE_EXTRACTION_MONTHLY_BUDGET_USD,
+            },
+            now: () => new Date(),
+          }),
+          config: {
+            http,
+            secUserAgent: env.SEC_EDGAR_USER_AGENT ?? null,
+            rawStore: raw,
+            secLookbackDays: 30,
+            newsLookbackHours: 48,
+            newsLimit: 500,
+          },
+          now: () => new Date(),
+          log: logWorkerEvent,
+        }),
+    })
+  } catch (error) {
+    logWorkerEvent({
+      level: 'error',
+      msg: 'worker knowledge pipeline unavailable',
+      errMessage: toSafeErrorMessage(error),
+    })
+  }
+}
+
 const consumeJobs = async () => {
   // oxlint-disable-next-line eslint/no-unmodified-loop-condition -- the SIGTERM and SIGINT handlers flip keepRunning.
   while (keepRunning) {
@@ -1853,6 +1925,7 @@ const start = async () => {
   startXDailySyncSchedulerInstance()
   await startRegulatoryRegistersJob()
   startForecastsJob()
+  await startKnowledgePipelineJob()
   await consumeJobs()
 }
 
@@ -1932,6 +2005,8 @@ const shutdown = async (signal: string) => {
   regulatoryRegistersJob?.stop()
   forecastsJob?.stop()
   forecastsJob = null
+  knowledgePipelineJob?.stop()
+  knowledgePipelineJob = null
   regulatoryRegistersJob = null
 
   statusServer?.close()
