@@ -8,6 +8,7 @@ import {
 import { addDays, type Recommendation } from '@finance-os/finance-engine/decision'
 import type { StoredDecision } from './episode-record'
 import { FLASH_BUDGET_EXEMPT, summarizeFlash } from './flash-policy'
+import { toMetaView } from './view-meta'
 
 /**
  * Maps one stored decision episode to the Investments page. The page, Flash
@@ -110,6 +111,7 @@ export const toInvestmentsView = (input: {
       edgeStatus: 'NO_DEMONSTRATED_EDGE',
       note: 'Aucune compétence de prévision n’est démontrée : les décisions du cœur suivent la politique, la liquidité et la fiscalité, sans pari sur les marchés.',
     },
+    meta: toMetaView(input.stored),
     narrative: input.stored.narrative ?? null,
     provenance: {
       engineVersion: episode.decision.engineVersion,
@@ -152,6 +154,7 @@ export const emptyInvestmentsView = (
     edgeStatus: 'NO_DEMONSTRATED_EDGE',
     note: 'Aucune compétence de prévision n’est démontrée.',
   },
+  meta: null,
   provenance: { engineVersion: '', policyVersionId: null, policyApprovedBy: null, rules: [] },
 })
 

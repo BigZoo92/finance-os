@@ -134,6 +134,10 @@ export const buildPerformanceView = (input: {
   mode: 'demo' | 'admin'
   forecasting: PerformanceViewDto['forecasting']
   counterfactuals?: PerformanceViewDto['counterfactuals']
+  alpha: Pick<
+    PerformanceViewDto,
+    'evidence' | 'portfolio' | 'marketForecasts' | 'research' | 'shadow'
+  >
   adherence: {
     episodes: number
     actionableRecommendations: number
@@ -161,10 +165,12 @@ export const buildPerformanceView = (input: {
       acknowledged,
       unanswered: Math.max(0, input.adherence.actionableRecommendations - answered),
     },
+    ...input.alpha,
     notes: [
       'Une compétence n’est reconnue que lorsque le test séquentiel préenregistré la démontre. Une moyenne favorable ne suffit pas.',
       'Les prévisions mensuelles demandent des années de mois résolus avant toute conclusion.',
       'Les décisions du cœur ne dépendent d’aucune prévision. Elles suivent la politique, la liquidité et la fiscalité.',
+      'Un backtest ou une simulation n’est jamais une preuve prospective : seules les prévisions enregistrées avant leur résultat comptent.',
     ],
   }
 }

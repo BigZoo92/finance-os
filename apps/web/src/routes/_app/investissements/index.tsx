@@ -33,6 +33,12 @@ import { PositionsTable } from '@/components/data/positions-table'
 import { DecisionHistory } from '@/components/investments/decision-history'
 import { CapitalStrip, DecisionVerdict } from '@/components/investments/decision-overview'
 import {
+  EvidenceStrip,
+  MetaComparison,
+  MissingData,
+  PlanSummary,
+} from '@/components/investments/decision-plan'
+import {
   AccountActions,
   DecisionMethod,
   FlashPanel,
@@ -335,7 +341,11 @@ function PositionDetail({
 
 const isNotFound = (error: unknown) => error instanceof ApiRequestError && error.status === 404
 
-/** The decision of one episode: verdict, capital, actions, Flash and how it was reached. */
+/**
+ * The decision of one episode, in reading order: verdict and evidence, capital really available,
+ * what to do now and this month, why the plan beats its alternatives, what data is missing, then
+ * the detail by account (with the owner's answers), Flash and how the decision was reached.
+ */
 function DecisionPanel({
   viewQuery,
   episodeId,
@@ -417,7 +427,11 @@ function DecisionPanel({
         />
       ) : null}
       <DecisionVerdict view={view} historical={episodeId !== undefined} />
+      <EvidenceStrip meta={view.meta} />
       <CapitalStrip capital={view.capital} />
+      <PlanSummary view={view} />
+      <MetaComparison meta={view.meta} />
+      <MissingData view={view} />
       <AccountActions accounts={view.accounts} canRespond={canRespond} />
       <GeneralRecommendations recommendations={view.general} canRespond={canRespond} />
       <styled.div display="grid" gap="10" lg={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>

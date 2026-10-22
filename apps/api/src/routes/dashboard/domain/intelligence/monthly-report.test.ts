@@ -233,6 +233,130 @@ describe('monthly report content', () => {
   })
 })
 
+describe('monthly report alpha lines', () => {
+  const current = stored({
+    id: 'oct',
+    decidedAt: '2026-10-01T06:00:00Z',
+    wealthEur: 50_000,
+    recommendations: [
+      // Due this month: not carried over.
+      recommendation({ id: 'oct:buy', reviewAt: '2026-11-03' }),
+      // Due next month and unanswered: carried over.
+      recommendation({
+        id: 'oct:move',
+        action: 'MOVE',
+        summary: 'Sortir du jeton',
+        timing: { mode: 'now', notAfter: '2026-12-31', condition: null },
+        reviewAt: '2026-11-15',
+      }),
+      // Settled already: not carried over.
+      recommendation({
+        id: 'oct:park',
+        action: 'PARK',
+        timing: { mode: 'now', notAfter: null, condition: null },
+        reviewAt: '2026-11-20',
+      }),
+      // Not actionable: its review date does not plan anything.
+      recommendation({ id: 'oct:hold', action: 'HOLD', reviewAt: '2026-11-02' }),
+    ],
+    responses: [response('oct:park', 'executed', '2026-10-03T10:00:00Z')],
+  })
+
+  it('defaults to no alpha, no calibration and no scored signal when the registries say nothing', () => {
+    const report = buildMonthlyReport({ mode: 'admin', month: '2026-10', current, previous: null })
+    expect(report.alpha).toEqual({
+      status: 'NO_ALPHA_DEMONSTRATED',
+      level: 'NONE',
+      alphaTiltApplied: false,
+      statement: 'Le cœur a décidé seul ce mois-ci : aucune prévision de marché n’a été comparée.',
+    })
+    expect(report.calibration).toMatchObject({ status: 'no_resolutions', resolved: 0 })
+    expect(report.signals).toEqual({
+      compared: 0,
+      shadowDecisions: 0,
+      alphaTiltApplied: false,
+      scoreboard: null,
+    })
+    expect(report.dataQuality.marketIssues).toEqual([])
+  })
+
+  it('plans next month: the review date, open actions to carry over and the gates still running', () => {
+    const report = buildMonthlyReport({
+      mode: 'admin',
+      month: '2026-10',
+      current,
+      previous: null,
+      context: {
+        alphaStatus: 'NO_ALPHA_DEMONSTRATED',
+        calibration: {
+          status: 'ready',
+          modelId: 'market.m0.fhs_shrunk',
+          horizon: '21s',
+          resolved: 120,
+          effectiveResolutions: 9,
+          coverage90: { estimate: 0.84, lower: 0.5, upper: 0.97 },
+          meanBrierPositive: 0.249,
+          pitUniformityPValue: 0.4,
+        },
+        scoreboard: {
+          horizon: '3m',
+          scored: 7,
+          selectionConfirmed: 5,
+          shadowBetter: 2,
+          ties: 0,
+          confirmedShare: { estimate: 0.71, lower: 0.36, upper: 0.92 },
+          meanRealisedDifferenceEur: { estimate: -12, lower: -30, upper: 5 },
+          meanExAnteMarginEur: 14,
+          signTestPValue: 0.2266,
+        },
+        gatesCollecting: 10,
+      },
+    })
+    expect(report.nextMonth).toEqual({
+      month: '2026-11',
+      reviewAt: '2026-11-03',
+      carryOver: [
+        {
+          recommendationId: 'oct:move',
+          action: 'MOVE',
+          summary: 'Sortir du jeton',
+          notAfter: '2026-12-31',
+        },
+      ],
+      gatesCollecting: 10,
+    })
+    expect(report.calibration.coverage90?.lower).toBe(0.5)
+    expect(report.signals.scoreboard).toEqual({
+      horizon: '3m',
+      scored: 7,
+      selectionConfirmed: 5,
+      shadowBetter: 2,
+      ties: 0,
+      signTestPValue: 0.2266,
+    })
+    // The note stays the same: no registry figure turns into a claim.
+    expect(report.notes).toEqual([
+      `${ALPHA_STATUS} : le cœur suit la politique, la liquidité et la fiscalité.`,
+    ])
+  })
+
+  it('has no review date and nothing to carry over without a decision', () => {
+    const report = buildMonthlyReport({
+      mode: 'demo',
+      month: '2026-12',
+      current: null,
+      previous: null,
+    })
+    expect(report.nextMonth).toEqual({
+      month: '2027-01',
+      reviewAt: null,
+      carryOver: [],
+      gatesCollecting: 0,
+    })
+    expect(report.alpha.statement).toBe('Aucune décision enregistrée pour ce mois.')
+  })
+})
+
 describe('monthly Discord summary (P1)', () => {
   const decidedAt = new Date('2026-10-01T06:00:00Z')
 

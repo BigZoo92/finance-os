@@ -1,15 +1,26 @@
 /**
- * Performance — an honest view of the decision system: whether any forecasting skill is
- * demonstrated (none until the pre-registered test rejects), each forecast family with both
- * models and the test, the counterfactuals of past decisions, and how the decisions were
- * followed. Both modes read the API; demo is computed there on fictional data.
+ * Performance — the analytical dashboard of the decision system, honest first: the alpha
+ * engine's state (no alpha until a pre-registered gate promotes a challenger), the
+ * counterfactual portfolios with the months behind every figure, the market forecasts per model
+ * and horizon (coverage, PIT, calibration), the household forecasts and their sequential test,
+ * the research ledger, the shadow decisions, and how the decisions were followed. Both modes
+ * read the API; demo is computed there on fictional data. `?forecast=<model>@<horizon>` picks
+ * the forecast whose PIT and calibration are drawn.
  */
 import { styled } from '@finance-os/styled-system/jsx'
 import { Badge, Button, Status } from '@finance-os/ui/components'
 import { AnalyticsPixelIcon } from '@finance-os/ui/icons/pixel'
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
+import { z } from 'zod'
 import { DecisionSubnav } from '@/components/investments/decision-subnav'
+import {
+  AlphaStatusBanner,
+  CounterfactualPortfolios,
+  MarketForecasts,
+  ResearchLedger,
+  ShadowDecisions,
+} from '@/components/investments/performance-alpha'
 import {
   Counterfactuals,
   DecisionAdherence,
@@ -23,7 +34,13 @@ import { loadAuthMode, useAuthMode } from '@/features/intelligence/auth-mode'
 import { performanceQueryOptions } from '@/features/intelligence/query-options'
 import { prefetchPanelQuery } from '@/features/route-prefetch'
 
+// An unreadable selection falls back to the first resolved forecast.
+const searchSchema = z.object({
+  forecast: z.string().max(160).optional().catch(undefined),
+})
+
 export const Route = createFileRoute('/_app/investissements/performance')({
+  validateSearch: search => searchSchema.parse(search),
   loader: async ({ context }) => {
     const mode = await loadAuthMode(context.queryClient)
     if (!mode) return
@@ -33,6 +50,7 @@ export const Route = createFileRoute('/_app/investissements/performance')({
 })
 
 function PerformancePage() {
+  const { forecast } = Route.useSearch()
   const authMode = useAuthMode()
   const performanceQuery = useQuery(performanceQueryOptions({ mode: authMode }))
   const performance = performanceQuery.data
@@ -74,12 +92,17 @@ function PerformancePage() {
               onRetry={retry}
             />
           ) : null}
+          <AlphaStatusBanner evidence={performance.evidence} />
+          <CounterfactualPortfolios portfolio={performance.portfolio} />
+          <MarketForecasts marketForecasts={performance.marketForecasts} selected={forecast} />
           <EdgeStatus performance={performance} />
           {performance.forecasting.map(family => (
             <ForecastFamily key={family.family} family={family} />
           ))}
-          <Counterfactuals counterfactuals={performance.counterfactuals} />
+          <ResearchLedger research={performance.research} />
+          <ShadowDecisions shadow={performance.shadow} />
           <DecisionAdherence decisions={performance.decisions} />
+          <Counterfactuals counterfactuals={performance.counterfactuals} />
           <PerformanceNotes notes={performance.notes} />
         </>
       )}

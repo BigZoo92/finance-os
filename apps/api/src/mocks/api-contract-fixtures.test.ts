@@ -11,12 +11,16 @@ import {
 import {
   decisionEpisodeListSchema,
   investmentsDecisionViewSchema,
+  monthlyReportSchema,
+  performanceViewSchema,
 } from '@finance-os/api-contract/intelligence'
 import { mapSummaryToAnalyticsContract } from '../routes/dashboard/domain/analytics-contract'
 import {
   getDemoEpisodeList,
   getDemoEpisodeView,
   getDemoInvestmentsView,
+  getDemoMonthlyReport,
+  getDemoPerformance,
 } from '../routes/dashboard/domain/intelligence/demo-decision'
 import { getDashboardMarketsFixture } from '../routes/dashboard/domain/market-fixture-pack'
 import { getDashboardAnalyticsMockTransactions } from './dashboardAnalytics.mock'
@@ -81,5 +85,14 @@ describe('API demo fixtures match the shared contract', () => {
     expect(investmentsDecisionViewSchema.parse(view)).toEqual(view)
     expect(september && investmentsDecisionViewSchema.parse(september)).toEqual(september)
     expect(decisionEpisodeListSchema.parse(episodes)).toEqual(episodes)
+  })
+
+  it('AlphaFabric performance dashboard and monthly reports', () => {
+    const performance = getDemoPerformance()
+    expect(performanceViewSchema.parse(performance)).toEqual(performance)
+    for (const month of ['2026-09', '2026-10', '2026-11']) {
+      const report = getDemoMonthlyReport(month)
+      expect(monthlyReportSchema.parse(report)).toEqual(report)
+    }
   })
 })

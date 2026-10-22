@@ -1,5 +1,6 @@
 /**
- * Rapport mensuel — the month's decision in short, then how the previous month was followed.
+ * Rapport mensuel — the month's decision in short, the alpha engine's lines (status,
+ * calibration, signal contribution), next month's plan, then how the previous month was followed.
  * The month is a search param (`?month=YYYY-MM`); without it the API reports its current month.
  * A month without a decision episode says so instead of showing empty figures.
  */
@@ -14,6 +15,8 @@ import {
   MonthlyReportBody,
   MonthPicker,
   PreviousMonthFollowThrough,
+  ReportAlphaLines,
+  ReportNextMonth,
   ReportNotes,
 } from '@/components/investments/monthly-report-view'
 import { PersonalEmptyState } from '@/components/personal/personal-ux'
@@ -92,6 +95,8 @@ function MonthlyReportPage() {
           ) : (
             <MonthlyReportBody report={report} />
           )}
+          <ReportAlphaLines report={report} />
+          <ReportNextMonth next={report.nextMonth} />
           <PreviousMonthFollowThrough previous={report.previousMonth} />
           <ReportNotes notes={report.notes} />
         </>

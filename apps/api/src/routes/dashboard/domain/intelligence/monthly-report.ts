@@ -1,5 +1,10 @@
-import type { MonthlyReportDto } from '@finance-os/api-contract/intelligence'
+import type {
+  AlphaStatusDto,
+  MonthlyReportDto,
+  ShadowScoreboardDto,
+} from '@finance-os/api-contract/intelligence'
 import { isActionable, type StoredDecision } from './episode-record'
+import { instrumentNamesOf, readableMetaIssues } from './view-meta'
 
 /**
  * Short monthly report (07 §6): the month's decision, what changed since the
@@ -23,14 +28,133 @@ export const previousMonthOf = (month: string) => {
   return date.toISOString().slice(0, 7)
 }
 
+export const nextMonthOf = (month: string) => {
+  const date = new Date(`${month}-01T00:00:00Z`)
+  date.setUTCMonth(date.getUTCMonth() + 1)
+  return date.toISOString().slice(0, 7)
+}
+
 const FOLLOWED = new Set(['executed', 'modified'])
+const SETTLED = new Set(['executed', 'modified', 'not_followed'])
+
+/** What the registries say about the alpha engine, besides the episodes. */
+export type MonthlyReportContext = {
+  alphaStatus: AlphaStatusDto
+  calibration: MonthlyReportDto['calibration']
+  /** The shadow scoreboard with the most scored alternatives, null before any horizon passed. */
+  scoreboard: ShadowScoreboardDto | null
+  gatesCollecting: number
+}
+
+const NO_CONTEXT: MonthlyReportContext = {
+  alphaStatus: 'NO_ALPHA_DEMONSTRATED',
+  calibration: {
+    status: 'no_resolutions',
+    modelId: null,
+    horizon: null,
+    resolved: 0,
+    effectiveResolutions: 0,
+    coverage90: null,
+    meanBrierPositive: null,
+    pitUniformityPValue: null,
+  },
+  scoreboard: null,
+  gatesCollecting: 0,
+}
+
+const latestResponses = (stored: StoredDecision) => {
+  const latest = new Map<string, string>()
+  for (const response of [...stored.responses].sort(
+    (left, right) => left.recordedAt.getTime() - right.recordedAt.getTime()
+  )) {
+    latest.set(response.recommendationId, response.response)
+  }
+  return latest
+}
+
+const marketIssuesOf = (stored: StoredDecision) => {
+  const meta = stored.episode.decision.meta
+  if (!meta) return []
+  const names = instrumentNamesOf(stored)
+  return readableMetaIssues(meta.issues, id => names.get(id) ?? null)
+}
+
+/** Alpha status, signal contribution and next month's plan of a month's decision. */
+const alphaLines = (input: {
+  month: string
+  current: StoredDecision | null
+  context: MonthlyReportContext
+}): Pick<MonthlyReportDto, 'alpha' | 'calibration' | 'signals' | 'nextMonth'> => {
+  const { current, context } = input
+  const meta = current?.episode.decision.meta
+  const next = nextMonthOf(input.month)
+  const latest = current ? latestResponses(current) : new Map<string, string>()
+  const carryOver = (current?.recommendations ?? [])
+    .filter(isActionable)
+    .filter(rec => !SETTLED.has(latest.get(rec.id) ?? ''))
+    .filter(rec => rec.timing.notAfter === null || rec.timing.notAfter.slice(0, 7) >= next)
+    .map(rec => ({
+      recommendationId: rec.id,
+      action: rec.action,
+      summary: rec.summary,
+      notAfter: rec.timing.notAfter,
+    }))
+  const reviews = (current?.recommendations ?? [])
+    .filter(isActionable)
+    .map(rec => rec.reviewAt)
+    .filter(date => date.slice(0, 7) >= next)
+    .sort()
+  return {
+    alpha: {
+      status: context.alphaStatus,
+      level: meta?.evidence.level ?? 'NONE',
+      alphaTiltApplied: meta?.evidence.alphaTiltApplied ?? false,
+      statement:
+        meta?.evidence.statement ??
+        (current
+          ? 'Le cœur a décidé seul ce mois-ci : aucune prévision de marché n’a été comparée.'
+          : 'Aucune décision enregistrée pour ce mois.'),
+    },
+    calibration: context.calibration,
+    signals: {
+      compared: meta
+        ? meta.candidates.filter(candidate => candidate.kind !== 'DO_NOTHING').length
+        : 0,
+      shadowDecisions: meta?.shadow.length ?? 0,
+      alphaTiltApplied: meta?.evidence.alphaTiltApplied ?? false,
+      scoreboard: context.scoreboard
+        ? {
+            horizon: context.scoreboard.horizon,
+            scored: context.scoreboard.scored,
+            selectionConfirmed: context.scoreboard.selectionConfirmed,
+            shadowBetter: context.scoreboard.shadowBetter,
+            ties: context.scoreboard.ties,
+            signTestPValue: context.scoreboard.signTestPValue,
+          }
+        : null,
+    },
+    nextMonth: {
+      month: next,
+      reviewAt: current ? (reviews[0] ?? `${next}-01`) : null,
+      carryOver,
+      gatesCollecting: context.gatesCollecting,
+    },
+  }
+}
 
 export const buildMonthlyReport = (input: {
   mode: 'demo' | 'admin'
   month: string
   current: StoredDecision | null
   previous: StoredDecision | null
+  /** Registry figures (alpha status, calibration, shadow scores); absent = none known. */
+  context?: MonthlyReportContext
 }): MonthlyReportDto => {
+  const lines = alphaLines({
+    month: input.month,
+    current: input.current,
+    context: input.context ?? NO_CONTEXT,
+  })
   const notes = [
     'Aucun avantage prédictif démontré : le cœur suit la politique, la liquidité et la fiscalité.',
   ]
@@ -38,12 +162,7 @@ export const buildMonthlyReport = (input: {
   const previousMonth = previous
     ? (() => {
         const actionable = previous.recommendations.filter(isActionable)
-        const latest = new Map<string, string>()
-        for (const response of [...previous.responses].sort(
-          (left, right) => left.recordedAt.getTime() - right.recordedAt.getTime()
-        )) {
-          latest.set(response.recommendationId, response.response)
-        }
+        const latest = latestResponses(previous)
         const answers = actionable.map(rec => latest.get(rec.id) ?? null)
         const executed = answers.filter(answer => answer !== null && FOLLOWED.has(answer)).length
         const notFollowed = answers.filter(answer => answer === 'not_followed').length
@@ -69,8 +188,9 @@ export const buildMonthlyReport = (input: {
       actions: [],
       withdrawn: [],
       capital: { financialWealthEur: null, changeSincePreviousEur: null, investableEur: null },
-      dataQuality: { score: null, issues: [] },
+      dataQuality: { score: null, issues: [], marketIssues: [] },
       previousMonth,
+      ...lines,
       notes: ['Aucune décision enregistrée pour ce mois.', ...notes],
     }
   }
@@ -104,8 +224,10 @@ export const buildMonthlyReport = (input: {
     dataQuality: {
       score: current.episode.dataQuality.score,
       issues: current.episode.dataQuality.issues,
+      marketIssues: marketIssuesOf(current),
     },
     previousMonth,
+    ...lines,
     notes,
   }
 }

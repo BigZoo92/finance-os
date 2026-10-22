@@ -26,7 +26,10 @@ import {
   type Recommendation,
   type SaleTaxContext,
 } from '@finance-os/finance-engine/decision'
-import { applyMetaDecision } from '@finance-os/finance-engine/decision/meta-engine'
+import {
+  applyMetaDecision,
+  DECISION_HORIZONS,
+} from '@finance-os/finance-engine/decision/meta-engine'
 import { FRENCH_TAX_RULES_2026 } from '@finance-os/finance-engine/tax'
 import {
   buildDecisionInput,
@@ -66,6 +69,20 @@ import {
   type NarrativeOutput,
 } from './narrative'
 import { buildPerformanceView, householdFlowPerformance } from './performance'
+import {
+  alphaEvidence,
+  calibrationSummary,
+  counterfactualPortfolio,
+  forecastStandings,
+  gatesCollecting,
+  MARKET_SCORE_WINDOW_DAYS,
+  marketForecastScores,
+  researchView,
+  leadingScoreboard,
+  shadowDecisionSummary,
+  type CounterfactualRunRow,
+  type RegisteredModelRow,
+} from './performance-alpha'
 import { matchRecommendations } from './reconciliation'
 import {
   emptyInvestmentsView,
@@ -137,8 +154,24 @@ export type IntelligenceUseCasesDeps = {
    * comparison with doing nothing); absent or failing = the core decides alone.
    */
   marketIntelligence?: MarketIntelligence
-  /** Where the meta engine's rejected candidates are kept as shadow decisions. */
-  alpha?: Pick<AlphaRepository, 'recordShadowDecisions'>
+  /**
+   * Alpha laboratory: where the meta engine's rejected candidates are kept as
+   * shadow decisions, and the registries the performance view and the monthly
+   * report read (forecast scores, gates, regime, counterfactual runs).
+   */
+  alpha?: Pick<
+    AlphaRepository,
+    | 'recordShadowDecisions'
+    | 'marketForecastCounts'
+    | 'resolvedMarketScores'
+    | 'listRegistrations'
+    | 'latestVerdicts'
+    | 'researchCounts'
+    | 'latestRegimeState'
+    | 'shadowSummary'
+    | 'shadowOutcomes'
+    | 'latestCounterfactualRuns'
+  >
   /** Language model used only to explain stored decisions; absent = feature off. */
   narrator?: (input: {
     systemPrompt: string
@@ -976,17 +1009,111 @@ export const createIntelligenceUseCases = (deps: IntelligenceUseCasesDeps) => {
     return { ok: true, verified: verification.ok, violations: verification.violations }
   }
 
-  /** Forecast evaluation and decision adherence, from the registries. */
+  /**
+   * Alpha laboratory registries read by the performance view and the monthly
+   * report. Without the alpha repository every section is empty (never demo).
+   */
+  const alphaRegistries = async (now: Date) => {
+    const alpha = deps.alpha
+    const since = new Date(now.getTime() - MARKET_SCORE_WINDOW_DAYS * DAY_MS)
+    const [counts, scores, registrations, verdicts, ledger, regime, shadowKinds, outcomes, models] =
+      await Promise.all([
+        alpha ? alpha.marketForecastCounts() : [],
+        alpha ? alpha.resolvedMarketScores({ since }) : [],
+        alpha ? alpha.listRegistrations() : [],
+        alpha ? alpha.latestVerdicts() : [],
+        alpha ? alpha.researchCounts() : { trialsByKind: [], verdicts: [] },
+        alpha ? alpha.latestRegimeState(now) : null,
+        alpha ? alpha.shadowSummary() : [],
+        Promise.all(
+          DECISION_HORIZONS.map(async horizon => ({
+            horizon: horizon.label,
+            outcomes: alpha ? await alpha.shadowOutcomes({ horizon: horizon.label }) : [],
+          }))
+        ),
+        deps.research.listModels(),
+      ])
+    const registered: RegisteredModelRow[] = models.map(model => ({
+      modelId: model.modelId,
+      version: model.version,
+      family: model.family,
+      kind: model.kind,
+      hypothesis: model.hypothesis,
+      status: model.status,
+      history: model.history.map(event => ({
+        fromStatus: event.fromStatus,
+        toStatus: event.toStatus,
+        reason: event.reason,
+        decidedAt: event.decidedAt,
+      })),
+    }))
+    const marketModels = registered.filter(model => model.family === 'market_returns')
+    const rows = marketForecastScores({
+      counts,
+      scores,
+      models: marketModels,
+      standings: forecastStandings(registrations, verdicts),
+    })
+    const research = researchView({
+      trialsByKind: ledger.trialsByKind,
+      verdictCounts: ledger.verdicts,
+      registrations,
+      verdicts,
+      models: registered,
+      regime,
+    })
+    return {
+      models,
+      evidence: alphaEvidence({
+        counts,
+        scores,
+        registrations,
+        verdicts,
+        trials: research.trials.total,
+      }),
+      marketForecasts: { windowDays: MARKET_SCORE_WINDOW_DAYS, rows },
+      research,
+      shadow: shadowDecisionSummary({ byKind: shadowKinds, outcomesByHorizon: outcomes }),
+    }
+  }
+
+  const dateOnly = (value: unknown) =>
+    value instanceof Date ? value.toISOString().slice(0, 10) : String(value).slice(0, 10)
+
+  /** Counterfactual portfolios of the latest run recorded by the worker. */
+  const portfolio = async () => {
+    const rows = deps.alpha ? await deps.alpha.latestCounterfactualRuns() : []
+    return counterfactualPortfolio(
+      rows.map((row): CounterfactualRunRow => ({
+        arm: String(row.arm),
+        fromDate: dateOnly(row.from_date),
+        toDate: dateOnly(row.to_date),
+        computedAt: new Date(row.computed_at as string),
+        parameters: (row.parameters ?? {}) as Record<string, unknown>,
+        valuations: (Array.isArray(row.valuations) ? row.valuations : []) as Array<{
+          date: string
+          liquidationNetEur: number
+        }>,
+        metrics: (row.metrics ?? {}) as Record<string, unknown>,
+        flags: Array.isArray(row.flags) ? (row.flags as string[]) : [],
+      }))
+    )
+  }
+
+  /** Forecast evaluation, counterfactual portfolios, research ledger and adherence. */
   const getPerformance = async (): Promise<PerformanceViewDto> => {
-    const [forecasts, resolved, models, adherence] = await Promise.all([
+    const now = deps.now()
+    const [forecasts, resolved, adherence, registries, runs] = await Promise.all([
       deps.research.listForecasts({ family: 'household_flows' }),
       deps.research.resolvedForecasts({ family: 'household_flows' }),
-      deps.research.listModels(),
       deps.decision.adherenceSummary(),
+      alphaRegistries(now),
+      portfolio(),
     ])
+    const { models, ...alpha } = registries
     return buildPerformanceView({
       mode: 'admin',
-      counterfactuals: await counterfactuals(deps.now()),
+      counterfactuals: await counterfactuals(now),
       forecasting: [
         householdFlowPerformance({
           forecasts,
@@ -1000,6 +1127,7 @@ export const createIntelligenceUseCases = (deps: IntelligenceUseCasesDeps) => {
           })),
         }),
       ],
+      alpha: { ...alpha, portfolio: runs },
       adherence,
     })
   }
@@ -1013,11 +1141,23 @@ export const createIntelligenceUseCases = (deps: IntelligenceUseCasesDeps) => {
     }))
     const currentId = pickMonthEpisode(summaries, input.month)?.id
     const previousId = pickMonthEpisode(summaries, previousMonthOf(input.month))?.id
-    const [current, previous] = await Promise.all([
+    const [current, previous, registries] = await Promise.all([
       currentId ? loadStored(currentId) : null,
       previousId ? loadStored(previousId) : null,
+      alphaRegistries(deps.now()),
     ])
-    return buildMonthlyReport({ mode: 'admin', month: input.month, current, previous })
+    return buildMonthlyReport({
+      mode: 'admin',
+      month: input.month,
+      current,
+      previous,
+      context: {
+        alphaStatus: registries.evidence.status,
+        calibration: calibrationSummary(registries.marketForecasts.rows),
+        scoreboard: leadingScoreboard(registries.shadow),
+        gatesCollecting: gatesCollecting(registries.research),
+      },
+    })
   }
 
   return {
