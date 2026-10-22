@@ -37,3 +37,30 @@ export {
   type Resolution,
   type ResolutionThresholds,
 } from './resolution'
+export {
+  createBm25Index,
+  normalizeText,
+  planQuestion,
+  renderStatement,
+  runRetrievalBenchmark,
+  scoreAnswer,
+  summarizeRetrieval,
+  tokenize,
+  type EngineAnswer,
+  type EngineName,
+  type EngineSummary,
+  type GoldCategory,
+  type GoldQuestion,
+  type GraphQueryPlan,
+  type QueryPlanner,
+  type QuestionResult,
+  type RetrievalEntity,
+  type RetrievalStatement,
+  type RetrievalWorld,
+} from './retrieval'
+export {
+  RETRIEVAL_FRENCH_ALIASES,
+  RETRIEVAL_GOLD_SET,
+  RETRIEVAL_GOLD_SET_VERSION,
+  RETRIEVAL_HELD_OUT_SET,
+} from './retrieval-gold'
