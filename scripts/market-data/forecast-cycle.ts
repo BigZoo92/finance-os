@@ -10,7 +10,10 @@ import { runMarketForecastCycle } from '../../apps/worker/src/forecasts/market-c
 import { createAlphaRepository } from '../../packages/db/src/alpha/repository'
 import { createDbClient } from '../../packages/db/src/client'
 import { createMarketDataRepository } from '../../packages/db/src/market-data/repository'
-import { createResearchRepository } from '../../packages/db/src/research/repository'
+import {
+  createGraphJournalRepository,
+  createResearchRepository,
+} from '../../packages/db/src/research/repository'
 
 const databaseUrl = process.env.DATABASE_URL
 if (!databaseUrl) {
@@ -25,6 +28,7 @@ try {
       market: createMarketDataRepository(client.db),
       research: createResearchRepository(client.db),
       alpha: createAlphaRepository(client.db),
+      journal: createGraphJournalRepository(client.db),
     },
     { now: new Date() }
   )

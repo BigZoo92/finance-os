@@ -198,6 +198,70 @@ export const eventPropagationOf = (
   return results.toSorted(pathOrder).slice(0, MAX_PATH_RESULTS)
 }
 
+export type InstrumentEventExposure = {
+  eventId: string
+  /** The event's type as its AFFECTS statement states it (e.g. an 8-K item type), if any. */
+  eventType: string | null
+  /** When the event became public: the AFFECTS statement's public time. */
+  eventPublicAt: string
+  affected: GraphEntityRef
+  instrumentId: string
+  /** Share of the instrument exposed to what the event affects; null when a weight is unknown. */
+  weight: number | null
+  hops: number
+  /** Entity keys from the event to the instrument. */
+  path: string[]
+  steps: PathStep[]
+}
+
+/**
+ * Every instrument an event reaches, held by the household or not (simple paths of 1 to 4
+ * statements): the market forecaster's view of `eventPropagationOf`. The event itself may affect
+ * an instrument directly (one statement).
+ */
+export const instrumentEventExposuresOf = (
+  edges: readonly GraphEdgeVersion[],
+  input: { maxHops: number }
+): InstrumentEventExposure[] => {
+  const maxHops = clampHops(input.maxHops)
+  const incoming = new Map<string, GraphEdgeVersion[]>()
+  for (const edge of edges) {
+    if (isHouseholdHolding(edge)) continue
+    if (!(PROPAGATION_PREDICATES as readonly string[]).includes(edge.predicate)) continue
+    const key = entityKey(edge.object)
+    incoming.set(key, [...(incoming.get(key) ?? []), edge])
+  }
+  const results: InstrumentEventExposure[] = []
+  for (const affects of edges) {
+    if (affects.predicate !== 'AFFECTS' || affects.subject.type !== 'Event') continue
+    const eventKey = entityKey(affects.subject)
+    const eventType = affects.properties?.eventType
+    const walk = (node: GraphEntityRef, path: string[], steps: PathStep[]) => {
+      if (node.type === 'Instrument') {
+        results.push({
+          eventId: affects.subject.id,
+          eventType: typeof eventType === 'string' ? eventType : null,
+          eventPublicAt: affects.availableFrom,
+          affected: affects.object,
+          instrumentId: node.id,
+          weight: pathWeight(steps),
+          hops: steps.length,
+          path,
+          steps,
+        })
+      }
+      if (steps.length + 1 > maxHops) return
+      for (const edge of incoming.get(entityKey(node)) ?? []) {
+        const previousKey = entityKey(edge.subject)
+        if (path.includes(previousKey)) continue
+        walk(edge.subject, [...path, previousKey], [...steps, stepOf(edge)])
+      }
+    }
+    walk(affects.object, [eventKey, entityKey(affects.object)], [stepOf(affects)])
+  }
+  return results.toSorted(pathOrder).slice(0, MAX_PATH_RESULTS)
+}
+
 /**
  * Exposure per target in money: each look-through path weighted by the value of the holding it
  * starts from. Paths with an unknown weight are counted apart, never as zero.

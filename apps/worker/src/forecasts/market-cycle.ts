@@ -1,9 +1,10 @@
 import type { AlphaRepository } from '@finance-os/db/alpha'
 import type { MarketDataRepository } from '@finance-os/db/market-data'
-import type { ResearchRepository } from '@finance-os/db/research'
+import type { GraphJournalRepository, ResearchRepository } from '@finance-os/db/research'
 import { resolveOutcome, scoreForecast } from '@finance-os/finance-engine/backtest'
 import {
   createMarketModelCatalog,
+  EVENT_CONDITIONED_MODEL,
   horizonsFor,
   learnedCatalogEntries,
   type CatalogEntry,
@@ -12,6 +13,7 @@ import {
 } from '@finance-os/finance-engine/forecast-market'
 import { createMarketIndex, type MarketStore } from '@finance-os/finance-engine/market'
 import { computeRegimeState } from '@finance-os/finance-engine/regime'
+import { loadEventExposures, type EventExposureSnapshot } from './event-exposures'
 import { runMarketGovernance } from './market-governance'
 import { runLearningLoop } from './market-learning'
 
@@ -51,6 +53,8 @@ type Deps = {
     | 'resolvedMarketPairs'
     | 'resolvedForecastsOfModel'
   >
+  /** The graph journal, for event exposures; absent: the event-conditioned model abstains. */
+  journal?: Pick<GraphJournalRepository, 'propagationStatements'>
 }
 
 /** 32-bit seed of the day: reruns of a day reproduce the same draws. */
@@ -107,9 +111,13 @@ export const runMarketForecastCycle = async (
   deps: Deps,
   input: { now: Date; store?: MarketStore; catalog?: readonly CatalogEntry[] }
 ) => {
+  // Graph-derived event exposures as recorded now feed the event-conditioned challenger.
+  const events: EventExposureSnapshot | null = deps.journal
+    ? await loadEventExposures(deps.journal, input.now)
+    : null
   // The fixed catalog plus the challengers born from postmortems (rebuilt from their registrations).
   const catalog = input.catalog ?? [
-    ...createMarketModelCatalog(),
+    ...createMarketModelCatalog({ eventExposures: events?.exposures ?? null }),
     ...learnedCatalogEntries(await deps.alpha.listRegistrations()),
   ]
   const store =
@@ -155,6 +163,10 @@ export const runMarketForecastCycle = async (
               sessions: horizon.sessions,
               originSession: origin,
               measure: 'simple_total_return',
+              // An event-conditioned forecast carries the graph paths that explain it.
+              ...(forecast.modelId === EVENT_CONDITIONED_MODEL.id && forecast.status === 'issued'
+                ? { explanation: explanationOf(events, forecast.instrumentId) }
+                : {}),
             },
             horizonDays: horizon.sessions,
             issuedAt: input.now,
@@ -272,5 +284,16 @@ export const runMarketForecastCycle = async (
     regime: regime.mostLikely,
     verdicts: verdictCounts,
     learnedChallengers: learning.created,
+    eventExposures: events?.exposures.length ?? null,
   }
 }
+
+const explanationOf = (events: EventExposureSnapshot | null, instrumentId: string) =>
+  (events?.paths.get(instrumentId) ?? []).map(path => ({
+    eventId: path.eventId,
+    eventType: path.eventType,
+    eventPublicAt: path.eventPublicAt,
+    weight: path.weight,
+    path: path.path,
+    statements: path.steps.map(step => step.assertionKey),
+  }))

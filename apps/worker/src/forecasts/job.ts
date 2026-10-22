@@ -3,7 +3,7 @@ import { createAlphaRepository } from '@finance-os/db/alpha'
 import { createDecisionRepository } from '@finance-os/db/decision'
 import { createLedgerRepository, type LedgerDb } from '@finance-os/db/ledger'
 import { createMarketDataRepository } from '@finance-os/db/market-data'
-import { createResearchRepository } from '@finance-os/db/research'
+import { createGraphJournalRepository, createResearchRepository } from '@finance-os/db/research'
 import { runShadowOutcomeCycle } from './alternatives-cycle'
 import { runCounterfactualCycle } from './counterfactual-cycle'
 import {
@@ -56,6 +56,7 @@ export const runForecastsOnce = async (input: {
       market: createMarketDataRepository(input.db),
       research,
       alpha: createAlphaRepository(input.db),
+      journal: createGraphJournalRepository(input.db),
     },
     { now: input.now }
   )

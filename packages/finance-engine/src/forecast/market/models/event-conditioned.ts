@@ -25,13 +25,49 @@ export const EVENT_CONDITIONED_MODEL = {
 
 export type EventSeverity = 'low' | 'medium' | 'high'
 
+/**
+ * Severity of each event type (SEC 8-K items as classified by
+ * `@finance-os/ai/extraction`, periodic reports), fixed in code with the
+ * model version: changing it is a new model, registered anew. High: events
+ * that put the issuer's solvency, listing, control or accounts in question;
+ * medium: material changes to its business or financing; everything else,
+ * unknown types included, low.
+ */
+export const EVENT_SEVERITY_BY_TYPE: Readonly<Record<string, EventSeverity>> = {
+  bankruptcy: 'high',
+  delisting_notice: 'high',
+  non_reliance_restatement: 'high',
+  material_impairment: 'high',
+  change_in_control: 'high',
+  cybersecurity_incident: 'high',
+  obligation_triggered: 'high',
+  acquisition_or_disposition: 'medium',
+  material_agreement: 'medium',
+  agreement_terminated: 'medium',
+  direct_financial_obligation: 'medium',
+  exit_costs: 'medium',
+  auditor_change: 'medium',
+  officer_director_change: 'medium',
+  unregistered_equity_sale: 'medium',
+  security_holder_rights_modified: 'medium',
+  results_of_operations: 'low',
+}
+
+export const eventSeverityOf = (eventType: string | null | undefined): EventSeverity =>
+  (eventType ? EVENT_SEVERITY_BY_TYPE[eventType] : undefined) ?? 'low'
+
 /** One instrument's exposure to one event, as the graph explains it. */
 export type EventExposure = {
   readonly instrumentId: string
   readonly eventId: string
   readonly kind: string
   readonly severity: EventSeverity
-  /** When the system could first know the event (claim promotion or source publication, the later). */
+  /**
+   * When the event became public (the public time of its AFFECTS statement):
+   * markets react to publication, so the decay counts from it. The caller
+   * keeps only exposure paths known at the cutoff on its own clock, so an
+   * event recorded late by Finance-OS is never used before it was recorded.
+   */
   readonly availableAt: IsoInstant
   /** Share of the instrument exposed (1 for the issuer itself, the look-through weight for a fund). */
   readonly weight: number
