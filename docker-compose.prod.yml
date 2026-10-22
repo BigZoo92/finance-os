@@ -398,6 +398,14 @@ services:
       AI_DECISION_NARRATIVE_ENABLED: ${AI_DECISION_NARRATIVE_ENABLED:-false}
       GRAPH_PROJECTION_ENABLED: ${GRAPH_PROJECTION_ENABLED:-false}
       GRAPH_PROJECTION_HTTP_URL: ${GRAPH_PROJECTION_HTTP_URL:-http://neo4j:7474}
+      # Paper execution boundary (API only, disabled: no route submits a paper order).
+      # Anything incomplete resolves to simulation; there is no live value.
+      BROKER_ENVIRONMENT: ${BROKER_ENVIRONMENT:-simulation}
+      IBKR_PAPER_GATEWAY_URL: ${IBKR_PAPER_GATEWAY_URL:-}
+      IBKR_PAPER_GATEWAY_ALLOWED_HOSTS: ${IBKR_PAPER_GATEWAY_ALLOWED_HOSTS:-}
+      IBKR_PAPER_ACCOUNT_ID: ${IBKR_PAPER_ACCOUNT_ID:-}
+      IBKR_PAPER_TIMEOUT_MS: ${IBKR_PAPER_TIMEOUT_MS:-10000}
+      PAPER_TRADING_AUTHORIZATION_PUBLIC_KEY: ${PAPER_TRADING_AUTHORIZATION_PUBLIC_KEY:-}
       AI_POST_MORTEM_HORIZON_DAYS: ${AI_POST_MORTEM_HORIZON_DAYS:-30}
       AI_POST_MORTEM_BATCH_LIMIT: ${AI_POST_MORTEM_BATCH_LIMIT:-10}
       AI_POST_MORTEM_MODEL: ${AI_POST_MORTEM_MODEL:-claude-sonnet-4-6}
@@ -561,6 +569,9 @@ services:
       GRAPH_PROJECTION_HTTP_URL: ${GRAPH_PROJECTION_HTTP_URL:-http://neo4j:7474}
       NOTIFICATION_RELAY_ENABLED: ${NOTIFICATION_RELAY_ENABLED:-false}
       NOTIFICATION_RELAY_INTERVAL_MS: ${NOTIFICATION_RELAY_INTERVAL_MS:-60000}
+      # Production health: critical checks go to #finance-system through the outbox.
+      PRODUCTION_HEALTH_ALERTS_ENABLED: ${PRODUCTION_HEALTH_ALERTS_ENABLED:-true}
+      PRODUCTION_HEALTH_ALERTS_INTERVAL_MS: ${PRODUCTION_HEALTH_ALERTS_INTERVAL_MS:-3600000}
       DISCORD_WEBHOOK_FLASH_URL: ${DISCORD_WEBHOOK_FLASH_URL:-}
       DISCORD_WEBHOOK_MONTHLY_URL: ${DISCORD_WEBHOOK_MONTHLY_URL:-}
       DISCORD_WEBHOOK_SYSTEM_URL: ${DISCORD_WEBHOOK_SYSTEM_URL:-}
@@ -653,7 +664,11 @@ services:
       ALERTS_WORKER_HEARTBEAT_FILE: /var/run/finance-os/worker-heartbeat
       ALERTS_WORKER_STALE_AFTER_MS: ${ALERTS_WORKER_STALE_AFTER_MS:-120000}
       ALERTS_DISK_FREE_PERCENT_THRESHOLD: ${ALERTS_DISK_FREE_PERCENT_THRESHOLD:-10}
-      ALERTS_DISK_PATHS: ${ALERTS_DISK_PATHS:-/mnt/postgres,/mnt/redis}
+      ALERTS_DISK_PATHS: ${ALERTS_DISK_PATHS:-/mnt/postgres,/mnt/redis,/mnt/wal-archive}
+      # Optional: backup-status.json from scripts/db-backup.ts, mounted read-only (docs/operations.md).
+      ALERTS_BACKUP_STATUS_FILE: ${ALERTS_BACKUP_STATUS_FILE:-}
+      ALERTS_BACKUP_MAX_AGE_HOURS: ${ALERTS_BACKUP_MAX_AGE_HOURS:-26}
+      ALERTS_RESTORE_VERIFY_MAX_AGE_DAYS: ${ALERTS_RESTORE_VERIFY_MAX_AGE_DAYS:-8}
     depends_on:
       web:
         condition: service_healthy
@@ -671,6 +686,7 @@ services:
       - worker_run_v2:/var/run/finance-os:ro
       - postgres_data:/mnt/postgres:ro
       - redis_data:/mnt/redis:ro
+      - postgres_wal_archive:/mnt/wal-archive:ro
     security_opt:
       - no-new-privileges:true
 
@@ -858,12 +874,33 @@ services:
     security_opt:
       - no-new-privileges:true
 
+  # The WAL archive volume belongs to the postgres user before the server starts.
+  postgres-wal-archive-init:
+    image: postgres:16-alpine
+    restart: 'no'
+    user: '0:0'
+    command:
+      [
+        'sh',
+        '-c',
+        'mkdir -p /wal-archive && chown -R postgres:postgres /wal-archive && chmod 700 /wal-archive',
+      ]
+    logging: *default-logging
+    volumes:
+      - postgres_wal_archive:/wal-archive
+    security_opt:
+      - no-new-privileges:true
+
   postgres:
     <<: *resource-postgres
     image: postgres:16-alpine
     restart: unless-stopped
     logging: *default-logging
     shm_size: 256m
+    # WAL archiving to a separate volume (point-in-time recovery from a base
+    # backup, docs/operations.md). A segment is closed at least every 5 minutes
+    # of activity; an archiving failure keeps the WAL in pg_wal and is reported
+    # by production health (pg_stat_archiver) and the disk alert.
     command:
       [
         'postgres',
@@ -873,6 +910,14 @@ services:
         'effective_cache_size=768MB',
         '-c',
         'work_mem=4MB',
+        '-c',
+        'wal_level=replica',
+        '-c',
+        'archive_mode=on',
+        '-c',
+        'archive_command=test ! -f /var/lib/postgresql/wal-archive/%f && cp %p /var/lib/postgresql/wal-archive/%f',
+        '-c',
+        'archive_timeout=300',
       ]
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-finance_os}
@@ -881,10 +926,14 @@ services:
       TZ: ${TZ:-UTC}
     volumes:
       - postgres_data:/var/lib/postgresql/data
+      - postgres_wal_archive:/var/lib/postgresql/wal-archive
+    depends_on:
+      postgres-wal-archive-init:
+        condition: service_completed_successfully
     networks:
       - finance_os_internal
     healthcheck:
-      test: ['CMD-SHELL', 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      test: ['CMD-SHELL', 'pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"']
       interval: 10s
       timeout: 5s
       retries: 10
@@ -931,6 +980,7 @@ networks:
 
 volumes:
   postgres_data:
+  postgres_wal_archive:
   redis_data:
   worker_run_v2:
   regulatory_registers_raw:

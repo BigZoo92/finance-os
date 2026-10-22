@@ -110,6 +110,46 @@ export const evaluateDiskFreePercent = ({ freePercent, thresholdPercent }) => {
   }
 }
 
+/**
+ * Backup freshness from the `backup-status.json` that scripts/db-backup.ts keeps
+ * next to the dumps (mounted read-only into this container). Independent of
+ * the database, so it still alerts when PostgreSQL itself is down. A missing
+ * or unreadable status, an old backup, an old restore verification or a
+ * failed one are all critical.
+ */
+export const evaluateBackupStatus = ({ now, status, backupMaxAgeMs, verifyMaxAgeMs }) => {
+  const backupAt = Date.parse(status?.latestBackup?.completedAt ?? '')
+  const verifyAt = Date.parse(status?.latestVerify?.completedAt ?? '')
+  const backupAgeMs = Number.isFinite(backupAt) ? now - backupAt : null
+  const verifyAgeMs = Number.isFinite(verifyAt) ? now - verifyAt : null
+  const verifyPassed =
+    typeof status?.latestVerify?.passed === 'boolean' ? status.latestVerify.passed : null
+  const reason =
+    status === null
+      ? 'missing_or_invalid_status'
+      : backupAgeMs === null
+        ? 'no_backup_recorded'
+        : backupAgeMs > backupMaxAgeMs
+          ? 'stale_backup'
+          : verifyAgeMs === null
+            ? 'no_restore_verification'
+            : verifyPassed === false
+              ? 'restore_verification_failed'
+              : verifyAgeMs > verifyMaxAgeMs
+                ? 'stale_restore_verification'
+                : 'healthy'
+  return { active: reason !== 'healthy', reason, backupAgeMs, verifyAgeMs, verifyPassed }
+}
+
+export const parseBackupStatus = raw => {
+  try {
+    const parsed = JSON.parse(raw)
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null
+  } catch {
+    return null
+  }
+}
+
 export const formatPercent = value => {
   if (!Number.isFinite(value)) {
     return 'n/a'

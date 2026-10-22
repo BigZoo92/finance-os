@@ -2,11 +2,13 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   buildAlertPayload,
+  evaluateBackupStatus,
   evaluateDiskFreePercent,
   evaluateWorkerHeartbeat,
   is5xxBurstActive,
   isHealthcheckAlertActive,
   nextConsecutiveFailures,
+  parseBackupStatus,
   parseBooleanEnv,
   parsePositiveNumberEnv,
   register5xxEvent,
@@ -138,4 +140,49 @@ test('buildAlertPayload uses the resolved color when status is resolved', () => 
 
   assert.equal(payload.embeds[0].color, 0x57f287)
   assert.match(payload.embeds[0].title, /\[RESOLVED\]/)
+})
+
+test('evaluateBackupStatus alerts on a missing, old or failed backup or restore verification', () => {
+  const now = Date.parse('2026-10-21T12:00:00.000Z')
+  const hoursAgo = hours => new Date(now - hours * 3_600_000).toISOString()
+  const limits = { now, backupMaxAgeMs: 26 * 3_600_000, verifyMaxAgeMs: 8 * 86_400_000 }
+  const status = (backupHours, verifyHours, passed = true) => ({
+    format: 'finance-os-backup-status/1',
+    latestBackup: {
+      completedAt: hoursAgo(backupHours),
+      dumpFile: 'a.dump',
+      database: 'finance_os',
+    },
+    ...(verifyHours === null
+      ? {}
+      : { latestVerify: { completedAt: hoursAgo(verifyHours), dumpFile: 'a.dump', passed } }),
+  })
+
+  assert.equal(evaluateBackupStatus({ ...limits, status: status(5, 30) }).active, false)
+  assert.equal(
+    evaluateBackupStatus({ ...limits, status: null }).reason,
+    'missing_or_invalid_status'
+  )
+  assert.equal(evaluateBackupStatus({ ...limits, status: status(30, 30) }).reason, 'stale_backup')
+  assert.equal(
+    evaluateBackupStatus({ ...limits, status: status(5, null) }).reason,
+    'no_restore_verification'
+  )
+  assert.equal(
+    evaluateBackupStatus({ ...limits, status: status(5, 1, false) }).reason,
+    'restore_verification_failed'
+  )
+  assert.equal(
+    evaluateBackupStatus({ ...limits, status: status(5, 24 * 9) }).reason,
+    'stale_restore_verification'
+  )
+  assert.equal(evaluateBackupStatus({ ...limits, status: {} }).reason, 'no_backup_recorded')
+})
+
+test('parseBackupStatus refuses anything but a JSON object', () => {
+  assert.equal(parseBackupStatus('not json'), null)
+  assert.equal(parseBackupStatus('[1]'), null)
+  assert.deepEqual(parseBackupStatus('{"format":"finance-os-backup-status/1"}'), {
+    format: 'finance-os-backup-status/1',
+  })
 })
