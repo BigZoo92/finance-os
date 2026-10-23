@@ -233,6 +233,43 @@ export const metaCandidateKindSchema = z.enum([
   'SATELLITE',
 ])
 
+/**
+ * A candidate's gain over doing nothing under the economic uncertainty (meta engine 2.0):
+ * predictive expectation, plausible range across parameter draws, worst plausible forecast
+ * model, pessimistic tail, and the threshold it had to clear. Null under the plug-in rule
+ * and on episodes recorded before it existed.
+ */
+export const metaRobustnessSchema = z.object({
+  horizon: z.string(),
+  predictiveDeltaCeEur: z.number(),
+  lowerEur: z.number(),
+  upperEur: z.number(),
+  worstModel: z.object({ modelId: z.string(), deltaCeEur: z.number() }).nullable(),
+  /** min(lower quantile, worst plausible model): what the minimum gain is compared with. */
+  robustLowerEur: z.number(),
+  downsideCvar95Eur: z.number(),
+  /** Economic margin: does not shrink with the number of scenarios. */
+  uncertaintyMarginEur: z.number(),
+  /** Simulation margin: shrinks as 1/√N. */
+  numericalMarginEur: z.number(),
+  thresholdEur: z.number(),
+  binding: z.enum(['none', 'minimum_gain', 'parameters', 'models', 'tail']),
+})
+export type MetaRobustnessDto = z.infer<typeof metaRobustnessSchema>
+
+export const metaAbstentionSchema = z.object({
+  resource: z.string(),
+  resourceLabel: z.string(),
+  candidateLabel: z.string(),
+  code: z.enum(['PARAMETER_UNCERTAINTY', 'MODEL_DISAGREEMENT', 'TAIL_RISK']),
+  reason: z.string(),
+  predictiveDeltaCeEur: z.number(),
+  robustLowerEur: z.number(),
+  thresholdEur: z.number(),
+  minimumGainEur: z.number(),
+})
+export type MetaAbstentionDto = z.infer<typeof metaAbstentionSchema>
+
 export const metaCandidateSchema = z.object({
   id: z.string(),
   label: z.string(),
@@ -245,6 +282,7 @@ export const metaCandidateSchema = z.object({
   taxesEur: z.number(),
   /** One row per horizon; empty when the candidate could not be scored. */
   metrics: z.array(metaMetricsSchema),
+  robustness: metaRobustnessSchema.nullable(),
 })
 export type MetaCandidateDto = z.infer<typeof metaCandidateSchema>
 
@@ -285,12 +323,25 @@ export const metaDecisionViewSchema = z.object({
   scenarioCount: z.number(),
   /** After-tax liquidation value today: the starting wealth of every scenario. */
   initialNetWealthEur: z.number(),
+  /** The selection rule; null on episodes recorded before meta engine 2.0 (plug-in rule). */
+  rule: z
+    .object({
+      kind: z.enum(['robust', 'plug_in']),
+      quantile: z.number().nullable(),
+      parameterDraws: z.number(),
+      plausibleModels: z.array(z.string()),
+      statement: z.string(),
+    })
+    .nullable(),
   plan: z.object({
     metrics: z.array(metaMetricsSchema),
     immediateCostEur: z.number(),
     riskGate: z.object({ passed: z.boolean(), detail: z.string() }),
+    robustness: metaRobustnessSchema.nullable(),
   }),
   doNothing: z.array(metaMetricsSchema),
+  /** Apparent gains held back by the economic uncertainty, with their reason. */
+  abstentions: z.array(metaAbstentionSchema),
   resources: z.array(metaResourceSchema),
   forecasts: z.object({
     /** Registered forecasts the decision read (cited by id in the episode). */

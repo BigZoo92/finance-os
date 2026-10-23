@@ -73,6 +73,63 @@ describe('meta comparison on the Investments page', () => {
     expect(view?.plan.riskGate.passed).toBe(true)
   })
 
+  it('carries the robust rule, the plausible ranges and the abstentions with their reason', () => {
+    if (!october) throw new Error('demo has no October episode')
+    const view = toMetaView(october)
+    expect(view?.rule).toMatchObject({ kind: 'robust', quantile: 0.1, parameterDraws: 32 })
+    expect(view?.rule?.statement).toContain('quantile 10 %')
+    const surplus = view?.resources.find(resource => resource.kind === 'surplus')
+    const staged = surplus?.candidates.find(candidate => candidate.kind === 'STAGED_PLAN')
+    expect(staged?.robustness).toMatchObject({ horizon: '1y', binding: 'none' })
+    const range = staged?.robustness
+    expect(range?.lowerEur as number).toBeLessThan(range?.predictiveDeltaCeEur as number)
+    expect(range?.predictiveDeltaCeEur as number).toBeLessThan(range?.upperEur as number)
+    // The economic margin, not the simulation one, sets the bar.
+    expect(range?.uncertaintyMarginEur as number).toBeGreaterThan(
+      range?.numericalMarginEur as number
+    )
+    expect(view?.plan.robustness?.binding).toBeDefined()
+    expect(view?.abstentions).toEqual([
+      expect.objectContaining({
+        resourceLabel: 'Action A, Compte-titres',
+        code: 'PARAMETER_UNCERTAINTY',
+        minimumGainEur: 20,
+      }),
+    ])
+    expect(view?.abstentions[0]?.robustLowerEur as number).toBeLessThan(20)
+  })
+
+  it('reads an episode recorded before meta engine 2.0 without inventing robustness', () => {
+    if (!october) throw new Error('demo has no October episode')
+    const meta = october.episode.decision.meta
+    if (!meta) throw new Error('demo October has no meta decision')
+    const { rule: _rule, abstentions: _abstentions, ...legacy } = meta
+    const { robustness: _planRobustness, ...plan } = legacy.plan
+    const view = toMetaView({
+      ...october,
+      episode: {
+        ...october.episode,
+        decision: {
+          ...october.episode.decision,
+          meta: {
+            ...legacy,
+            plan,
+            candidates: legacy.candidates.map(
+              ({ robustness: _robustness, ...candidate }) => candidate
+            ),
+          },
+        },
+      },
+    })
+    expect(metaDecisionViewSchema.parse(view)).toEqual(view as NonNullable<typeof view>)
+    expect(view?.rule).toBeNull()
+    expect(view?.abstentions).toEqual([])
+    expect(view?.plan.robustness).toBeNull()
+    expect(
+      view?.resources.flatMap(resource => resource.candidates).every(c => c.robustness === null)
+    ).toBe(true)
+  })
+
   it('names instruments in the issues, reports a symmetric gap once, and drops semicolons', () => {
     const names = new Map([
       ['crypto:BTC', 'Bitcoin'],

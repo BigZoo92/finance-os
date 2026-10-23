@@ -3,6 +3,7 @@ export {
   aggregateByInstrument,
   DECISION_HORIZONS,
   decisionHorizonOf,
+  modelViewsFrom,
   panelCorrelation,
   PROMOTED_MEMBER_WEIGHT,
   proxiesFor,

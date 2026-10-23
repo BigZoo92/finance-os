@@ -424,6 +424,26 @@ const metrics = (
 
 const BUY_SUMMARY = 'Acheter pour 3 500 € de ETF actions monde (PEA).'
 
+/** A candidate's gain under the economic uncertainty (meta engine 2.0). */
+const robust = (
+  predictive: number,
+  lower: number,
+  upper: number,
+  binding: 'none' | 'minimum_gain' | 'parameters' | 'models' | 'tail' = 'none'
+) => ({
+  horizon: '1y',
+  predictiveDeltaCeEur: predictive,
+  lowerEur: lower,
+  upperEur: upper,
+  worstModel: null,
+  robustLowerEur: lower,
+  downsideCvar95Eur: -12_900,
+  uncertaintyMarginEur: Math.max(0, predictive - lower),
+  numericalMarginEur: 11,
+  thresholdEur: 20 + Math.max(0, predictive - lower),
+  binding,
+})
+
 /** The meta engine compared every option of the surplus and of the stablecoin exit. */
 const metaView = (): NonNullable<InvestmentsDecisionView['meta']> => ({
   engineVersion: 'meta-engine-2.0.0',
@@ -445,7 +465,17 @@ const metaView = (): NonNullable<InvestmentsDecisionView['meta']> => ({
     ],
     immediateCostEur: 107.14,
     riskGate: { passed: true, detail: 'CVaR 95 % du plan -11642 € pour une tolérance de -17270 €' },
+    robustness: robust(98, 41, 156),
   },
+  rule: {
+    kind: 'robust',
+    quantile: 0.1,
+    parameterDraws: 32,
+    plausibleModels: [],
+    statement:
+      'Une action n’est retenue que si son gain dépasse le minimum de 20 € au quantile 10 % de 32 jeux de paramètres plausibles (rendements attendus et volatilités), au-delà de l’erreur de simulation, après frais et impôts, sans aggraver une perte extrême au-delà de la tolérance.',
+  },
+  abstentions: [],
   doNothing: [metrics('3m', 0, 0, -6_190, 0.4584), metrics('1y', 0, 0, -11_229, 0.4194)],
   resources: [
     {
@@ -468,6 +498,7 @@ const metaView = (): NonNullable<InvestmentsDecisionView['meta']> => ({
             metrics('3m', 11.3, 2.53, -6_606, 0.46),
             metrics('1y', 75.04, 5.51, -12_082, 0.418),
           ],
+          robustness: robust(71, 26, 117),
         },
         {
           id: 'surplus:KEEP_CASH',
@@ -479,6 +510,7 @@ const metaView = (): NonNullable<InvestmentsDecisionView['meta']> => ({
           feesEur: 0,
           taxesEur: 0,
           metrics: [metrics('3m', 0, 0, -6_190, 0.4584), metrics('1y', 0, 0, -11_229, 0.4194)],
+          robustness: robust(0, 0, 0),
         },
       ],
     },
@@ -502,6 +534,7 @@ const metaView = (): NonNullable<InvestmentsDecisionView['meta']> => ({
             metrics('3m', -4.4, 0.2, -6_192, 0.4589),
             metrics('1y', -13.9, 0.3, -11_241, 0.42),
           ],
+          robustness: robust(-14, -15, -13, 'minimum_gain'),
         },
         {
           id: 'line:crypto:crypto:JETONX:HOLD',
@@ -513,6 +546,7 @@ const metaView = (): NonNullable<InvestmentsDecisionView['meta']> => ({
           feesEur: 0,
           taxesEur: 0,
           metrics: [],
+          robustness: null,
         },
       ],
     },

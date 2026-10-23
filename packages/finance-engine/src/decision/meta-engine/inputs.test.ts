@@ -6,6 +6,7 @@ import { createSyntheticMarket, weekdaySessions } from '../../market/synthetic'
 import {
   aggregateByInstrument,
   decisionHorizonOf,
+  modelViewsFrom,
   panelCorrelation,
   proxiesFor,
   satelliteSignals,
@@ -113,5 +114,18 @@ describe('meta engine inputs', () => {
       0
     )
     expect(strategyPromoted.promoted.length).toBeGreaterThan(0)
+  })
+
+  it('builds one challenger view per model and horizon label, with its own evidence', () => {
+    const views = modelViewsFrom(forecasts, new Map([['market.trend.tsmom_12m@252s', 'SHADOW']]))
+    // The reference is never a challenger view.
+    expect(views.map(view => view.modelId)).toEqual([
+      'market.trend.tsmom_12m@252s',
+      'market.trend.tsmom_12m@63s',
+    ])
+    expect(views.map(view => view.evidenceLevel)).toEqual(['SHADOW', 'NONE'])
+    const yearly = views[0]?.distributions.get('WORLD')
+    expect([...(yearly?.keys() ?? [])]).toEqual(['1y'])
+    expect(views[1]?.distributions.get('BONDS')?.has('3m')).toBe(true)
   })
 })
