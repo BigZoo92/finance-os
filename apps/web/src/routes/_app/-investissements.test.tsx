@@ -426,7 +426,7 @@ const BUY_SUMMARY = 'Acheter pour 3 500 € de ETF actions monde (PEA).'
 
 /** The meta engine compared every option of the surplus and of the stablecoin exit. */
 const metaView = (): NonNullable<InvestmentsDecisionView['meta']> => ({
-  engineVersion: 'meta-engine-1.0.0',
+  engineVersion: 'meta-engine-2.0.0',
   evidence: {
     level: 'SHADOW',
     alphaTiltApplied: false,

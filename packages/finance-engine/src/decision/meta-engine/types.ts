@@ -141,6 +141,8 @@ export type DecisionAbstention = {
   readonly predictiveDeltaCeEur: number
   readonly robustLowerEur: number
   readonly thresholdEur: number
+  /** The policy's minimum gain the robust lower bound had to clear. */
+  readonly minimumGainEur: number
 }
 
 export type ForecastSource = 'forecast' | 'proxy' | 'class_prior' | 'deterministic'

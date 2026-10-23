@@ -642,8 +642,9 @@ describe('createDashboardAdvisorUseCases', () => {
       expect(assistant?.simulations).toEqual([])
       expect(assistant?.citations.map(citation => citation.sourceId)).toEqual([
         'demo-2026-10',
-        'demo-2026-10:CONTRIBUTE:demo-cto:demo:etf-bonds-eur:bond',
-        'demo-2026-10:CONTRIBUTE:demo-pea:demo:etf-world:equity',
+        // The first third of the staged plan the robust rule chose (bonds, then world equity).
+        'demo-2026-10:meta:STAGED_PLAN:surplus:0',
+        'demo-2026-10:meta:STAGED_PLAN:surplus:1',
       ])
       expect(assistant?.provider).toBeUndefined()
       expect(chat.runUpdates.at(-1)).toMatchObject({

@@ -806,6 +806,7 @@ export const runMetaDecision = (input: MetaDecisionInput): MetaDecision => {
           predictiveDeltaCeEur: bestRobust.predictiveDeltaCeEur,
           robustLowerEur: bestRobust.robustLowerEur,
           thresholdEur: bestRobust.thresholdEur,
+          minimumGainEur: minimumGain,
         })
       }
     }

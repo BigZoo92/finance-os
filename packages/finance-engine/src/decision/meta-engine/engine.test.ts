@@ -164,9 +164,9 @@ describe('meta decision engine', () => {
 })
 
 describe('applying the meta decision to the recommendations', () => {
-  it('keeps the core plan when it wins and adds the comparison', () => {
+  it('keeps the core plan when it wins and adds the comparison (plug-in rule)', () => {
     const input = metaInput(coreInput())
-    const decision = runMetaDecision(input)
+    const decision = runMetaDecision({ ...input, config: { ...input.config, robustness: null } })
     const applied = applyMetaDecision(input.core.output, decision, '2026-11-02')
     const buys = applied.recommendations.filter(
       rec => rec.action === 'BUY' || rec.action === 'CONTRIBUTE'
@@ -174,10 +174,51 @@ describe('applying the meta decision to the recommendations', () => {
     expect(buys.length).toBeGreaterThan(0)
     for (const rec of buys) {
       expect(rec.why.some(line => line.includes('Équivalent certain'))).toBe(true)
+      expect(rec.expectedImpact.range).toBeUndefined()
       expect(
         rec.alternativesRejected.some(alternative => alternative.action.includes('liquidités'))
       ).toBe(true)
     }
+  })
+
+  it('states the expected gain as a plausible range with its alternatives (robust rule)', () => {
+    const input = metaInput(coreInput())
+    const applied = applyMetaDecision(input.core.output, runMetaDecision(input), '2026-11-02')
+    const buys = applied.recommendations.filter(rec => rec.action === 'BUY')
+    expect(buys.length).toBeGreaterThan(0)
+    for (const rec of buys) {
+      const { deltaCeNetEur, range, robustLowerEur } = rec.expectedImpact
+      expect(range?.level).toBe(0.1)
+      expect(range?.lowerEur as number).toBeLessThan(deltaCeNetEur)
+      expect(deltaCeNetEur).toBeLessThan(range?.upperEur as number)
+      expect(robustLowerEur).toBe(range?.lowerEur as number)
+      expect(rec.basis).toBe('model_informed')
+      expect(rec.why.some(line => line.includes('fourchette plausible'))).toBe(true)
+      expect(rec.why.some(line => line.includes('pas une promesse'))).toBe(true)
+      expect(rec.alternativesRejected.map(alternative => alternative.action)).toContain(
+        'Plan du cœur'
+      )
+    }
+  })
+
+  it('turns an apparent but uncertain gain into an explicit abstention', () => {
+    const input = thinMarginMetaInput()
+    const applied = applyMetaDecision(input.core.output, runMetaDecision(input), '2026-11-02')
+    const abstain = applied.recommendations.find(rec => rec.action === 'ABSTAIN')
+    expect(abstain).toMatchObject({
+      abstentionCode: 'INSUFFICIENT_EVIDENCE',
+      amountEur: null,
+      basis: 'model_informed',
+    })
+    expect(abstain?.summary).toContain('Abstention')
+    expect(abstain?.why[0]).toContain('incertitude des paramètres')
+    // What the core proposed stays visible, with the reason it is held back.
+    expect(abstain?.why.some(line => line.startsWith('Proposition du cœur non retenue'))).toBe(true)
+    expect(abstain?.invalidation[0]?.description).toContain('gain minimal de 20 €')
+    expect(
+      applied.recommendations.some(rec => rec.action === 'BUY' || rec.action === 'CONTRIBUTE')
+    ).toBe(false)
+    expect(applied.headline.verdict).toBe('HOLD')
   })
 
   it('turns a "do nothing" win into a WAIT recommendation and a HOLD headline', () => {

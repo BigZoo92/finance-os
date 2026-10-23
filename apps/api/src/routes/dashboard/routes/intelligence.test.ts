@@ -323,14 +323,20 @@ describe('intelligence routes and the private token', () => {
 })
 
 describe('demo decision content', () => {
-  it('shows a regulatory exit, a concentration review priced with the PMP, and a cancelled de-risking', () => {
+  it('shows a regulatory exit, a concentration sale held back as not robust, and a cancelled de-risking', () => {
     const view = getDemoInvestmentsView()
     const all = [...view.general, ...view.accounts.flatMap(account => account.recommendations)]
     const move = all.find(rec => rec.action === 'MOVE')
     expect(move?.flash?.severity).toBe('critical')
-    const reduce = all.find(rec => rec.action === 'REDUCE')
-    expect(reduce?.why.join(' ')).toContain('prix moyen pondéré')
-    expect(view.withdrawn.map(item => item.action)).toContain('DE_RISK')
+    // Meta engine 2.0: the reduction's gain (≈ 43 €) falls to ≈ 19 € in the unfavourable
+    // plausible case, under the 20 € minimum: an abstention that keeps the PMP-priced proposal.
+    const held = all.find(rec => rec.action === 'ABSTAIN' && rec.instrument?.name === 'Action A')
+    expect(held?.why.join(' ')).toContain('prix moyen pondéré')
+    expect(held?.summary).toContain('Abstention')
+    expect(all.some(rec => rec.action === 'REDUCE')).toBe(false)
+    expect(view.withdrawn.map(item => item.action)).toEqual(
+      expect.arrayContaining(['DE_RISK', 'REDUCE'])
+    )
     expect(view.flash.open.some(item => item.flashClass === 'CANCEL')).toBe(true)
     // Both monthly REDUCE and MOVE were already flashed in September: no repeat.
     expect(view.flash.open.filter(item => item.flashClass === 'REGULATORY')).toHaveLength(1)
@@ -533,7 +539,13 @@ describe('monthly report route', () => {
     const report = monthlyReportSchema.parse(body)
     expect(report).toMatchObject({ month: '2026-10', status: 'ready', mode: 'demo' })
     expect(report.actions.some(action => action.action === 'MOVE')).toBe(true)
-    expect(report.withdrawn).toHaveLength(1)
+    // September's de-risking, its concentration sale (now an abstention) and its bond
+    // contribution (now the first third of a staged plan) no longer apply.
+    expect(report.withdrawn.map(item => item.recommendationId).sort()).toEqual([
+      'demo-2026-09:CONTRIBUTE:demo-cto:demo:etf-bonds-eur:bond',
+      'demo-2026-09:DE_RISK:demo-crypto:crypto:BTC',
+      'demo-2026-09:REDUCE:demo-cto:demo:stock-a',
+    ])
     expect(report.previousMonth).toMatchObject({ month: '2026-09', executed: 1 })
     expect(report.capital.changeSincePreviousEur).toBe(2_000)
     const empty = monthlyReportSchema.parse(

@@ -82,11 +82,22 @@ export const recommendationSchema = z.object({
   why: z.array(z.string()),
   attribution: z.array(z.object({ driver: z.string(), deltaCeEur: z.number() })),
   expectedImpact: z.object({
+    /** Expected certainty-equivalent gain over doing nothing (predictive under the robust rule). */
     deltaCeNetEur: z.number(),
+    /** Monte Carlo standard error: numerical noise only, never the economic uncertainty. */
     deltaCeSeEur: z.number(),
     taxEur: z.number().nullable(),
     feesEur: z.number(),
+    /** Plausible range across parameter draws (`level` and 1 − `level` quantiles); absent for rule-only advice. */
+    range: z.object({ lowerEur: z.number(), upperEur: z.number(), level: z.number() }).optional(),
+    /** Lowest plausible gain (lower quantile or worst plausible forecast model). */
+    robustLowerEur: z.number().optional(),
   }),
+  /**
+   * What the recommendation rests on: household rules, a scenario-model comparison
+   * (experimental) or a promoted strategy. Absent on episodes recorded before it existed.
+   */
+  basis: z.enum(['household_rules', 'model_informed', 'promoted_strategy']).optional(),
   confidence: z.object({ kind: z.literal('not_applicable') }),
   risks: z.array(z.string()),
   invalidation: z.array(z.object({ predicate: z.string(), description: z.string() })),

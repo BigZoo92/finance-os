@@ -23,8 +23,10 @@ describe('meta comparison on the Investments page', () => {
     expect(resources.map(resource => resource.kind)).toEqual(['surplus', 'line', 'line'])
     const surplus = resources[0]
     expect(surplus?.label).toBe('Excédent investissable')
+    // Meta engine 2.0: the full plan's gain is not robust to the parameters; the staged
+    // plan's is, so it is chosen.
     expect(surplus?.candidates[0]).toMatchObject({
-      kind: 'CORE_PLAN',
+      kind: 'STAGED_PLAN',
       status: 'selected',
       reason: null,
     })
@@ -32,10 +34,13 @@ describe('meta comparison on the Investments page', () => {
       expect.arrayContaining([
         'KEEP_CASH',
         'PARK_DEFENSIVE',
+        'CORE_PLAN',
         'CORE_PLAN_HALF',
-        'STAGED_PLAN',
         'ALT_WRAPPER',
       ])
+    )
+    expect(surplus?.candidates.find(candidate => candidate.kind === 'CORE_PLAN')?.reason).toContain(
+      'non robuste'
     )
     // Doing nothing is the baseline of every comparison, not a candidate of a resource.
     expect(
@@ -48,13 +53,16 @@ describe('meta comparison on the Investments page', () => {
     expect(hold).toMatchObject({ status: 'infeasible', reason: 'sortie réglementaire obligatoire' })
 
     const stock = resources.find(resource => resource.label === 'Action A, Compte-titres')
-    const reduce = stock?.candidates[0]
-    expect(reduce).toMatchObject({ kind: 'CORE_ACTION', status: 'selected' })
+    expect(stock?.candidates[0]).toMatchObject({ kind: 'HOLD', status: 'selected' })
+    const reduce = stock?.candidates.find(candidate => candidate.kind === 'CORE_ACTION')
+    expect(reduce?.status).toBe('rejected')
     const oneYear = reduce?.metrics.find(row => row.horizon === '1y')
-    // The reduction clears the threshold: minimum gain and two simulation standard errors.
+    // The reduction would have cleared the old plug-in threshold (minimum gain and two
+    // simulation standard errors) but not the robust one.
     expect(oneYear?.deltaCeEur ?? 0).toBeGreaterThan(
       Math.max(20, 2 * (oneYear?.deltaCeStdErrEur ?? 0))
     )
+    expect(reduce?.reason).toContain('non robuste')
     expect(reduce?.taxesEur).toBeCloseTo(89.43, 2)
 
     expect(view?.forecasts.used).toBe(10)
