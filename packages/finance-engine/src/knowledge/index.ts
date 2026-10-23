@@ -81,6 +81,17 @@ export {
   type RetrievalWorld,
 } from './retrieval'
 export {
+  catalogText,
+  entityCatalogOf,
+  MODEL_PLANNER_VERSION,
+  PLANNER_PREDICATES,
+  plannerDocumentText,
+  plannerFromPlans,
+  predicateText,
+  validateGraphQueryPlan,
+  type PlanValidation,
+} from './planner'
+export {
   RETRIEVAL_FRENCH_ALIASES,
   RETRIEVAL_GOLD_SET,
   RETRIEVAL_GOLD_SET_VERSION,

@@ -115,3 +115,20 @@ Rappel d'un lecteur parfait sur les documents récupérés (RAG, questions à r�
 | held-nikkei | 1.00 | 1.00 | 0.00 (abst.) | 1.00 |
 | held-corp-bond-manager | 1.00 | 1.00 | 0.00 (abst.) | 1.00 |
 
+
+## Suite (2026-10-23) : le planificateur par modèle de langage
+
+Les résultats ci-dessus restent tels quels : les gabarits ne comprennent aucune des 10 formulations réservées.
+
+Le planificateur par modèle de langage est mesuré dans [`qualification/05-temporal-graph.md`](../qualification/05-temporal-graph.md) (section 5) :
+
+- il produit le JSON de `GraphQueryPlan`, validé contre l'ontologie avant exécution ;
+- il a été développé sur le seul jeu en échantillon ;
+- son prompt a été figé dans un commit avant son unique passage sur les 10 formulations réservées et sur un jeu intouché de 19 questions (`retrieval-untouched-1`).
+
+| Jeu | Graphe, gabarits | Graphe, modèle | Routeur, modèle |
+|---|---:|---:|---:|
+| Réservées (10) | 0/10 (10 abstentions) | 9/10, F1 0,95 | 9/10, F1 0,95 |
+| Intouché (19) | 1/19 (18 abstentions) | 18/19, F1 0,95 | 19/19, F1 1,00 |
+
+Le planificateur par modèle commet une erreur avec assurance sur `held-irish-managers` : il confond les fonds domiciliés en Irlande avec les fonds gérés depuis l'Irlande. Aucune réponse ne repose sur une source publiée après la date de la question. Les 75 appels, développement compris, ont coûté 0,84 USD au total.

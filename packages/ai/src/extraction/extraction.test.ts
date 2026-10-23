@@ -5,7 +5,7 @@ import { extractorQualityOf, runGoldSet, scoreMultiLabel } from './gold'
 import { SEC_8K_GOLD_SET } from './gold/sec-8k-events'
 import { chooseLlmTier, createModelRouter } from './router'
 import { classify8kItems, SEC_8K_EXTRACTOR_VERSION } from './sec-8k'
-import { anchorEvidence, claimsTask, marketReturnQuantilesTask } from './tasks'
+import { anchorEvidence, claimsTask, graphQueryPlanTask, marketReturnQuantilesTask } from './tasks'
 import type { ExtractionCacheStore, ExtractionDocument, StructuredClient } from './types'
 
 const memoryCache = () => {
@@ -352,5 +352,34 @@ describe('market return quantiles task', () => {
     ]) {
       expect(marketReturnQuantilesTask.validate(bad, document).ok).toBe(false)
     }
+  })
+})
+
+describe('graph query plan task', () => {
+  const document: ExtractionDocument = { sha256: 'q', kind: 'question', text: 'Question: …' }
+
+  it('checks only the shape; the ontology validates the plan later', () => {
+    expect(
+      graphQueryPlanTask.validate(
+        {
+          abstain: false,
+          reason: 'one hop',
+          plan: { kind: 'objects', subject: 'x', predicate: 'TRACKS' },
+        },
+        document
+      )
+    ).toMatchObject({ ok: true, value: { abstain: false, plan: { kind: 'objects' } } })
+    expect(
+      graphQueryPlanTask.validate({ abstain: true, reason: 'provenance', plan: {} }, document)
+    ).toMatchObject({ ok: true, value: { abstain: true, plan: null } })
+    expect(graphQueryPlanTask.validate({ abstain: false, plan: 'MATCH (n)' }, document)).toEqual({
+      ok: false,
+      errors: ['plan must be an object'],
+    })
+    expect(graphQueryPlanTask.validate('plan', document)).toMatchObject({ ok: false })
+  })
+
+  it('routes to the medium tier', () => {
+    expect(chooseLlmTier('graph_query_plan', document)).toBe('medium')
   })
 })

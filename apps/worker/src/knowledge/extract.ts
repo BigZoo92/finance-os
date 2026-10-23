@@ -101,7 +101,7 @@ export const extractFilingEvents = async (
     if (outcome.status === 'ok') unknownItems += outcome.output.unknownItems.length
     for (const event of found) {
       events += 1
-      const result = await deps.journal.assert({
+      const statement = {
         subjectType: 'Event',
         subjectId: event.id,
         predicate: 'AFFECTS',
@@ -126,7 +126,18 @@ export const extractFilingEvents = async (
         method: 'parser',
         extractorVersion: SEC_8K_EXTRACTOR_VERSION,
         confidenceMethod: 'parser:sec-edgar-metadata',
-      })
+      } satisfies GraphAssertionInput
+      // A filing re-captured with a changed record (a corrected acceptance time) is a new
+      // episode: the event is restated on it with its own public time, a new version, so the
+      // correction reaches the graph (the earlier version stays in history). Once a version
+      // carries a public time, later runs carry the same one.
+      const current = await deps.journal.latestVersionOf(statement)
+      const restate =
+        current !== null &&
+        (current.episodeId !== captured.episodeId || current.availableAt !== null)
+      const result = await deps.journal.assert(
+        restate ? { ...statement, availableAt: new Date(filing.availableAt) } : statement
+      )
       if (result.created) created += 1
     }
   }
