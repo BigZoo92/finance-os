@@ -85,6 +85,70 @@ describe('temporal graph model', () => {
     expect(edgesAsKnownAt(edges, at('2026-08-31T00:00:00Z'))).toHaveLength(0)
   })
 
+  it('drops a version whose public time was corrected from the public clock, not from history', () => {
+    nextId = 0
+    // A real case (Broadcom 10-Q dated 2026-09-10): first read public at 17:56Z, corrected to
+    // 21:56Z by a version that changes nothing else.
+    const event = {
+      assertionKey: 'ev',
+      predicate: 'AFFECTS',
+      subjectType: 'Event',
+      subjectId: 'event:sec:10q',
+      objectType: 'LegalEntity',
+      objectId: 'cik:0001730168',
+      properties: { form: '10-Q', eventType: 'quarterly_report' },
+      validFrom: '2026-08-02',
+      status: 'AUTHORITATIVE_FACT' as const,
+      partition: 'world' as const,
+    }
+    const edges = toEdgeVersions([
+      row({
+        ...event,
+        availableAt: at('2026-09-09T17:56:42Z'),
+        recordedAt: at('2026-10-23T12:19:50Z'),
+      }),
+      row({
+        ...event,
+        // Same content, keys in another order.
+        properties: { eventType: 'quarterly_report', form: '10-Q' },
+        version: 2,
+        supersedesId: 1,
+        availableAt: at('2026-09-09T21:56:42Z'),
+        recordedAt: at('2026-10-23T12:58:00Z'),
+      }),
+    ])
+    expect(edges.map(edge => [edge.availableFrom, edge.availableTo])).toEqual([
+      ['2026-09-09T17:56:42.000Z', '2026-09-09T17:56:42.000Z'],
+      ['2026-09-09T21:56:42.000Z', null],
+    ])
+    const between = at('2026-09-09T19:00:00Z')
+    expect(edgesAsKnownAt(edges, between, { clock: 'public' })).toHaveLength(0)
+    expect(edgesAsKnownAt(edges, at('2026-09-09T22:00:00Z'), { clock: 'public' })).toHaveLength(1)
+    // Recorded clock: between the two recordings Finance-OS held the first reading.
+    expect(
+      edgesAsKnownAt(edges, at('2026-10-23T12:30:00Z')).map(edge => edge.availableFrom)
+    ).toEqual(['2026-09-09T17:56:42.000Z'])
+
+    // A successor that changes the content keeps the earlier version public until it is.
+    const retracted = toEdgeVersions([
+      row({
+        ...event,
+        availableAt: at('2026-09-09T17:56:42Z'),
+        recordedAt: at('2026-10-01T00:00:00Z'),
+      }),
+      row({
+        ...event,
+        status: 'RETRACTED',
+        version: 2,
+        supersedesId: 1,
+        availableAt: at('2026-09-20T00:00:00Z'),
+        recordedAt: at('2026-10-02T00:00:00Z'),
+      }),
+    ])
+    expect(retracted[0]?.availableTo).toBe('2026-09-20T00:00:00.000Z')
+    expect(edgesAsKnownAt(retracted, between, { clock: 'public' })).toHaveLength(1)
+  })
+
   it('finds venues at risk and unclassified holdings, and reaches by hops', () => {
     nextId = 0
     const recordedAt = at('2026-09-01T08:00:00Z')
