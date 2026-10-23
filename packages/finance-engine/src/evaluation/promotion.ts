@@ -18,6 +18,7 @@
  * e-process whose null includes the minimum effect, so that monitoring the
  * gate after every resolution does not inflate false promotions.
  */
+import { ledgerAlpha, type LedgerSlot } from './alpha-ledger'
 import { deflatedSharpeRatio, sharpeRatioStatistics } from './backtest-stats'
 import { corpReliabilityDiagram } from './calibration'
 import { dieboldMarianoTest } from './diebold-mariano'
@@ -36,7 +37,7 @@ import {
 import { assertCscvSplits, probabilityOfBacktestOverfitting } from './pbo'
 import { createPrng } from './prng'
 import type { BinaryOutcome } from './scoring'
-import { createEProcess } from './sequential'
+import { createEProcess, createPredictableBettingEProcess } from './sequential'
 
 /** ISO 8601 instant with an explicit offset, so parsing never depends on the host time zone. */
 const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/
@@ -62,8 +63,42 @@ export type PromotionRule = {
    * promotion over all looks is at most α. Promotion then needs a crossed
    * look OR the e-process; every other check still applies. Absent: the
    * e-process alone (pre-registrations sealed before this rule existed).
+   *
+   * Superseded (kept so that registrations sealed with it keep their sealed
+   * meaning): its look test reads the HLN statistic against Student's t with
+   * T − 1 degrees of freedom, which over-rejects at the small levels a
+   * family-wise ledger hands out (2–5× at α ≤ 0.002 for overlapping windows,
+   * more for left-skewed score differences), and a crossed look OR the
+   * e-process each spending α bounds a false promotion by 2α, not α
+   * (qualification report 02-promotion-gates.md). New registrations use
+   * `anytimeValid`.
    */
   readonly groupSequential?: { readonly looks: readonly number[] }
+  /**
+   * Anytime-valid promotion test (`createPredictableBettingEProcess`) on the
+   * non-overlapping rounds: x_t = d_t − δ with the predictable loss bound
+   * ℓ_t = lossBound_t + δ of each round (the registered difference bound
+   * when a round carries none). Valid for any distribution of the score
+   * differences under H0: E[d_t | information at issue] ≤ δ, monitored after
+   * every resolution. When present it is the only sequential evidence:
+   * `groupSequential` must be absent.
+   */
+  readonly anytimeValid?: {
+    /** Planned non-overlapping rounds (bets are sized to reach 1/α around it). */
+    readonly plannedRounds: number
+    /** f ∈ (0, 1): fraction of the largest admissible bet 1/ℓ_t ever used. */
+    readonly maxBetFraction: number
+    /** σ₀ of the score difference, in metric units, weighting the first bets. */
+    readonly priorStandardDeviation: number
+  }
+  /**
+   * Slot of the experiment in a family-wise alpha-spending ledger
+   * (`alpha-ledger.ts`). When present, `alpha` must equal
+   * `ledgerAlpha(familyWise)`: the union bound over every experiment of the
+   * ledger then keeps P(any false promotion) < familyAlpha, whatever their
+   * number and dependence.
+   */
+  readonly familyWise?: LedgerSlot
 }
 
 export type StrategyRule = {
@@ -77,6 +112,11 @@ export type StrategyRule = {
   readonly maxDrawdownExcess: number
   /** Largest tolerated excess of the strategy's 95 % expected shortfall over the benchmark's (per-period return). */
   readonly maxExpectedShortfallExcess: number
+  /**
+   * m ≥ 1: the mean decision value must stay positive with fees and slippage
+   * at m times the pre-registered cost model (`cost_stress`). Absent: 2.
+   */
+  readonly costStressMultiplier?: number
 }
 
 export type Preregistration = {
@@ -134,6 +174,13 @@ export type ForecastRound = {
   readonly outcome: BinaryOutcome
   /** Value of acting on the model rather than the benchmark this round, net, in the pre-registered unit. */
   readonly economicValue: number
+  /**
+   * Largest score loss −d_t the model could have suffered on this round,
+   * whatever the outcome, computed from both forecasts at issue (so known
+   * before the outcome): d_t ≥ −lossBound surely. Absent: the registered
+   * difference bound.
+   */
+  readonly lossBound?: number
 }
 
 export type ForecastEvidence = {
@@ -201,6 +248,7 @@ export type GateCheckId =
   | 'expected_shortfall'
   | 'deflated_sharpe'
   | 'backtest_overfitting'
+  | 'cost_stress'
 
 export type GateCheck = {
   readonly id: GateCheckId
@@ -214,6 +262,9 @@ export type GateEvaluation = {
   readonly verdict: GateVerdict
   readonly checks: readonly GateCheck[]
 }
+
+/** Fees and slippage multiplier of the strategy gate's `cost_stress` check when none is registered. */
+export const DEFAULT_COST_STRESS_MULTIPLIER = 2
 
 /** A failure of one of these ends the experiment. */
 const FATAL_CHECKS: ReadonlySet<GateCheckId> = new Set<GateCheckId>([
@@ -362,6 +413,26 @@ const validatePreregistration = (preregistration: Preregistration) => {
       }
     })
   }
+  if (promotionRule.anytimeValid !== undefined) {
+    if (promotionRule.groupSequential !== undefined) {
+      throw new RangeError(
+        'promotionRule.anytimeValid and promotionRule.groupSequential cannot both be registered: each would spend α.'
+      )
+    }
+    const { plannedRounds, maxBetFraction, priorStandardDeviation } = promotionRule.anytimeValid
+    assertPositiveInteger(plannedRounds, 'promotionRule.anytimeValid.plannedRounds')
+    assertOpenUnitInterval(maxBetFraction, 'promotionRule.anytimeValid.maxBetFraction')
+    assertPositive(priorStandardDeviation, 'promotionRule.anytimeValid.priorStandardDeviation')
+  }
+  if (promotionRule.familyWise !== undefined) {
+    const slot = promotionRule.familyWise
+    assertText(slot.ledger, 'promotionRule.familyWise.ledger')
+    if (promotionRule.alpha !== ledgerAlpha(slot)) {
+      throw new RangeError(
+        `promotionRule.alpha must be the ledger level of slot ${slot.slot} (${ledgerAlpha(slot)}), received ${promotionRule.alpha}.`
+      )
+    }
+  }
   if (strategyRule !== undefined) {
     assertOpenUnitInterval(strategyRule.minDeflatedSharpe, 'strategyRule.minDeflatedSharpe')
     assertOpenUnitInterval(
@@ -374,6 +445,16 @@ const validatePreregistration = (preregistration: Preregistration) => {
       strategyRule.maxExpectedShortfallExcess,
       'strategyRule.maxExpectedShortfallExcess'
     )
+    if (
+      strategyRule.costStressMultiplier !== undefined &&
+      !(
+        Number.isFinite(strategyRule.costStressMultiplier) && strategyRule.costStressMultiplier >= 1
+      )
+    ) {
+      throw new RangeError(
+        `strategyRule.costStressMultiplier must be a finite number ≥ 1 (received ${String(strategyRule.costStressMultiplier)}).`
+      )
+    }
   }
 }
 
@@ -426,6 +507,14 @@ const validateForecastEvidence = (
       throw new RangeError(
         `scoreDifference must lie within the pre-registered bound ±${bound} (received ${round.scoreDifference}).`
       )
+    }
+    if (round.lossBound !== undefined) {
+      assertNonNegative(round.lossBound, 'lossBound')
+      if (round.scoreDifference < -round.lossBound) {
+        throw new RangeError(
+          `scoreDifference ${round.scoreDifference} is below the round's predictable loss bound −${round.lossBound}.`
+        )
+      }
     }
     assertProbability(round.modelProbability, 'modelProbability')
     assertProbability(round.benchmarkProbability, 'benchmarkProbability')
@@ -629,6 +718,58 @@ export const groupSequentialLooks = (input: {
   return results
 }
 
+export type ImprovementEProcess = {
+  /** Consumes the next non-overlapping round, in resolution order. */
+  readonly update: (round: Pick<ForecastRound, 'scoreDifference' | 'lossBound'>) => void
+  /** sup_s K_s (may overflow to Infinity; see `finiteEValue`). */
+  readonly maxValue: number
+  /** K_s ≥ 1/α at some round s so far (sticky). */
+  readonly rejects: boolean
+}
+
+/**
+ * The e-process behind the `e_process` check of a forecast gate, fed one
+ * non-overlapping round at a time:
+ * - with `promotionRule.anytimeValid`: `createPredictableBettingEProcess` on
+ *   x_t = d_t − δ with the predictable bound ℓ_t = (lossBound_t or the
+ *   registered difference bound) + δ;
+ * - otherwise (pre-registrations sealed before it): the mixture e-process of
+ *   `createEProcess` on d_t − δ with the symmetric bound c + δ.
+ */
+export const createImprovementEProcess = (
+  preregistration: Pick<Preregistration, 'minimumEffect' | 'metric' | 'promotionRule'>
+): ImprovementEProcess => {
+  const { alpha, anytimeValid } = preregistration.promotionRule
+  const delta = preregistration.minimumEffect
+  const bound = preregistration.metric.differenceBound
+  if (anytimeValid === undefined) {
+    const process = createEProcess({ bound: bound + delta })
+    return {
+      update: round => void process.update(round.scoreDifference - delta),
+      get maxValue() {
+        return process.maxValue
+      },
+      get rejects() {
+        return process.rejectsAt(alpha)
+      },
+    }
+  }
+  const process = createPredictableBettingEProcess({ alpha, ...anytimeValid })
+  return {
+    update: round =>
+      void process.update(
+        round.scoreDifference - delta,
+        Math.min(bound, round.lossBound ?? bound) + delta
+      ),
+    get maxValue() {
+      return process.maxValue
+    },
+    get rejects() {
+      return process.rejectsAt(alpha)
+    },
+  }
+}
+
 const forecastStatisticalChecks = (
   preregistration: Preregistration,
   rounds: readonly TimedRound<ForecastRound>[]
@@ -647,12 +788,12 @@ const forecastStatisticalChecks = (
 
   // Anytime-valid tests on non-overlapping rounds, in resolution order: each
   // forecast was issued after the previous one resolved, as the supermartingale needs.
-  const sequence = nonOverlappingSubset(windows).map(index => valueAt(differences, index))
-  const improvement = createEProcess({ bound: bound + delta })
+  const sequence = nonOverlappingSubset(windows).map(index => rounds[index] as ForecastRound)
+  const improvement = createImprovementEProcess(preregistration)
   const harm = createEProcess({ bound })
-  for (const difference of sequence) {
-    improvement.update(difference - delta)
-    harm.update(-difference)
+  for (const round of sequence) {
+    improvement.update(round)
+    harm.update(-round.scoreDifference)
   }
   const threshold = 1 / alpha
 
@@ -694,10 +835,12 @@ const forecastStatisticalChecks = (
     ),
     check(
       'e_process',
-      improvement.rejectsAt(alpha),
+      improvement.rejects,
       finiteEValue(improvement.maxValue),
       threshold,
-      `e-process for H0: E[d] ≤ ${delta} on ${sequence.length} non-overlapping rounds; promotion needs 1/α.`
+      preregistration.promotionRule.anytimeValid === undefined
+        ? `e-process for H0: E[d] ≤ ${delta} on ${sequence.length} non-overlapping rounds; promotion needs 1/α.`
+        : `Anytime-valid e-process (predictable loss bounds, plug-in bets) for H0: E[d | issue] ≤ ${delta} on ${sequence.length} non-overlapping rounds; promotion needs 1/α, the only sequential evidence of this rule.`
     ),
   ]
   const design = preregistration.promotionRule.groupSequential
@@ -770,7 +913,9 @@ const forecastStatisticalChecks = (
       economic !== null && economic >= minEconomicEffect,
       economic,
       minEconomicEffect,
-      'Mean economic value per round of acting on the model rather than the benchmark.'
+      minEconomicEffect === 0
+        ? 'Not assessed by this gate (threshold 0): economic value belongs to the decision and strategy gates.'
+        : 'Mean economic value per round of acting on the model rather than the benchmark.'
     )
   )
 
@@ -796,7 +941,13 @@ const forecastStatisticalChecks = (
  * Forecast promotion gate: the model's forecasts must beat the benchmark's on
  * the pre-registered proper score, prospectively, by more than the minimum
  * effect, with enough effective resolutions, without degrading calibration,
- * with an economic effect and a stable sign, inside the stopping rule:
+ * with the registered economic effect (none for a statistical forecast gate:
+ * its threshold is then 0) and a stable sign, inside the stopping rule.
+ *
+ * Its PROMOTE means IMPROVED PROBABILISTIC FORECASTING and nothing more. It is
+ * not a claim of better portfolio decisions (the shadow scoreboard and the
+ * decision gate) nor of net alpha (only `evaluateStrategyPromotion`, net of
+ * costs and taxes, with DSR and PBO, can make that claim). Checks:
  *
  * - integrity: hash, prospective rounds (issued after registeredAt and the
  *   dataset watermark), no leakage, no survivorship bias;
@@ -806,10 +957,13 @@ const forecastStatisticalChecks = (
  * - `mean_score_improvement`: d̄ > δ;
  * - `diebold_mariano`: one-sided p-value of the HLN-corrected DM test on
  *   d_t − δ (lag h − 1) below α;
- * - `e_process`: the betting e-process on d_t − δ, bound c + δ, over the
- *   non-overlapping rounds, has reached 1/α. The household e-process tests
- *   E[d] ≤ 0 and ignores δ; shifting by δ makes H0: E[d] ≤ δ, so a tiny but
- *   persistent edge cannot be promoted as if it were the registered effect;
+ * - `e_process`: the betting e-process on d_t − δ over the non-overlapping
+ *   rounds has reached 1/α (`createImprovementEProcess`: predictable loss
+ *   bounds and plug-in bets under `anytimeValid`, the symmetric bound c + δ
+ *   otherwise). The household e-process tests E[d] ≤ 0 and ignores δ;
+ *   shifting by δ makes H0: E[d] ≤ δ, so a tiny but persistent improvement
+ *   cannot be promoted as if it were the registered effect;
+ * - `group_sequential` (legacy registrations only): see `groupSequential`;
  * - `calibration_not_degraded`: excess MCB(model) − excess MCB(benchmark)
  *   ≤ tolerance, each MCB net of its expectation under calibration;
  * - `economic_effect`: mean economic value ≥ minEconomicEffect;
@@ -918,8 +1072,10 @@ const validateStrategyEvidence = (evidence: StrategyEvidence) => {
 
 /**
  * Strategy promotion gate: forecast value AND decision value AND positive
- * value net of fees AND net of taxes AND acceptable risk AND no backtest
- * overfitting, inside the stopping rule. On top of the integrity checks:
+ * value net of fees AND net of taxes AND under stressed costs AND acceptable
+ * risk AND no backtest overfitting, inside the stopping rule. Its PROMOTE is
+ * the only verdict that may be reported as demonstrated net alpha. On top of
+ * the integrity checks:
  *
  * - `forecast_value`: `evaluateForecastPromotion` on the forecast evidence
  *   returns PROMOTE;
@@ -927,6 +1083,9 @@ const validateStrategyEvidence = (evidence: StrategyEvidence) => {
  *   HLN-corrected DM p-value below α (lag h − 1);
  * - `net_of_fees`: mean value after fees > 0;
  * - `net_of_taxes`: mean value after fees and taxes > 0 and ≥ minEconomicEffect;
+ * - `cost_stress`: the mean value after taxes stays > 0 when fees and slippage
+ *   are `costStressMultiplier` (default 2) times the pre-registered cost model
+ *   (taxes unchanged, which can only overstate the stressed value's costs);
  * - `max_drawdown`: MDD(strategy) ≤ MDD(benchmark) + maxDrawdownExcess;
  * - `expected_shortfall`: ES95(strategy) ≤ ES95(benchmark) + maxExpectedShortfallExcess;
  * - `deflated_sharpe`: DSR ≥ minDeflatedSharpe with N = max(total trials in
@@ -970,6 +1129,15 @@ export const evaluateStrategyPromotion = (
   })
   const netOfFees = mean(decisions.map(decision => decision.netOfFeesValue))
   const netOfTaxes = mean(decisions.map(decision => decision.netOfTaxesValue))
+  // Fees and slippage of the pre-registered cost model are gross − net of fees; stressed
+  // costs come on top of the net-of-taxes value, with taxes left unchanged (conservative).
+  const stress = rule.costStressMultiplier ?? DEFAULT_COST_STRESS_MULTIPLIER
+  const stressed = mean(
+    decisions.map(
+      decision =>
+        decision.netOfTaxesValue - (stress - 1) * (decision.grossValue - decision.netOfFeesValue)
+    )
+  )
 
   const hasReturns = evidence.strategyReturns.length > 0
   const drawdownExcess = hasReturns
@@ -1066,6 +1234,13 @@ export const evaluateStrategyPromotion = (
       netOfTaxes,
       Math.max(0, minEconomicEffect),
       `Mean decision value after fees and the ${preregistration.taxModel} tax model.`
+    ),
+    check(
+      'cost_stress',
+      stressed !== null && stressed > 0,
+      stressed,
+      0,
+      `Mean decision value after taxes with fees and slippage at ${stress}× the ${preregistration.costModel} cost model: an edge that an underestimated cost model would erase is not promoted.`
     ),
     check(
       'max_drawdown',

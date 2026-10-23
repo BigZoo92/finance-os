@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'bun:test'
+import { ledgerAlpha } from './alpha-ledger'
 import { corpReliabilityDiagram } from './calibration'
 import { createPrng } from './prng'
 import {
@@ -389,6 +390,7 @@ describe('evaluateStrategyPromotion', () => {
   const strategyEvidence = ({
     seed,
     taxDrag = 6,
+    fees = 3,
     edge = 0.003,
     dominant = true,
     totalTrials = 6,
@@ -396,6 +398,7 @@ describe('evaluateStrategyPromotion', () => {
   }: {
     seed: number
     taxDrag?: number
+    fees?: number
     edge?: number
     dominant?: boolean
     totalTrials?: number
@@ -409,7 +412,7 @@ describe('evaluateStrategyPromotion', () => {
         issuedAt: iso(issuedAt),
         resolvedAt: iso(issuedAt + DAY_MS),
         grossValue,
-        netOfFeesValue: grossValue - 3,
+        netOfFeesValue: grossValue - fees,
         netOfTaxesValue: grossValue - taxDrag,
       }
     })
@@ -446,8 +449,49 @@ describe('evaluateStrategyPromotion', () => {
       strategyPreregistration,
       strategyEvidence({ seed: 1702, taxDrag: 12 })
     )
-    expect(failedIds(evaluation)).toEqual(['net_of_taxes'])
+    expect(failedIds(evaluation)).toEqual(['net_of_taxes', 'cost_stress'])
     expect(evaluation.verdict).toBe('CONTINUE')
+  })
+
+  it('does not promote an edge that doubled fees and slippage would erase', () => {
+    // Positive after the registered costs and taxes (≈ +3 per decision) …
+    const thin = strategyEvidence({ seed: 1702, fees: 5, taxDrag: 7 })
+    const evaluation = evaluateStrategyPromotion(strategyPreregistration, thin)
+    expect(byId(evaluation, 'net_of_fees')?.passed).toBe(true)
+    expect(byId(evaluation, 'net_of_taxes')?.passed).toBe(true)
+    // … but negative with fees and slippage at 2× the registered model (≈ 3 − 5).
+    const stress = byId(evaluation, 'cost_stress')
+    expect(stress?.passed).toBe(false)
+    expect(stress?.value as number).toBeLessThan(0)
+    expect(failedIds(evaluation)).toEqual(['cost_stress'])
+    expect(evaluation.verdict).not.toBe('PROMOTE')
+    // A wider margin survives the stress: the check is not a blanket veto.
+    const robust = evaluateStrategyPromotion(
+      strategyPreregistration,
+      strategyEvidence({ seed: 1702, fees: 1, taxDrag: 3 })
+    )
+    expect(byId(robust, 'cost_stress')?.passed).toBe(true)
+  })
+
+  it('applies a registered cost stress multiplier and refuses one below 1', () => {
+    const { hash: _hash, ...content } = strategyPreregistration
+    const harsh = sealPreregistration({
+      ...content,
+      strategyRule: { ...content.strategyRule, costStressMultiplier: 4 },
+    })
+    const evidence = strategyEvidence({ seed: 1702, fees: 1, taxDrag: 3 })
+    const evaluation = evaluateStrategyPromotion(harsh, {
+      ...evidence,
+      forecast: { ...evidence.forecast, registeredHash: harsh.hash },
+    })
+    // 7 − 3 × 1 = 4 per decision on average: still positive at 4×.
+    expect(byId(evaluation, 'cost_stress')?.detail).toContain('4×')
+    expect(() =>
+      sealPreregistration({
+        ...content,
+        strategyRule: { ...content.strategyRule, costStressMultiplier: 0.5 },
+      })
+    ).toThrow(RangeError)
   })
 
   it('deflates the Sharpe ratio with every trial ever run', () => {
@@ -644,5 +688,71 @@ describe('group-sequential promotion', () => {
         })
       ).toThrow(RangeError)
     }
+  })
+})
+
+describe('anytime-valid promotion with a family-wise ledger slot', () => {
+  const familyWise = { ledger: 'test', familyAlpha: 0.05, slot: 3, scale: 32 }
+  const anytimeValid = { plannedRounds: 200, maxBetFraction: 0.9, priorStandardDeviation: 0.05 }
+  const design = sealPreregistration({
+    ...CONTENT,
+    promotionRule: {
+      ...CONTENT.promotionRule,
+      alpha: ledgerAlpha(familyWise),
+      familyWise,
+      anytimeValid,
+    },
+  })
+  /** Rounds whose loss could never exceed 0.05: d ∈ [edge − 0.1, edge + 0.1] with edge ≥ 0.05. */
+  const bounded = (seed: number, rounds: number, edge: number, lossBound: number | undefined) => {
+    const evidence = forecastEvidence({
+      seed,
+      rounds,
+      edge,
+      noise: 0.1,
+      registeredHash: design.hash,
+    })
+    return {
+      ...evidence,
+      rounds: evidence.rounds.map(round =>
+        lossBound === undefined ? round : { ...round, lossBound }
+      ),
+    }
+  }
+
+  it('seals the ledger level and refuses any other α or a second sequential path', () => {
+    expect(design.promotionRule.alpha).toBeCloseTo((0.05 * 32) / (34 * 35), 15)
+    expect(() =>
+      sealPreregistration({
+        ...CONTENT,
+        promotionRule: { ...CONTENT.promotionRule, alpha: 0.05, familyWise },
+      })
+    ).toThrow(RangeError)
+    expect(() =>
+      sealPreregistration({
+        ...CONTENT,
+        promotionRule: {
+          ...CONTENT.promotionRule,
+          anytimeValid,
+          groupSequential: { looks: [50, 100] },
+        },
+      })
+    ).toThrow(RangeError)
+  })
+
+  it('promotes a clear improvement through predictable loss bounds, not through the global bound', () => {
+    const tight = evaluateForecastPromotion(design, bounded(31, 150, 0.05, 0.05))
+    expect(byId(tight, 'e_process')?.passed).toBe(true)
+    expect(byId(tight, 'e_process')?.detail).toContain('predictable loss bounds')
+    expect(byId(tight, 'group_sequential')).toBeUndefined()
+    expect(tight.verdict).toBe('PROMOTE')
+    // Without per-round bounds the registered bound 1 caps every bet: no promotion yet.
+    const loose = evaluateForecastPromotion(design, bounded(31, 150, 0.05, undefined))
+    expect(byId(loose, 'e_process')?.passed).toBe(false)
+    expect(loose.verdict).toBe('CONTINUE')
+  })
+
+  it('refuses a round whose score difference breaks its own loss bound', () => {
+    expect(() => evaluateForecastPromotion(design, bounded(32, 150, 0.0, 0.01))).toThrow(RangeError)
   })
 })
