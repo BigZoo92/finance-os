@@ -24,9 +24,9 @@ import type { BinanceSymbolMapping } from './providers/binance-public'
  * without a source is `null` / `'unknown'`, never guessed.
  *
  * EODHD symbols follow EODHD's `<TICKER>.<EXCHANGE>` convention (PA, AS,
- * XETRA, INDX; apps/api uses CW8.PA and MEUD.PA). A keyed run on 2026-10-22
- * confirmed 18 fund symbols (`EODHD_VERIFIED`); the others keep
- * `verified.eodhdSymbol` null until a keyed run confirms them.
+ * XETRA, INDX; apps/api uses CW8.PA and MEUD.PA). Keyed runs on 2026-10-22
+ * and 2026-10-23 confirmed all 26 fund symbols (`EODHD_VERIFIED`); index
+ * symbols keep `verified.eodhdSymbol` null until a keyed run confirms them.
  *
  * `listedFrom` stays null: provider first-trade dates are the first date they
  * hold data for (C40.PA: 2008, fund inception 2003), so the panel falls back
@@ -95,7 +95,20 @@ const EODHD_VERIFIED: Readonly<Record<string, IsoDate>> = Object.fromEntries(
     'SXR8.XETRA',
     'VWCE.XETRA',
     'VWRL.AS',
-  ].map(symbol => [symbol, '2026-10-22'])
+  ]
+    .map((symbol): [string, IsoDate] => [symbol, '2026-10-22'])
+    .concat(
+      [
+        'EMIM.AS',
+        'IPRP.AS',
+        'EUNA.XETRA',
+        'IEGA.AS',
+        'IBGS.AS',
+        'IEAC.AS',
+        'XEON.XETRA',
+        '4GLD.XETRA',
+      ].map((symbol): [string, IsoDate] => [symbol, '2026-10-23'])
+    )
 )
 const JUSTETF = 'justetf.com/fr'
 const ISIN_BOTH = 'yahoo isin search + justetf.com/fr'

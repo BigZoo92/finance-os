@@ -12,7 +12,7 @@ Mis à jour le 2026-10-22, branche `alphafabric/v1`. Ce fichier ne contient **au
 
 | Élément | Résultat |
 |---|---|
-| EODHD | Clé valide, **offre gratuite** : 18 symboles confirmés, 1 an d'historique |
+| EODHD | Clé valide, **offre gratuite** : 26 symboles confirmés, 1 an d'historique |
 | Anthropic | Appel réel réussi |
 | OpenAI | **HTTP 429** (quota du compte) |
 | Webhook d'alertes Discord | HTTP 204, message livré |
@@ -42,7 +42,7 @@ Mis à jour le 2026-10-22, branche `alphafabric/v1`. Ce fichier ne contient **au
 - **ETF à couvrir :** les 26 fonds de `packages/market-data/src/universe.ts`.
   - **PEA (13) :** CW8.PA, EWLD.PA, DCAM.PA, WPEA.PA, PSP5.PA, ESE.PA, PUST.PA, PAEEM.PA, PAASI.PA, PTPXE.PA, MSE.PA, C40.PA, RS2K.PA.
   - **CTO (13) :** MEUD.PA, IWDA.AS, SXR8.XETRA, VWCE.XETRA, VWRL.AS, EMIM.AS, IPRP.AS, EUNA.XETRA, IEGA.AS, IBGS.AS, IEAC.AS, XEON.XETRA, 4GLD.XETRA.
-  - 18 symboles sont confirmés contre EODHD le 2026-10-22. Les 8 autres seront confirmés au premier passage avec une offre payante.
+  - Les 26 symboles sont confirmés contre EODHD (2026-10-22 et 2026-10-23).
   - **À vérifier par toi :** que les ETF réellement détenus figurent bien dans cette liste. Sinon, il faut les ajouter à l'univers, et une ligne manquante reste visible comme abstention.
 - **Pourquoi ce choix :** voir `docs/finance-os-intelligence/alphafabric/qualification/01-data-path.md`. Les conditions d'EODHD permettent à un utilisateur non professionnel de stocker et d'analyser les données à des fins privées ; elles interdisent la redistribution. Yahoo et FRED sont exclus par leurs conditions.
 - **Lien :** https://eodhd.com/pricing (offre « EOD Historical All-World »).

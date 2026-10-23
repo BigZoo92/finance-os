@@ -8,8 +8,7 @@ Toutes les mesures ci-dessous viennent d'appels réels à EODHD, faits le 2026-1
 |---|---|
 | Offre de la clé | **Gratuite** : 20 appels par jour, endpoint `user` d'EODHD |
 | Profondeur d'historique EOD | **1 an** : la première barre est du 2025-10-22, soit 254 à 256 séances |
-| Symboles de l'univers | **18 sur 26 confirmés**, tous ceux interrogés (Euronext Paris, Amsterdam, Xetra) : CW8.PA, EWLD.PA, DCAM.PA, WPEA.PA, PSP5.PA, ESE.PA, PUST.PA, PAEEM.PA, PAASI.PA, PTPXE.PA, MSE.PA, C40.PA, RS2K.PA, MEUD.PA, IWDA.AS, SXR8.XETRA, VWCE.XETRA, VWRL.AS. Ils sont enregistrés dans `RESEARCH_UNIVERSE` (`verified.eodhdSymbol`). |
-| Symboles restants | EMIM.AS, IPRP.AS, EUNA.XETRA, IEGA.AS, IBGS.AS, IEAC.AS, XEON.XETRA, 4GLD.XETRA : non interrogés, faute de quota du jour |
+| Symboles de l'univers | **26 sur 26 confirmés** (Euronext Paris, Amsterdam, Xetra) : 18 le 2026-10-22, puis EMIM.AS, IPRP.AS, EUNA.XETRA, IEGA.AS, IBGS.AS, IEAC.AS, XEON.XETRA et 4GLD.XETRA le 2026-10-23. Ils sont enregistrés dans `RESEARCH_UNIVERSE` (`verified.eodhdSymbol`). |
 | Base de prix | Pour les ETF capitalisants, `close` = `adjusted_close` sur 100 % des séances, ce qui est cohérent : pas de distribution. Pour VWRL (distribuant), seulement 10 %. Finance-OS lit `close` (brut) et ne stocke jamais `adjusted_close`, qu'EODHD recalcule dans le temps. |
 | Reconstruction du rendement total | Sur VWRL.AS sur un an : rendement reconstruit à partir des clôtures brutes et des dividendes payés (`unadjustedValue`) **+18,967 %**, contre **+18,971 %** pour l'`adjusted_close` d'EODHD. Écart quotidien maximal de 0,0047 %. Les dividendes remontent sur tout l'historique du fonds, pas seulement l'année de l'offre gratuite. |
 
