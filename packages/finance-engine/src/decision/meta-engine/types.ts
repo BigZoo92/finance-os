@@ -1,4 +1,9 @@
-import type { AggregatedForecast, EvidenceLevel } from '../../forecast/market/types'
+import { REFERENCE_MODEL_CONFIG } from '../../forecast/market/models/reference'
+import type {
+  AggregatedForecast,
+  EvidenceLevel,
+  ReturnDistribution,
+} from '../../forecast/market/types'
 /**
  * Meta Decision Engine contracts (alphafabric/01_DESIGN.md AF-06). The Wealth
  * Core (`runCoreDecision`) proposes and constrains; the meta engine builds the
@@ -9,9 +14,10 @@ import type { AggregatedForecast, EvidenceLevel } from '../../forecast/market/ty
 import type { CostModel } from '../../market/costs'
 import type { RegimeState } from '../../regime/types'
 import type { TaxRuleSet } from '../../tax/rules'
-import type { DecisionAction, DecisionInput, DecisionOutput, Wrapper } from '../types'
+import type { AssetClass, DecisionAction, DecisionInput, DecisionOutput, Wrapper } from '../types'
 
-export const META_ENGINE_VERSION = 'meta-engine-1.0.0'
+/** 2.0: robust selection rule (parameter draws, model views, downside limit, explicit abstention). */
+export const META_ENGINE_VERSION = 'meta-engine-2.0.0'
 
 /** A primitive action: what, where, how much, when. */
 export type PrimitiveAction = {
@@ -77,6 +83,39 @@ export type CandidateMetrics = {
   readonly probBelowGoal: number | null
 }
 
+/**
+ * What stops an action besides the minimum gain: the binding constraint of a
+ * candidate that was not retained (`none` when it passed).
+ */
+export type RobustnessBinding = 'none' | 'minimum_gain' | 'parameters' | 'models' | 'tail'
+
+/**
+ * The candidate's gain over doing nothing at the decision horizon under the
+ * economic uncertainty (parameter draws and plausible model views), next to
+ * the simulation's own numerical error.
+ */
+export type CandidateRobustness = {
+  readonly horizon: string
+  /** ΔCE under the predictive distribution (every parameter draw pooled). */
+  readonly predictiveDeltaCeEur: number
+  /** Lower and upper `quantile` of ΔCE across parameter draws. */
+  readonly parameterLowerEur: number
+  readonly parameterUpperEur: number
+  /** Lowest ΔCE under a plausible forecast model (null when no model view applies). */
+  readonly worstModel: { readonly modelId: string; readonly deltaCeEur: number } | null
+  /** min(parameter lower quantile, worst plausible model). */
+  readonly robustLowerEur: number
+  /** Lower `quantile` of the CVaR 95 % across parameter draws (pessimistic plausible tail). */
+  readonly downsideCvar95Eur: number
+  /** significanceMultiplier × Monte Carlo standard error: vanishes as N grows. */
+  readonly numericalMarginEur: number
+  /** predictive − robust lower: does not vanish as N grows. */
+  readonly uncertaintyMarginEur: number
+  /** minimum gain + max(uncertainty margin, numerical margin): never below the economic margin. */
+  readonly thresholdEur: number
+  readonly binding: RobustnessBinding
+}
+
 export type CandidateEvaluation = Candidate & {
   readonly immediateCostEur: number
   readonly feesEur: number
@@ -84,6 +123,24 @@ export type CandidateEvaluation = Candidate & {
   readonly metrics: readonly CandidateMetrics[]
   readonly status: 'selected' | 'rejected' | 'infeasible'
   readonly rejectionReason: string | null
+  /** Null under the plug-in rule (research comparison only); absent on episodes of meta-engine 1.x. */
+  readonly robustness?: CandidateRobustness | null
+}
+
+/**
+ * An explicit abstention: an option showed an expected gain above the minimum
+ * but the gain did not survive the economic uncertainty, so the resource stays
+ * as it is and the reason is said.
+ */
+export type DecisionAbstention = {
+  readonly resource: string
+  readonly candidateId: string
+  readonly candidateLabel: string
+  readonly code: 'PARAMETER_UNCERTAINTY' | 'MODEL_DISAGREEMENT' | 'TAIL_RISK'
+  readonly reason: string
+  readonly predictiveDeltaCeEur: number
+  readonly robustLowerEur: number
+  readonly thresholdEur: number
 }
 
 export type ForecastSource = 'forecast' | 'proxy' | 'class_prior' | 'deterministic'
@@ -111,14 +168,27 @@ export type MetaDecision = {
   readonly initialNetWealthEur: number
   readonly candidates: readonly CandidateEvaluation[]
   readonly selected: readonly CandidateEvaluation[]
+  /** The selection rule and the uncertainty it accounted for (absent on episodes of meta-engine 1.x). */
+  readonly rule?: {
+    readonly kind: 'robust' | 'plug_in'
+    /** Lower quantile the gain must hold at (null under the plug-in rule). */
+    readonly quantile: number | null
+    readonly parameterDraws: number
+    /** Forecast models whose view could veto an action. */
+    readonly plausibleModels: readonly string[]
+    readonly statement: string
+  }
   readonly plan: {
     readonly primitives: readonly PrimitiveAction[]
     readonly metrics: readonly CandidateMetrics[]
     readonly immediateCostEur: number
     readonly riskGate: { readonly passed: boolean; readonly detail: string }
+    readonly robustness?: CandidateRobustness | null
   }
   readonly doNothing: readonly CandidateMetrics[]
   readonly shadow: readonly ShadowDecision[]
+  /** Explicit abstentions (absent on episodes of meta-engine 1.x). */
+  readonly abstentions?: readonly DecisionAbstention[]
   readonly evidence: {
     readonly level: EvidenceLevel
     readonly alphaTiltApplied: boolean
@@ -145,11 +215,49 @@ export type VehicleChoice = {
   readonly peaEligible: boolean
 }
 
+/** A forecast model's view of some instruments: distributions by instrument and decision horizon label. */
+export type ModelView = {
+  readonly modelId: string
+  readonly evidenceLevel: EvidenceLevel
+  readonly distributions: ReadonlyMap<string, ReadonlyMap<string, ReturnDistribution>>
+}
+
+export type RobustnessConfig = {
+  /** The gain must clear the minimum gain at this lower quantile of the parameter draws. */
+  readonly quantile: number
+  /** Parameter draws (rounded up to an even count: antithetic pairs). */
+  readonly parameterDraws: number
+  /**
+   * Standard deviation of the annual log excess return by asset class. Defaults to the
+   * reference model's prior standard deviations: an upper bound of its posterior (the
+   * stored forecasts do not carry the history length that would tighten it).
+   */
+  readonly premiumSd: Readonly<Partial<Record<AssetClass, number>>>
+  /** Log standard deviation of the volatility level, common to every risky instrument. */
+  readonly volatilityLogSd: number
+  /** Evidence levels of a forecast model whose view can veto (never tilt) an action. */
+  readonly plausibleEvidence: readonly EvidenceLevel[]
+}
+
+export const DEFAULT_ROBUSTNESS_CONFIG: RobustnessConfig = {
+  quantile: 0.1,
+  parameterDraws: 32,
+  premiumSd: REFERENCE_MODEL_CONFIG.premiumPriorSd,
+  // Ten-year rolling volatility of a world equity index spans about 12-20 %: ±15 % in log.
+  volatilityLogSd: 0.15,
+  plausibleEvidence: ['BACKTEST_ONLY', 'SHADOW', 'PROMOTED'],
+}
+
 export type MetaEngineConfig = {
   readonly scenarioCount: number
   readonly seed: number
-  /** ΔCE must exceed this many standard errors (and the policy minimum gain). */
+  /** Numerical margin: ΔCE must exceed this many Monte Carlo standard errors. */
   readonly significanceMultiplier: number
+  /**
+   * Economic uncertainty the selection accounts for. Null restores the plug-in rule
+   * (minimum gain or two standard errors), kept only to reproduce the robustness study.
+   */
+  readonly robustness: RobustnessConfig | null
   readonly riskAversionOverride: number | null
   /** Bounds of an implied risk aversion. */
   readonly riskAversionBounds: { readonly min: number; readonly max: number }
@@ -161,6 +269,7 @@ export const DEFAULT_META_ENGINE_CONFIG: MetaEngineConfig = {
   scenarioCount: 10_000,
   seed: 20_261_021,
   significanceMultiplier: 2,
+  robustness: DEFAULT_ROBUSTNESS_CONFIG,
   riskAversionOverride: null,
   riskAversionBounds: { min: 1.5, max: 10 },
   euroFundRate: 0.025,
@@ -192,5 +301,7 @@ export type MetaDecisionInput = {
     readonly promoted: readonly SatelliteSignal[]
     readonly shadow: readonly SatelliteSignal[]
   }
+  /** Other forecast models' views: they can only veto an action, never tilt one. */
+  readonly modelViews?: readonly ModelView[]
   readonly config: MetaEngineConfig
 }
