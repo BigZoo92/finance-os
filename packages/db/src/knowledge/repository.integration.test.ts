@@ -111,6 +111,21 @@ describe.skipIf(!databaseUrl)('knowledge repository against PostgreSQL', () => {
       },
       { entityId: `test:${run}:acme`, scheme: 'NAME', value: 'Acme Holding', source: 'test' },
     ])
+    // Adding the same aliases again records nothing (their null `valid_from` is not a key).
+    const again = await knowledge.addAliases([
+      {
+        entityId: `test:${run}:acme`,
+        scheme: 'LEI',
+        value: `LEI${run}`.toUpperCase(),
+        source: 'test',
+      },
+      { entityId: `test:${run}:acme`, scheme: 'NAME', value: 'Acme Holding', source: 'test' },
+      { entityId: `test:${run}:acme`, scheme: 'NAME', value: 'Acme Holding', source: 'test' },
+    ])
+    expect(again.created).toBe(0)
+    const [count] = await client.sql<{ count: number }[]>`
+      select count(*)::int as count from kg_entity_alias where entity_id = ${`test:${run}:acme`}`
+    expect(count?.count).toBe(2)
     const entities = await knowledge.entitiesForResolution('LegalEntity')
     const acme = entities.find(entity => entity.id === `test:${run}:acme`)
     expect(acme?.names).toEqual(['Acme SA', 'Acme Holding'])
