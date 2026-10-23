@@ -5,6 +5,7 @@
  */
 import type {
   InvestmentsDecisionView,
+  MetaDecisionViewDto,
   RecommendationViewDto,
 } from '@finance-os/api-contract/intelligence'
 import { css } from '@finance-os/styled-system/css'
@@ -58,9 +59,11 @@ const listRow = css({ py: '3' })
 function RecommendationList({
   recommendations,
   canRespond,
+  meta,
 }: {
   recommendations: RecommendationViewDto[]
   canRespond: boolean
+  meta: MetaDecisionViewDto | null
 }) {
   return (
     <styled.div mt="3" spaceY="3">
@@ -69,13 +72,22 @@ function RecommendationList({
           key={recommendation.id}
           recommendation={recommendation}
           canRespond={canRespond}
+          meta={meta}
         />
       ))}
     </styled.div>
   )
 }
 
-function AccountBlock({ account, canRespond }: { account: Account; canRespond: boolean }) {
+function AccountBlock({
+  account,
+  canRespond,
+  meta,
+}: {
+  account: Account
+  canRespond: boolean
+  meta: MetaDecisionViewDto | null
+}) {
   const titleId = useId()
   const wrapper = WRAPPER_LABEL[account.wrapper]
   const venueStatus = account.venueName ? VENUE_STATUS_VIEW[account.venueStatus ?? 'unknown'] : null
@@ -108,7 +120,11 @@ function AccountBlock({ account, canRespond }: { account: Account; canRespond: b
           Rien à faire sur ce compte.
         </styled.p>
       ) : (
-        <RecommendationList recommendations={account.recommendations} canRespond={canRespond} />
+        <RecommendationList
+          recommendations={account.recommendations}
+          canRespond={canRespond}
+          meta={meta}
+        />
       )}
     </article>
   )
@@ -117,9 +133,11 @@ function AccountBlock({ account, canRespond }: { account: Account; canRespond: b
 export function AccountActions({
   accounts,
   canRespond,
+  meta = null,
 }: {
   accounts: Account[]
   canRespond: boolean
+  meta?: MetaDecisionViewDto | null
 }) {
   return (
     <section aria-labelledby="decision-accounts-title">
@@ -133,7 +151,12 @@ export function AccountActions({
       ) : (
         <styled.div mt="5" spaceY="8">
           {accounts.map(account => (
-            <AccountBlock key={account.accountId} account={account} canRespond={canRespond} />
+            <AccountBlock
+              key={account.accountId}
+              account={account}
+              canRespond={canRespond}
+              meta={meta}
+            />
           ))}
         </styled.div>
       )}
@@ -144,9 +167,11 @@ export function AccountActions({
 export function GeneralRecommendations({
   recommendations,
   canRespond,
+  meta = null,
 }: {
   recommendations: RecommendationViewDto[]
   canRespond: boolean
+  meta?: MetaDecisionViewDto | null
 }) {
   if (recommendations.length === 0) return null
   return (
@@ -154,7 +179,7 @@ export function GeneralRecommendations({
       <h2 id="decision-general-title" className={sectionTitle}>
         Recommandations générales
       </h2>
-      <RecommendationList recommendations={recommendations} canRespond={canRespond} />
+      <RecommendationList recommendations={recommendations} canRespond={canRespond} meta={meta} />
     </section>
   )
 }

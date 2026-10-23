@@ -193,7 +193,7 @@ describe('applying the meta decision to the recommendations', () => {
       expect(deltaCeNetEur).toBeLessThan(range?.upperEur as number)
       expect(robustLowerEur).toBe(range?.lowerEur as number)
       expect(rec.basis).toBe('model_informed')
-      expect(rec.why.some(line => line.includes('fourchette plausible'))).toBe(true)
+      expect(rec.why.some(line => line.includes('Fourchette plausible'))).toBe(true)
       expect(rec.why.some(line => line.includes('pas une promesse'))).toBe(true)
       expect(rec.alternativesRejected.map(alternative => alternative.action)).toContain(
         'Plan du cœur'

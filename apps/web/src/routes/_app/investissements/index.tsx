@@ -30,6 +30,7 @@ import { createFileRoute, Link } from '@tanstack/react-router'
 import { useMemo, useRef, useState } from 'react'
 import { z } from 'zod'
 import { PositionsTable } from '@/components/data/positions-table'
+import { AdviceKinds } from '@/components/investments/advice-kinds'
 import { DecisionHistory } from '@/components/investments/decision-history'
 import { CapitalStrip, DecisionVerdict } from '@/components/investments/decision-overview'
 import {
@@ -343,7 +344,9 @@ const isNotFound = (error: unknown) => error instanceof ApiRequestError && error
 
 /**
  * The decision of one episode, in reading order: verdict and evidence, capital really available,
- * what to do now and this month, why the plan beats its alternatives, what data is missing, then
+ * what to do now and this month, what each piece of advice rests on (household rule, model
+ * suggestion, promoted strategy, abstention), why the plan beats its alternatives, what data is
+ * missing, then
  * the detail by account (with the owner's answers), Flash and how the decision was reached.
  */
 function DecisionPanel({
@@ -430,10 +433,15 @@ function DecisionPanel({
       <EvidenceStrip meta={view.meta} />
       <CapitalStrip capital={view.capital} />
       <PlanSummary view={view} />
+      <AdviceKinds view={view} />
       <MetaComparison meta={view.meta} />
       <MissingData view={view} />
-      <AccountActions accounts={view.accounts} canRespond={canRespond} />
-      <GeneralRecommendations recommendations={view.general} canRespond={canRespond} />
+      <AccountActions accounts={view.accounts} canRespond={canRespond} meta={view.meta} />
+      <GeneralRecommendations
+        recommendations={view.general}
+        canRespond={canRespond}
+        meta={view.meta}
+      />
       <styled.div display="grid" gap="10" lg={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
         <WithdrawnList withdrawn={view.withdrawn} />
         <FlashPanel flash={view.flash} />

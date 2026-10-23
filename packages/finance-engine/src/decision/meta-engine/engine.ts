@@ -935,7 +935,7 @@ export const runMetaDecision = (input: MetaDecisionInput): MetaDecision => {
           parameterDraws: 0,
           plausibleModels: [],
           statement:
-            'Règle de référence (plug-in) : gain minimal ou deux erreurs-types de simulation ; l’incertitude des paramètres et des modèles est ignorée (étude de robustesse uniquement).',
+            'Règle de référence (plug-in) : gain minimal ou deux erreurs-types de simulation. L’incertitude des paramètres et des modèles est ignorée (étude de robustesse uniquement).',
         },
     plan: {
       primitives: planPrimitives,

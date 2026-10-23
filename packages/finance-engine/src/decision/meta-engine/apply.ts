@@ -41,17 +41,17 @@ const comparisonLines = (winner: CandidateEvaluation, doNothingLabel = 'ne rien 
     const gain = metrics.deltaCeEur
     return [
       `Équivalent certain à ${metrics.horizon} : ${gain >= 0 ? '+' : ''}${formatEur(gain)} par rapport à « ${doNothingLabel} » (± ${formatEur(metrics.deltaCeStdErrEur)} d’erreur de simulation), après frais et impôts.`,
-      `Pire 5 % des scénarios (CVaR) : ${formatEur(metrics.cvar95Eur)} ; probabilité de perte : ${formatPct(metrics.probLoss, 0)}.`,
+      `Pire 5 % des scénarios (CVaR) : ${formatEur(metrics.cvar95Eur)}, probabilité de perte ${formatPct(metrics.probLoss, 0)}.`,
     ]
   }
   return [
-    `Gain attendu à ${metrics.horizon} : ${signed(robust.predictiveDeltaCeEur)} d’équivalent certain par rapport à « ${doNothingLabel} », après frais et impôts ; fourchette plausible ${signed(robust.parameterLowerEur)} à ${signed(robust.parameterUpperEur)} selon les rendements et volatilités possibles. Une simulation n’est pas une promesse.`,
+    `Gain attendu à ${metrics.horizon} : ${signed(robust.predictiveDeltaCeEur)} d’équivalent certain par rapport à « ${doNothingLabel} », après frais et impôts. Fourchette plausible de ${signed(robust.parameterLowerEur)} à ${signed(robust.parameterUpperEur)} selon les rendements et volatilités possibles. Une simulation n’est pas une promesse.`,
     ...(robust.worstModel
       ? [
           `Sous le modèle de prévision plausible le plus défavorable (${robust.worstModel.modelId}) : ${signed(robust.worstModel.deltaCeEur)}.`,
         ]
       : []),
-    `Pire 5 % des scénarios (CVaR) : ${roughEur(metrics.cvar95Eur)}, ${roughEur(robust.downsideCvar95Eur)} avec des paramètres défavorables ; probabilité de perte : ${formatPct(metrics.probLoss, 0)}.`,
+    `Pire 5 % des scénarios (CVaR) : ${roughEur(metrics.cvar95Eur)}, ${roughEur(robust.downsideCvar95Eur)} avec des paramètres défavorables, probabilité de perte ${formatPct(metrics.probLoss, 0)}.`,
   ]
 }
 
@@ -87,7 +87,10 @@ const rejectedOf = (
     .map(candidate => ({
       action: candidate.label,
       deltaCeNetEur: main(candidate) ? Math.round(expectedGain(candidate) * 100) / 100 : null,
-      reason: candidate.rejectionReason ?? candidate.violations.join(' ; '),
+      reason: (candidate.rejectionReason ?? candidate.violations.join(', ')).replaceAll(
+        ' ; ',
+        ', '
+      ),
     }))
 
 const ABSTENTION_CODE: Record<DecisionAbstention['code'], AbstentionCode> = {
