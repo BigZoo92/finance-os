@@ -22,9 +22,10 @@ import type {
 const main = (evaluation: Pick<CandidateEvaluation, 'metrics'>) =>
   evaluation.metrics[evaluation.metrics.length - 1]
 
-/** Euros rounded to 5 € (10 € beyond 1 000 €): a range, not a false precision. */
+/** Whole euros below 100 €, then 5 € and 10 € beyond 1 000 €: no false precision. */
 const roughEur = (value: number) => {
-  const step = Math.abs(value) >= 1_000 ? 10 : 5
+  const size = Math.abs(value)
+  const step = size >= 1_000 ? 10 : size >= 100 ? 5 : 1
   return formatEur(Math.round(value / step) * step)
 }
 const signed = (value: number) => `${value >= 0 ? '+' : ''}${roughEur(value)}`
@@ -33,19 +34,28 @@ const signed = (value: number) => `${value >= 0 ? '+' : ''}${roughEur(value)}`
 const expectedGain = (evaluation: CandidateEvaluation) =>
   evaluation.robustness?.predictiveDeltaCeEur ?? main(evaluation)?.deltaCeEur ?? 0
 
+const HORIZON_LABEL: Readonly<Record<string, string>> = {
+  '3m': '3 mois',
+  '1y': '1 an',
+  '63s': '3 mois',
+  '252s': '1 an',
+}
+
 const comparisonLines = (winner: CandidateEvaluation, doNothingLabel = 'ne rien faire') => {
   const metrics = main(winner)
-  if (!metrics) return []
+  // Keeping the cash or the line is doing nothing: there is no gain to compare.
+  if (!metrics || winner.kind === 'KEEP_CASH' || winner.kind === 'HOLD') return []
+  const horizon = HORIZON_LABEL[metrics.horizon] ?? metrics.horizon
   const robust = winner.robustness
   if (!robust) {
     const gain = metrics.deltaCeEur
     return [
-      `Équivalent certain à ${metrics.horizon} : ${gain >= 0 ? '+' : ''}${formatEur(gain)} par rapport à « ${doNothingLabel} » (± ${formatEur(metrics.deltaCeStdErrEur)} d’erreur de simulation), après frais et impôts.`,
+      `Équivalent certain à ${horizon} : ${gain >= 0 ? '+' : ''}${formatEur(gain)} par rapport à « ${doNothingLabel} » (± ${formatEur(metrics.deltaCeStdErrEur)} d’erreur de simulation), après frais et impôts.`,
       `Pire 5 % des scénarios (CVaR) : ${formatEur(metrics.cvar95Eur)}, probabilité de perte ${formatPct(metrics.probLoss, 0)}.`,
     ]
   }
   return [
-    `Gain attendu à ${metrics.horizon} : ${signed(robust.predictiveDeltaCeEur)} d’équivalent certain par rapport à « ${doNothingLabel} », après frais et impôts. Fourchette plausible de ${signed(robust.parameterLowerEur)} à ${signed(robust.parameterUpperEur)} selon les rendements et volatilités possibles. Une simulation n’est pas une promesse.`,
+    `Gain attendu à ${horizon} : ${signed(robust.predictiveDeltaCeEur)} d’équivalent certain par rapport à « ${doNothingLabel} », après frais et impôts. Fourchette plausible de ${signed(robust.parameterLowerEur)} à ${signed(robust.parameterUpperEur)} selon les rendements et volatilités possibles. Une simulation n’est pas une promesse.`,
     ...(robust.worstModel
       ? [
           `Sous le modèle de prévision plausible le plus défavorable (${robust.worstModel.modelId}) : ${signed(robust.worstModel.deltaCeEur)}.`,

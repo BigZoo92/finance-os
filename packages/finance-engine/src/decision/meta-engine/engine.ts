@@ -755,9 +755,9 @@ export const runMetaDecision = (input: MetaDecisionInput): MetaDecision => {
       case 'tail':
         return `CVaR 95 % défavorable ${euros(result.downsideCvar95Eur)} au-delà de la tolérance de perte (${euros(toleranceEur ?? 0)})`
       case 'models':
-        return `le modèle ${result.worstModel?.modelId ?? ''} ne prévoit que ${euros(result.worstModel?.deltaCeEur ?? 0)} : le gain ne tient pas sous tous les modèles plausibles (seuil ${euros(result.thresholdEur)})`
+        return `le modèle ${result.worstModel?.modelId ?? ''} ne prévoit que ${euros(result.worstModel?.deltaCeEur ?? 0)} : le gain ne tient pas sous tous les modèles plausibles (gain minimal ${euros(minimumGain)})`
       case 'parameters':
-        return `gain attendu ${euros(result.predictiveDeltaCeEur)}, seulement ${euros(result.parameterLowerEur)} au quantile ${level} des paramètres plausibles : non robuste (seuil ${euros(result.thresholdEur)})`
+        return `gain attendu ${euros(result.predictiveDeltaCeEur)}, seulement ${euros(result.parameterLowerEur)} au quantile ${level} des paramètres plausibles : non robuste (gain minimal ${euros(minimumGain)})`
       default:
         return `gain attendu ${euros(result.predictiveDeltaCeEur)} sous le seuil ${euros(result.thresholdEur)} (minimum ${euros(minimumGain)} et ${multiplier} erreurs-types de simulation)`
     }

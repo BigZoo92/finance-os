@@ -73,9 +73,10 @@ describe('advice kinds', () => {
 })
 
 describe('gain ranges', () => {
-  it('rounds to 5 € (10 € beyond 1 000 €) and keeps the bounds', () => {
-    expect(roughEuros(54.12)).toBe(55)
-    expect(roughEuros(-2.4)).toBe(0)
+  it('rounds to whole euros, 5 € beyond 100 € and 10 € beyond 1 000 €, and keeps the bounds', () => {
+    expect(roughEuros(54.12)).toBe(54)
+    expect(roughEuros(-0.4)).toBe(0)
+    expect(roughEuros(167.4)).toBe(165)
     expect(roughEuros(1_234)).toBe(1_230)
     const range = gainRange(
       recommendation({
@@ -86,16 +87,16 @@ describe('gain ranges', () => {
           deltaCeSeEur: 2,
           taxEur: 0,
           feesEur: 5,
-          range: { lowerEur: -13.4, upperEur: 96.8, level: 0.1 },
+          range: { lowerEur: -13.4, upperEur: 196.8, level: 0.1 },
           robustLowerEur: -13.4,
         },
       })
     )
     expect(range).toEqual({
-      expectedEur: 55,
-      lowerEur: -15,
-      upperEur: 95,
-      robustLowerEur: -15,
+      expectedEur: 54,
+      lowerEur: -13,
+      upperEur: 195,
+      robustLowerEur: -13,
       levelPercent: 10,
     })
     expect(gainRange(recommendation({ id: 'e:MOVE:x', action: 'MOVE' }))).toBeNull()

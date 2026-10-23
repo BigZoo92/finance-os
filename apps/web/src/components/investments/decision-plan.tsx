@@ -275,8 +275,8 @@ export function PlanSummary({ view }: { view: InvestmentsDecisionView }) {
           Ce qu’il faut faire
         </h2>
         <styled.p textStyle="xs" color="muted.foreground">
-          Gains en équivalent certain à {horizonLabel(view.meta?.decisionHorizon ?? '1y')}, après
-          frais et impôts
+          Gain de l’option retenue face à ne rien faire, en équivalent certain à{' '}
+          {horizonLabel(view.meta?.decisionHorizon ?? '1y')}, après frais et impôts
         </styled.p>
       </styled.div>
       {total === 0 ? (
@@ -479,19 +479,23 @@ function ResourceComparison({ resource, horizon }: { resource: MetaResourceDto; 
                           decimals={0}
                           signed
                         />
-                        <styled.span display="block" textStyle="xs" color="muted.foreground">
-                          <Amount
-                            value={roughEuros(candidate.robustness.lowerEur)}
-                            decimals={0}
-                            signed
-                          />{' '}
-                          à{' '}
-                          <Amount
-                            value={roughEuros(candidate.robustness.upperEur)}
-                            decimals={0}
-                            signed
-                          />
-                        </styled.span>
+                        {/* A known outcome (keeping the cash, a regulated rate) has no range. */}
+                        {roughEuros(candidate.robustness.lowerEur) ===
+                        roughEuros(candidate.robustness.upperEur) ? null : (
+                          <styled.span display="block" textStyle="xs" color="muted.foreground">
+                            <Amount
+                              value={roughEuros(candidate.robustness.lowerEur)}
+                              decimals={0}
+                              signed
+                            />{' '}
+                            à{' '}
+                            <Amount
+                              value={roughEuros(candidate.robustness.upperEur)}
+                              decimals={0}
+                              signed
+                            />
+                          </styled.span>
+                        )}
                       </>
                     ) : metrics ? (
                       <>

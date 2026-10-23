@@ -373,7 +373,7 @@ describe('AlphaFabric surfaces in demo mode', () => {
     const staged = recommendations.find(recommendation =>
       recommendation.id.includes(':meta:STAGED_PLAN:surplus:')
     )
-    expect(staged?.why.some(line => line.includes('Gain attendu à 1y'))).toBe(true)
+    expect(staged?.why.some(line => line.includes('Gain attendu à 1 an'))).toBe(true)
     expect(staged?.expectedImpact.range?.level).toBe(0.1)
     expect(staged?.alternativesRejected.map(item => item.action)).toContain('Plan du cœur')
     // The concentration sale is held back: its gain does not survive the parameters.

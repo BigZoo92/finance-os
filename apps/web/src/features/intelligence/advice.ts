@@ -111,9 +111,10 @@ export const adviceEvidence = (
   }
 }
 
-/** Euros to 5 € (10 € beyond 1 000 €): a range is never more precise than its uncertainty. */
+/** Whole euros below 100 €, then 5 € and 10 € beyond 1 000 €: no false precision. */
 export const roughEuros = (value: number) => {
-  const step = Math.abs(value) >= 1_000 ? 10 : 5
+  const size = Math.abs(value)
+  const step = size >= 1_000 ? 10 : size >= 100 ? 5 : 1
   const rounded = Math.round(value / step) * step
   return rounded === 0 ? 0 : rounded
 }

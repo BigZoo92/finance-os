@@ -653,7 +653,11 @@ const kindsView = (): InvestmentsDecisionView => {
           robustLowerEur: 13.4,
         },
         alternativesRejected: [
-          { action: 'Plan du cœur', deltaCeNetEur: 71.2, reason: 'non robuste (seuil 111 €)' },
+          {
+            action: 'Plan du cœur',
+            deltaCeNetEur: 71.2,
+            reason: 'non robuste (gain minimal 20 €)',
+          },
         ],
       }),
       recommendation({
@@ -688,9 +692,9 @@ describe('Investments advice by kind', () => {
     expect(within(rules).getByText(BUY_SUMMARY)).toBeTruthy()
     const model = within(kinds).getByRole('region', { name: 'Suggestion de modèle, expérimentale' })
     expect(within(model).getByText(STAGED_SUMMARY)).toBeTruthy()
-    // The gain is a range rounded to 5 €, never a lone point.
+    // The gain is a range, never a lone point.
     expect(within(model).getByText(/Gain attendu/).parentElement?.textContent).toMatch(
-      /\+55\s€.*de \+15\s€ à \+95\s€/
+      /\+54\s€.*de \+13\s€ à \+97\s€/
     )
     const promoted = within(kinds).getByRole('region', { name: 'Stratégie promue' })
     expect(within(promoted).getByText(/Aucune stratégie validée prospectivement/)).toBeTruthy()

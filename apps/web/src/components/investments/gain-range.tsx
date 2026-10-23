@@ -16,6 +16,12 @@ export function GainRange({
   compact?: boolean
 }) {
   const range = gainRange(recommendation)
+  if (adviceKindOf(recommendation) === 'abstention')
+    return (
+      <styled.span textStyle="xs" color="muted.foreground">
+        Aucun gain visé : rien n’est fait
+      </styled.span>
+    )
   if (!range) {
     // Episodes before the robust rule, or rules the meta engine did not compare.
     const { deltaCeNetEur, deltaCeSeEur } = recommendation.expectedImpact
@@ -49,12 +55,16 @@ export function GainRange({
       columnGap="1.5"
       textStyle={compact ? 'xs' : 'sm'}
     >
-      {compact ? <styled.span color="muted.foreground">Gain attendu</styled.span> : null}
+      {compact ? (
+        <styled.span color="muted.foreground">Gain attendu de l’option</styled.span>
+      ) : null}
       <Amount value={range.expectedEur} decimals={0} signed fontWeight="medium" />
-      <styled.span color="muted.foreground">
-        de <Amount value={range.lowerEur} decimals={0} signed /> à{' '}
-        <Amount value={range.upperEur} decimals={0} signed />
-      </styled.span>
+      {range.lowerEur === range.upperEur ? null : (
+        <styled.span color="muted.foreground">
+          de <Amount value={range.lowerEur} decimals={0} signed /> à{' '}
+          <Amount value={range.upperEur} decimals={0} signed />
+        </styled.span>
+      )}
     </styled.span>
   )
 }
