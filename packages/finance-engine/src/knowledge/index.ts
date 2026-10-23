@@ -86,3 +86,4 @@ export {
   RETRIEVAL_GOLD_SET_VERSION,
   RETRIEVAL_HELD_OUT_SET,
 } from './retrieval-gold'
+export { RETRIEVAL_UNTOUCHED_SET, RETRIEVAL_UNTOUCHED_SET_VERSION } from './retrieval-untouched'
