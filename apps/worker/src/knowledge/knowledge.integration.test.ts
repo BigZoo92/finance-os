@@ -60,10 +60,15 @@ const usage = {
 const fakeModel: StructuredClient = {
   runStructured: async <T>(request: { userPrompt: string; schemaName: string }) => {
     const text = request.userPrompt
-    const relations = text.includes('Taiwan Widget Corp supplies Apple Inc.')
+    const supplier = text.includes('Taiwan Widget Corp supplies Apple Inc.')
+      ? 'Taiwan Widget Corp'
+      : text.includes('Nordic Gears AB supplies Apple Inc.')
+        ? 'Nordic Gears AB'
+        : null
+    const relations = supplier
       ? [
           {
-            subject: { type: 'LegalEntity', name: 'Taiwan Widget Corp', identifiers: [] },
+            subject: { type: 'LegalEntity', name: supplier, identifiers: [] },
             predicate: 'SUPPLIES',
             object: {
               type: 'LegalEntity',
@@ -71,7 +76,7 @@ const fakeModel: StructuredClient = {
               identifiers: [{ scheme: 'CIK', value: '0000320193' }],
             },
             value: null,
-            evidence: { quote: 'Taiwan Widget Corp supplies Apple Inc.', start: 0, end: 0 },
+            evidence: { quote: `${supplier} supplies Apple Inc.`, start: 0, end: 0 },
           },
         ]
       : []
@@ -108,12 +113,18 @@ describe.skipIf(!baseUrl)('knowledge pipeline against PostgreSQL', () => {
     logs.push(event)
   }
 
-  const insertNews = async (id: string, sourceDomain: string, title: string) => {
+  const insertNews = async (
+    id: string,
+    sourceDomain: string,
+    title: string,
+    summary: string | null = null
+  ) => {
     await client.db.insert(newsArticle).values({
       provider: 'test',
       providerArticleId: `${run}-${id}`,
       dedupeKey: `${run}-${id}`,
       title,
+      summary,
       url: `https://${sourceDomain}/${id}`,
       sourceName: sourceDomain,
       sourceDomain,
@@ -337,6 +348,64 @@ describe.skipIf(!baseUrl)('knowledge pipeline against PostgreSQL', () => {
       assertionKeys: [world?.assertionKey ?? ''],
     })
     expect(stillWorld).toMatchObject({ partition: 'world', status: 'VERIFIED_FACT', version: 2 })
+  })
+
+  it('never promotes a syndicated wire story carried by two domains (synthetic items)', async () => {
+    const knowledge = createKnowledgeRepository(client.db)
+    const journal = createGraphJournalRepository(client.db)
+    const router = createModelRouter({
+      cache: createExtractionCacheStore(knowledge),
+      tiers: { medium: { provider: 'mock', model: 'fake', client: fakeModel } },
+    })
+    const wire =
+      'STOCKHOLM, Oct 21 (Reuters) - Nordic Gears AB supplies Apple Inc. with hinges for its folding phone, two people familiar with the contract told Reuters. Reporting by Jane Doe; Editing by John Roe'
+    await insertNews('d', 'reuters.com', 'Nordic Gears wins Apple hinge order - sources', wire)
+    await insertNews('e', 'usnews.com', 'Nordic Gears wins Apple hinge order - sources', wire)
+    const captured = await captureNewsEpisodes({
+      knowledge,
+      ledger: { recordRawArtifact: async () => ({ created: false }) },
+      now: () => NOW,
+      db: client.db,
+      lookbackHours: 48,
+      limit: 100,
+    })
+    const fresh = captured.news.filter(item => item.created)
+    expect(fresh).toHaveLength(2)
+    const episodes = await client.sql<{ independence_group: string; independence: unknown }[]>`
+      select independence_group, independence from graph_episode
+      where id in ${client.sql(fresh.map(item => item.episodeId))}`
+    // Two domains, one origin: the dateline names the wire.
+    expect(episodes.map(row => row.independence_group)).toEqual(['news:reuters', 'news:reuters'])
+    expect(episodes.every(row => row.independence !== null)).toBe(true)
+    await extractNewsClaims(
+      { router, knowledge, journal, requestId: `req-${run}`, tasks: ['supply_chain'] },
+      fresh
+    )
+    const nordic = (await knowledge.liveStatements({ partition: 'research' })).filter(
+      item => item.predicate === 'SUPPLIES' && item.properties?.subjectMention === 'Nordic Gears AB'
+    )
+    expect(nordic).toHaveLength(2)
+    const summary = await runPromotion({
+      knowledge,
+      journal,
+      now: () => NOW,
+      qualities: [
+        {
+          extractorVersion: 'supply-chain-llm-v1',
+          predicate: 'SUPPLIES',
+          precision: 0.95,
+          sampleSize: 40,
+        },
+      ],
+    })
+    expect(summary.promoted).toBe(0)
+    expect(
+      summary.keptReasons['1 source(s) indépendante(s), 2 requises (reprises fusionnées)']
+    ).toBe(2)
+    const after = await knowledge.liveStatements({
+      assertionKeys: nordic.map(item => item.assertionKey),
+    })
+    expect(after.every(item => item.partition === 'research')).toBe(true)
   })
 
   it.skipIf(!neo4jUrl || !neo4jPassword)(

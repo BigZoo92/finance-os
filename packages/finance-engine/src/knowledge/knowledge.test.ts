@@ -22,6 +22,9 @@ const claim = (overrides: Partial<ClaimView> = {}): ClaimView => ({
   partition: 'research',
   method: 'llm_extraction',
   independenceGroup: 'news:a',
+  episodeId: 'ep-a',
+  sourceKind: 'document',
+  independence: null,
   extractorVersion: 'x1',
   ...overrides,
 })
@@ -213,7 +216,9 @@ describe('claims', () => {
     expect(lonely.action).toBe('keep')
     const corroborated = decidePromotion({
       claim: claim(),
-      corroborating: [claim({ assertionKey: 'k1b', independenceGroup: 'filing:sec' })],
+      corroborating: [
+        claim({ assertionKey: 'k1b', independenceGroup: 'filing:sec', episodeId: 'ep-sec' }),
+      ],
       contradictions: [],
       authoritative: [],
       quality,
@@ -221,7 +226,9 @@ describe('claims', () => {
     expect(corroborated).toMatchObject({ action: 'promote', status: 'VERIFIED_FACT' })
     const unmeasured = decidePromotion({
       claim: claim({ extractorVersion: 'x2' }),
-      corroborating: [claim({ assertionKey: 'k1b', independenceGroup: 'filing:sec' })],
+      corroborating: [
+        claim({ assertionKey: 'k1b', independenceGroup: 'filing:sec', episodeId: 'ep-sec' }),
+      ],
       contradictions: [],
       authoritative: [],
       quality,
@@ -230,7 +237,7 @@ describe('claims', () => {
     // Same publisher twice is one source.
     const echo = decidePromotion({
       claim: claim(),
-      corroborating: [claim({ assertionKey: 'k1c' })],
+      corroborating: [claim({ assertionKey: 'k1c', episodeId: 'ep-a2' })],
       contradictions: [],
       authoritative: [],
       quality,

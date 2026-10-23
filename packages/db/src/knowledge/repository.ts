@@ -36,6 +36,8 @@ export type EpisodeCapture = {
   /** Same publisher or wire = same group: corroboration needs different groups. */
   independenceGroup: string
   reliability?: { source: string; grade?: string } | null
+  /** Independence fingerprint (finance-engine `knowledge/independence.ts`), opaque here. */
+  independence?: Record<string, unknown> | null
   partition: GraphPartition
 }
 
@@ -82,6 +84,10 @@ export type LiveStatement = {
   evidenceId: string | null
   independenceGroup: string
   episodeId: string
+  /** Kind of the source episode (`news`, `document`, `register`, ...). */
+  sourceKind: string
+  /** Independence fingerprint of the source episode, if one was recorded. */
+  independence: Record<string, unknown> | null
   /** When the version became public (its own `available_at`, else its episode's). */
   publicFrom: Date
   recordedAt: Date
@@ -151,10 +157,13 @@ export const createKnowledgeRepository = (db: LedgerDb) => {
         rawArtifactSha256: input.rawArtifactSha256 ?? null,
         independenceGroup: input.independenceGroup,
         reliability: input.reliability ?? null,
+        independence: input.independence ?? null,
         partition: input.partition,
       })
       .onConflictDoNothing({ target: graphEpisode.id })
       .returning({ id: graphEpisode.id })
+    // Episodes are append-only: one captured before fingerprints existed stays without one, and
+    // its claims are never counted as independent corroboration (fail closed).
     return { id, created: inserted.length > 0 }
   }
 
@@ -173,15 +182,56 @@ export const createKnowledgeRepository = (db: LedgerDb) => {
     return { created }
   }
 
+  /**
+   * Adds aliases that are not recorded yet. The unique index cannot see a repeat on its own: its
+   * `valid_from` is usually null, and nulls are distinct, so an identical alias is filtered here
+   * (the table is append-only: duplicates recorded before this check stay, and are read once).
+   */
   const addAliases = async (inputs: readonly AliasInput[]) => {
+    const identity = (row: {
+      entityId: string
+      scheme: string
+      value: string
+      validFrom?: string | null
+      validTo?: string | null
+    }) =>
+      canonicalJson([
+        row.entityId,
+        row.scheme,
+        row.value,
+        row.validFrom ?? null,
+        row.validTo ?? null,
+      ])
     let created = 0
     for (let index = 0; index < inputs.length; index += 1000) {
       const batch = inputs.slice(index, index + 1000)
       if (batch.length === 0) continue
+      const existing = await db
+        .select({
+          entityId: kgEntityAlias.entityId,
+          scheme: kgEntityAlias.scheme,
+          value: kgEntityAlias.value,
+          validFrom: kgEntityAlias.validFrom,
+          validTo: kgEntityAlias.validTo,
+        })
+        .from(kgEntityAlias)
+        .where(inArray(kgEntityAlias.entityId, [...new Set(batch.map(row => row.entityId))]))
+      const known = new Set(
+        existing.map(row =>
+          identity({ ...row, validFrom: dateText(row.validFrom), validTo: dateText(row.validTo) })
+        )
+      )
+      const fresh = batch.filter(row => {
+        const key = identity(row)
+        if (known.has(key)) return false
+        known.add(key)
+        return true
+      })
+      if (fresh.length === 0) continue
       const rows = await db
         .insert(kgEntityAlias)
         .values(
-          batch.map(row => ({
+          fresh.map(row => ({
             entityId: row.entityId,
             scheme: row.scheme,
             value: row.value,
@@ -219,12 +269,21 @@ export const createKnowledgeRepository = (db: LedgerDb) => {
         id: entity.id,
         type: entity.type,
         names: [
-          entity.name,
-          ...own.filter(alias => alias.scheme === 'NAME').map(alias => alias.value),
+          ...new Set([
+            entity.name,
+            ...own.filter(alias => alias.scheme === 'NAME').map(alias => alias.value),
+          ]),
         ],
-        identifiers: own
-          .filter(alias => alias.scheme !== 'NAME')
-          .map(alias => ({ scheme: alias.scheme, value: alias.value })),
+        identifiers: [
+          ...new Map(
+            own
+              .filter(alias => alias.scheme !== 'NAME')
+              .map(alias => [
+                `${alias.scheme}\u0000${alias.value}`,
+                { scheme: alias.scheme, value: alias.value },
+              ])
+          ).values(),
+        ],
       }
     })
   }
@@ -294,6 +353,7 @@ export const createKnowledgeRepository = (db: LedgerDb) => {
           a.assertion_key, a.version, a.subject_type, a.subject_id, a.predicate, a.object_type, a.object_id,
           a.object_value, a.properties, a.valid_from, a.valid_to, a.status, a.partition, a.method,
           a.extractor_version, a.confidence_method, a.evidence_id, e.independence_group, a.episode_id,
+          e.source_kind, e.independence,
           coalesce(a.available_at, e.available_at) as public_from, a.recorded_at
         from graph_assertion a join graph_episode e on e.id = a.episode_id
         where ${sql.join(conditions, sql` and `)}
@@ -321,6 +381,8 @@ export const createKnowledgeRepository = (db: LedgerDb) => {
       evidenceId: row.evidence_id as string | null,
       independenceGroup: String(row.independence_group),
       episodeId: String(row.episode_id),
+      sourceKind: String(row.source_kind),
+      independence: (row.independence as Record<string, unknown> | null) ?? null,
       publicFrom: new Date(row.public_from as string),
       recordedAt: new Date(row.recorded_at as string),
     }))
