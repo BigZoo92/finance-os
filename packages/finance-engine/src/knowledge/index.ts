@@ -2,6 +2,7 @@ export {
   decidePromotion,
   DEFAULT_PROMOTION_POLICY,
   detectContradictions,
+  independenceSourceOf,
   retractionCascade,
   type ClaimStatus,
   type ClaimView,
@@ -12,6 +13,27 @@ export {
   type PromotionPolicy,
   type PromotionVerdict,
 } from './claims'
+export {
+  assessIndependence,
+  canonicalUrl,
+  estimateJaccard,
+  INDEPENDENCE_THRESHOLDS,
+  INDEPENDENCE_VERSION,
+  minhashOf,
+  nearDuplicateReason,
+  newsFingerprint,
+  normaliseForFingerprint,
+  originsOf,
+  primaryFingerprint,
+  readFingerprint,
+  registrableDomain,
+  shinglesOf,
+  type IndependenceAssessment,
+  type IndependenceLink,
+  type IndependenceSource,
+  type NewsSourceInput,
+  type SourceFingerprint,
+} from './independence'
 export {
   AUTHORITATIVE_METHODS,
   NODE_TYPES,
@@ -64,3 +86,4 @@ export {
   RETRIEVAL_GOLD_SET_VERSION,
   RETRIEVAL_HELD_OUT_SET,
 } from './retrieval-gold'
+export { RETRIEVAL_UNTOUCHED_SET, RETRIEVAL_UNTOUCHED_SET_VERSION } from './retrieval-untouched'

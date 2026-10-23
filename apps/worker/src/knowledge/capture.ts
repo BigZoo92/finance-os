@@ -3,6 +3,11 @@ import { canonicalJson, sha256Hex, type LedgerRepository } from '@finance-os/db/
 import type { LedgerDb } from '@finance-os/db/ledger'
 import { newsArticle } from '@finance-os/db/schema'
 import {
+  newsFingerprint,
+  primaryFingerprint,
+  type SourceFingerprint,
+} from '@finance-os/finance-engine/knowledge'
+import {
   fetchSecFilings,
   MarketDataError,
   type FilingRecord,
@@ -21,7 +26,12 @@ import type { RawArtifactStore } from '../registers/raw-store'
  * - SEC filings of the watchlist (primary source: `world` partition;
  *   independence group = the registrant);
  * - stored `news_article` rows (secondary source: `research` partition;
- *   independence group = the publisher).
+ *   independence group = the origin of the copy, not the domain carrying it).
+ *
+ * Every episode carries an independence fingerprint (publisher, canonical URL,
+ * origins named by the text, near-duplicate signatures): promotion counts
+ * independence clusters, so a wire story syndicated to many domains, an edited
+ * copy or a republished press release is one source.
  */
 
 export type CapturedFiling = {
@@ -168,6 +178,7 @@ export const captureSecFilings = async (
         rawArtifactSha256: sha256,
         independenceGroup: `sec:${filing.cik}`,
         reliability: { source: 'SEC EDGAR', grade: 'primary' },
+        independence: primaryFingerprint(`sec:${filing.cik}`, { secFiling: true }),
         partition: 'world',
       }
       const episode = await deps.knowledge.captureEpisode(capture)
@@ -183,9 +194,40 @@ export const captureSecFilings = async (
   return { filings, failures }
 }
 
-/** Publisher of a news item: same publisher, same independence group. */
-export const newsIndependenceGroup = (row: { sourceDomain: string | null; sourceName: string }) =>
-  `news:${(row.sourceDomain ?? row.sourceName).trim().toLowerCase()}`
+type NewsRow = {
+  url: string
+  canonicalUrl: string | null
+  sourceName: string
+  sourceDomain: string | null
+  title: string
+  summary: string | null
+  contentSnippet: string | null
+}
+
+/** Independence fingerprint of a stored news item (its body: summary and snippet). */
+export const newsFingerprintOf = (row: NewsRow) =>
+  newsFingerprint({
+    url: row.url,
+    canonicalUrl: row.canonicalUrl,
+    sourceDomain: row.sourceDomain,
+    sourceName: row.sourceName,
+    title: row.title,
+    body: [row.summary, row.contentSnippet].filter(Boolean).join('\n\n'),
+  })
+
+/**
+ * Independence group of a news item: the origin of its copy (the canonical page's publisher, the
+ * wire of its dateline, the original source it names), not the domain that carries it. An item
+ * whose origin cannot be resolved (an aggregator naming none) gets a group of its own and is
+ * never counted as corroboration.
+ */
+export const newsIndependenceGroup = (
+  row: Pick<NewsRow, 'sourceDomain' | 'sourceName'>,
+  fingerprint: Pick<SourceFingerprint, 'origin'>
+) =>
+  fingerprint.origin === null
+    ? `news:unresolved:${(row.sourceDomain ?? row.sourceName).trim().toLowerCase()}`
+    : `news:${fingerprint.origin}`
 
 /** Stored news items ingested since the lookback, one research episode per content version. */
 export const captureNewsEpisodes = async (
@@ -233,6 +275,7 @@ export const captureNewsEpisodes = async (
     })
     // A provider time later than our first sighting cannot be trusted: never claim it was public earlier.
     const availableAt = row.publishedAt <= row.firstSeenAt ? row.publishedAt : row.firstSeenAt
+    const fingerprint = newsFingerprintOf(row)
     const episode = await deps.knowledge.captureEpisode({
       sourceKind: 'news',
       sourceRef: `news:${row.provider}:${row.providerArticleId}`,
@@ -242,8 +285,9 @@ export const captureNewsEpisodes = async (
       availableAt,
       firstSeenAt: row.firstSeenAt,
       rawArtifactSha256: sha256,
-      independenceGroup: newsIndependenceGroup(row),
+      independenceGroup: newsIndependenceGroup(row, fingerprint),
       reliability: { source: row.sourceName },
+      independence: fingerprint,
       partition: 'research',
     })
     captured.push({

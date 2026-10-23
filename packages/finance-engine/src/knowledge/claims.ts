@@ -1,4 +1,10 @@
 import {
+  assessIndependence,
+  primaryFingerprint,
+  type IndependenceSource,
+  type SourceFingerprint,
+} from './independence'
+import {
   AUTHORITATIVE_METHODS,
   PREDICATES,
   type AssertionMethod,
@@ -33,10 +39,32 @@ export type ClaimView = {
   readonly status: ClaimStatus
   readonly partition: GraphPartitionName
   readonly method: AssertionMethod
-  /** Independence group of the source episode (same publisher = same group). */
+  /** Independence group of the source episode (same group = same cluster). */
   readonly independenceGroup: string
+  /** The source episode: claims read in one episode are one source. */
+  readonly episodeId: string
+  /** Kind of the source episode (`news`, `document`, `register`, ...). */
+  readonly sourceKind: string
+  /**
+   * Independence fingerprint of the source episode (`independence.ts`). A news source without
+   * one is unassessed and never counts as independent; another kind falls back to its group.
+   */
+  readonly independence: SourceFingerprint | null
   readonly extractorVersion: string | null
 }
+
+/** The source of a claim as independence clustering reads it. */
+export const independenceSourceOf = (claim: ClaimView): IndependenceSource => ({
+  id: claim.episodeId,
+  group: claim.independenceGroup,
+  fingerprint:
+    claim.independence ??
+    (claim.sourceKind === 'news'
+      ? null
+      : primaryFingerprint(claim.independenceGroup, {
+          secFiling: claim.independenceGroup.startsWith('sec:'),
+        })),
+})
 
 export type Contradiction = {
   readonly left: string
@@ -174,14 +202,19 @@ export const decidePromotion = ({
   )
   if (open.length > 0)
     return { action: 'keep', reason: `${open.length} contradiction(s) ouverte(s)` }
-  const groups = new Set([
-    claim.independenceGroup,
-    ...corroborating.filter(alive).map(item => item.independenceGroup),
-  ])
-  if (groups.size < policy.minIndependentGroups) {
+  // Independent clusters, not domains: syndicated, near-duplicate and attributed copies of one
+  // story are one source; unassessed news and unresolved aggregator items count for nothing.
+  const independence = assessIndependence(
+    [claim, ...corroborating.filter(alive)].map(independenceSourceOf)
+  )
+  if (independence.clusters < policy.minIndependentGroups) {
+    const notes = [
+      independence.links.length > 0 ? 'reprises fusionnées' : null,
+      independence.excluded.length > 0 ? 'sources non évaluables écartées' : null,
+    ].filter(Boolean)
     return {
       action: 'keep',
-      reason: `${groups.size} source(s) indépendante(s), ${policy.minIndependentGroups} requises`,
+      reason: `${independence.clusters} source(s) indépendante(s), ${policy.minIndependentGroups} requises${notes.length > 0 ? ` (${notes.join(', ')})` : ''}`,
     }
   }
   if (claim.method === 'llm_extraction') {
@@ -201,7 +234,7 @@ export const decidePromotion = ({
   return {
     action: 'promote',
     status: 'VERIFIED_FACT',
-    reason: `${groups.size} sources indépendantes, aucune contradiction`,
+    reason: `${independence.clusters} sources indépendantes, aucune contradiction`,
   }
 }
 

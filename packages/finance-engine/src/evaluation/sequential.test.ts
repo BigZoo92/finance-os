@@ -4,6 +4,7 @@ import { createPrng } from './prng'
 import {
   createCusum,
   createEProcess,
+  createPredictableBettingEProcess,
   cusumAverageRunLength,
   eBenjaminiHochberg,
   eValueThreshold,
@@ -141,6 +142,78 @@ describe('createEProcess', () => {
       meanDifference: 0.1,
     })
     expect(rates.eProcess).toBeGreaterThanOrEqual(0.95)
+  })
+})
+
+describe('createPredictableBettingEProcess', () => {
+  const options = {
+    alpha: 0.05,
+    plannedRounds: 100,
+    maxBetFraction: 0.9,
+    priorStandardDeviation: 0.05,
+  }
+
+  it('keeps false rejections ≤ α under continuous monitoring, even for rare large losses', () => {
+    // Mean-zero "steamroller": a loss of the full bound with probability 2 %,
+    // a small gain otherwise. Most short samples never see the loss, which is
+    // what makes a t-test over-reject; Ville's inequality does not care.
+    const streams = 4_000
+    let rejected = 0
+    let tRejected = 0
+    for (let seed = 1; seed <= streams; seed += 1) {
+      const prng = createPrng(70_000 + seed)
+      const process = createPredictableBettingEProcess(options)
+      const values: number[] = []
+      for (let round = 0; round < 100; round += 1) {
+        const value = prng.uniform() < 0.02 ? -1 : 0.02 / 0.98
+        values.push(value)
+        process.update(value, 1)
+      }
+      if (process.rejectsAt(options.alpha)) rejected += 1
+      const mean = values.reduce((sum, value) => sum + value, 0) / values.length
+      const variance = values.reduce((sum, value) => sum + (value - mean) ** 2, 0) / 99
+      if (variance === 0 ? mean > 0 : mean / Math.sqrt(variance / 100) > ONE_SIDED_CRITICAL_Z) {
+        tRejected += 1
+      }
+    }
+    // Upper 99.9 % binomial bound at α = 0.05 with 4 000 streams is ≈ 0.061.
+    expect(rejected / streams).toBeLessThan(0.061)
+    // The fixed-n z-test, read once, rejects the true null far more often.
+    expect(tRejected / streams).toBeGreaterThan(0.1)
+  })
+
+  it('bets up to the size the spread allows when the loss bound is tight', () => {
+    // Mean 0.03, uniform on [−0.1, 0.16]; the loss can never exceed 0.1.
+    let predictable = 0
+    let symmetric = 0
+    for (let seed = 1; seed <= 200; seed += 1) {
+      const prng = createPrng(80_000 + seed)
+      const tight = createPredictableBettingEProcess({ ...options, alpha: 0.001 })
+      const global = createEProcess({ bound: 1 })
+      for (let round = 0; round < 100; round += 1) {
+        const value = -0.1 + 0.26 * prng.uniform()
+        tight.update(value, 0.1)
+        global.update(value)
+      }
+      if (tight.rejectsAt(0.001)) predictable += 1
+      if (global.rejectsAt(0.001)) symmetric += 1
+    }
+    expect(predictable / 200).toBeGreaterThan(0.5)
+    expect(symmetric).toBe(0)
+  })
+
+  it('refuses an observation below its predictable bound and stays positive at the bound', () => {
+    const process = createPredictableBettingEProcess(options)
+    for (let round = 0; round < 50; round += 1) process.update(-0.2, 0.2)
+    expect(process.value).toBeGreaterThan(0)
+    expect(Number.isFinite(process.logValue)).toBe(true)
+    expect(() => process.update(-0.3, 0.2)).toThrow(RangeError)
+    expect(() => createPredictableBettingEProcess({ ...options, maxBetFraction: 1 })).toThrow(
+      RangeError
+    )
+    expect(() => createPredictableBettingEProcess({ ...options, plannedRounds: 0 })).toThrow(
+      RangeError
+    )
   })
 })
 
