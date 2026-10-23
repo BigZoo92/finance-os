@@ -48,6 +48,10 @@ import { createKnowledgeRepository } from '../../packages/db/src/knowledge/repos
 import { createLedgerRepository } from '../../packages/db/src/ledger/repository'
 import { runMigrations } from '../../packages/db/src/migrate'
 import { createGraphJournalRepository } from '../../packages/db/src/research/repository'
+import {
+  EVENT_CONDITIONED_CONFIG,
+  eventSeverityOf,
+} from '../../packages/finance-engine/src/forecast/market'
 import { createHttpClient } from '../../packages/market-data/src/http'
 import { SEC_WATCHLIST } from '../../packages/market-data/src/universe'
 
@@ -451,6 +455,47 @@ const read = async () => {
         ['EXPOSED_TO', 'HOLDS', 'DEPENDS_ON'].includes(edge.predicate) &&
         edge.object.id.startsWith('cik:')
     )
+    // Graph-enabled versus graph-disabled (research, public clock): at each weekly cutoff of the
+    // last year, the instruments the event-conditioned challenger could speak for, and the
+    // registrants with an event in its 30-day window (what fund weights would carry to the funds).
+    const windowMs = EVENT_CONDITIONED_CONFIG.lookbackDays * 86_400_000
+    const cutoffs = Array.from(
+      { length: 53 },
+      (_, index) => new Date(now.getTime() - (52 - index) * 7 * 86_400_000)
+    )
+    const instruments = edges.filter(edge => edge.subject.type === 'Instrument')
+    const universe = new Set(instruments.map(edge => edge.subject.id))
+    const comparison = {
+      clock: 'public',
+      cutoffs: cutoffs.length,
+      instruments: universe.size,
+      instrumentCutoffsWithExposure: 0,
+      registrantCutoffs: 0,
+      registrantCutoffsWithEvent: 0,
+      registrantCutoffsWithMediumOrHighEvent: 0,
+    }
+    for (const cutoff of cutoffs) {
+      const known = edgesAsKnownAt(edges, cutoff, { clock: 'public' })
+      const since = cutoff.getTime() - windowMs
+      const reached = instrumentEventExposuresOf(known, { maxHops: 4 }).filter(
+        path => Date.parse(path.eventPublicAt) >= since
+      )
+      comparison.instrumentCutoffsWithExposure += new Set(
+        reached.map(path => path.instrumentId)
+      ).size
+      const recent = known.filter(
+        edge => eventVersions.includes(edge) && Date.parse(edge.availableFrom) >= since
+      )
+      for (const registrant of SEC_WATCHLIST) {
+        const own = recent.filter(edge => edge.object.id === `cik:${registrant.cik}`)
+        comparison.registrantCutoffs += 1
+        if (own.length > 0) comparison.registrantCutoffsWithEvent += 1
+        if (own.some(edge => eventSeverityOf(textOf(edge.properties?.eventType)) !== 'low')) {
+          comparison.registrantCutoffsWithMediumOrHighEvent += 1
+        }
+      }
+    }
+
     const report = {
       command: 'read',
       database: databaseName,
@@ -485,6 +530,7 @@ const read = async () => {
         instrumentsReachableAnyWindow: [...new Set(anyWindow.map(path => path.instrumentId))],
         exposureEdgesIntoRegistrants: exposedIncoming.length,
       },
+      comparison,
     }
     return report
   } finally {
