@@ -4,7 +4,7 @@ import type { AggregatedForecast, EvidenceLevel, MarketForecast } from '../../fo
 import type { PointInTimePanel } from '../../market/panel'
 import { ledoitWolfCovariance } from '../../regime/ood'
 import type { DecisionHolding, Wrapper } from '../types'
-import type { MetaDecisionInput, SatelliteSignal, VehicleChoice } from './types'
+import type { MetaDecisionInput, ModelView, SatelliteSignal, VehicleChoice } from './types'
 
 /**
  * Builds the meta engine's market inputs from what the registries and the
@@ -232,4 +232,45 @@ export const satelliteSignals = (
     else shadow.push(signal)
   }
   return { promoted, shadow }
+}
+
+/**
+ * Every challenger's view for the robust rule: one view per model and forecast
+ * horizon label (its evidence is per label), keyed by decision horizon. The
+ * engine lets a view veto an action only when its evidence is plausible
+ * (registered and not demoted); a view never tilts the core.
+ */
+export const modelViewsFrom = (
+  forecasts: readonly MarketForecast[],
+  standings: ReadonlyMap<string, EvidenceLevel>
+): ModelView[] => {
+  const views = new Map<
+    string,
+    {
+      view: ModelView
+      distributions: Map<string, Map<string, NonNullable<MarketForecast['distribution']>>>
+    }
+  >()
+  for (const forecast of forecasts) {
+    if (forecast.modelId === REFERENCE_MODEL.id || !forecast.distribution) continue
+    const horizon = decisionHorizonOf(forecast.horizon.label)
+    if (!horizon) continue
+    const key = `${forecast.modelId}@${forecast.horizon.label}`
+    let entry = views.get(key)
+    if (!entry) {
+      const distributions = new Map<
+        string,
+        Map<string, NonNullable<MarketForecast['distribution']>>
+      >()
+      entry = {
+        distributions,
+        view: { modelId: key, evidenceLevel: standings.get(key) ?? 'NONE', distributions },
+      }
+      views.set(key, entry)
+    }
+    const byHorizon = entry.distributions.get(forecast.instrumentId) ?? new Map()
+    byHorizon.set(horizon, forecast.distribution)
+    entry.distributions.set(forecast.instrumentId, byHorizon)
+  }
+  return [...views.keys()].sort().map(key => (views.get(key) as { view: ModelView }).view)
 }

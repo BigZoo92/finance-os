@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'bun:test'
-import { relayDueNotifications, violatesPrivacy } from './notification-relay'
+import {
+  relayDueNotifications,
+  startNotificationRelay,
+  violatesPrivacy,
+} from './notification-relay'
 
 type Row = {
   id: number
@@ -435,5 +439,31 @@ describe('notification relay', () => {
     // Not marked failed, so not retried: Discord already shows the message once.
     expect(calls).toBe(1)
     expect(failed).toEqual([])
+  })
+})
+
+describe('notification relay switch', () => {
+  it('sends nothing while NOTIFICATION_RELAY_ENABLED is off (the default)', () => {
+    let scheduled = 0
+    let passes = 0
+    const logs: Array<Record<string, unknown>> = []
+    const timer = startNotificationRelay({
+      enabled: false,
+      intervalMs: 1,
+      relay: async () => {
+        passes += 1
+      },
+      log: entry => logs.push(entry),
+      setIntervalFn: (() => {
+        scheduled += 1
+        return 0
+      }) as unknown as typeof setInterval,
+    })
+    expect(timer).toBeNull()
+    expect(scheduled).toBe(0)
+    expect(passes).toBe(0)
+    expect(logs).toEqual([
+      expect.objectContaining({ level: 'warn', reason: 'NOTIFICATION_RELAY_ENABLED=false' }),
+    ])
   })
 })

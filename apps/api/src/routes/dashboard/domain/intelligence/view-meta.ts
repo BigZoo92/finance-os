@@ -3,10 +3,12 @@ import {
   type MetaCandidateDto,
   type MetaDecisionViewDto,
   type MetaResourceDto,
+  type MetaRobustnessDto,
 } from '@finance-os/api-contract/intelligence'
 import type {
   CandidateEvaluation,
   CandidateMetrics,
+  CandidateRobustness,
 } from '@finance-os/finance-engine/decision/meta-engine'
 import type { MetaDecisionContext, StoredDecision } from './episode-record'
 
@@ -87,6 +89,31 @@ const roundMetrics = (metrics: CandidateMetrics) => ({
   probBelowGoal: metrics.probBelowGoal === null ? null : ratio(metrics.probBelowGoal),
 })
 
+/** The economic-uncertainty summary, to the cent; null under the plug-in rule or before 2.0. */
+const roundRobustness = (
+  robustness: CandidateRobustness | null | undefined
+): MetaRobustnessDto | null =>
+  robustness
+    ? {
+        horizon: robustness.horizon,
+        predictiveDeltaCeEur: cents(robustness.predictiveDeltaCeEur),
+        lowerEur: cents(robustness.parameterLowerEur),
+        upperEur: cents(robustness.parameterUpperEur),
+        worstModel: robustness.worstModel
+          ? {
+              modelId: robustness.worstModel.modelId,
+              deltaCeEur: cents(robustness.worstModel.deltaCeEur),
+            }
+          : null,
+        robustLowerEur: cents(robustness.robustLowerEur),
+        downsideCvar95Eur: cents(robustness.downsideCvar95Eur),
+        uncertaintyMarginEur: cents(robustness.uncertaintyMarginEur),
+        numericalMarginEur: cents(robustness.numericalMarginEur),
+        thresholdEur: cents(robustness.thresholdEur),
+        binding: robustness.binding,
+      }
+    : null
+
 const reasonOf = (candidate: CandidateEvaluation) => {
   if (candidate.status === 'selected') return null
   const reason = candidate.rejectionReason ?? candidate.violations.join(', ')
@@ -103,6 +130,7 @@ const toCandidate = (candidate: CandidateEvaluation): MetaCandidateDto => ({
   feesEur: cents(candidate.feesEur),
   taxesEur: cents(candidate.taxesEur),
   metrics: candidate.metrics.map(roundMetrics),
+  robustness: roundRobustness(candidate.robustness),
 })
 
 const STATUS_ORDER: Record<CandidateEvaluation['status'], number> = {
@@ -200,6 +228,7 @@ export const toMetaView = (stored: StoredDecision): MetaDecisionViewDto | null =
     (left, right) =>
       KIND_ORDER[left.kind] - KIND_ORDER[right.kind] || left.label.localeCompare(right.label)
   )
+  const labelOf = new Map(resources.map(resource => [resource.resource, resource.label]))
 
   return {
     engineVersion: meta.version,
@@ -209,12 +238,33 @@ export const toMetaView = (stored: StoredDecision): MetaDecisionViewDto | null =
     decisionHorizon,
     scenarioCount: meta.scenarioCount,
     initialNetWealthEur: cents(meta.initialNetWealthEur),
+    rule: meta.rule
+      ? {
+          kind: meta.rule.kind,
+          quantile: meta.rule.quantile,
+          parameterDraws: meta.rule.parameterDraws,
+          plausibleModels: [...meta.rule.plausibleModels],
+          statement: meta.rule.statement,
+        }
+      : null,
     plan: {
       metrics: meta.plan.metrics.map(roundMetrics),
       immediateCostEur: cents(meta.plan.immediateCostEur),
       riskGate: { ...meta.plan.riskGate },
+      robustness: roundRobustness(meta.plan.robustness),
     },
     doNothing: meta.doNothing.map(roundMetrics),
+    abstentions: (meta.abstentions ?? []).map(abstention => ({
+      resource: abstention.resource,
+      resourceLabel: labelOf.get(abstention.resource) ?? abstention.resource,
+      candidateLabel: abstention.candidateLabel,
+      code: abstention.code,
+      reason: abstention.reason.replaceAll(' ; ', ', '),
+      predictiveDeltaCeEur: cents(abstention.predictiveDeltaCeEur),
+      robustLowerEur: cents(abstention.robustLowerEur),
+      thresholdEur: cents(abstention.thresholdEur),
+      minimumGainEur: cents(abstention.minimumGainEur),
+    })),
     resources,
     forecasts: {
       used: meta.forecastIds.length,

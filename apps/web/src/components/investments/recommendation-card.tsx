@@ -5,13 +5,23 @@
  * invalidation conditions and rejected alternatives stay one disclosure away. Admin owners
  * record what they did; the card never offers an execution path.
  */
-import type { RecommendationViewDto } from '@finance-os/api-contract/intelligence'
+import type {
+  MetaDecisionViewDto,
+  RecommendationViewDto,
+} from '@finance-os/api-contract/intelligence'
 import { css } from '@finance-os/styled-system/css'
 import { styled } from '@finance-os/styled-system/jsx'
 import { Amount, Badge, Button, Input, SegmentedControl, Status } from '@finance-os/ui/components'
 import { ChevronDownPixelIcon } from '@finance-os/ui/icons/pixel'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { type ReactNode, useId, useState } from 'react'
+import {
+  ADVICE_KIND_VIEW,
+  adviceAssumptions,
+  adviceCaveats,
+  adviceEvidence,
+  adviceKindOf,
+} from '@/features/intelligence/advice'
 import { postRecommendationResponse } from '@/features/intelligence/api'
 import {
   ACTION_LABEL,
@@ -39,6 +49,7 @@ import {
 import { intelligenceQueryKeys } from '@/features/intelligence/query-options'
 import { toErrorMessage } from '@/lib/format'
 import { bulletList, detailLabel } from './decision-styles'
+import { GainRange } from './gain-range'
 
 const card = css({
   rounded: 'surface',
@@ -147,8 +158,15 @@ function TaxAndFees({ recommendation }: { recommendation: RecommendationViewDto 
   )
 }
 
-function RecommendationDetail({ recommendation }: { recommendation: RecommendationViewDto }) {
+function RecommendationDetail({
+  recommendation,
+  meta,
+}: {
+  recommendation: RecommendationViewDto
+  meta: MetaDecisionViewDto | null
+}) {
   const abstention = abstentionLabel(recommendation.abstentionCode)
+  const simulated = adviceKindOf(recommendation) !== 'household' || meta !== null
   return (
     <styled.details data-group="recommendation-detail" mt="3">
       <summary className={disclosureSummary}>
@@ -197,17 +215,33 @@ function RecommendationDetail({ recommendation }: { recommendation: Recommendati
             <TextList items={recommendation.risks} />
           </DetailBlock>
         ) : null}
-        {recommendation.invalidation.length > 0 ? (
-          <DetailBlock label="Ne plus suivre si">
-            <TextList items={recommendation.invalidation.map(item => item.description)} />
-          </DetailBlock>
-        ) : null}
-        {recommendation.alternativesRejected.length > 0 ? (
-          <DetailBlock label="Alternatives écartées">
+        <DetailBlock label="Hypothèses clés">
+          <TextList items={adviceAssumptions(meta)} />
+        </DetailBlock>
+        <DetailBlock label="Pourquoi ce conseil pourrait être faux">
+          <TextList items={adviceCaveats(recommendation, meta)} />
+        </DetailBlock>
+        {simulated || recommendation.alternativesRejected.length > 0 ? (
+          <DetailBlock label="Alternatives, dont ne rien faire">
             <ul className={bulletList}>
+              {simulated ? (
+                <li>
+                  <styled.span fontWeight="medium">Ne rien faire</styled.span>
+                  <styled.span color="muted.foreground">
+                    {' '}
+                    : point de comparaison de chaque gain (0 €)
+                  </styled.span>
+                </li>
+              ) : null}
               {recommendation.alternativesRejected.map(alternative => (
                 <li key={alternative.action}>
                   <styled.span fontWeight="medium">{alternative.action}</styled.span>
+                  {alternative.deltaCeNetEur === null ? null : (
+                    <styled.span color="muted.foreground">
+                      {' '}
+                      (<Amount value={alternative.deltaCeNetEur} decimals={0} signed />)
+                    </styled.span>
+                  )}
                   <styled.span color="muted.foreground"> : {alternative.reason}</styled.span>
                 </li>
               ))}
@@ -446,11 +480,15 @@ function OwnerResponseControls({ recommendation }: { recommendation: Recommendat
 export function RecommendationCard({
   recommendation,
   canRespond,
+  meta = null,
 }: {
   recommendation: RecommendationViewDto
   canRespond: boolean
+  /** The decision's comparison, for the assumptions and the evidence behind the advice. */
+  meta?: MetaDecisionViewDto | null
 }) {
   const titleId = useId()
+  const kind = ADVICE_KIND_VIEW[adviceKindOf(recommendation)]
   const status = RECOMMENDATION_STATUS_VIEW[recommendation.status]
   const showAmount = recommendation.amountEur !== null || isTradeAction(recommendation.action)
   const severity = recommendation.flash ? FLASH_SEVERITY_VIEW[recommendation.flash.severity] : null
@@ -475,6 +513,7 @@ export function RecommendationCard({
             {recommendation.executionMode === 'simulation' ? (
               <Badge variant="secondary">Simulation</Badge>
             ) : null}
+            <Status tone={kind.tone} label={`${kind.code} ${kind.label}`} />
           </styled.div>
           <styled.p
             id={titleId}
@@ -515,6 +554,16 @@ export function RecommendationCard({
           <dd className={metaValue}>{timingLabel(recommendation.timing)}</dd>
         </div>
         <div>
+          <dt className={detailLabel}>Gain vs ne rien faire</dt>
+          <dd className={metaValue}>
+            <GainRange recommendation={recommendation} />
+          </dd>
+        </div>
+        <div>
+          <dt className={detailLabel}>Fondement</dt>
+          <dd className={metaValue}>{adviceEvidence(recommendation, meta)}</dd>
+        </div>
+        <div>
           <dt className={detailLabel}>Priorité</dt>
           <dd className={metaValue}>
             <styled.span textStyle="financial">{recommendation.priority}</styled.span>
@@ -542,7 +591,7 @@ export function RecommendationCard({
         </div>
       </dl>
 
-      <RecommendationDetail recommendation={recommendation} />
+      <RecommendationDetail recommendation={recommendation} meta={meta} />
 
       {canRespond ? <OwnerResponseControls recommendation={recommendation} /> : null}
     </article>

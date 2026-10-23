@@ -200,8 +200,9 @@ export const monthlyNotificationText = (input: {
   /** Hash of the journal head: an external anchor of the decision journal. */
   chainHead?: string
 }) => {
+  // Waiting, holding and abstaining are decisions, not something the owner has to do.
   const actionable = input.recommendations.filter(
-    rec => rec.action !== 'ABSTAIN' && rec.action !== 'HOLD'
+    rec => rec.action !== 'ABSTAIN' && rec.action !== 'HOLD' && rec.action !== 'WAIT'
   )
   const wrappers = [
     ...new Set(

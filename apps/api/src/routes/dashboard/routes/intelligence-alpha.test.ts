@@ -368,12 +368,21 @@ describe('AlphaFabric surfaces in demo mode', () => {
       await read(demo, '/dashboard/intelligence/episodes/demo-2026-09')
     )
     expect(september.meta).toBeNull()
-    // Recommendations carry the comparison with doing nothing in their reasons.
-    const reduce = view.accounts
-      .flatMap(account => account.recommendations)
-      .find(recommendation => recommendation.action === 'REDUCE')
-    expect(reduce?.why.some(line => line.includes('Équivalent certain à 1y'))).toBe(true)
-    expect(reduce?.alternativesRejected.map(item => item.action)).toContain('Conserver Action A')
+    // Recommendations carry the comparison with doing nothing and its plausible range.
+    const recommendations = view.accounts.flatMap(account => account.recommendations)
+    const staged = recommendations.find(recommendation =>
+      recommendation.id.includes(':meta:STAGED_PLAN:surplus:')
+    )
+    expect(staged?.why.some(line => line.includes('Gain attendu à 1 an'))).toBe(true)
+    expect(staged?.expectedImpact.range?.level).toBe(0.1)
+    expect(staged?.alternativesRejected.map(item => item.action)).toContain('Plan du cœur')
+    // The concentration sale is held back: its gain does not survive the parameters.
+    const held = recommendations.find(
+      recommendation =>
+        recommendation.action === 'ABSTAIN' && recommendation.instrument?.name === 'Action A'
+    )
+    expect(held?.abstentionCode).toBe('INSUFFICIENT_EVIDENCE')
+    expect(held?.why.some(line => line.includes('prix moyen pondéré'))).toBe(true)
   })
 
   it('serves a deterministic analytical dashboard with intervals and no alpha claimed', async () => {

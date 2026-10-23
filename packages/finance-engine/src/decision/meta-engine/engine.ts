@@ -26,10 +26,19 @@ import {
   type PortfolioState,
 } from './candidates'
 import {
+  applyParameterDraw,
+  drawParameters,
+  drawQuantile,
+  evenDrawCount,
+  predictiveCertaintyEquivalent,
+} from './robustness'
+import {
   META_ENGINE_VERSION,
   type Candidate,
   type CandidateEvaluation,
   type CandidateMetrics,
+  type CandidateRobustness,
+  type DecisionAbstention,
   type ForecastSource,
   type MetaDecision,
   type MetaDecisionInput,
@@ -396,8 +405,32 @@ const totalWealth = (state: PortfolioState) =>
   state.positions.reduce((sum, position) => sum + position.valueEur, 0) +
   [...state.cash.values()].reduce((sum, value) => sum + value, 0)
 
+const assetClassOf = (input: MetaDecisionInput, instrumentId: string) =>
+  (input.core.input.holdings.find(item => item.instrumentId === instrumentId)?.assetClass ??
+    input.vehicles.find(item => item.instrumentId === instrumentId)?.assetClass ??
+    'other') as AssetClass
+
+const euros = (value: number) => `${Math.round(value).toLocaleString('fr-FR')} €`
+
+/** Per-candidate results of the parameter draws and model views at the decision horizon. */
+type RobustRaw = {
+  deltas: number[]
+  certaintyEquivalents: number[]
+  cvars: number[]
+  models: Array<{ modelId: string; deltaCeEur: number }>
+}
+
+const ABSTENTION_OF_BINDING = {
+  parameters: 'PARAMETER_UNCERTAINTY',
+  models: 'MODEL_DISAGREEMENT',
+  tail: 'TAIL_RISK',
+} as const
+
 export const runMetaDecision = (input: MetaDecisionInput): MetaDecision => {
   const issues = new Set<string>()
+  const robustness = input.config.robustness
+  if (robustness && !(robustness.quantile > 0 && robustness.quantile <= 0.5))
+    throw new RangeError('robustness.quantile must lie in (0, 0.5].')
   const set = buildCandidateSet(input)
   for (const issue of set.issues) issues.add(issue)
   const accounts = set.accounts
@@ -423,6 +456,7 @@ export const runMetaDecision = (input: MetaDecisionInput): MetaDecision => {
       prepared.flatMap(item => item.state.positions.map(position => position.instrumentId))
     ),
   ].sort()
+  const instrumentIndex = new Map(instrumentIds.map((id, index) => [id, index]))
   const risk = impliedRiskAversion(input)
   const cubeAccounts: CubeAccount[] = accounts.map(account => ({
     liquidationTaxRate: liquidationTaxRate(input, account, issues),
@@ -435,19 +469,11 @@ export const runMetaDecision = (input: MetaDecisionInput): MetaDecision => {
   const grossWealth = totalWealth(set.baseline)
   const goal = input.core.input.goals.reduce((sum, goal) => sum + goal.targetAmountEur, 0)
   const correlation = correlationMatrix(input, instrumentIds, issues)
+  const main = input.horizons.length - 1
+  const mainHorizon = input.horizons[main] as MetaDecisionInput['horizons'][number]
 
-  const evaluate = (members: readonly Prepared[], use: 'reference' | 'aggregate') => {
-    const { marginals, sources, evidence } = buildMarginals(input, instrumentIds, use, issues)
-    const scenarios = generateScenarios({
-      marginals,
-      correlation,
-      scenarioCount: input.config.scenarioCount,
-      seed: input.config.seed,
-    })
-    if (scenarios.appliedJitter > 0)
-      issues.add(`matrice de corrélation réparée (δ = ${scenarios.appliedJitter.toExponential(1)})`)
-    const instrumentIndex = new Map(instrumentIds.map((id, index) => [id, index]))
-    const candidates: CubeCandidate[] = members.map(member => ({
+  const cubeCandidatesOf = (members: readonly Prepared[]): CubeCandidate[] =>
+    members.map(member => ({
       label: member.candidate.id,
       positions: member.state.positions
         .filter(position => position.valueEur > 0.005)
@@ -460,13 +486,24 @@ export const runMetaDecision = (input: MetaDecisionInput): MetaDecision => {
       cashEur: Float64Array.from(accounts, account => member.state.cash.get(account.id) ?? 0),
       immediateCostEur: member.fees + member.taxes,
     }))
+
+  const evaluate = (members: readonly Prepared[], use: 'reference' | 'aggregate') => {
+    const { marginals, sources, evidence } = buildMarginals(input, instrumentIds, use, issues)
+    const scenarios = generateScenarios({
+      marginals,
+      correlation,
+      scenarioCount: input.config.scenarioCount,
+      seed: input.config.seed,
+    })
+    if (scenarios.appliedJitter > 0)
+      issues.add(`matrice de corrélation réparée (δ = ${scenarios.appliedJitter.toExponential(1)})`)
     const result = evaluateScenarioCube({
       instrumentCount: instrumentIds.length,
       horizons: input.horizons.map(horizon => ({ years: horizon.years, label: horizon.label })),
       scenarioCount: scenarios.scenarioCount,
       returns: scenarios.returns,
       accounts: cubeAccounts,
-      candidates,
+      candidates: cubeCandidatesOf(members),
       utility: {
         relativeRiskAversion: risk.value,
         initialWealthEur: initialWealth,
@@ -491,32 +528,245 @@ export const runMetaDecision = (input: MetaDecisionInput): MetaDecision => {
     return { metricsOf, sources, evidence }
   }
 
+  // --- Economic uncertainty: parameter draws and plausible model views -------
+  // Every draw and view is scored on the same copula draws (same seed) at the
+  // decision horizon, so their spread is economic, not simulation noise.
+  const plausibleViews = robustness
+    ? (input.modelViews ?? []).filter(
+        view =>
+          robustness.plausibleEvidence.includes(view.evidenceLevel) &&
+          instrumentIds.some(id => view.distributions.get(id)?.has(mainHorizon.label))
+      )
+    : []
+  const fixed = Uint8Array.from(instrumentIds, id => (id === EURO_FUND_INSTRUMENT ? 1 : 0))
+  // One parameter factor per asset class held or bought (the class premium is
+  // what the reference model's prior is about); the euro fund's return is known.
+  const classes = [
+    ...new Set(
+      instrumentIds.filter((_, index) => fixed[index] === 0).map(id => assetClassOf(input, id))
+    ),
+  ].sort()
+  const parameterDraws = robustness
+    ? drawParameters({
+        factorOf: Int32Array.from(instrumentIds, (id, index) =>
+          fixed[index] === 1 ? -1 : classes.indexOf(assetClassOf(input, id))
+        ),
+        factorSds: classes.map(
+          assetClass => robustness.premiumSd[assetClass] ?? robustness.premiumSd.other ?? 0.02
+        ),
+        draws: robustness.parameterDraws,
+        volatilityLogSd: robustness.volatilityLogSd,
+        seed: input.config.seed,
+      })
+    : []
+  const mainAccounts: CubeAccount[] = cubeAccounts.map(account => ({
+    ...account,
+    cashYield: [account.cashYield[main] as number],
+  }))
+
+  const robustEvaluate = (members: readonly Prepared[], use: 'reference' | 'aggregate') => {
+    const { marginals } = buildMarginals(input, instrumentIds, use, issues)
+    const mainMarginals = marginals.map(perHorizon => perHorizon[main] as MarginalQuantiles)
+    const generate = (perInstrument: readonly MarginalQuantiles[]) =>
+      generateScenarios({
+        marginals: perInstrument.map(marginal => [marginal]),
+        correlation,
+        scenarioCount: input.config.scenarioCount,
+        seed: input.config.seed,
+      })
+    const candidates = cubeCandidatesOf(members)
+    const cube = (returns: Float64Array) =>
+      evaluateScenarioCube({
+        instrumentCount: instrumentIds.length,
+        horizons: [{ years: mainHorizon.years, label: mainHorizon.label }],
+        scenarioCount: input.config.scenarioCount,
+        returns,
+        accounts: mainAccounts,
+        candidates,
+        utility: {
+          relativeRiskAversion: risk.value,
+          initialWealthEur: initialWealth,
+          ...(goal > 0 ? { goalThresholdEur: [goal] } : {}),
+        },
+        baselineIndex: 0,
+      })
+    const raw: RobustRaw[] = members.map(() => ({
+      deltas: [],
+      certaintyEquivalents: [],
+      cvars: [],
+      models: [],
+    }))
+    const base = generate(mainMarginals).returns
+    const medians = Float64Array.from(mainMarginals, marginal =>
+      Math.log1p(quantileAt(marginal, 0.5))
+    )
+    const buffer = new Float64Array(base.length)
+    for (const draw of parameterDraws) {
+      applyParameterDraw({
+        base,
+        out: buffer,
+        instrumentCount: instrumentIds.length,
+        medians,
+        fixed,
+        years: mainHorizon.years,
+        draw,
+      })
+      const result = cube(buffer)
+      raw.forEach((entry, index) => {
+        const row = cubeRow(result, index, 0)
+        entry.deltas.push(row.deltaCeEur)
+        entry.certaintyEquivalents.push(row.certaintyEquivalentEur)
+        entry.cvars.push(row.cvar95Eur)
+      })
+    }
+    for (const view of plausibleViews) {
+      const result = cube(
+        generate(
+          instrumentIds.map(
+            (id, index) =>
+              view.distributions.get(id)?.get(mainHorizon.label) ??
+              (mainMarginals[index] as MarginalQuantiles)
+          )
+        ).returns
+      )
+      raw.forEach((entry, index) =>
+        entry.models.push({
+          modelId: view.modelId,
+          deltaCeEur: cubeRow(result, index, 0).deltaCeEur,
+        })
+      )
+    }
+    return raw
+  }
+
+  const minimumGain = input.core.input.policy.minActionGainEur
+  const multiplier = input.config.significanceMultiplier
+  const tolerance = input.core.input.household.maxDrawdownTolerance
+  const toleranceEur = tolerance === null ? null : -tolerance * initialWealth
+
+  /** Summarises a candidate's draws against the baseline's (index 0 of the same evaluation). */
+  const summarize = (
+    raw: RobustRaw,
+    baselineRaw: RobustRaw,
+    central: CandidateMetrics | undefined,
+    noAction: boolean
+  ): CandidateRobustness => {
+    const quantile = robustness?.quantile ?? 0.1
+    const predictive =
+      predictiveCertaintyEquivalent(raw.certaintyEquivalents, initialWealth, risk.value) -
+      predictiveCertaintyEquivalent(baselineRaw.certaintyEquivalents, initialWealth, risk.value)
+    const parameterLower = drawQuantile(raw.deltas, quantile)
+    const worstModel = raw.models.reduce<{ modelId: string; deltaCeEur: number } | null>(
+      (worst, model) => (worst === null || model.deltaCeEur < worst.deltaCeEur ? model : worst),
+      null
+    )
+    const robustLower = Math.min(parameterLower, worstModel?.deltaCeEur ?? Number.POSITIVE_INFINITY)
+    const downside = drawQuantile(raw.cvars, quantile)
+    const baselineDownside = drawQuantile(baselineRaw.cvars, quantile)
+    const numerical = multiplier * (central?.deltaCeStdErrEur ?? 0)
+    const uncertainty = Math.max(0, predictive - robustLower)
+    // The larger margin binds: the economic one does not shrink with N, the
+    // numerical one does (it only matters when the economic one is negligible).
+    const threshold = minimumGain + Math.max(uncertainty, numerical)
+    const tailBreach =
+      toleranceEur !== null && downside < toleranceEur && downside < baselineDownside
+    // The economic reason is named whenever it binds, whatever N: an apparent
+    // gain (above the minimum) that the uncertainty margin wipes out.
+    const apparent = predictive > minimumGain
+    const binding: CandidateRobustness['binding'] = noAction
+      ? 'none'
+      : apparent && tailBreach
+        ? 'tail'
+        : predictive > threshold && !tailBreach
+          ? 'none'
+          : apparent && uncertainty >= numerical
+            ? worstModel !== null && worstModel.deltaCeEur < parameterLower
+              ? 'models'
+              : 'parameters'
+            : 'minimum_gain'
+    return {
+      horizon: mainHorizon.label,
+      predictiveDeltaCeEur: predictive,
+      parameterLowerEur: parameterLower,
+      parameterUpperEur: drawQuantile(raw.deltas, 1 - quantile),
+      worstModel,
+      robustLowerEur: robustLower,
+      downsideCvar95Eur: downside,
+      numericalMarginEur: numerical,
+      uncertaintyMarginEur: uncertainty,
+      thresholdEur: threshold,
+      binding,
+    }
+  }
+
   // Core and shadow candidates use the reference distributions: no alpha tilt
-  // in the core. Promoted satellite candidates are scored on the aggregate.
+  // in the core. Promoted satellites are scored on the aggregate.
   const baseline = prepared[0] as Prepared
   const promotedSatellites = prepared.filter(item => item.candidate.origin === 'satellite_promoted')
   const coreMembers = prepared.filter(item => item.candidate.origin !== 'satellite_promoted')
   const core = evaluate(coreMembers, 'reference')
   const metrics = new Map<Prepared, CandidateMetrics[]>()
   coreMembers.forEach((member, index) => metrics.set(member, core.metricsOf(index)))
+  const robust = new Map<Prepared, CandidateRobustness>()
+  const scoreRobustly = (members: readonly Prepared[], use: 'reference' | 'aggregate') => {
+    if (!robustness) return
+    const raw = robustEvaluate(members, use)
+    const baselineRaw = raw[0] as RobustRaw
+    members.forEach((member, index) =>
+      robust.set(
+        member,
+        summarize(
+          raw[index] as RobustRaw,
+          baselineRaw,
+          (metrics.get(member) ?? [])[main],
+          NO_ACTION_KINDS.has(member.candidate.kind)
+        )
+      )
+    )
+  }
+  scoreRobustly(coreMembers, 'reference')
   let alphaTiltApplied = false
   if (promotedSatellites.length > 0) {
     const tilted = evaluate([baseline, ...promotedSatellites], 'aggregate')
     promotedSatellites.forEach((member, index) => metrics.set(member, tilted.metricsOf(index + 1)))
+    const robustBaseline = robust.get(baseline)
+    scoreRobustly([baseline, ...promotedSatellites], 'aggregate')
+    if (robustBaseline) robust.set(baseline, robustBaseline)
     alphaTiltApplied = true
   }
 
   // Selection per resource, against doing nothing.
-  const main = input.horizons.length - 1
-  const threshold = (item: Prepared) =>
-    Math.max(
-      input.core.input.policy.minActionGainEur,
-      input.config.significanceMultiplier * ((metrics.get(item) ?? [])[main]?.deltaCeStdErrEur ?? 0)
-    )
+  const centralGain = (item: Prepared) =>
+    (metrics.get(item) ?? [])[main]?.deltaCeEur ?? Number.NEGATIVE_INFINITY
+  const legacyThreshold = (item: Prepared) =>
+    Math.max(minimumGain, multiplier * ((metrics.get(item) ?? [])[main]?.deltaCeStdErrEur ?? 0))
+  // Under the robust rule options are ranked by their predictive gain.
+  const gain = (item: Prepared) => robust.get(item)?.predictiveDeltaCeEur ?? centralGain(item)
+  const passes = (item: Prepared) => {
+    const result = robust.get(item)
+    return result ? result.binding === 'none' : centralGain(item) > legacyThreshold(item)
+  }
+  const failureReason = (item: Prepared) => {
+    const result = robust.get(item)
+    if (!result)
+      return `gain ${centralGain(item).toFixed(0)} € sous le seuil ${legacyThreshold(item).toFixed(0)} € (minimum et ${multiplier} erreurs-types)`
+    const level = `${Math.round((robustness?.quantile ?? 0.1) * 100)} %`
+    switch (result.binding) {
+      case 'tail':
+        return `CVaR 95 % défavorable ${euros(result.downsideCvar95Eur)} au-delà de la tolérance de perte (${euros(toleranceEur ?? 0)})`
+      case 'models':
+        return `le modèle ${result.worstModel?.modelId ?? ''} ne prévoit que ${euros(result.worstModel?.deltaCeEur ?? 0)} : le gain ne tient pas sous tous les modèles plausibles (gain minimal ${euros(minimumGain)})`
+      case 'parameters':
+        return `gain attendu ${euros(result.predictiveDeltaCeEur)}, seulement ${euros(result.parameterLowerEur)} au quantile ${level} des paramètres plausibles : non robuste (gain minimal ${euros(minimumGain)})`
+      default:
+        return `gain attendu ${euros(result.predictiveDeltaCeEur)} sous le seuil ${euros(result.thresholdEur)} (minimum ${euros(minimumGain)} et ${multiplier} erreurs-types de simulation)`
+    }
+  }
   const status = new Map<
     Prepared,
     { status: CandidateEvaluation['status']; reason: string | null }
   >()
+  const abstentions: DecisionAbstention[] = []
   const resources = [...new Set(prepared.slice(1).map(item => item.candidate.resource))]
   const selected: Prepared[] = []
   for (const resource of resources) {
@@ -527,8 +777,6 @@ export const runMetaDecision = (input: MetaDecisionInput): MetaDecision => {
         status.set(item, { status: 'infeasible', reason: item.violations.join(' ; ') })
     }
     const feasible = options.filter(item => item.violations.length === 0)
-    const gain = (item: Prepared) =>
-      (metrics.get(item) ?? [])[main]?.deltaCeEur ?? Number.NEGATIVE_INFINITY
     const ranked = [...feasible].sort(
       (a, b) => gain(b) - gain(a) || (a.candidate.id < b.candidate.id ? -1 : 1)
     )
@@ -538,17 +786,35 @@ export const runMetaDecision = (input: MetaDecisionInput): MetaDecision => {
       choice = ranked.find(item => item.candidate.mandatory) ?? ranked[0] ?? null
     } else {
       choice =
-        ranked.find(
-          item => !NO_ACTION_KINDS.has(item.candidate.kind) && gain(item) > threshold(item)
-        ) ?? noAction
+        ranked.find(item => !NO_ACTION_KINDS.has(item.candidate.kind) && passes(item)) ?? noAction
+      // An apparent gain that did not survive the uncertainty: an explicit abstention.
+      const best = ranked.find(item => !NO_ACTION_KINDS.has(item.candidate.kind))
+      const bestRobust = best ? robust.get(best) : undefined
+      if (
+        best &&
+        bestRobust &&
+        (choice === null || NO_ACTION_KINDS.has(choice.candidate.kind)) &&
+        bestRobust.binding !== 'none' &&
+        bestRobust.binding !== 'minimum_gain'
+      ) {
+        abstentions.push({
+          resource,
+          candidateId: best.candidate.id,
+          candidateLabel: best.candidate.label,
+          code: ABSTENTION_OF_BINDING[bestRobust.binding],
+          reason: failureReason(best),
+          predictiveDeltaCeEur: bestRobust.predictiveDeltaCeEur,
+          robustLowerEur: bestRobust.robustLowerEur,
+          thresholdEur: bestRobust.thresholdEur,
+          minimumGainEur: minimumGain,
+        })
+      }
     }
     for (const item of feasible) {
       if (item === choice) continue
       const reason =
-        choice &&
-        NO_ACTION_KINDS.has(choice.candidate.kind) &&
-        !NO_ACTION_KINDS.has(item.candidate.kind)
-          ? `gain ${gain(item).toFixed(0)} € sous le seuil ${threshold(item).toFixed(0)} € (minimum et ${input.config.significanceMultiplier} erreurs-types)`
+        choice && !NO_ACTION_KINDS.has(item.candidate.kind) && !passes(item)
+          ? failureReason(item)
           : choice
             ? `moins bon que « ${choice.candidate.label} » (${gain(item).toFixed(0)} € contre ${gain(choice).toFixed(0)} €)`
             : 'aucun choix possible'
@@ -583,17 +849,26 @@ export const runMetaDecision = (input: MetaDecisionInput): MetaDecision => {
   const combined = evaluate([baseline, planItem], 'reference')
   const planMetrics = combined.metricsOf(1)
   const doNothing = combined.metricsOf(0)
-  const tolerance = input.core.input.household.maxDrawdownTolerance
-  const planCvar = planMetrics[main]?.cvar95Eur ?? 0
-  const baseCvar = doNothing[main]?.cvar95Eur ?? 0
-  const gateFailed =
-    tolerance !== null && planCvar < -tolerance * initialWealth && planCvar < baseCvar
+  let planRobustness: CandidateRobustness | null = null
+  if (robustness) {
+    const raw = robustEvaluate([baseline, planItem], 'reference')
+    planRobustness = summarize(
+      raw[1] as RobustRaw,
+      raw[0] as RobustRaw,
+      planMetrics[main],
+      planPrimitives.length === 0
+    )
+  }
+  // The gate reads the pessimistic plausible tail when the economic uncertainty is modelled.
+  const planCvar = planRobustness?.downsideCvar95Eur ?? planMetrics[main]?.cvar95Eur ?? 0
+  const baseCvar = robust.get(baseline)?.downsideCvar95Eur ?? doNothing[main]?.cvar95Eur ?? 0
+  const gateFailed = toleranceEur !== null && planCvar < toleranceEur && planCvar < baseCvar
   const riskGate = {
     passed: !gateFailed,
     detail:
-      tolerance === null
+      toleranceEur === null
         ? 'tolérance de perte non déclarée : contrôle CVaR non appliqué'
-        : `CVaR 95 % du plan ${planCvar.toFixed(0)} € pour une tolérance de ${(-tolerance * initialWealth).toFixed(0)} €`,
+        : `CVaR 95 % ${planRobustness ? 'défavorable ' : ''}du plan ${planCvar.toFixed(0)} € pour une tolérance de ${toleranceEur.toFixed(0)} €`,
   }
   if (gateFailed)
     issues.add('le plan dépasse la tolérance de perte déclarée : à revoir avant exécution')
@@ -607,6 +882,7 @@ export const runMetaDecision = (input: MetaDecisionInput): MetaDecision => {
     metrics: metrics.get(item) ?? [],
     status: status.get(item)?.status ?? 'rejected',
     rejectionReason: status.get(item)?.reason ?? null,
+    robustness: robust.get(item) ?? null,
   }))
 
   // Shadow decisions: every serious alternative that was not taken.
@@ -632,6 +908,7 @@ export const runMetaDecision = (input: MetaDecisionInput): MetaDecision => {
     (best, value) => (order.indexOf(value) > order.indexOf(best) ? value : best),
     'NONE'
   )
+  const plausibleModels = plausibleViews.map(view => view.modelId).sort()
   return {
     version: META_ENGINE_VERSION,
     horizons: input.horizons.map(horizon => horizon.label),
@@ -644,14 +921,32 @@ export const runMetaDecision = (input: MetaDecisionInput): MetaDecision => {
     selected: evaluations.filter(
       evaluation => evaluation.status === 'selected' && evaluation.kind !== 'DO_NOTHING'
     ),
+    rule: robustness
+      ? {
+          kind: 'robust',
+          quantile: robustness.quantile,
+          parameterDraws: evenDrawCount(robustness.parameterDraws),
+          plausibleModels,
+          statement: `Une action n’est retenue que si son gain dépasse le minimum de ${euros(minimumGain)} au quantile ${Math.round(robustness.quantile * 100)} % de ${evenDrawCount(robustness.parameterDraws)} jeux de paramètres plausibles (rendements attendus et volatilités)${plausibleModels.length > 0 ? ` et sous ${plausibleModels.length === 1 ? 'le modèle de prévision plausible' : `les ${plausibleModels.length} modèles de prévision plausibles`}` : ''}, au-delà de l’erreur de simulation, après frais et impôts, sans aggraver une perte extrême au-delà de la tolérance.`,
+        }
+      : {
+          kind: 'plug_in',
+          quantile: null,
+          parameterDraws: 0,
+          plausibleModels: [],
+          statement:
+            'Règle de référence (plug-in) : gain minimal ou deux erreurs-types de simulation. L’incertitude des paramètres et des modèles est ignorée (étude de robustesse uniquement).',
+        },
     plan: {
       primitives: planPrimitives,
       metrics: planMetrics,
       immediateCostEur: planItem.fees + planItem.taxes,
       riskGate,
+      robustness: planRobustness,
     },
     doNothing,
     shadow,
+    abstentions,
     evidence: {
       level,
       alphaTiltApplied,

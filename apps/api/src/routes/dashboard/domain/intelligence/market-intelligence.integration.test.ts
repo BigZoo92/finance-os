@@ -277,7 +277,8 @@ describe.skipIf(!baseUrl)('decision cycle with the meta engine against PostgreSQ
       {
         decision: {
           meta?: {
-            candidates: Array<{ kind: string; status: string }>
+            candidates: Array<{ kind: string; status: string; robustness?: unknown }>
+            rule?: { kind: string; parameterDraws: number }
             forecastIds: string[]
             evidence: { statement: string }
             context: { models: string[]; standings: Record<string, string>; regime: unknown }
@@ -307,9 +308,16 @@ describe.skipIf(!baseUrl)('decision cycle with the meta engine against PostgreSQ
       meta?.candidates.filter(candidate => candidate.status === 'selected').length
     ).toBeGreaterThanOrEqual(2)
     expect(meta?.evidence.statement).toContain('Aucun avantage prédictif démontré')
+    // The robust rule and every candidate's economic uncertainty are frozen with the episode.
+    expect(meta?.rule).toMatchObject({ kind: 'robust', parameterDraws: 32 })
+    expect(meta?.candidates.every(candidate => candidate.robustness !== undefined)).toBe(true)
     const view = await useCases.getInvestmentsView()
-    const lines = view.accounts.flatMap(account => account.recommendations).flatMap(rec => rec.why)
-    expect(lines.some(line => line.includes('Équivalent certain'))).toBe(true)
+    expect(view.meta?.rule?.kind).toBe('robust')
+    const lines = [
+      ...view.general,
+      ...view.accounts.flatMap(account => account.recommendations),
+    ].flatMap(rec => rec.why)
+    expect(lines.some(line => line.includes('par rapport à « ne rien faire »'))).toBe(true)
     const shadows = await client.sql<
       { count: string }[]
     >`select count(*)::text as count from shadow_decision where episode_id = ${result.episodeId}`

@@ -5,6 +5,7 @@ import {
   aggregateByInstrument,
   DECISION_HORIZONS,
   DEFAULT_META_ENGINE_CONFIG,
+  modelViewsFrom,
   panelCorrelation,
   proxiesFor,
   runMetaDecision,
@@ -135,6 +136,15 @@ export const createMarketIntelligence =
     if (aggregated.size === 0) return null
 
     const regime = (regimeRow?.state as RegimeState | undefined) ?? null
+    // Challengers' own distributions: plausible ones may veto an action, never tilt one.
+    // Canary forecasts are scored but never reach a decision.
+    const challengerViews = modelViewsFrom(
+      rows.flatMap(row => {
+        const forecast = row.is_canary === true ? null : toMarketForecast(row)
+        return forecast ? [forecast] : []
+      }),
+      forecastStandings
+    )
     const meta = runMetaDecision({
       core: { input: decisionInput, output },
       forecasts: aggregated,
@@ -147,6 +157,7 @@ export const createMarketIntelligence =
       feeScheduleOfVenue: feeSchedulesOfVenues(decisionInput.venues.map(venue => venue.id)),
       taxRuleSet: FRENCH_TAX_RULES_2026,
       satellite: satelliteSignals(forecasts, forecastStandings, strategyStandings),
+      modelViews: challengerViews,
       config: DEFAULT_META_ENGINE_CONFIG,
     })
     // What the decision stood on, frozen with it: the episode can be explained

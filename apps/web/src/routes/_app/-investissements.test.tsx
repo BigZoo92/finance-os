@@ -424,9 +424,29 @@ const metrics = (
 
 const BUY_SUMMARY = 'Acheter pour 3 500 € de ETF actions monde (PEA).'
 
+/** A candidate's gain under the economic uncertainty (meta engine 2.0). */
+const robust = (
+  predictive: number,
+  lower: number,
+  upper: number,
+  binding: 'none' | 'minimum_gain' | 'parameters' | 'models' | 'tail' = 'none'
+) => ({
+  horizon: '1y',
+  predictiveDeltaCeEur: predictive,
+  lowerEur: lower,
+  upperEur: upper,
+  worstModel: null,
+  robustLowerEur: lower,
+  downsideCvar95Eur: -12_900,
+  uncertaintyMarginEur: Math.max(0, predictive - lower),
+  numericalMarginEur: 11,
+  thresholdEur: 20 + Math.max(0, predictive - lower),
+  binding,
+})
+
 /** The meta engine compared every option of the surplus and of the stablecoin exit. */
 const metaView = (): NonNullable<InvestmentsDecisionView['meta']> => ({
-  engineVersion: 'meta-engine-1.0.0',
+  engineVersion: 'meta-engine-2.0.0',
   evidence: {
     level: 'SHADOW',
     alphaTiltApplied: false,
@@ -445,7 +465,17 @@ const metaView = (): NonNullable<InvestmentsDecisionView['meta']> => ({
     ],
     immediateCostEur: 107.14,
     riskGate: { passed: true, detail: 'CVaR 95 % du plan -11642 € pour une tolérance de -17270 €' },
+    robustness: robust(98, 41, 156),
   },
+  rule: {
+    kind: 'robust',
+    quantile: 0.1,
+    parameterDraws: 32,
+    plausibleModels: [],
+    statement:
+      'Une action n’est retenue que si son gain dépasse le minimum de 20 € au quantile 10 % de 32 jeux de paramètres plausibles (rendements attendus et volatilités), au-delà de l’erreur de simulation, après frais et impôts, sans aggraver une perte extrême au-delà de la tolérance.',
+  },
+  abstentions: [],
   doNothing: [metrics('3m', 0, 0, -6_190, 0.4584), metrics('1y', 0, 0, -11_229, 0.4194)],
   resources: [
     {
@@ -468,6 +498,7 @@ const metaView = (): NonNullable<InvestmentsDecisionView['meta']> => ({
             metrics('3m', 11.3, 2.53, -6_606, 0.46),
             metrics('1y', 75.04, 5.51, -12_082, 0.418),
           ],
+          robustness: robust(71, 26, 117),
         },
         {
           id: 'surplus:KEEP_CASH',
@@ -479,6 +510,7 @@ const metaView = (): NonNullable<InvestmentsDecisionView['meta']> => ({
           feesEur: 0,
           taxesEur: 0,
           metrics: [metrics('3m', 0, 0, -6_190, 0.4584), metrics('1y', 0, 0, -11_229, 0.4194)],
+          robustness: robust(0, 0, 0),
         },
       ],
     },
@@ -502,6 +534,7 @@ const metaView = (): NonNullable<InvestmentsDecisionView['meta']> => ({
             metrics('3m', -4.4, 0.2, -6_192, 0.4589),
             metrics('1y', -13.9, 0.3, -11_241, 0.42),
           ],
+          robustness: robust(-14, -15, -13, 'minimum_gain'),
         },
         {
           id: 'line:crypto:crypto:JETONX:HOLD',
@@ -513,6 +546,7 @@ const metaView = (): NonNullable<InvestmentsDecisionView['meta']> => ({
           feesEur: 0,
           taxesEur: 0,
           metrics: [],
+          robustness: null,
         },
       ],
     },
@@ -588,6 +622,112 @@ const metaReadyView = (mode: 'demo' | 'admin'): InvestmentsDecisionView => {
   }
 }
 
+const STAGED_SUMMARY =
+  'Acheter pour 1 167 € de ETF actions monde (PEA), ce mois-ci (premier tiers d’un plan étalé sur 3 mois).'
+const ABSTAIN_SUMMARY =
+  'Abstention : conserver Action A ce mois-ci. « Réduire Action A » rapporterait +45 € en espérance, mais +20 € seulement dans le cas plausible défavorable.'
+
+/** One recommendation of each kind: rule, model suggestion, abstention (no promoted strategy). */
+const kindsView = (): InvestmentsDecisionView => {
+  const base = metaReadyView('demo')
+  return {
+    ...base,
+    general: [
+      recommendation({
+        id: 'ep-10:meta:STAGED_PLAN:surplus:1',
+        action: 'BUY',
+        priority: 41,
+        basis: 'model_informed',
+        accountId: null,
+        wrapper: 'PEA',
+        instrument: { id: 'demo:etf-world', name: 'ETF actions monde', isin: null },
+        amountEur: 1_166.67,
+        summary: STAGED_SUMMARY,
+        timing: { mode: 'staged', notAfter: '2026-10-08', condition: null },
+        expectedImpact: {
+          deltaCeNetEur: 54.12,
+          deltaCeSeEur: 2.1,
+          taxEur: 0,
+          feesEur: 5.52,
+          range: { lowerEur: 13.4, upperEur: 96.8, level: 0.1 },
+          robustLowerEur: 13.4,
+        },
+        alternativesRejected: [
+          {
+            action: 'Plan du cœur',
+            deltaCeNetEur: 71.2,
+            reason: 'non robuste (gain minimal 20 €)',
+          },
+        ],
+      }),
+      recommendation({
+        id: 'ep-10:meta:HOLD:line:cto:stock-a',
+        action: 'ABSTAIN',
+        priority: 30,
+        basis: 'model_informed',
+        summary: ABSTAIN_SUMMARY,
+        abstentionCode: 'INSUFFICIENT_EVIDENCE',
+        timing: { mode: 'on_condition', notAfter: null, condition: 'prochaine revue mensuelle' },
+        invalidation: [
+          {
+            predicate: 'robust_gain_above_threshold',
+            description:
+              'Revoir si le gain dans le cas plausible défavorable dépasse le gain minimal de 20 € (aujourd’hui +20 €).',
+          },
+        ],
+      }),
+    ],
+  }
+}
+
+describe('Investments advice by kind', () => {
+  it('keeps rules, model suggestions, promoted strategies and abstentions apart', async () => {
+    apiFetchMock.mockImplementation(respondWith('demo', readyAnswers('demo', kindsView())))
+    renderPage(createQueryClient())
+    await findVerdict()
+
+    const kinds = screen.getByRole('region', { name: 'Nature des conseils' })
+    const rules = within(kinds).getByRole('region', { name: 'Règle du foyer' })
+    expect(within(rules).getByText(MOVE_SUMMARY)).toBeTruthy()
+    expect(within(rules).getByText(BUY_SUMMARY)).toBeTruthy()
+    const model = within(kinds).getByRole('region', { name: 'Suggestion de modèle, expérimentale' })
+    expect(within(model).getByText(STAGED_SUMMARY)).toBeTruthy()
+    // The gain is a range, never a lone point.
+    expect(within(model).getByText(/Gain attendu/).parentElement?.textContent).toMatch(
+      /\+54\s€.*de \+13\s€ à \+97\s€/
+    )
+    const promoted = within(kinds).getByRole('region', { name: 'Stratégie promue' })
+    expect(within(promoted).getByText(/Aucune stratégie validée prospectivement/)).toBeTruthy()
+    const abstentions = within(kinds).getByRole('region', { name: 'Abstention' })
+    expect(within(abstentions).getByText(ABSTAIN_SUMMARY)).toBeTruthy()
+    expect(
+      within(abstentions).getByText('Raison : Gain non robuste à l’incertitude des paramètres')
+    ).toBeTruthy()
+
+    // Each card states its kind, its basis, its range and why it could be wrong.
+    const general = screen.getByRole('region', { name: 'Recommandations générales' })
+    const staged = within(general).getByRole('article', { name: STAGED_SUMMARY })
+    expect(within(staged).getByText('B Suggestion de modèle, expérimentale')).toBeTruthy()
+    expect(
+      within(staged).getByText(/non validée prospectivement \(prévisions des challengers : E2/)
+    ).toBeTruthy()
+    expect(within(staged).getByText('Hypothèses clés')).toBeTruthy()
+    expect(within(staged).getByText(/Aversion au risque 1,5/)).toBeTruthy()
+    expect(within(staged).getByText('Pourquoi ce conseil pourrait être faux')).toBeTruthy()
+    expect(within(staged).getByText(/une simulation n’est pas une promesse/)).toBeTruthy()
+    expect(within(staged).getByText('Alternatives, dont ne rien faire')).toBeTruthy()
+    expect(within(staged).getByText('Ne rien faire')).toBeTruthy()
+    const held = within(general).getByRole('article', { name: ABSTAIN_SUMMARY })
+    expect(within(held).getByText('D Abstention')).toBeTruthy()
+    expect(within(held).getByText(/gain minimal de 20 €/)).toBeTruthy()
+    const rule = screen.getByRole('article', { name: MOVE_SUMMARY })
+    expect(within(rule).getByText('A Règle du foyer')).toBeTruthy()
+    // No alpha or edge claim anywhere on the page without a promoted strategy.
+    expect(document.body.textContent).not.toMatch(/alpha|garanti/i)
+    expect(document.body.textContent).not.toMatch(/[·;—]/)
+  })
+})
+
 describe('Investments decision v2: what to do and why it beats the alternatives', () => {
   it('leads with the evidence, the capital available, the plan, the comparison and the gaps', async () => {
     apiFetchMock.mockImplementation(
@@ -598,7 +738,11 @@ describe('Investments decision v2: what to do and why it beats the alternatives'
 
     const evidence = screen.getByRole('region', { name: 'Niveau de preuve' })
     expect(within(evidence).getByText('E2 Observation prospective')).toBeTruthy()
-    expect(within(evidence).getByText('Aucune prévision appliquée')).toBeTruthy()
+    // Only a promoted strategy may tilt a plan; a forecast is never called an edge here.
+    expect(within(evidence).getByText('Aucune stratégie promue appliquée')).toBeTruthy()
+    expect(
+      within(evidence).getByText(/Robuste : le gain doit tenir au quantile 10 % de 32 jeux/)
+    ).toBeTruthy()
     expect(within(evidence).getByText(/déduite de votre politique/)).toBeTruthy()
     expect(within(evidence).getByText('3 mois et 1 an, décision à 1 an')).toBeTruthy()
 
@@ -630,7 +774,8 @@ describe('Investments decision v2: what to do and why it beats the alternatives'
     expect(within(plan).queryByRole('button', { name: 'Fait' })).toBeNull()
 
     const comparison = screen.getByRole('region', { name: 'Pourquoi ce plan' })
-    expect(within(comparison).getByText(/Gain d’équivalent certain à 1 an/)).toBeTruthy()
+    expect(within(comparison).getByText(/Gain attendu d’équivalent certain à 1 an/)).toBeTruthy()
+    expect(within(comparison).getByText(/une simulation n’est pas une promesse/)).toBeTruthy()
     expect(
       within(comparison).getByRole('table', { name: 'Le plan face à ne rien faire' })
     ).toBeTruthy()

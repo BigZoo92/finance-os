@@ -15,6 +15,7 @@ import { css } from '@finance-os/styled-system/css'
 import { styled } from '@finance-os/styled-system/jsx'
 import { Amount, Badge, Status } from '@finance-os/ui/components'
 import { type ReactNode, useId } from 'react'
+import { ADVICE_KIND_VIEW, adviceKindOf, roughEuros } from '@/features/intelligence/advice'
 import {
   CANDIDATE_STATUS_VIEW,
   EVIDENCE_LEVEL_VIEW,
@@ -43,6 +44,7 @@ import {
   sectionTitle,
   subsectionTitle,
 } from './decision-styles'
+import { GainRange } from './gain-range'
 
 const numeric = css({ textStyle: 'financial' })
 
@@ -54,10 +56,19 @@ const evidenceStrip = css({
   borderLeftWidth: '2px',
   borderColor: 'border',
   pl: '4',
-  md: { gridTemplateColumns: 'minmax(0, 1.4fr) repeat(3, minmax(0, 1fr))', alignItems: 'start' },
+  md: { gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', alignItems: 'start' },
+  xl: { gridTemplateColumns: 'minmax(0, 1.4fr) repeat(4, minmax(0, 1fr))' },
 })
 
 const stripValue = css({ mt: '1.5', textStyle: 'sm', color: 'foreground', lineHeight: 'relaxed' })
+
+const ruleLabel = (rule: MetaDecisionViewDto['rule']) => {
+  if (rule?.kind !== 'robust')
+    return 'Ancienne règle : seule l’erreur de simulation était prise en compte'
+  const models = rule.plausibleModels.length
+  const quantile = Math.round((rule.quantile ?? 0.1) * 100)
+  return `Robuste : le gain doit tenir au quantile ${quantile} % de ${rule.parameterDraws} jeux de paramètres plausibles${models > 0 ? ` et sous ${models} modèle${models > 1 ? 's' : ''} plausible${models > 1 ? 's' : ''}` : ''}`
+}
 
 /** The evidence behind this decision, before any figure: no forecast tilts it below E3. */
 export function EvidenceStrip({ meta }: { meta: MetaDecisionViewDto | null }) {
@@ -75,8 +86,9 @@ export function EvidenceStrip({ meta }: { meta: MetaDecisionViewDto | null }) {
             />
           </styled.div>
           <p className={stripValue}>
-            Le cœur a décidé seul : aucune alternative n’a été chiffrée face à l’option de ne rien
-            faire, faute de données de marché ou de prévisions.
+            Le cœur a décidé seul : recommandations déterministes (règles du foyer, sans prévision).
+            Aucune alternative n’a été chiffrée face à l’option de ne rien faire, faute de données
+            de marché ou de prévisions.
           </p>
         </div>
       </section>
@@ -91,13 +103,19 @@ export function EvidenceStrip({ meta }: { meta: MetaDecisionViewDto | null }) {
         </h2>
         <styled.div mt="1.5" display="flex" flexWrap="wrap" alignItems="center" gap="2">
           <Status tone={level.tone} label={`${level.code} ${level.label}`} />
+          {/* Only a strategy promoted by its prospective gate may tilt a plan: a forecast
+              model's promotion means better forecasts, never a demonstrated edge. */}
           {meta.evidence.alphaTiltApplied ? (
-            <Badge variant="warning">Prévision appliquée</Badge>
+            <Badge variant="warning">Stratégie promue appliquée</Badge>
           ) : (
-            <Badge variant="outline">Aucune prévision appliquée</Badge>
+            <Badge variant="outline">Aucune stratégie promue appliquée</Badge>
           )}
         </styled.div>
         <p className={stripValue}>{meta.evidence.statement}</p>
+      </div>
+      <div>
+        <p className={detailLabel}>Règle de décision</p>
+        <p className={stripValue}>{ruleLabel(meta.rule)}</p>
       </div>
       <div>
         <p className={detailLabel}>Horizon</p>
@@ -147,21 +165,12 @@ const rank = css({
 })
 
 function GainOverNothing({ row }: { row: PlanRow }) {
-  const { deltaCeNetEur, deltaCeSeEur } = row.recommendation.expectedImpact
-  return (
-    <styled.span display="inline-flex" flexWrap="wrap" alignItems="baseline" columnGap="1.5">
-      <Amount value={deltaCeNetEur} decimals={0} signed />
-      {deltaCeSeEur > 0 ? (
-        <styled.span color="muted.foreground">
-          ± <Amount value={deltaCeSeEur} decimals={0} />
-        </styled.span>
-      ) : null}
-    </styled.span>
-  )
+  return <GainRange recommendation={row.recommendation} />
 }
 
 function PlanItem({ row, index }: { row: PlanRow; index: number }) {
   const { recommendation } = row
+  const kind = ADVICE_KIND_VIEW[adviceKindOf(recommendation)]
   const where =
     row.accountName ?? (recommendation.wrapper ? WRAPPER_LABEL[recommendation.wrapper] : null)
   const invalidation = recommendation.invalidation[0]?.description
@@ -179,6 +188,7 @@ function PlanItem({ row, index }: { row: PlanRow; index: number }) {
                 {where}
               </styled.span>
             ) : null}
+            <Status tone={kind.tone} label={`${kind.code} ${kind.label}`} />
           </styled.div>
           <styled.p mt="1.5" textStyle="sm" lineHeight="relaxed" color="foreground">
             {recommendation.summary}
@@ -265,8 +275,8 @@ export function PlanSummary({ view }: { view: InvestmentsDecisionView }) {
           Ce qu’il faut faire
         </h2>
         <styled.p textStyle="xs" color="muted.foreground">
-          Gains en équivalent certain à {horizonLabel(view.meta?.decisionHorizon ?? '1y')}, après
-          frais et impôts
+          Gain de l’option retenue face à ne rien faire, en équivalent certain à{' '}
+          {horizonLabel(view.meta?.decisionHorizon ?? '1y')}, après frais et impôts
         </styled.p>
       </styled.div>
       {total === 0 ? (
@@ -310,7 +320,30 @@ function PlanVersusNothing({ meta }: { meta: MetaDecisionViewDto }) {
       <h3 id={titleId} className={subsectionTitle}>
         Le plan face à ne rien faire
       </h3>
-      {plan ? (
+      {plan && meta.plan.robustness ? (
+        <styled.p
+          mt="2"
+          display="flex"
+          flexWrap="wrap"
+          alignItems="baseline"
+          columnGap="2"
+          textStyle="sm"
+        >
+          <span>Gain attendu d’équivalent certain à {horizonLabel(meta.decisionHorizon)}</span>
+          <Amount
+            value={roughEuros(meta.plan.robustness.predictiveDeltaCeEur)}
+            decimals={0}
+            signed
+            fontWeight="medium"
+          />
+          <styled.span color="muted.foreground">
+            fourchette plausible de{' '}
+            <Amount value={roughEuros(meta.plan.robustness.lowerEur)} decimals={0} signed /> à{' '}
+            <Amount value={roughEuros(meta.plan.robustness.upperEur)} decimals={0} signed />, erreur
+            de simulation ± <Amount value={plan.deltaCeStdErrEur} decimals={0} />
+          </styled.span>
+        </styled.p>
+      ) : plan ? (
         <styled.p
           mt="2"
           display="flex"
@@ -399,7 +432,7 @@ function ResourceComparison({ resource, horizon }: { resource: MetaResourceDto; 
           <thead>
             <tr>
               <th scope="col">Option</th>
-              <th scope="col">Gain ± erreur</th>
+              <th scope="col">Gain attendu</th>
               <th scope="col">Pire 5 %</th>
               <th scope="col">Perte</th>
               <th scope="col">Frais</th>
@@ -439,7 +472,32 @@ function ResourceComparison({ resource, horizon }: { resource: MetaResourceDto; 
                     ) : null}
                   </th>
                   <td>
-                    {metrics ? (
+                    {metrics && candidate.robustness ? (
+                      <>
+                        <Amount
+                          value={roughEuros(candidate.robustness.predictiveDeltaCeEur)}
+                          decimals={0}
+                          signed
+                        />
+                        {/* A known outcome (keeping the cash, a regulated rate) has no range. */}
+                        {roughEuros(candidate.robustness.lowerEur) ===
+                        roughEuros(candidate.robustness.upperEur) ? null : (
+                          <styled.span display="block" textStyle="xs" color="muted.foreground">
+                            <Amount
+                              value={roughEuros(candidate.robustness.lowerEur)}
+                              decimals={0}
+                              signed
+                            />{' '}
+                            à{' '}
+                            <Amount
+                              value={roughEuros(candidate.robustness.upperEur)}
+                              decimals={0}
+                              signed
+                            />
+                          </styled.span>
+                        )}
+                      </>
+                    ) : metrics ? (
                       <>
                         <Amount value={metrics.deltaCeEur} decimals={0} signed />
                         <styled.span display="block" textStyle="xs" color="muted.foreground">
@@ -591,9 +649,25 @@ export function MetaComparison({ meta }: { meta: MetaDecisionViewDto | null }) {
       </h2>
       <styled.p mt="2" maxW="3xl" className={mutedText}>
         Chaque option est simulée sur le patrimoine entier, avec les mêmes scénarios, après frais et
-        impôts, et comparée à ne rien faire. Une option n’est retenue que si son gain dépasse le
-        minimum de la politique et deux erreurs de simulation.
+        impôts, et comparée à ne rien faire.{' '}
+        {meta.rule?.kind === 'robust'
+          ? meta.rule.statement
+          : 'Une option n’est retenue que si son gain dépasse le minimum de la politique et deux erreurs de simulation.'}{' '}
+        Les fourchettes vont du cas plausible défavorable au cas favorable : une simulation n’est
+        pas une promesse.
       </styled.p>
+      {meta.abstentions.length > 0 ? (
+        <styled.ul mt="3" spaceY="2" maxW="3xl">
+          {meta.abstentions.map(abstention => (
+            <styled.li key={abstention.resource} textStyle="sm" color="foreground">
+              <Status tone="attention" label={`Abstention, ${abstention.resourceLabel}`} />
+              <styled.span display="block" mt="1" textStyle="xs" color="muted.foreground">
+                « {abstention.candidateLabel} » : {abstention.reason}
+              </styled.span>
+            </styled.li>
+          ))}
+        </styled.ul>
+      ) : null}
       <styled.div mt="5" spaceY="8">
         <PlanVersusNothing meta={meta} />
         {meta.resources.map(resource => (

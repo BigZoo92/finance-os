@@ -56,6 +56,8 @@ export type AbstentionCode =
   | 'NO_DEMONSTRATED_EDGE'
   | 'WAIT_FOR_EVENT'
   | 'INSUFFICIENT_EVIDENCE'
+  /** The best option would worsen a plausible extreme loss beyond the declared tolerance. */
+  | 'TAIL_RISK'
 
 export type DecisionAccount = {
   id: string
@@ -227,7 +229,20 @@ export type Recommendation = {
     deltaCeSeEur: number
     taxEur: number | null
     feesEur: number
+    /**
+     * Plausible range of the gain over doing nothing (meta engine 2.0): its `level` and
+     * 1 − `level` quantiles across parameter draws. Absent for rule-only recommendations.
+     */
+    range?: { lowerEur: number; upperEur: number; level: number }
+    /** Lowest plausible gain: the lower quantile or the worst plausible forecast model. */
+    robustLowerEur?: number
   }
+  /**
+   * What the recommendation rests on: the household rules (cash, risk, fees, taxes, goals),
+   * a scenario-model comparison (experimental), or a promoted satellite strategy. Absent on
+   * episodes recorded before it existed.
+   */
+  basis?: 'household_rules' | 'model_informed' | 'promoted_strategy'
   confidence: { kind: 'not_applicable' }
   risks: string[]
   invalidation: Array<{ predicate: string; description: string }>

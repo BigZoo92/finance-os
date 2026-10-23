@@ -1,237 +1,23 @@
 import { describe, expect, it } from 'bun:test'
-import { createPrng } from '../../evaluation/prng'
-import { distributionFromSamples } from '../../forecast/market/distribution'
-import type { AggregatedForecast } from '../../forecast/market/types'
-import { DEFAULT_COST_MODEL } from '../../market/costs'
-import { FRENCH_TAX_RULES_2026 } from '../../tax/rules'
-import { runCoreDecision } from '../engine'
-import type { DecisionHolding, DecisionInput } from '../types'
+import type { DecisionInput } from '../types'
 import { applyMetaDecision } from './apply'
 import { buildCandidateSet } from './candidates'
 import { impliedRiskAversion, runMetaDecision } from './engine'
-import { DEFAULT_META_ENGINE_CONFIG, type MetaDecisionInput } from './types'
+import {
+  disagreeingModelViews,
+  FIXTURE_BONDS,
+  FIXTURE_CTO_WORLD,
+  FIXTURE_WORLD,
+  fixtureCoreInput as coreInput,
+  fixtureMetaInput as metaInput,
+  fixtureModelView,
+  thinMarginMetaInput,
+} from './fixtures'
+import { DEFAULT_ROBUSTNESS_CONFIG, type MetaDecisionInput } from './types'
 
-const rule = <T>(value: T) => ({ value, stale: false, source: 'test' })
-const cash = (accountId: string, valueEur: number): DecisionHolding => ({
-  accountId,
-  instrumentId: 'cash:EUR',
-  name: 'Euros',
-  isin: null,
-  assetClass: 'cash',
-  isBroadIndex: false,
-  peaEligible: null,
-  quantity: valueEur,
-  valueEur,
-  costBasisEur: valueEur,
-  unitPriceEur: 1,
-  priceAsOf: '2026-10-31',
-})
-const WORLD = 'isin:FR0011550185'
-const BONDS = 'isin:IE00B3F81R35'
-const CTO_WORLD = 'isin:IE00B4L5Y983'
-
-const coreInput = (overrides: Partial<DecisionInput> = {}): DecisionInput => ({
-  asOf: '2026-11-02',
-  decidedAt: '2026-11-02T07:30:00.000Z',
-  knowledgeWatermark: '2026-11-02T07:00:00.000Z',
-  accounts: [
-    {
-      id: 'current',
-      wrapper: 'CURRENT',
-      displayName: 'Compte courant',
-      venueId: null,
-      openedAt: null,
-      humanExecutionOnly: true,
-    },
-    {
-      id: 'livret-a',
-      wrapper: 'LIVRET_A',
-      displayName: 'Livret A',
-      venueId: null,
-      openedAt: null,
-      humanExecutionOnly: true,
-    },
-    {
-      id: 'pea',
-      wrapper: 'PEA',
-      displayName: 'PEA',
-      venueId: 'trade_republic',
-      openedAt: '2019-03-01',
-      humanExecutionOnly: true,
-    },
-    {
-      id: 'cto',
-      wrapper: 'CTO',
-      displayName: 'IBKR',
-      venueId: 'ibkr_ie',
-      openedAt: null,
-      humanExecutionOnly: true,
-    },
-  ],
-  holdings: [
-    cash('current', 9_000),
-    cash('livret-a', 9_000),
-    {
-      accountId: 'pea',
-      instrumentId: WORLD,
-      name: 'ETF monde PEA',
-      isin: 'FR0011550185',
-      assetClass: 'equity',
-      isBroadIndex: true,
-      peaEligible: true,
-      quantity: 1_000,
-      valueEur: 40_000,
-      costBasisEur: 30_000,
-      unitPriceEur: 40,
-      priceAsOf: '2026-10-31',
-    },
-    {
-      accountId: 'cto',
-      instrumentId: BONDS,
-      name: 'ETF obligations euro',
-      isin: 'IE00B3F81R35',
-      assetClass: 'bond',
-      isBroadIndex: true,
-      peaEligible: false,
-      quantity: 100,
-      valueEur: 10_000,
-      costBasisEur: 10_000,
-      unitPriceEur: 100,
-      priceAsOf: '2026-10-31',
-    },
-  ],
-  household: {
-    essentialMonthlySpendEur: 2_000,
-    monthlyNetIncomeEur: 3_500,
-    incomeStability: 'stable',
-    bufferMonthsOverride: null,
-    maxDrawdownTolerance: 0.25,
-    marginalTaxRate: 0.3,
-    lepEligible: false,
-  },
-  goals: [],
-  policy: {
-    id: 1,
-    coreTargets: { equity: 0.8, bond: 0.2 },
-    bands: { equity: 0.05, bond: 0.05 },
-    singleLineCap: 0.07,
-    singleLineBand: 0.01,
-    cryptoCap: 0.05,
-    satelliteCap: 0.05,
-    minActionGainEur: 20,
-    approvedBy: 'owner',
-  },
-  rules: {
-    livretARate: rule(0.017),
-    lddsRate: rule(0.017),
-    lepRate: rule(0.025),
-    livretACap: rule(22_950),
-    lddsCap: rule(12_000),
-    lepCap: rule(10_000),
-    peaCap: rule(150_000),
-    pfuRate: rule(0.314),
-    cryptoFlatRate: rule(0.314),
-    deadlines: [],
-    regulatedRatesNextRevision: '2027-02-01',
-  },
-  venues: [
-    { id: 'trade_republic', name: 'Trade Republic', authorization: 'authorized', evidence: 'AMF' },
-    { id: 'ibkr_ie', name: 'IBKR Ireland', authorization: 'authorized', evidence: 'AMF' },
-    {
-      id: 'binance_fr',
-      name: 'Binance France',
-      authorization: 'struck_off',
-      evidence: 'AMF, radiée le 2026-07-02',
-    },
-  ],
-  tokens: [],
-  dataQuality: { holdingsObservedAt: {}, priceMaxAgeDays: 5, issues: [] },
-  monthlyContributionEur: 800,
-  ...overrides,
-})
-
-const HORIZONS = [
-  { label: '63s', years: 0.25 },
-  { label: '252s', years: 1 },
-]
-
-/** Lognormal forecast with an annual log excess return and volatility over a 2 % risk-free. */
-const forecast = (instrumentId: string, excess: number, volatility: number, seed: number) => {
-  const byHorizon = new Map<string, AggregatedForecast>()
-  for (const horizon of HORIZONS) {
-    const prng = createPrng(seed)
-    const riskFreeLog = Math.log(1.02) * horizon.years
-    const samples = Float64Array.from(
-      { length: 20_000 },
-      () =>
-        Math.exp(
-          riskFreeLog +
-            (excess - (volatility * volatility) / 2) * horizon.years +
-            volatility * Math.sqrt(horizon.years) * prng.normal()
-        ) - 1
-    )
-    const distribution = distributionFromSamples(samples, Math.exp(riskFreeLog) - 1)
-    byHorizon.set(horizon.label, {
-      instrumentId,
-      horizon: {
-        sessions: Math.round(horizon.years * 252),
-        label: horizon.label as '63s' | '252s',
-      },
-      knowledgeCutoff: '2026-11-01T22:00:00.000Z',
-      reference: distribution,
-      aggregate: distribution,
-      members: [{ modelId: 'market.m0.fhs_shrunk', version: '1', weight: 1 }],
-      modelDisagreement: 0,
-      modelUncertainty: 1,
-      evidenceLevel: 'SHADOW',
-      alphaTiltWeight: 0,
-      dataQuality: 1,
-    })
-  }
-  return byHorizon
-}
-
-const metaInput = (
-  core: DecisionInput,
-  overrides: Partial<MetaDecisionInput> = {}
-): MetaDecisionInput => ({
-  core: { input: core, output: runCoreDecision(core) },
-  forecasts: new Map([
-    [WORLD, forecast(WORLD, 0.035, 0.16, 1)],
-    [CTO_WORLD, forecast(CTO_WORLD, 0.035, 0.16, 1)],
-    [BONDS, forecast(BONDS, 0.008, 0.06, 2)],
-  ]),
-  horizons: HORIZONS,
-  correlation: {
-    instrumentIds: [WORLD, CTO_WORLD, BONDS],
-    matrix: [
-      [1, 0.99, 0.1],
-      [0.99, 1, 0.1],
-      [0.1, 0.1, 1],
-    ],
-  },
-  proxies: new Map(),
-  vehicles: [
-    {
-      instrumentId: CTO_WORLD,
-      name: 'ETF monde (CTO)',
-      assetClass: 'equity',
-      peaEligible: false,
-      wrappers: ['CTO'],
-    },
-  ],
-  regime: null,
-  costModel: DEFAULT_COST_MODEL,
-  feeScheduleOfVenue: {
-    trade_republic: 'trade_republic',
-    ibkr_ie: 'ibkr',
-    binance_fr: 'crypto_exchange',
-  },
-  taxRuleSet: FRENCH_TAX_RULES_2026,
-  satellite: { promoted: [], shadow: [] },
-  config: { ...DEFAULT_META_ENGINE_CONFIG, scenarioCount: 4_000 },
-  ...overrides,
-})
+const WORLD = FIXTURE_WORLD
+const BONDS = FIXTURE_BONDS
+const CTO_WORLD = FIXTURE_CTO_WORLD
 
 const kinds = (decision: ReturnType<typeof runMetaDecision>, resource: string) =>
   decision.candidates
@@ -378,9 +164,9 @@ describe('meta decision engine', () => {
 })
 
 describe('applying the meta decision to the recommendations', () => {
-  it('keeps the core plan when it wins and adds the comparison', () => {
+  it('keeps the core plan when it wins and adds the comparison (plug-in rule)', () => {
     const input = metaInput(coreInput())
-    const decision = runMetaDecision(input)
+    const decision = runMetaDecision({ ...input, config: { ...input.config, robustness: null } })
     const applied = applyMetaDecision(input.core.output, decision, '2026-11-02')
     const buys = applied.recommendations.filter(
       rec => rec.action === 'BUY' || rec.action === 'CONTRIBUTE'
@@ -388,10 +174,51 @@ describe('applying the meta decision to the recommendations', () => {
     expect(buys.length).toBeGreaterThan(0)
     for (const rec of buys) {
       expect(rec.why.some(line => line.includes('Équivalent certain'))).toBe(true)
+      expect(rec.expectedImpact.range).toBeUndefined()
       expect(
         rec.alternativesRejected.some(alternative => alternative.action.includes('liquidités'))
       ).toBe(true)
     }
+  })
+
+  it('states the expected gain as a plausible range with its alternatives (robust rule)', () => {
+    const input = metaInput(coreInput())
+    const applied = applyMetaDecision(input.core.output, runMetaDecision(input), '2026-11-02')
+    const buys = applied.recommendations.filter(rec => rec.action === 'BUY')
+    expect(buys.length).toBeGreaterThan(0)
+    for (const rec of buys) {
+      const { deltaCeNetEur, range, robustLowerEur } = rec.expectedImpact
+      expect(range?.level).toBe(0.1)
+      expect(range?.lowerEur as number).toBeLessThan(deltaCeNetEur)
+      expect(deltaCeNetEur).toBeLessThan(range?.upperEur as number)
+      expect(robustLowerEur).toBe(range?.lowerEur as number)
+      expect(rec.basis).toBe('model_informed')
+      expect(rec.why.some(line => line.includes('Fourchette plausible'))).toBe(true)
+      expect(rec.why.some(line => line.includes('pas une promesse'))).toBe(true)
+      expect(rec.alternativesRejected.map(alternative => alternative.action)).toContain(
+        'Plan du cœur'
+      )
+    }
+  })
+
+  it('turns an apparent but uncertain gain into an explicit abstention', () => {
+    const input = thinMarginMetaInput()
+    const applied = applyMetaDecision(input.core.output, runMetaDecision(input), '2026-11-02')
+    const abstain = applied.recommendations.find(rec => rec.action === 'ABSTAIN')
+    expect(abstain).toMatchObject({
+      abstentionCode: 'INSUFFICIENT_EVIDENCE',
+      amountEur: null,
+      basis: 'model_informed',
+    })
+    expect(abstain?.summary).toContain('Abstention')
+    expect(abstain?.why[0]).toContain('incertitude des paramètres')
+    // What the core proposed stays visible, with the reason it is held back.
+    expect(abstain?.why.some(line => line.startsWith('Proposition du cœur non retenue'))).toBe(true)
+    expect(abstain?.invalidation[0]?.description).toContain('gain minimal de 20 €')
+    expect(
+      applied.recommendations.some(rec => rec.action === 'BUY' || rec.action === 'CONTRIBUTE')
+    ).toBe(false)
+    expect(applied.headline.verdict).toBe('HOLD')
   })
 
   it('turns a "do nothing" win into a WAIT recommendation and a HOLD headline', () => {
@@ -405,5 +232,129 @@ describe('applying the meta decision to the recommendations', () => {
       applied.recommendations.some(rec => rec.action === 'BUY' || rec.action === 'CONTRIBUTE')
     ).toBe(false)
     expect(applied.headline.verdict).toBe('HOLD')
+  })
+})
+
+describe('robust selection rule', () => {
+  type Decision = ReturnType<typeof runMetaDecision>
+  const surplus = (decision: Decision, kind: string) =>
+    decision.candidates.find(
+      candidate => candidate.resource === 'surplus' && candidate.kind === kind
+    ) as Decision['candidates'][number]
+  const at = (input: MetaDecisionInput, scenarioCount: number) =>
+    runMetaDecision({ ...input, config: { ...input.config, scenarioCount } })
+
+  it('does not let more simulations turn an uncertain gain into an action', () => {
+    const input = thinMarginMetaInput()
+    const plugIn = { ...input, config: { ...input.config, robustness: null } }
+    // Plug-in rule: two standard errors hide the gain at 1 000 scenarios, not at 50 000.
+    expect(surplus(at(plugIn, 1_000), 'KEEP_CASH').status).toBe('selected')
+    expect(surplus(at(plugIn, 50_000), 'STAGED_PLAN').status).toBe('selected')
+    for (const count of [1_000, 4_000, 50_000]) {
+      const decision = at(input, count)
+      const staged = surplus(decision, 'STAGED_PLAN')
+      expect(surplus(decision, 'KEEP_CASH').status).toBe('selected')
+      expect(staged.status).toBe('rejected')
+      // The threshold keeps the economic margin: far above the 20 € minimum at any N.
+      expect(staged.robustness?.thresholdEur as number).toBeGreaterThan(200)
+      expect(staged.robustness?.uncertaintyMarginEur as number).toBeGreaterThan(
+        staged.robustness?.numericalMarginEur as number
+      )
+      // At 1 000 scenarios the expected gain itself is not resolved (± 2 s.e. ≈ 100 €).
+      if (count === 1_000) continue
+      expect(staged.robustness?.binding).toBe('parameters')
+      expect(staged.rejectionReason).toContain('non robuste')
+      // Doing nothing is an explicit abstention with its reason.
+      expect(decision.abstentions).toEqual([
+        expect.objectContaining({
+          resource: 'surplus',
+          code: 'PARAMETER_UNCERTAINTY',
+          candidateId: staged.id,
+        }),
+      ])
+    }
+  })
+
+  it('keeps the threshold at the minimum gain when the outcome is certain', () => {
+    const decision = runMetaDecision(metaInput(coreInput()))
+    const park = surplus(decision, 'PARK_DEFENSIVE')
+    expect(park.robustness?.uncertaintyMarginEur as number).toBeLessThan(1)
+    expect(park.robustness?.thresholdEur as number).toBeLessThan(21)
+    // The predictive gain of a risky plan is below its plug-in gain (estimation risk).
+    const plan = surplus(decision, 'CORE_PLAN')
+    expect(plan.robustness?.predictiveDeltaCeEur as number).toBeLessThan(
+      plan.metrics[1]?.deltaCeEur as number
+    )
+    expect(plan.robustness?.parameterLowerEur as number).toBeLessThan(
+      plan.robustness?.parameterUpperEur as number
+    )
+    expect(decision.rule).toEqual(
+      expect.objectContaining({ kind: 'robust', quantile: 0.1, parameterDraws: 32 })
+    )
+  })
+
+  it('lets a plausible model veto an action, ignores an unregistered one, never tilts', () => {
+    const decision = runMetaDecision(
+      metaInput(coreInput(), { modelViews: disagreeingModelViews() })
+    )
+    expect(decision.rule?.plausibleModels).toEqual(['fixture.trend.bearish'])
+    const plan = surplus(decision, 'CORE_PLAN')
+    expect(plan.status).toBe('rejected')
+    expect(plan.robustness?.binding).toBe('models')
+    expect(plan.robustness?.worstModel?.modelId).toBe('fixture.trend.bearish')
+    expect(plan.rejectionReason).toContain('fixture.trend.bearish')
+    // A bullish plausible model cannot raise the bound above the parameter quantile.
+    const bullish = runMetaDecision(
+      metaInput(coreInput(), {
+        modelViews: [
+          fixtureModelView('fixture.bullish', 'SHADOW', [
+            { instrumentId: WORLD, excess: 0.2, volatility: 0.16 },
+            { instrumentId: CTO_WORLD, excess: 0.2, volatility: 0.16 },
+          ]),
+        ],
+      })
+    )
+    const bullishPlan = surplus(bullish, 'CORE_PLAN')
+    expect(bullishPlan.robustness?.robustLowerEur).toBe(
+      bullishPlan.robustness?.parameterLowerEur as number
+    )
+    expect(bullishPlan.metrics).toEqual(
+      surplus(runMetaDecision(metaInput(coreInput())), 'CORE_PLAN').metrics
+    )
+  })
+
+  it('refuses to worsen a pessimistic tail beyond the declared loss tolerance', () => {
+    const core = coreInput()
+    const decision = runMetaDecision(
+      metaInput({ ...core, household: { ...core.household, maxDrawdownTolerance: 0.14 } })
+    )
+    expect(surplus(decision, 'CORE_PLAN').robustness?.binding).toBe('tail')
+    expect(surplus(decision, 'CORE_PLAN').rejectionReason).toContain('tolérance de perte')
+    // Parking the cash does not worsen the tail: it is chosen, no abstention needed.
+    expect(surplus(decision, 'PARK_DEFENSIVE').status).toBe('selected')
+    expect(decision.abstentions).toEqual([])
+  })
+
+  it('keeps the plug-in rule available for the robustness study only', () => {
+    const input = metaInput(coreInput())
+    const decision = runMetaDecision({ ...input, config: { ...input.config, robustness: null } })
+    expect(decision.rule?.kind).toBe('plug_in')
+    expect(decision.candidates.every(candidate => candidate.robustness === null)).toBe(true)
+    expect(decision.plan.robustness).toBeNull()
+    expect(() =>
+      runMetaDecision({
+        ...input,
+        config: { ...input.config, robustness: { ...DEFAULT_ROBUSTNESS_CONFIG, quantile: 0.7 } },
+      })
+    ).toThrow(RangeError)
+  })
+
+  it('reports the plan range and is deterministic', () => {
+    const input = metaInput(coreInput())
+    const decision = runMetaDecision(input)
+    const range = decision.plan.robustness
+    expect(range?.parameterLowerEur as number).toBeLessThan(range?.predictiveDeltaCeEur as number)
+    expect(range?.predictiveDeltaCeEur as number).toBeLessThan(range?.parameterUpperEur as number)
+    expect(runMetaDecision(input)).toEqual(decision)
   })
 })
