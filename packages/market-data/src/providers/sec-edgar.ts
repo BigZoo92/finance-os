@@ -23,7 +23,19 @@ import type { FetchResult, FilingRecord } from '../types'
  * +5 h (EST) later than the true instant: Eastern wall time was converted to
  * UTC twice. Read as UTC, several would fall outside EDGAR hours (06:00–22:00
  * ET) or contradict their filing date (an 8-K "accepted" after 17:30 yet
- * dated the same day). `availableAt` therefore removes one Eastern offset.
+ * dated the same day).
+ *
+ * The doubling is not universal. On 2026-10-23, 131 current and periodic
+ * reports of the watchlist (2025-10-23 to 2026-10-22) were read both ways: with
+ * one offset removed, 4 would have been accepted between 04:00 and 05:07 ET,
+ * before EDGAR opens, and a 10-Q dated 2026-09-10 at 13:56 ET the day before
+ * (both impossible); read as UTC, all 131 match their filing date but 23 fall
+ * outside EDGAR hours. The SGML headers above only cover the second kind.
+ * `availableAt` therefore keeps the later reading (the value as UTC) whenever
+ * it is a possible acceptance, and removes one Eastern offset only when the
+ * value read as UTC is impossible: a filing is never dated public before it
+ * could have been (a reading 4 h early would leak into forecasts), at the cost
+ * of a filing possibly dated 4 h late.
  */
 
 export const SEC_SUBMISSIONS_URL = 'https://data.sec.gov/submissions'
@@ -52,8 +64,32 @@ export const assertSecUserAgent = (userAgent: string | null | undefined) => {
   return value
 }
 
-/** Corrects the doubled Eastern offset of the JSON `acceptanceDateTime` (see above). */
-export const secAcceptanceToInstant = (value: string): IsoInstant => {
+/** EDGAR accepts submissions from 06:00 to 22:00 Eastern. */
+const EDGAR_OPENS = 6 * 60
+const EDGAR_CLOSES = 22 * 60
+/** After 17:30 Eastern these forms are dated the next business day (Section 16 forms are not). */
+const SAME_DAY_CUTOFF = 17 * 60 + 30
+const CUTOFF_FORMS = /^(?:8-K|10-K|10-Q)(?:\/A)?$/
+
+export type SecFilingClock = { filingDate?: string | null; form?: string | null }
+
+/** Whether an instant can be an EDGAR acceptance of a filing with this date and form. */
+export const isPossibleSecAcceptance = (instantMs: number, filing: SecFilingClock = {}) => {
+  const local = new Date(instantMs + zoneOffsetMs(instantMs, NEW_YORK))
+  const minutes = local.getUTCHours() * 60 + local.getUTCMinutes()
+  if (minutes < EDGAR_OPENS || minutes >= EDGAR_CLOSES) return false
+  if (!filing.filingDate) return true
+  const day = local.toISOString().slice(0, 10)
+  if (day > filing.filingDate) return false
+  if (day < filing.filingDate) return minutes >= SAME_DAY_CUTOFF
+  return !CUTOFF_FORMS.test(filing.form ?? '') || minutes < SAME_DAY_CUTOFF
+}
+
+/**
+ * The public instant of the JSON `acceptanceDateTime` (see above): the value as UTC unless that
+ * is an impossible acceptance and the value with one Eastern offset removed is a possible one.
+ */
+export const secAcceptanceToInstant = (value: string, filing: SecFilingClock = {}): IsoInstant => {
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3})?Z$/.test(value)) {
     throw new RangeError('unexpected acceptanceDateTime format')
   }
@@ -62,7 +98,12 @@ export const secAcceptanceToInstant = (value: string): IsoInstant => {
   const candidate = shifted + offset
   // Near a DST switch the offset at the true instant decides (EDGAR is closed then anyway).
   const settled = zoneOffsetMs(candidate, NEW_YORK)
-  return toInstant(settled === offset ? candidate : shifted + settled)
+  const corrected = settled === offset ? candidate : shifted + settled
+  return toInstant(
+    !isPossibleSecAcceptance(shifted, filing) && isPossibleSecAcceptance(corrected, filing)
+      ? corrected
+      : shifted
+  )
 }
 
 type SecFilingColumns = {
@@ -126,7 +167,10 @@ const parseColumns = (
   return accession.map((accessionNumber, index): FilingRecord => {
     let availableAt: IsoInstant
     try {
-      availableAt = secAcceptanceToInstant(acceptance[index] ?? '')
+      availableAt = secAcceptanceToInstant(acceptance[index] ?? '', {
+        filingDate: filingDate[index] ?? null,
+        form: form[index] ?? null,
+      })
     } catch {
       throw invalid(label, 'unexpected acceptanceDateTime')
     }

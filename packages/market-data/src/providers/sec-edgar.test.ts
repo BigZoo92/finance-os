@@ -4,6 +4,7 @@ import { createHttpClient, type FetchInit, type FetchLike } from '../http'
 import {
   assertSecUserAgent,
   fetchSecFilings,
+  isPossibleSecAcceptance,
   normaliseCik,
   parseSecSubmissions,
   parseSecSubmissionsPage,
@@ -24,6 +25,38 @@ describe('acceptance clock', () => {
     expect(secAcceptanceToInstant('2019-03-06T04:29:19.000Z')).toBe('2019-03-05T23:29:19.000Z')
     // Form 4 0001045810-24-000331: header 20241213194955 (EST).
     expect(secAcceptanceToInstant('2024-12-14T05:49:55.000Z')).toBe('2024-12-14T00:49:55.000Z')
+  })
+
+  test('keeps the value as UTC when removing the offset would make an impossible acceptance', () => {
+    // Real data.sec.gov values of 2026-10-23. 8-K 0001193125-26-266777 (filed 2026-06-11):
+    // minus one offset it would be 05:07 ET, before EDGAR opens; as UTC 09:07 ET.
+    expect(
+      secAcceptanceToInstant('2026-06-11T13:07:29.000Z', { filingDate: '2026-06-11', form: '8-K' })
+    ).toBe('2026-06-11T13:07:29.000Z')
+    // 10-Q 0001730168-26-000080 dated 2026-09-10: minus one offset 13:56 ET the day before (a
+    // 10-Q accepted before 17:30 keeps its day); as UTC 17:56 ET, after the cut-off.
+    expect(
+      secAcceptanceToInstant('2026-09-09T21:56:42.000Z', { filingDate: '2026-09-10', form: '10-Q' })
+    ).toBe('2026-09-09T21:56:42.000Z')
+    // Read as UTC, an 8-K at 20:30 ET dated the same day is impossible: one offset is removed.
+    expect(
+      secAcceptanceToInstant('2026-10-17T00:30:00.000Z', { filingDate: '2026-10-16', form: '8-K' })
+    ).toBe('2026-10-16T20:30:00.000Z')
+    // A Form 4 may be dated the same day until 22:00 ET.
+    expect(
+      secAcceptanceToInstant('2026-10-20T02:32:55.000Z', { filingDate: '2026-10-19', form: '4' })
+    ).toBe('2026-10-19T22:32:55.000Z')
+  })
+
+  test('decides plausibility on EDGAR hours and the filing-date cut-off', () => {
+    const at = (iso: string) => Date.parse(iso)
+    expect(isPossibleSecAcceptance(at('2026-06-11T09:07:29.000Z'))).toBe(false) // 05:07 ET
+    expect(isPossibleSecAcceptance(at('2026-06-11T13:07:29.000Z'))).toBe(true) // 09:07 ET
+    expect(isPossibleSecAcceptance(at('2026-10-20T02:32:55.000Z'))).toBe(false) // 22:32 ET
+    const tenQ = { filingDate: '2026-09-10', form: '10-Q' }
+    expect(isPossibleSecAcceptance(at('2026-09-09T17:56:42.000Z'), tenQ)).toBe(false)
+    expect(isPossibleSecAcceptance(at('2026-09-09T21:56:42.000Z'), tenQ)).toBe(true)
+    expect(isPossibleSecAcceptance(at('2026-09-11T14:00:00.000Z'), tenQ)).toBe(false)
   })
 
   test('rejects anything but the documented format', () => {

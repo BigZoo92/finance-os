@@ -7,7 +7,11 @@
  * Skipped without TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
-import { createModelRouter, type StructuredClient } from '@finance-os/ai/extraction'
+import {
+  createModelRouter,
+  DETERMINISTIC_EXTRACTORS,
+  type StructuredClient,
+} from '@finance-os/ai/extraction'
 import { createDbClient } from '@finance-os/db'
 import {
   createGraphProjector,
@@ -15,11 +19,12 @@ import {
   createNeo4jHttpClient,
 } from '@finance-os/db/graph-projection'
 import { createKnowledgeRepository } from '@finance-os/db/knowledge'
+import { sha256Hex } from '@finance-os/db/ledger'
 import { runMigrations } from '@finance-os/db/migrate'
 import { createGraphJournalRepository } from '@finance-os/db/research'
 import { newsArticle } from '@finance-os/db/schema'
-import { captureNewsEpisodes } from './capture'
-import { extractNewsClaims } from './extract'
+import { captureNewsEpisodes, filingContent } from './capture'
+import { extractFilingEvents, extractNewsClaims } from './extract'
 import {
   createExtractionCacheStore,
   createPipelineRouter,
@@ -406,6 +411,72 @@ describe.skipIf(!baseUrl)('knowledge pipeline against PostgreSQL', () => {
       assertionKeys: nordic.map(item => item.assertionKey),
     })
     expect(after.every(item => item.partition === 'research')).toBe(true)
+  })
+
+  it('restates a re-captured filing whose public time was corrected, keeping history', async () => {
+    const knowledge = createKnowledgeRepository(client.db)
+    const journal = createGraphJournalRepository(client.db)
+    const router = createModelRouter({
+      cache: createExtractionCacheStore(knowledge),
+      deterministic: DETERMINISTIC_EXTRACTORS,
+    })
+    // The record of a real 10-Q (Broadcom, dated 2026-09-10) as first read 4 h early, then corrected.
+    const record = (availableAt: string) => ({
+      source: 'sec_edgar' as const,
+      cik: '0001730168',
+      accessionNumber: `0001730168-26-${run}`,
+      form: '10-Q',
+      filingDate: '2026-09-10',
+      reportDate: '2026-08-02',
+      primaryDocument: 'avgo-20260802.htm',
+      items: '',
+      isXbrl: true,
+      availableAt,
+      recordedAt: NOW.toISOString(),
+    })
+    const capture = async (availableAt: string) => {
+      const filing = record(availableAt)
+      const sha256 = sha256Hex(filingContent(filing))
+      const episode = await knowledge.captureEpisode({
+        sourceKind: 'document',
+        sourceRef: `sec:${filing.cik}:${filing.accessionNumber}`,
+        title: `10-Q ${run}`,
+        availableAt: new Date(availableAt),
+        firstSeenAt: NOW,
+        rawArtifactSha256: sha256,
+        independenceGroup: `sec:${filing.cik}`,
+        partition: 'world',
+      })
+      return {
+        episodeId: episode.id,
+        created: episode.created,
+        sha256,
+        registrantName: 'Broadcom Inc.',
+        filing,
+      }
+    }
+    const deps = { router, knowledge, journal, requestId: `req-${run}` }
+    const early = await capture('2026-09-09T17:56:42.000Z')
+    expect((await extractFilingEvents(deps, [early])).created).toBe(1)
+    const corrected = await capture('2026-09-09T21:56:42.000Z')
+    expect(corrected.episodeId).not.toBe(early.episodeId)
+    expect((await extractFilingEvents(deps, [corrected])).created).toBe(1)
+    // Idempotent once corrected.
+    expect((await extractFilingEvents(deps, [corrected])).created).toBe(0)
+    const versions = await client.sql<
+      { version: number; episode_id: string; available_at: string | Date | null }[]
+    >`select version, episode_id, available_at from graph_assertion
+      where subject_id = ${`event:sec:0001730168-26-${run}`} order by version`
+    expect(
+      versions.map(row => [
+        row.version,
+        row.episode_id,
+        row.available_at === null ? null : new Date(row.available_at).toISOString(),
+      ])
+    ).toEqual([
+      [1, early.episodeId, null],
+      [2, corrected.episodeId, '2026-09-09T21:56:42.000Z'],
+    ])
   })
 
   it.skipIf(!neo4jUrl || !neo4jPassword)(
