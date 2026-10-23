@@ -81,12 +81,12 @@ Mis à jour le 2026-10-22, branche `alphafabric/v1`. Ce fichier ne contient **au
 ## 3. User-Agent SEC EDGAR
 
 - **Utilité :** capturer les dépôts 8-K, 10-K et 10-Q des sociétés suivies, qui alimentent le graphe du monde et le challenger événementiel. La politique d'accès de la SEC exige un User-Agent déclaré.
-- **Statut :** facultatif. Pipeline éteint par défaut (`KNOWLEDGE_PIPELINE_ENABLED=false`).
+- **Statut :** facultatif. Pipeline éteint par défaut (`KNOWLEDGE_PIPELINE_ENABLED=false`). **Testé le 2026-10-23 : fonctionne.** 40 requêtes, 0 échec ; 131 dépôts sur un an, soit 152 événements, dans une base dédiée. Le User-Agent a été passé seulement sur la ligne de commande.
 - **Lien :** https://www.sec.gov/os/accessing-edgar-data.
 - **Coût :** 0 €.
 - **Variable :** `SEC_EDGAR_USER_AGENT`, au format `NomApplication contact@domaine`. Utilise celui que tu as indiqué, saisi **uniquement** dans l'environnement du serveur.
-- **Procédure :** l'ajouter dans les secrets Dokploy du worker, puis activer `KNOWLEDGE_PIPELINE_ENABLED=true`, mais seulement après validation du correctif d'indépendance des sources (voir `qualification/05-temporal-graph.md`).
-- **Test de validation :** commande et résultat réels dans `qualification/05-temporal-graph.md`, section « Enregistrements réels ».
+- **Procédure :** l'ajouter dans les secrets Dokploy du worker. Le correctif d'indépendance des sources est fusionné (`b1aea3f`). `KNOWLEDGE_PIPELINE_ENABLED=true` capte les dépôts SEC (extraction déterministe). Il capte aussi les nouvelles déjà stockées, extraites par modèle **en quarantaine** dans la limite des budgets d'extraction. Aucune affirmation de recherche n'est promue tant que la précision des extracteurs n'est pas mesurée.
+- **Test de validation :** dans une base jetable dont le nom commence par `finance_os_graph_`, `DATABASE_URL=… SEC_EDGAR_USER_AGENT='…' bun scripts/research/graph-real-records.ts ingest`. Attendu : 0 échec EDGAR, au moins un dépôt capté, et une deuxième exécution qui ne crée rien. Le détail est dans `qualification/05-temporal-graph.md`, section 2.
 
 ## 4. Clé Anthropic
 

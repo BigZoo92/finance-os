@@ -1,3 +1,4 @@
+import { canonicalJson } from '../ledger/canonical'
 import type { EpistemicStatus, GraphPartition, graphAssertion } from '../schema/graph'
 
 /*
@@ -6,7 +7,11 @@ import type { EpistemicStatus, GraphPartition, graphAssertion } from '../schema/
  *   the next version of the same statement replaced it (open while it is the latest).
  * - Public time: `availableFrom` is when the version's content became public (the assertion's
  *   `available_at`, else its source episode's, else its recording time), `availableTo` when the
- *   next version became public.
+ *   next version became public. A next version that only re-dates the statement (same status,
+ *   partition, validity, value and properties; another public time, e.g. a corrected EDGAR
+ *   acceptance time) says the earlier public time was wrong: the earlier version never held on
+ *   the public clock (empty interval), so a corrected, too-early time cannot answer "as publicly
+ *   known" questions in between. The recorded clock keeps it, as it was recorded.
  * - Valid time: `validFrom`/`validTo` (calendar days, end exclusive) as the statement says.
  * Two questions are answered at an instant T, both on T's UTC day and never with a RETRACTED
  * statement:
@@ -90,6 +95,14 @@ export const availableFromOf = (
   episodeAvailableAt?: (episodeId: string) => Date | null | undefined
 ) => (row.availableAt ?? episodeAvailableAt?.(row.episodeId) ?? row.recordedAt).toISOString()
 
+/** The successor only re-dates its predecessor: same content, another public time (see above). */
+export const redates = (previous: JournalAssertionRow, successor: JournalAssertionRow) =>
+  previous.status === successor.status &&
+  previous.partition === successor.partition &&
+  (previous.validFrom ?? null) === (successor.validFrom ?? null) &&
+  (previous.validTo ?? null) === (successor.validTo ?? null) &&
+  canonicalJson(previous.properties ?? null) === canonicalJson(successor.properties ?? null)
+
 /** Edge versions of journal rows, each closed by the next version of the same statement. */
 export const toEdgeVersions = (
   rows: readonly JournalAssertionRow[],
@@ -126,7 +139,9 @@ export const toEdgeVersions = (
         recordedFrom: row.recordedAt.toISOString(),
         recordedTo: successor?.recordedAt.toISOString() ?? null,
         availableFrom: availableFromOf(row, options.episodeAvailableAt),
-        availableTo: successor ? availableFromOf(successor, options.episodeAvailableAt) : null,
+        availableTo: successor
+          ? availableFromOf(redates(row, successor) ? row : successor, options.episodeAvailableAt)
+          : null,
         measure: measureOf(row.properties),
         properties: row.properties,
       }

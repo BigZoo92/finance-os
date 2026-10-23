@@ -54,6 +54,8 @@ export const chooseLlmTier = (task: ExtractionTaskName, document: ExtractionDocu
       return 'frontier'
     case 'market_return_quantiles':
       return 'medium'
+    case 'graph_query_plan':
+      return 'medium'
   }
 }
 

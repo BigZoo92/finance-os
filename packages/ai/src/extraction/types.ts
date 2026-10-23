@@ -24,8 +24,15 @@ export type ExtractionTaskName =
   | 'contradiction'
   /** Not an extraction: a shadow forecast challenger's answer, routed for its cache, budget and log. */
   | 'market_return_quantiles'
+  /** Not an extraction: a graph query plan for a question, validated by the ontology before use. */
+  | 'graph_query_plan'
 
-export type ExtractionDocumentKind = 'sec_filing' | 'news' | 'claim_pair' | 'market_context'
+export type ExtractionDocumentKind =
+  | 'sec_filing'
+  | 'news'
+  | 'claim_pair'
+  | 'market_context'
+  | 'question'
 
 /** The document as extracted: its content hash keys the cache, its text bounds every evidence span. */
 export type ExtractionDocument = {

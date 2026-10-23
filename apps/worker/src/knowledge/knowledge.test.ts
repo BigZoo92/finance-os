@@ -125,7 +125,10 @@ const memoryKnowledge = () => {
 const memoryJournal = () => {
   const asserted: GraphAssertionInput[] = []
   // Latest version per triple, as the journal would find it (promotion is simulated by the tests).
-  const latest = new Map<string, { partition: string; status: string }>()
+  const latest = new Map<
+    string,
+    { partition: string; status: string; episodeId: string; availableAt: Date | null }
+  >()
   const tripleOf = (input: GraphAssertionInput) =>
     `${input.subjectType}:${input.subjectId}|${input.predicate}|${input.objectType}:${input.objectId}`
   return {
@@ -134,7 +137,12 @@ const memoryJournal = () => {
     tripleOf,
     assert: async (input: GraphAssertionInput) => {
       asserted.push(input)
-      latest.set(tripleOf(input), { partition: input.partition, status: input.status })
+      latest.set(tripleOf(input), {
+        partition: input.partition,
+        status: input.status,
+        episodeId: input.episodeId,
+        availableAt: input.availableAt ?? null,
+      })
       return { key: `k${asserted.length}`, version: 1, created: true }
     },
     latestVersionOf: async (input: GraphAssertionInput) =>
@@ -415,6 +423,8 @@ describe('extraction', () => {
     journal.latest.set(journal.tripleOf(claim as never), {
       partition: 'world',
       status: 'VERIFIED_FACT',
+      episodeId: 'ep:news-1',
+      availableAt: null,
     })
     const again = await extractNewsClaims(
       { router, knowledge: knowledge.repo, journal, requestId: 'req', tasks: ['supply_chain'] },

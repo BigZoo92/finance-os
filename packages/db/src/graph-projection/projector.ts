@@ -1,4 +1,4 @@
-import { sha256Hex } from '../ledger/canonical'
+import { canonicalJson, sha256Hex } from '../ledger/canonical'
 import type { GraphJournalRepository } from '../research/repository'
 import {
   availableFromOf,
@@ -23,7 +23,8 @@ import type { CypherStatement, Neo4jHttpClient } from './neo4j-http'
  *   projector resumes from the last committed batch.
  */
 
-export const PROJECTOR_VERSION = '1'
+/** 2: a version that only re-dates its predecessor closes it at its own public time (model.ts). */
+export const PROJECTOR_VERSION = '2'
 /**
  * `world-1` (alphafabric AF-07): the world, household and research partitions, the public clock
  * (`availableFrom`/`availableTo`) and the numeric measure on every edge. A projection built for
@@ -97,7 +98,8 @@ const toCypherRow = (row: JournalAssertionRow, episodeAvailableAt: EpisodeClock)
     recordedFrom: row.recordedAt.toISOString(),
     availableFrom: availableFromOf(row, episodeAvailableAt),
     measure: measureOf(row.properties),
-    propertiesJson: row.properties === null ? null : JSON.stringify(row.properties),
+    // Canonical (sorted keys): the re-dating test compares it with the next version's.
+    propertiesJson: row.properties === null ? null : canonicalJson(row.properties),
   }
 }
 
@@ -130,7 +132,13 @@ OPTIONAL MATCH (s)-[previous:${predicate}]->(o)
   WHERE previous.assertionId = row.supersedesId
 FOREACH (closed IN CASE WHEN previous IS NULL THEN [] ELSE [previous] END |
   SET closed.recordedTo = datetime(row.recordedFrom),
-      closed.availableTo = datetime(row.availableFrom))`
+      closed.availableTo = CASE
+        WHEN closed.status = row.status AND closed.partition = row.partition
+          AND coalesce(toString(closed.validFrom), '') = coalesce(row.validFrom, '')
+          AND coalesce(toString(closed.validTo), '') = coalesce(row.validTo, '')
+          AND coalesce(closed.propertiesJson, '') = coalesce(row.propertiesJson, '')
+        THEN closed.availableFrom
+        ELSE datetime(row.availableFrom) END)`
 
 const SAVE_CHECKPOINT = `
 MERGE (state:FoProjectorState {id: $id})
