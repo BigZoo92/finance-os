@@ -12,6 +12,15 @@
  * `null`.
  */
 export {
+  auditLedger,
+  DEFAULT_LEDGER_SCALE,
+  ledgerAllotted,
+  ledgerAlpha,
+  ledgerShare,
+  type LedgerAudit,
+  type LedgerSlot,
+} from './alpha-ledger'
+export {
   bernoulliKlDivergence,
   deflatedSharpeRatio,
   expectedEProcessRounds,
@@ -94,6 +103,8 @@ export {
 } from './pit-tests'
 export { createPrng, type Prng } from './prng'
 export {
+  createImprovementEProcess,
+  DEFAULT_COST_STRESS_MULTIPLIER,
   evaluateForecastPromotion,
   evaluateStrategyPromotion,
   groupSequentialLooks,
@@ -109,6 +120,7 @@ export {
   type GateCheckId,
   type GateEvaluation,
   type GateVerdict,
+  type ImprovementEProcess,
   type Preregistration,
   type PromotionRule,
   type SequentialLook,
@@ -140,6 +152,7 @@ export {
 export {
   createCusum,
   createEProcess,
+  createPredictableBettingEProcess,
   cusumAverageRunLength,
   DEFAULT_BET_FRACTIONS,
   eBenjaminiHochberg,
@@ -148,6 +161,8 @@ export {
   type CusumOptions,
   type EProcess,
   type EProcessOptions,
+  type PredictableBettingEProcess,
+  type PredictableBettingOptions,
 } from './sequential'
 export {
   chiSquareCdf,

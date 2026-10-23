@@ -175,6 +175,119 @@ export const createEProcess = ({
   }
 }
 
+export type PredictableBettingOptions = {
+  /** Level α the process is tuned for (its threshold is 1/α); part of the pre-registration. */
+  readonly alpha: number
+  /** Planned number of rounds n: bets are sized to reach 1/α around n rounds. */
+  readonly plannedRounds: number
+  /** f ∈ (0, 1): no bet exceeds f times the largest admissible bet 1/ℓ_t. */
+  readonly maxBetFraction: number
+  /** σ₀ > 0, prior standard deviation of the observations (weight: one round). */
+  readonly priorStandardDeviation: number
+}
+
+export type PredictableBettingEProcess = {
+  /**
+   * Consumes the next observation x_t together with its loss bound ℓ_t ≥ 0,
+   * which must have been known before x_t was (x_t ≥ −ℓ_t surely); returns
+   * the updated e-value. Throws when x_t < −ℓ_t.
+   */
+  readonly update: (observation: number, lossBound: number) => number
+  readonly value: number
+  readonly logValue: number
+  readonly maxValue: number
+  readonly rounds: number
+  /** True once K_s ≥ 1/α at some round s ≤ t (sticky, Ville). */
+  readonly rejectsAt: (alpha: number) => boolean
+}
+
+/**
+ * Betting e-process against H0: E[x_t | F_{t−1}] ≤ 0 for every t, when each
+ * observation has a PREDICTABLE lower bound: x_t ≥ −ℓ_t with ℓ_t known
+ * before x_t (for a score difference, the largest score loss the model could
+ * possibly suffer against the benchmark, computed from both forecasts at
+ * issue). Only the lower bound matters for a bet on "x > 0": with
+ * 0 ≤ λ_t < 1/ℓ_t the wealth K_t = Π_{s ≤ t}(1 + λ_s x_s) stays positive, and
+ * E[1 + λ_t x_t | F_{t−1}] ≤ 1 under H0 for any predictable λ_t, so K is a
+ * test supermartingale and Ville's inequality bounds P_H0(∃t: K_t ≥ 1/α) by
+ * α — for any distribution of x_t (heavy tails, skew, volatility clustering,
+ * cross-sectional averages), under continuous monitoring and optional
+ * stopping.
+ *
+ * Bets: the predictable plug-in of Waudby-Smith & Ramdas ("Estimating means
+ * of bounded random variables by betting", JRSS-B 86(1), 2024, §3), tuned to
+ * a planned horizon n,
+ *
+ *   λ_t = min( f/ℓ_t , √(2 ln(1/α) / (σ̂²_{t−1} · n)) ),
+ *   σ̂²_{t−1} = (σ₀² + Σ_{s<t} (x_s − x̄_{s−1})²) / t,
+ *
+ * x̄_{s−1} the mean of x_1 … x_{s−1} (0 before any). A symmetric global bound
+ * c (as in `createEProcess`) caps every bet at 1/c even when the forecasts
+ * cannot differ by more than a small fraction of c; a predictable,
+ * loss-side bound lets the bet reach the size the observed spread calls for.
+ */
+export const createPredictableBettingEProcess = ({
+  alpha,
+  plannedRounds,
+  maxBetFraction,
+  priorStandardDeviation,
+}: PredictableBettingOptions): PredictableBettingEProcess => {
+  assertOpenUnitInterval(alpha, 'alpha')
+  if (!(Number.isSafeInteger(plannedRounds) && plannedRounds >= 1)) {
+    throw new RangeError(
+      `plannedRounds must be a positive integer (received ${String(plannedRounds)}).`
+    )
+  }
+  assertOpenUnitInterval(maxBetFraction, 'maxBetFraction')
+  assertPositive(priorStandardDeviation, 'priorStandardDeviation')
+  const rate = (2 * Math.log(1 / alpha)) / plannedRounds
+  let squaredDeviations = priorStandardDeviation * priorStandardDeviation
+  let total = 0
+  let rounds = 0
+  let logValue = 0
+  let maxLogValue = 0
+
+  const update = (observation: number, lossBound: number): number => {
+    assertFinite(observation, 'observation')
+    assertNonNegative(lossBound, 'lossBound')
+    if (observation < -lossBound) {
+      throw new RangeError(
+        `observation ${String(observation)} is below its predictable bound −${String(lossBound)}.`
+      )
+    }
+    const variance = squaredDeviations / (rounds + 1)
+    const plugIn = Math.sqrt(rate / variance)
+    const bet = lossBound > 0 ? Math.min(maxBetFraction / lossBound, plugIn) : plugIn
+    logValue += Math.log1p(bet * observation)
+    maxLogValue = Math.max(maxLogValue, logValue)
+    const previousMean = rounds === 0 ? 0 : total / rounds
+    squaredDeviations += (observation - previousMean) ** 2
+    total += observation
+    rounds += 1
+    return Math.exp(logValue)
+  }
+
+  return {
+    update,
+    get value() {
+      return Math.exp(logValue)
+    },
+    get logValue() {
+      return logValue
+    },
+    get maxValue() {
+      return Math.exp(maxLogValue)
+    },
+    get rounds() {
+      return rounds
+    },
+    rejectsAt: (level: number) => {
+      assertOpenUnitInterval(level, 'alpha')
+      return maxLogValue >= -Math.log(level)
+    },
+  }
+}
+
 /**
  * Promotion threshold when K challengers are monitored simultaneously, each
  * by its own e-process: reject challenger k once its e-value reaches K/α.
