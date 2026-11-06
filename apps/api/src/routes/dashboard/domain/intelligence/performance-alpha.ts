@@ -357,10 +357,19 @@ export const alphaEvidence = (input: {
 }): AlphaEvidenceDto => {
   const verdictOf = new Map(input.verdicts.map(row => [row.registrationHash, row]))
   const latest = input.registrations.map(row => verdictOf.get(row.hash) ?? null)
-  // Only a prospective PROMOTE demonstrates anything; a backtest never does.
-  const promoted = latest.some(
-    verdict => verdict?.verdict === 'PROMOTE' && verdict.evidenceKind === 'prospective'
-  )
+  // Only a prospective PROMOTE demonstrates anything; a backtest never does. The two gates make
+  // different claims: a forecast gate, better forecasts than the reference; only a strategy gate
+  // (net of fees and taxes, stressed costs, DSR, PBO) demonstrates net alpha.
+  const prospectivePromote = (kind: RegistrationRow['kind']) =>
+    input.registrations.some(
+      (row, index) =>
+        row.kind === kind &&
+        latest[index]?.verdict === 'PROMOTE' &&
+        latest[index]?.evidenceKind === 'prospective'
+    )
+  const strategyPromoted = prospectivePromote('strategy')
+  const forecastPromoted = prospectivePromote('forecast')
+  const promoted = strategyPromoted || forecastPromoted
   const rejected = latest.some(verdict => verdict?.verdict === 'REJECT')
   const collecting = latest.some(verdict => verdict === null || verdict.verdict === 'CONTINUE')
   const issued = input.counts.filter(row => row.status === 'issued' && row.count > 0)
@@ -375,7 +384,8 @@ export const alphaEvidence = (input: {
           : 'NONE'
   const since = issued.map(row => row.firstIssuedAt.getTime()).sort((a, b) => a - b)[0]
   return {
-    status: promoted ? 'ALPHA_DEMONSTRATED' : 'NO_ALPHA_DEMONSTRATED',
+    status: strategyPromoted ? 'ALPHA_DEMONSTRATED' : 'NO_ALPHA_DEMONSTRATED',
+    forecastStatus: forecastPromoted ? 'FORECAST_BETTER_THAN_REFERENCE' : 'NO_FORECAST_IMPROVEMENT',
     level,
     engineOperational: issued.length > 0,
     collectingEvidence: collecting,

@@ -26,7 +26,7 @@ export const EVIDENCE_LEVEL_VIEW: Record<
   NONE: { code: 'E0', label: 'Aucune preuve', tone: 'neutral' },
   BACKTEST_ONLY: { code: 'E1', label: 'Backtest seulement', tone: 'neutral' },
   SHADOW: { code: 'E2', label: 'Observation prospective', tone: 'progress' },
-  PROMOTED: { code: 'E3', label: 'Promu par test préenregistré', tone: 'positive' },
+  PROMOTED: { code: 'E3', label: 'Prévision promue par test préenregistré', tone: 'positive' },
   DEMOTED: { code: 'E4', label: 'Rétrogradé', tone: 'attention' },
 }
 
@@ -36,16 +36,16 @@ export const evidenceLevelLabel = (level: EvidenceLevelDto) => {
 }
 
 /**
- * The alpha engine's state in three statements, shown as separate items (the copy rules forbid
- * the middle dot as a separator): "Moteur alpha opérationnel", "Collecte de preuves active",
- * "Aucun alpha démontré à ce jour" until a pre-registered gate promotes a challenger.
+ * The laboratory's state in four statements, shown as separate items (the copy rules forbid the
+ * middle dot as a separator). Forecasting skill and net alpha are separate claims: a forecast
+ * gate only shows forecasts better than the reference; net alpha needs the strategy gate.
  */
 export const alphaStatusLines = (evidence: AlphaEvidenceDto) => [
   {
     key: 'engine',
     label: evidence.engineOperational
-      ? 'Moteur alpha opérationnel'
-      : 'Moteur alpha en attente de prévisions',
+      ? 'Laboratoire de prévision opérationnel'
+      : 'Laboratoire de prévision en attente de prévisions',
     tone: evidence.engineOperational ? ('progress' as const) : ('neutral' as const),
   },
   {
@@ -54,11 +54,22 @@ export const alphaStatusLines = (evidence: AlphaEvidenceDto) => [
     tone: evidence.collectingEvidence ? ('progress' as const) : ('neutral' as const),
   },
   {
+    key: 'forecast',
+    label:
+      evidence.forecastStatus === 'FORECAST_BETTER_THAN_REFERENCE'
+        ? 'Prévision meilleure que la référence (test préenregistré)'
+        : 'Aucune prévision meilleure que la référence à ce jour',
+    tone:
+      evidence.forecastStatus === 'FORECAST_BETTER_THAN_REFERENCE'
+        ? ('positive' as const)
+        : ('neutral' as const),
+  },
+  {
     key: 'alpha',
     label:
       evidence.status === 'ALPHA_DEMONSTRATED'
-        ? 'Alpha démontré par un test préenregistré'
-        : 'Aucun alpha démontré à ce jour',
+        ? 'Alpha net démontré par le test de stratégie préenregistré'
+        : 'Aucun alpha net démontré à ce jour',
     tone: evidence.status === 'ALPHA_DEMONSTRATED' ? ('positive' as const) : ('neutral' as const),
   },
 ]

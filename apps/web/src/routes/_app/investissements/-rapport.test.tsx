@@ -63,6 +63,7 @@ const quietAlphaLines = (
 ): Pick<MonthlyReportDto, 'alpha' | 'calibration' | 'signals' | 'nextMonth'> => ({
   alpha: {
     status: 'NO_ALPHA_DEMONSTRATED',
+    forecastStatus: 'NO_FORECAST_IMPROVEMENT',
     level: 'NONE',
     alphaTiltApplied: false,
     statement: hasDecision
@@ -264,9 +265,10 @@ describe('Monthly report page', () => {
       },
       alpha: {
         status: 'NO_ALPHA_DEMONSTRATED',
+        forecastStatus: 'NO_FORECAST_IMPROVEMENT',
         level: 'SHADOW',
         alphaTiltApplied: false,
-        statement: 'Aucun avantage prédictif démontré : le cœur suit la référence M0.',
+        statement: 'Aucun alpha net démontré : le cœur suit la référence M0.',
       },
       calibration: {
         status: 'ready',
@@ -308,8 +310,12 @@ describe('Monthly report page', () => {
     apiFetchMock.mockImplementation(answer('admin', () => Promise.resolve(report)))
     renderPage()
 
-    const engine = await screen.findByRole('region', { name: 'Moteur alpha' })
-    expect(within(engine).getByText('Aucun alpha démontré à ce jour')).toBeTruthy()
+    const engine = await screen.findByRole('region', { name: 'Prévision et alpha net' })
+    expect(within(engine).getByText('Aucun alpha net démontré à ce jour')).toBeTruthy()
+    expect(within(engine).getByText('Aucune prévision meilleure que la référence')).toBeTruthy()
+    expect(
+      within(engine).getByText('Aucune stratégie promue n’a incliné le plan.', { exact: false })
+    ).toBeTruthy()
     expect(within(engine).getByText('E2 Observation prospective')).toBeTruthy()
     expect(within(engine).getByText(/M0 référence à 21 séances/)).toBeTruthy()
     // Coverage comes with its interval at the effective count, never alone.
@@ -332,7 +338,7 @@ describe('Monthly report page', () => {
     apiFetchMock.mockImplementation(answer('admin', () => Promise.resolve(readyReport('admin'))))
     renderPage()
 
-    const engine = await screen.findByRole('region', { name: 'Moteur alpha' })
+    const engine = await screen.findByRole('region', { name: 'Prévision et alpha net' })
     expect(
       within(engine).getByText('Aucune prévision de marché résolue pour le moment.')
     ).toBeTruthy()

@@ -132,11 +132,16 @@ describe('market forecast scores', () => {
   })
 })
 
-const registration = (hash: string, modelId: string, horizon = '21s'): RegistrationRow => ({
+const registration = (
+  hash: string,
+  modelId: string,
+  horizon = '21s',
+  kind: RegistrationRow['kind'] = 'forecast'
+): RegistrationRow => ({
   hash,
   modelId,
   modelVersion: '1',
-  kind: 'forecast',
+  kind,
   preregistration: {
     hypothesis: 'La volatilité conditionnelle améliore la distribution.',
     benchmark: 'market.m0.fhs_shrunk',
@@ -164,7 +169,45 @@ const verdict = (
 })
 
 describe('alpha evidence', () => {
-  it('stays "no alpha demonstrated" until a prospective gate promotes a challenger', () => {
+  it('never reports net alpha for a forecast-gate promotion, only better forecasts', () => {
+    const base = {
+      counts: counts('market.m0.fhs_shrunk', 10),
+      scores: [],
+      registrations: [
+        registration('h1', 'market.vol.garch11'),
+        registration('s1', 'strategy.vol_satellite', '21s', 'strategy'),
+      ],
+      trials: 3,
+    }
+    const forecastOnly = alphaEvidence({
+      ...base,
+      verdicts: [verdict('h1', 'PROMOTE'), verdict('s1', 'CONTINUE')],
+    })
+    expect(forecastOnly).toMatchObject({
+      status: 'NO_ALPHA_DEMONSTRATED',
+      forecastStatus: 'FORECAST_BETTER_THAN_REFERENCE',
+      level: 'PROMOTED',
+    })
+    // A strategy promoted on backtest evidence demonstrates nothing either.
+    expect(
+      alphaEvidence({
+        ...base,
+        verdicts: [verdict('h1', 'PROMOTE'), verdict('s1', 'PROMOTE', 'backtest')],
+      }).status
+    ).toBe('NO_ALPHA_DEMONSTRATED')
+    // Only a prospective strategy-gate promotion is net alpha.
+    expect(
+      alphaEvidence({
+        ...base,
+        verdicts: [verdict('h1', 'CONTINUE'), verdict('s1', 'PROMOTE')],
+      })
+    ).toMatchObject({
+      status: 'ALPHA_DEMONSTRATED',
+      forecastStatus: 'NO_FORECAST_IMPROVEMENT',
+    })
+  })
+
+  it('stays "no alpha demonstrated" while the forecast gates collect evidence', () => {
     const base = {
       counts: counts('market.m0.fhs_shrunk', 10),
       scores: [],
@@ -183,7 +226,8 @@ describe('alpha evidence', () => {
       alphaEvidence({ ...base, verdicts: [verdict('h1', 'PROMOTE', 'backtest')] }).status
     ).toBe('NO_ALPHA_DEMONSTRATED')
     expect(alphaEvidence({ ...base, verdicts: [verdict('h1', 'PROMOTE')] })).toMatchObject({
-      status: 'ALPHA_DEMONSTRATED',
+      status: 'NO_ALPHA_DEMONSTRATED',
+      forecastStatus: 'FORECAST_BETTER_THAN_REFERENCE',
       level: 'PROMOTED',
       collectingEvidence: false,
     })
@@ -194,6 +238,7 @@ describe('alpha evidence', () => {
       alphaEvidence({ counts: [], scores: [], registrations: [], verdicts: [], trials: 4 })
     ).toEqual({
       status: 'NO_ALPHA_DEMONSTRATED',
+      forecastStatus: 'NO_FORECAST_IMPROVEMENT',
       level: 'BACKTEST_ONLY',
       engineOperational: false,
       collectingEvidence: false,

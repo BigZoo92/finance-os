@@ -688,6 +688,7 @@ export const getDemoMonthlyContext = (): MonthlyReportContext => {
   const sections = getDemoAlphaSections()
   return {
     alphaStatus: sections.evidence.status,
+    forecastStatus: sections.evidence.forecastStatus,
     calibration: calibrationSummary(sections.marketForecasts.rows),
     scoreboard: leadingScoreboard(sections.shadow),
     gatesCollecting: gatesCollecting(sections.research),

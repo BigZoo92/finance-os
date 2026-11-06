@@ -361,14 +361,22 @@ function AlphaLine({ alpha }: { alpha: MonthlyReportDto['alpha'] }) {
   const level = EVIDENCE_LEVEL_VIEW[alpha.level]
   return (
     <div>
-      <h3 className={detailLabel}>Statut alpha</h3>
+      <h3 className={detailLabel}>Prévision et alpha net</h3>
       <styled.div mt="2" display="flex" flexWrap="wrap" gap="2">
+        <Status
+          tone={alpha.forecastStatus === 'FORECAST_BETTER_THAN_REFERENCE' ? 'positive' : 'neutral'}
+          label={
+            alpha.forecastStatus === 'FORECAST_BETTER_THAN_REFERENCE'
+              ? 'Prévision meilleure que la référence'
+              : 'Aucune prévision meilleure que la référence'
+          }
+        />
         <Status
           tone={alpha.status === 'ALPHA_DEMONSTRATED' ? 'positive' : 'neutral'}
           label={
             alpha.status === 'ALPHA_DEMONSTRATED'
-              ? 'Alpha démontré par un test préenregistré'
-              : 'Aucun alpha démontré à ce jour'
+              ? 'Alpha net démontré par le test de stratégie préenregistré'
+              : 'Aucun alpha net démontré à ce jour'
           }
         />
         <Status tone={level.tone} label={`${level.code} ${level.label}`} />
@@ -429,8 +437,8 @@ function SignalsLine({ signals }: { signals: MonthlyReportDto['signals'] }) {
           ? `${signals.compared} options comparées, ${signals.shadowDecisions} gardées en observation. `
           : 'Aucune option comparée ce mois-ci. '}
         {signals.alphaTiltApplied
-          ? 'Une prévision promue a incliné le plan.'
-          : 'Aucune prévision n’a incliné le plan.'}
+          ? 'Une stratégie promue par le test de stratégie a incliné le plan.'
+          : 'Aucune stratégie promue n’a incliné le plan.'}
       </p>
       <styled.p mt="1" textStyle="sm" color="foreground">
         {signals.scoreboard ? (
@@ -459,12 +467,12 @@ function SignalsLine({ signals }: { signals: MonthlyReportDto['signals'] }) {
   )
 }
 
-/** Alpha status, calibration and signal contribution of the month. */
+/** Forecasting skill and net alpha (kept apart), calibration and signal contribution of the month. */
 export function ReportAlphaLines({ report }: { report: MonthlyReportDto }) {
   return (
     <section aria-labelledby="report-alpha-title">
       <h2 id="report-alpha-title" className={subsectionTitle}>
-        Moteur alpha
+        Prévision et alpha net
       </h2>
       <div className={lineGrid}>
         <AlphaLine alpha={report.alpha} />

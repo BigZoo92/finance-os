@@ -512,6 +512,7 @@ describe('AlphaFabric surfaces for the admin, over the real use cases', () => {
       expect(view.mode).toBe('admin')
       expect(view.evidence).toEqual({
         status: 'NO_ALPHA_DEMONSTRATED',
+        forecastStatus: 'NO_FORECAST_IMPROVEMENT',
         level: 'NONE',
         engineOperational: false,
         collectingEvidence: false,
