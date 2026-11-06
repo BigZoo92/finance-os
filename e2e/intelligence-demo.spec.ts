@@ -86,7 +86,7 @@ test.describe('decision system (demo)', () => {
     ).toContainText('M0 référence')
   })
 
-  test('the Performance dashboard states that no alpha is demonstrated, with its evidence', async ({
+  test('the Performance dashboard states that no net alpha is demonstrated, with its evidence', async ({
     page,
     request,
   }) => {
@@ -104,10 +104,12 @@ test.describe('decision system (demo)', () => {
     expect(response?.status()).toBe(200)
     await expect(page.locator('#main-content')).toBeVisible()
     await expect(page.locator('body')).not.toContainText(APP_ERRORS)
-    const status = page.getByRole('region', { name: 'État du moteur alpha' })
-    await expect(status).toContainText('Moteur alpha opérationnel')
+    // Forecasting skill and net alpha are separate statements.
+    const status = page.getByRole('region', { name: 'État du laboratoire de prévision' })
+    await expect(status).toContainText('Laboratoire de prévision opérationnel')
     await expect(status).toContainText('Collecte de preuves active')
-    await expect(status).toContainText('Aucun alpha démontré à ce jour')
+    await expect(status).toContainText('Aucune prévision meilleure que la référence à ce jour')
+    await expect(status).toContainText('Aucun alpha net démontré à ce jour')
     await expect(page.getByRole('region', { name: 'Portefeuilles contrefactuels' })).toContainText(
       'Indicatif seulement'
     )
@@ -118,8 +120,8 @@ test.describe('decision system (demo)', () => {
 
     const report = await page.goto('/investissements/rapport', { waitUntil: 'domcontentloaded' })
     expect(report?.status()).toBe(200)
-    await expect(page.getByRole('region', { name: 'Moteur alpha' })).toContainText(
-      'Aucun alpha démontré à ce jour'
+    await expect(page.getByRole('region', { name: 'Prévision et alpha net' })).toContainText(
+      'Aucun alpha net démontré à ce jour'
     )
     await expect(page.getByRole('region', { name: 'Plan de novembre 2026' })).toBeVisible()
   })
