@@ -1,4 +1,5 @@
 export {
+  crpsLossBound,
   crpsOfDistribution,
   logReturnVariance,
   monthEndCutoffs,
