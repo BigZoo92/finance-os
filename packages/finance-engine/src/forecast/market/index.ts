@@ -26,6 +26,12 @@ export {
 } from './catalog'
 export { aggregateForecasts, type ModelStanding } from './aggregate'
 export {
+  forecastModelKey,
+  perturbAfterCutoff,
+  probeForecastLeakage,
+  type LeakageProbe,
+} from './leakage-probe'
+export {
   averageQuantiles,
   cdfAt,
   distributionFromSamples,
