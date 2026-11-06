@@ -46,9 +46,9 @@ Le 2026-11-06, le développement a changé de machine (voir [06-reproducibility.
 | Exécution paper | T | Tests avec passerelle factice et PostgreSQL | Stg | Jamais connecté à un compte IBKR paper (inutile pour le conseiller) |
 | Live | V (impossible) | Revue de sécurité : aucun type, configuration ou drapeau ne l'atteint | — | — |
 | Garde Discord et notifications | V | Cas de test de la garde ; webhook d'alertes réel en HTTP 204 ; tests qui figent relais, webhooks et push désactivés par défaut | Prod (alertes) / M (canaux) | Webhooks par canal absents ; relais éteint |
-| Sauvegardes et restauration | **En cours** | Exercice de restauration local (CI, 160 tables) | — | Voir [07-security-ops-audit.md](07-security-ops-audit.md) |
-| Sécurité | **En cours** | Audit statique : aucun P0 | — | Voir [07-security-ops-audit.md](07-security-ops-audit.md) |
-| Retour arrière | **En cours** | Migrations additives (par conception) | — | Voir [07-security-ops-audit.md](07-security-ops-audit.md) |
+| Sauvegardes et restauration | V (local) | Exercice de restauration CI (160 tables). Archive WAL compressée : 51 fois moins d'octets sous la même charge. Purge après sauvegarde de base vérifiée. **Restauration à un instant T** depuis l'archive compressée, arrêtée exactement à l'état de T. Voir [07](07-security-ops-audit.md) | Stg | Restauration sur un hôte séparé ; copie hors site |
+| Sécurité | V (serveurs réels) | Aucun P0. 4 P1 corrigés : erreurs de l'API, réseau de `migrate`, `x-forwarded-for` relayé, archive WAL. 11 P2 corrigés. Isolation de la démo : 118 routes GET anonymes, 0 connexion PostgreSQL. Frontière simulation/papier tenue. Voir [07](07-security-ops-audit.md) | Prod | `smoke-prod.mjs` à pointer vers `/api` (P2) |
+| Retour arrière | V | Images api et worker d'avant la migration 0052 sur une base migrée à HEAD : saines (api 24/25, le seul écart étant un défaut corrigé depuis). Pile Compose de production saine en 29 s ; `docker:build:smoke` 5/5 | Prod | Répétition sur Dokploy |
 
 ## Ce qui n'est démontré nulle part
 

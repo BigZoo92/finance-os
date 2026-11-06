@@ -140,8 +140,14 @@ Mis à jour le 2026-10-22, branche `alphafabric/v1`. Ce fichier ne contient **au
 
 - **Utilité :** déployer, appliquer les migrations (toutes additives), exécuter les sauvegardes, les restaurations vérifiées et les smoke tests.
 - **Statut :** obligatoire pour toute mise en ligne. **Aucun accès n'a été utilisé ni demandé.**
-- **Procédure :** `docs/deployment.md` et le plan de déploiement par étapes (`qualification/09-vps-and-rollout.md`).
-- **Test de validation :** `pnpm smoke:prod`, puis `GET /ops/production-health` (admin), puis le rapport d'acceptation sur la base de production.
+- **Procédure :** `docs/deployment.md` et le plan de déploiement par étapes (`qualification/09-vps-and-rollout.md`). Au premier déploiement :
+  - publier `WEB_PORT` vers la bordure seulement (par exemple `127.0.0.1:3000`) ;
+  - lancer une fois `bun scripts/graph-projection.ts rebuild` (projecteur version 2) ;
+  - répéter un retour arrière sur le staging avant la production (`qualification/10-release-decision.md`).
+- **Test de validation :**
+  - `pnpm smoke:prod --base https://<domaine>/api` : le script vise l'API, pas la racine du web ;
+  - puis `GET /ops/production-health` (admin) ;
+  - puis le rapport d'acceptation sur la base de production.
 
 ## 9. Stockage hors site des sauvegardes
 

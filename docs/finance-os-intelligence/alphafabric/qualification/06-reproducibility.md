@@ -131,6 +131,12 @@ Après correction, **toutes les étapes passent** :
 
 Un faux échec purement local a aussi été observé. Un second rejeu sur le même répertoire trouve dans `apps/web/.output` les restes du build E2E, sous le build remis par le cache de moon : le budget du bundle compte alors 133 morceaux au lieu de 85. Un build propre repasse (85 morceaux, 1 011 ko gzip). En CI, chaque job part d'un clone neuf.
 
+**Rejeu final**, sur l'arbre qui contient toutes les fusions de qualification (gates, ops) : les 33 étapes passent, en 232 s hors E2E.
+
+- moon-ci : 751 tests web.
+- Intégration : 87 tests db, 22 api, 18 worker, 9 de reconstruction du graphe, plus l'exercice de restauration.
+- E2E : 74 réussis. Un seul test E2E a dû être mis à jour : il attendait encore « Moteur alpha opérationnel », un libellé retiré par la séparation entre prévision et alpha net.
+
 **Perdu avec l'ancienne machine**, faute de push :
 
 - le travail de deux agents de qualification (gates et ops), refait sur ce poste ;
