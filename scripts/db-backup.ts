@@ -40,13 +40,16 @@
  *
  * `basebackup` writes a physical base backup (`pg_basebackup`, tar, gzip,
  * with the WAL needed for consistency): with the WAL archive it is the
- * starting point of a point-in-time restore (docs/operations.md).
+ * starting point of a point-in-time restore (docs/operations.md). It verifies
+ * the new backup, keeps the newest `--retain` (default 2) base backups of the
+ * output directory and prunes the archived WAL older than the oldest one kept
+ * (`pg_archivecleanup -x .gz`), so the archive stays bounded.
  *
  * Dumps contain personal financial data: the output directory must be outside
  * the repository; files are owner-only and never overwritten.
  */
 import { createHash } from 'node:crypto'
-import { copyFile, readFile, rename, stat, writeFile } from 'node:fs/promises'
+import { copyFile, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { createDbClient } from '../packages/db/src/client'
 import { createDecisionRepository, verifyEpisodeRows } from '../packages/db/src/decision/repository'
@@ -780,12 +783,154 @@ export const drill = async (input: {
   }
 }
 
+/** The WAL archive volume of docker-compose.prod.yml, inside the PostgreSQL container. */
+export const DEFAULT_WAL_ARCHIVE = '/var/lib/postgresql/wal-archive'
+export const DEFAULT_BASE_BACKUP_RETAIN = 2
+const BASE_BACKUP_NAME = /^base-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}Z\.tar\.gz$/
+const WAL_SEGMENT = /^[0-9A-F]{24}$/
+const ARCHIVE_PATH = /^\/[a-zA-Z0-9_./-]+$/
+
+export type BaseBackupLabel = { startSegment: string; timeline: number }
+
+/** `backup_label` of a base backup: the first WAL segment a restore from it needs. */
+export const parseBackupLabel = (label: string): BaseBackupLabel => {
+  const startSegment = /^START WAL LOCATION: [0-9A-F]+\/[0-9A-F]+ \(file ([0-9A-F]{24})\)$/m.exec(
+    label
+  )?.[1]
+  if (!startSegment) {
+    throw new CliError('backup_label has no START WAL LOCATION: not a base backup.', 1)
+  }
+  const timeline = /^START TIMELINE: (\d+)$/m.exec(label)?.[1]
+  return {
+    startSegment,
+    timeline: timeline ? Number(timeline) : Number.parseInt(startSegment.slice(0, 8), 16),
+  }
+}
+
+export type BaseBackupRetention = { keep: string[]; remove: string[]; oldestKept: string }
+
+/**
+ * Keeps the newest `retain` base backups of a directory (their names sort by
+ * time) and lists the older ones to delete. Other files are never touched.
+ */
+export const planBaseBackupRetention = (
+  names: readonly string[],
+  retain: number
+): BaseBackupRetention => {
+  if (!Number.isInteger(retain) || retain < 1) {
+    throw new CliError('--retain must be a whole number of base backups, at least 1.')
+  }
+  const backups = names.filter(name => BASE_BACKUP_NAME.test(name)).sort()
+  const oldestKept = backups.at(-Math.min(retain, backups.length))
+  if (!oldestKept) throw new CliError('No base backup in the output directory.', 1)
+  const cut = Math.max(0, backups.length - retain)
+  return { keep: backups.slice(cut), remove: backups.slice(0, cut), oldestKept }
+}
+
+/**
+ * `pg_archivecleanup` deletes every archived segment, compressed (`.gz`) or
+ * not, strictly older than `startSegment` (the first segment the oldest kept
+ * base backup needs); history files and newer segments stay.
+ */
+export const walCleanupCommand = (container: string, archive: string, startSegment: string) => {
+  if (!WAL_SEGMENT.test(startSegment)) throw new CliError('Invalid WAL segment name.', 1)
+  if (!ARCHIVE_PATH.test(archive) || archive.includes('..')) {
+    throw new CliError('--wal-archive must be an absolute path inside the container.')
+  }
+  return [
+    'docker',
+    'exec',
+    '-u',
+    'postgres',
+    container,
+    'pg_archivecleanup',
+    '-d',
+    '-x',
+    '.gz',
+    archive,
+    startSegment,
+  ]
+}
+
+/** Reads a member of a `.tar.gz` base backup inside the container (no tools needed on the host). */
+const readTarMember = (container: string, path: string, member: string) =>
+  run(['docker', 'exec', '-i', container, 'tar', '-xzOf', '-', member], { stdin: Bun.file(path) })
+
+const readBaseBackupLabel = async (container: string, path: string) => {
+  const result = await readTarMember(container, path, 'backup_label')
+  if (result.exitCode !== 0) {
+    throw new CliError(`${basename(path)}: backup_label unreadable, the base backup is damaged.`, 1)
+  }
+  return parseBackupLabel(result.stdout)
+}
+
+/**
+ * A base backup counts only once verified: checksum, the whole archive
+ * decompresses and lists, and it holds `backup_label`, `global/pg_control`
+ * and the WAL from its start segment (`-X fetch`).
+ */
+export const verifyBaseBackup = async (container: string, path: string, sha256: string) => {
+  if ((await sha256File(path)) !== sha256) {
+    throw new CliError(`${basename(path)}: checksum mismatch.`, 1)
+  }
+  const listing = await run(['docker', 'exec', '-i', container, 'tar', '-tzf', '-'], {
+    stdin: Bun.file(path),
+  })
+  if (listing.exitCode !== 0) {
+    throw new CliError(`${basename(path)}: the archive does not decompress completely.`, 1)
+  }
+  const members = new Set(listing.stdout.split('\n').map(line => line.trim().replace(/^\.\//, '')))
+  const label = await readBaseBackupLabel(container, path)
+  for (const member of ['backup_label', 'global/pg_control', `pg_wal/${label.startSegment}`]) {
+    if (!members.has(member)) throw new CliError(`${basename(path)}: ${member} missing.`, 1)
+  }
+  return label
+}
+
+/**
+ * Bounded retention after a verified base backup: deletes the base backups
+ * beyond the newest `retain`, then the archived WAL older than the start
+ * segment of the oldest one kept. Nothing is deleted when that backup's label
+ * cannot be read, so the WAL a kept backup needs is never removed.
+ */
+const applyBaseBackupRetention = async (input: {
+  container: string
+  directory: string
+  retain: number
+  walArchive: string
+}) => {
+  const plan = planBaseBackupRetention(await readdir(input.directory), input.retain)
+  const oldest = await readBaseBackupLabel(input.container, join(input.directory, plan.oldestKept))
+  for (const name of plan.remove) {
+    await rm(join(input.directory, name), { force: true })
+    await rm(join(input.directory, `${name}.sha256`), { force: true })
+  }
+  const cleanup = await run(
+    walCleanupCommand(input.container, input.walArchive, oldest.startSegment)
+  )
+  if (cleanup.exitCode !== 0) {
+    throw new CliError(
+      `pg_archivecleanup failed (${cleanup.exitCode}): ${cleanup.stderr.trim().slice(0, 300)}`,
+      1
+    )
+  }
+  return {
+    ...plan,
+    oldestStartSegment: oldest.startSegment,
+    walFilesRemoved: cleanup.stderr.split('\n').filter(line => line.includes('removing file'))
+      .length,
+  }
+}
+
 /** Physical base backup for point-in-time recovery (tar, gzip, with the WAL it needs). */
 export const basebackup = async (input: {
   container: string
   user: string
   out: string
   now?: Date
+  /** Base backups kept in `out` after this one is verified (older ones and their WAL are pruned). */
+  retain?: number
+  walArchive?: string
 }) => {
   const directory = await prepareOutputDirectory(input.out)
   const name = `base-${fileTimestamp(input.now ?? new Date())}.tar.gz`
@@ -818,18 +963,34 @@ export const basebackup = async (input: {
   }
   const sha256 = await sha256File(path)
   await writePrivateFile(directory, `${name}.sha256`, `${sha256}  ${name}\n`)
-  return { path, sizeBytes: (await stat(path)).size, sha256 }
+  const label = await verifyBaseBackup(input.container, path, sha256)
+  const retention = await applyBaseBackupRetention({
+    container: input.container,
+    directory,
+    retain: input.retain ?? DEFAULT_BASE_BACKUP_RETAIN,
+    walArchive: input.walArchive ?? DEFAULT_WAL_ARCHIVE,
+  })
+  return { path, sizeBytes: (await stat(path)).size, sha256, label, retention }
 }
 
 const HELP = `Usage:
   bun scripts/db-backup.ts backup --container=NAME --database=DB --user=USER --out=DIR [--record]
   bun scripts/db-backup.ts verify --container=NAME --user=USER --dump=FILE [--keep] [--record]
   bun scripts/db-backup.ts drill --container=NAME --user=USER --database-url=URL --out=DIR
-  bun scripts/db-backup.ts basebackup --container=NAME --user=USER --out=DIR`
+  bun scripts/db-backup.ts basebackup --container=NAME --user=USER --out=DIR [--retain=${DEFAULT_BASE_BACKUP_RETAIN}] [--wal-archive=${DEFAULT_WAL_ARCHIVE}]`
 
 const main = async () => {
   const args = parseCliArgs(process.argv.slice(2), {
-    valueOptions: ['container', 'database', 'user', 'out', 'dump', 'database-url'],
+    valueOptions: [
+      'container',
+      'database',
+      'user',
+      'out',
+      'dump',
+      'database-url',
+      'retain',
+      'wal-archive',
+    ],
     flagOptions: ['keep', 'record'],
   })
   const [command] = args.positionals
@@ -899,9 +1060,20 @@ const main = async () => {
     return result.passed ? 0 : 1
   }
   if (command === 'basebackup') {
-    const result = await basebackup({ container, user, out: singleValue(args, 'out') ?? '' })
+    const retain = singleValue(args, 'retain')
+    const walArchive = singleValue(args, 'wal-archive')
+    const result = await basebackup({
+      container,
+      user,
+      out: singleValue(args, 'out') ?? '',
+      ...(retain === null ? {} : { retain: /^\d+$/.test(retain) ? Number(retain) : Number.NaN }),
+      ...(walArchive === null ? {} : { walArchive }),
+    })
     console.log(
-      `base backup written: ${result.path} (${result.sizeBytes} bytes, sha256 ${result.sha256.slice(0, 12)}…)`
+      `base backup written and verified: ${result.path} (${result.sizeBytes} bytes, sha256 ${result.sha256.slice(0, 12)}…, starts at WAL ${result.label.startSegment})`
+    )
+    console.log(
+      `retention: ${result.retention.keep.length} base backup(s) kept, ${result.retention.remove.length} removed; ${result.retention.walFilesRemoved} archived WAL file(s) older than ${result.retention.oldestStartSegment} pruned`
     )
     return 0
   }

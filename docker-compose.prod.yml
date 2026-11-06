@@ -906,8 +906,14 @@ services:
     shm_size: 256m
     # WAL archiving to a separate volume (point-in-time recovery from a base
     # backup, docs/operations.md). A segment is closed at least every 5 minutes
-    # of activity; an archiving failure keeps the WAL in pg_wal and is reported
-    # by production health (pg_stat_archiver) and the disk alert.
+    # of activity (archive_timeout: a 5-minute RPO); an archiving failure keeps
+    # the WAL in pg_wal and is reported by production health (pg_stat_archiver)
+    # and the disk alert. Segments are archived gzip-compressed (`<segment>.gz`,
+    # a forced-switch segment is mostly zeros), written to a temporary name and
+    # renamed, never overwritten: a segment already archived succeeds only when
+    # its content is identical (a retried archive after a crash), otherwise the
+    # archiver fails and alerts. `$$` is a literal `$` for Compose. Retention is
+    # pruned after each verified base backup (`scripts/db-backup.ts basebackup`).
     command:
       [
         'postgres',
@@ -922,7 +928,7 @@ services:
         '-c',
         'archive_mode=on',
         '-c',
-        'archive_command=test ! -f /var/lib/postgresql/wal-archive/%f && cp %p /var/lib/postgresql/wal-archive/%f',
+        'archive_command=f=/var/lib/postgresql/wal-archive/%f.gz; if [ -f $$f ]; then gzip -dc $$f | cmp -s - %p; else gzip -c %p > $$f.tmp && mv $$f.tmp $$f; fi',
         '-c',
         'archive_timeout=300',
       ]
