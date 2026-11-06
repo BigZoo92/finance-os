@@ -35,7 +35,7 @@ Autour du moteur :
 
 - **Gouvernance :**
   - pré-inscriptions scellées ;
-  - gates prospectifs (paliers séquentiels pré-enregistrés, e-process) ;
+  - gates prospectifs : e-process valide à tout instant avec bornes de perte prévisibles, niveau tiré d'un registre de dépense d'α commun à toutes les inscriptions (contrôle familial à 5 %, voir [qualification/02-promotion-gates.md](qualification/02-promotion-gates.md)) ; les paliers séquentiels du 2026-10-22 sont remplacés ;
   - chaque verdict est enregistré, et REJECT après PROMOTE vaut retour arrière.
 - **Boucle d'apprentissage :** postmortem, puis hypothèse, puis challenger pré-enregistré.
 - **Décisions shadow notées :** à 3 mois et 1 an.
@@ -67,7 +67,7 @@ Les 22 pré-inscriptions réelles, qui n'avaient encore aucune résolution, ont 
 | Moteur de graphe (1,3 M et 13 M d'arêtes) | Neo4j Community retenu : 1,5 Go suffit à 1,3 M d'arêtes, il faut environ 1 Go plus la taille du stockage au-delà. Mesuré : filtres « au moment de », transparence, propagation à 1–2 sauts, crash pendant une écriture, reconstruction. Non mesuré : requête hybride vecteur + graphe (sans modèle d'embedding elle ne chronométrerait que des vecteurs aléatoires, et Qdrant sert déjà les vecteurs). | `scripts/graph-bakeoff/RESULTS.md` |
 | Cube de scénarios | Le TypeScript et le Rust donnent des résultats identiques au bit près. Cube du foyer en 38 ms sur CPU. GPU rejeté, Rust expérimental. | `crates/hypercube/BENCHMARK.md` |
 | Walk-forward crypto (recherche) | GARCH et HAR battent M0 à 7 et 30 jours (DM p 0,004–0,013), la tendance non, le régime fait pire. M0 est trop étroit à court terme. **Preuve de backtest, jamais promotionnelle.** | [backtests/2026-10-21-crypto-walk-forward.md](backtests/2026-10-21-crypto-walk-forward.md) |
-| Puissance du gate | Taux de fausse promotion < 0,075 sur 400 expériences à la frontière de H0, pour α = 0,05. Puissance > 90 % à l'effet de la démonstration. | `packages/finance-engine/src/evaluation/promotion.test.ts` |
+| Contrôle du gate | **Corrigé.** L'ancienne mesure (« < 0,075 sur 400 expériences ») n'établissait pas un contrôle à 5 % : l'ancienne règle dépassait son niveau (paliers DM-HLN, asymétrie, OU de deux chemins) et ne bornait pas la famille des inscriptions (somme des α scellés 0,267). Nouvelle règle et étude de taille avec intervalles de Wilson : voir le rapport. | [qualification/02-promotion-gates.md](qualification/02-promotion-gates.md) |
 
 ## 4. État réel au 2026-10-22 (base `finance_os_research`, données publiques réelles)
 
@@ -198,11 +198,11 @@ Le reste de la documentation :
 | Validation | Au plus tôt |
 |---|---|
 | Premières résolutions crypto à 7 jours | 2026-10-28 |
-| Premiers paliers des challengers à 7 jours (24 résolutions indépendantes) | environ 6 mois de prévisions quotidiennes |
+| Premier verdict possible d'un challenger à 7 jours (24 résolutions indépendantes au minimum) | environ 6 mois de prévisions quotidiennes ; bien plus pour un effet proche de δ (puissance dans [qualification/02-promotion-gates.md](qualification/02-promotion-gates.md)) |
 | Challengers à 30 jours, 1er palier | environ 2 ans |
 | Horizons actions (21, 63 et 252 séances) | dès que les données ETF existent, puis 2 à 8 ans selon l'horizon |
 | Décisions shadow à 3 mois et 1 an | 3 mois et 1 an après le premier épisode de production avec méta-décision |
-| Tout « alpha démontré » | uniquement un verdict PROMOTE sur preuve prospective, jamais un backtest ni une simulation |
+| Tout « alpha net démontré » | uniquement un PROMOTE du **test de stratégie** sur preuve prospective (net de frais, glissement et impôts, coûts doublés, DSR et PBO), jamais un PROMOTE de prévision, un backtest ni une simulation |
 
 ## 13. Limites honnêtes
 
