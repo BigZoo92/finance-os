@@ -553,6 +553,11 @@ describe('monthly report route', () => {
     )
     expect(empty.status).toBe('no_episode')
     expect((await get(app, '/dashboard/intelligence/report?month=2025-1')).status).toBe(422)
+    // Not a calendar month: rejected by validation (a 400 through the API error handler)
+    // instead of reaching the report builder, which threw a RangeError (500).
+    for (const month of ['2026-13', '2026-00', '2026-99']) {
+      expect((await get(app, `/dashboard/intelligence/report?month=${month}`)).status).toBe(422)
+    }
     expect(calls.getMonthlyReport).toBe(0)
   })
 })

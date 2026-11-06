@@ -158,7 +158,8 @@ export const createIntelligenceRoute = ({
             })
           },
         }),
-      { query: t.Object({ month: t.Optional(t.String({ pattern: '^\\d{4}-\\d{2}$' })) }) }
+      // A calendar month (01-12): `2026-13` is a 400, never a RangeError (500) downstream.
+      { query: t.Object({ month: t.Optional(t.String({ pattern: '^\\d{4}-(0[1-9]|1[0-2])$' })) }) }
     )
     .get('/intelligence/performance', context =>
       demoOrReal({
