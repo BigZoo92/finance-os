@@ -19,6 +19,9 @@ export const PAPER_ACCOUNT_PATTERN = /^DU\d+$/
  */
 const PUBLIC_IBKR_HOST = /(^|\.)(ibkr\.com|interactivebrokers\.[a-z.]+|ibllc\.com)$/i
 
+/** A DNS name with its root dot(s) removed: `host.` and `host` are the same host. */
+const withoutTrailingDots = (host: string) => host.replace(/\.+(?=$|:\d+$)/, '')
+
 export type PaperGuardRefusal =
   | 'not_paper_environment'
   | 'account_not_paper'
@@ -76,7 +79,7 @@ export const createPaperGuard = (input: {
     )
   }
   const allowlist = input.allowedGatewayHosts
-    .map(host => host.trim().toLowerCase())
+    .map(host => withoutTrailingDots(host.trim().toLowerCase()))
     .filter(host => host.length > 0 && !host.includes('*'))
   if (allowlist.length === 0) {
     throw new PaperGuardError('allowlist_empty', 'no paper gateway host is allowlisted')
@@ -99,14 +102,15 @@ export const createPaperGuard = (input: {
   if (url.search || url.hash) {
     throw new PaperGuardError('gateway_url_invalid', 'the paper gateway URL must not carry a query')
   }
-  if (PUBLIC_IBKR_HOST.test(url.hostname)) {
+  // `api.ibkr.com.` (fully qualified, trailing dot) is the same public host.
+  const hostname = withoutTrailingDots(url.hostname.toLowerCase())
+  if (PUBLIC_IBKR_HOST.test(hostname)) {
     throw new PaperGuardError(
       'gateway_host_public_ibkr',
       'public IBKR hosts are refused: use a self-hosted paper Client Portal Gateway'
     )
   }
-  const host = url.host.toLowerCase()
-  const hostname = url.hostname.toLowerCase()
+  const host = url.port ? `${hostname}:${url.port}` : hostname
   if (!allowlist.includes(host) && !allowlist.includes(hostname)) {
     throw new PaperGuardError(
       'gateway_host_not_allowlisted',
