@@ -65,9 +65,10 @@ Charge synthétique identique, minute par minute pendant 60 minutes (`.tmp/opsq/
 | Mesure | Avant (copie brute) | Après (gzip) |
 |---|---|---|
 | Archive au départ (initdb, première bascule) | 2 segments, 33 554 432 octets | 2 segments, 2 474 407 octets |
-| Croissance en 60 min de charge | en cours | en cours |
-| Segments archivés en 60 min | en cours | en cours |
-| Projection sur 24 h à ce rythme | en cours | en cours |
+| Croissance pendant la mesure (60 min de charge + 5 min pour la dernière bascule, 3 910 s) | 218 103 808 octets : 13 segments de 16 Mio | 4 270 476 octets : 13 segments, 328 Ko en moyenne (**÷ 51**) |
+| Débit horaire | 191,5 Mio/h | 3,75 Mio/h |
+| Projection sur 24 h à ce rythme | 4,5 Gio | 90 Mio |
+| Échecs d'archivage (`pg_stat_archiver`) | 0 | 0 |
 | Taille de l'archive | sans borne | WAL depuis la plus ancienne des 2 sauvegardes de base gardées |
 
 Première passe (machine perdue), base au repos : un segment fermé par `archive_timeout` faisait 16 777 216 octets en copie brute, contre 25 901 et 16 459 octets compressé.
