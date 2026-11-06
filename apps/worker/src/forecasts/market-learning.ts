@@ -7,6 +7,7 @@ import {
 } from '@finance-os/finance-engine/attribution'
 import {
   buildMarketPreregistration,
+  marketLedger,
   createLearnedVolatilityForecaster,
   horizonsFor,
   REFERENCE_MODEL,
@@ -35,7 +36,6 @@ export const runLearningLoop = async (
     now: Date
     /** Tradable instruments by asset class at this cutoff (the challenger's universe). */
     universeByAssetClass: ReadonlyMap<string, readonly string[]>
-    challengerCount: number
     /** Resolved reference forecasts (defaults to the registry's prospective ones). */
     resolved?: readonly ResolvedReferenceForecast[]
     /** Where the diagnosed forecasts come from; a research backtest only motivates a hypothesis. */
@@ -52,6 +52,16 @@ export const runLearningLoop = async (
   const verdictOf = new Map(
     (await deps.alpha.latestVerdicts()).map(row => [row.registrationHash, row.verdict])
   )
+  // A registration replaced by an amendment is no longer judged: its chain lives on in the amendment.
+  const superseded = new Set(
+    registrations.flatMap(row => {
+      const amends = (row.preregistration as { amends?: string }).amends
+      return amends ? [amends] : []
+    })
+  )
+  // Each challenger takes the next slot of the market alpha-spending ledger, so re-proposing
+  // after a rejection, for years, never lifts the family-wise level above 5 %.
+  let nextSlot = marketLedger(registrations).nextSlot
   const created: string[] = []
   for (const proposal of proposals) {
     const forecaster = createLearnedVolatilityForecaster(proposal.parameters)
@@ -61,7 +71,8 @@ export const runLearningLoop = async (
     const blocked = registrations.some(
       row =>
         row.modelId === forecaster.id &&
-        (row.modelVersion === forecaster.version || verdictOf.get(row.hash) !== 'REJECT')
+        (row.modelVersion === forecaster.version ||
+          (!superseded.has(row.hash) && verdictOf.get(row.hash) !== 'REJECT'))
     )
     if (blocked) continue
     const horizon = [
@@ -74,9 +85,10 @@ export const runLearningLoop = async (
       horizon,
       universe: input.universeByAssetClass.get(proposal.parameters.assetClass) ?? [],
       registeredAt: input.now.toISOString(),
-      challengerCount: Math.max(1, input.challengerCount),
+      ledgerSlot: nextSlot,
       searchSpace: { scale: DEFAULT_LEARNING_POLICY.scaleGrid },
     })
+    nextSlot += 1
     await deps.research.recordHypothesis({
       hypothesisId: `${forecaster.id}@${forecaster.version}`,
       title: `Calibration ${proposal.parameters.assetClass} ${proposal.parameters.horizon}`,

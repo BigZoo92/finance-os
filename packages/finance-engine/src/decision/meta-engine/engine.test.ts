@@ -141,7 +141,7 @@ describe('meta decision engine', () => {
       })
     )
     expect(decision.evidence.alphaTiltApplied).toBe(false)
-    expect(decision.evidence.statement).toContain('Aucun avantage prédictif démontré')
+    expect(decision.evidence.statement).toContain('Aucun alpha net démontré')
     const satellite = decision.candidates.find(candidate => candidate.kind === 'SATELLITE')
     expect(satellite?.status).toBe('infeasible')
     expect(satellite?.violations).toContain('stratégie non promue')

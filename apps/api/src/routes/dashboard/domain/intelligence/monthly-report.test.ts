@@ -4,7 +4,9 @@ import type { StoredDecision } from './episode-record'
 import { monthlyNotificationText } from './flash-policy'
 import { buildMonthlyReport, pickMonthEpisode, previousMonthOf } from './monthly-report'
 
-const ALPHA_STATUS = 'Aucun avantage prédictif démontré'
+const ALPHA_STATUS = 'Aucun alpha net démontré'
+// The notification never names alpha at all (notification-quality.test.ts).
+const NOTIFICATION_STATUS = 'Aucune stratégie promue par le test préenregistré'
 
 const recommendation = (overrides: Partial<Recommendation>): Recommendation => ({
   id: 'ep:BUY:cto:isin:US0378331005',
@@ -266,6 +268,7 @@ describe('monthly report alpha lines', () => {
     const report = buildMonthlyReport({ mode: 'admin', month: '2026-10', current, previous: null })
     expect(report.alpha).toEqual({
       status: 'NO_ALPHA_DEMONSTRATED',
+      forecastStatus: 'NO_FORECAST_IMPROVEMENT',
       level: 'NONE',
       alphaTiltApplied: false,
       statement: 'Le cœur a décidé seul ce mois-ci : aucune prévision de marché n’a été comparée.',
@@ -288,6 +291,7 @@ describe('monthly report alpha lines', () => {
       previous: null,
       context: {
         alphaStatus: 'NO_ALPHA_DEMONSTRATED',
+        forecastStatus: 'NO_FORECAST_IMPROVEMENT',
         calibration: {
           status: 'ready',
           modelId: 'market.m0.fhs_shrunk',
@@ -376,7 +380,7 @@ describe('monthly Discord summary (P1)', () => {
       chainHead: '13cf465c53b5aa0e9f7d',
     })
     expect(text).toBe(
-      `[DÉCISION · OCTOBRE 2026] 5 actions ce mois-ci (PEA, LIVRETS). ${ALPHA_STATUS} : le cœur suit la politique. Détail dans Finance-OS (épisode 3f2a9c1d). Empreinte du journal : 13cf465c53b5.`
+      `[DÉCISION · OCTOBRE 2026] 5 actions ce mois-ci (PEA, LIVRETS). ${NOTIFICATION_STATUS} : le cœur suit la politique. Détail dans Finance-OS (épisode 3f2a9c1d). Empreinte du journal : 13cf465c53b5.`
     )
   })
 
@@ -388,7 +392,7 @@ describe('monthly Discord summary (P1)', () => {
         episodeId: 'demo-202',
       })
     ).toBe(
-      `[DÉCISION · JANVIER 2027] Rien à faire ce mois-ci. ${ALPHA_STATUS} : le cœur suit la politique. Détail dans Finance-OS (épisode demo-202).`
+      `[DÉCISION · JANVIER 2027] Rien à faire ce mois-ci. ${NOTIFICATION_STATUS} : le cœur suit la politique. Détail dans Finance-OS (épisode demo-202).`
     )
     expect(
       monthlyNotificationText({

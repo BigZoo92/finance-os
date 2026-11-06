@@ -177,6 +177,70 @@ describe.skipIf(!databaseUrl)('alpha repository against PostgreSQL', () => {
     expect(now.map(row => row.id)).toEqual([`${run}-f2`])
   })
 
+  it('pairs a model with the reference and returns both distributions for the loss bound', async () => {
+    const research = createResearchRepository(client.db)
+    const instrumentId = `test:${run}:pair`
+    const distribution = (spread: number) => ({
+      kind: 'return_quantiles' as const,
+      levels: [0.05, 0.5, 0.95],
+      quantiles: [-spread, 0.01, spread],
+      mean: 0.01,
+      stdev: spread / 1.645,
+      probPositive: 0.6,
+      probExcessPositive: 0.55,
+      expectedShortfall95: -spread,
+      riskFree: 0.002,
+      meanExcess: 0.008,
+    })
+    const issue = (id: string, modelId: string, spread: number) =>
+      research.issueForecast({
+        id,
+        family: 'market_returns',
+        target: { instrumentId, horizon: '7d', originSession: '2026-09-01' },
+        horizonDays: 7,
+        issuedAt: new Date('2026-09-01T20:00:00Z'),
+        knowledgeWatermark: new Date('2026-09-01T20:00:00Z'),
+        resolvesAt: new Date('2026-09-09T20:00:00Z'),
+        distribution: distribution(spread),
+        modelId,
+        modelVersion: '1',
+        resolutionRule: { source: 'market_bar_daily', method: 'total_return', resolvableAt: '7d' },
+        status: 'issued',
+      })
+    const modelId = `market.pair.${run}`
+    const referenceModelId = `market.reference.${run}`
+    await issue(`${run}-pm`, modelId, 0.08)
+    await issue(`${run}-pr`, referenceModelId, 0.05)
+    for (const [forecastId, crps] of [
+      [`${run}-pm`, 0.031],
+      [`${run}-pr`, 0.034],
+    ] as const) {
+      await research.recordResolution({
+        forecastId,
+        resolvedAt: new Date('2026-09-10T06:00:00Z'),
+        outcome: { value: 0.09 },
+        scores: { crps, brierPositive: 0.16, brierExcess: 0.2, pit: 0.9, inside90: 1 },
+        resolverVersion: 'test',
+      })
+    }
+    const pairs = await alpha.resolvedMarketPairs({ modelId, referenceModelId, horizon: '7d' })
+    expect(pairs).toEqual([
+      {
+        issuedAt: '2026-09-01T20:00:00.000Z',
+        resolvedAt: '2026-09-10T06:00:00.000Z',
+        instrumentId,
+        crpsModel: 0.031,
+        crpsReference: 0.034,
+        referenceStdev: 0.05 / 1.645,
+        probabilityModel: 0.6,
+        probabilityReference: 0.6,
+        positive: true,
+        modelDistribution: { levels: [0.05, 0.5, 0.95], quantiles: [-0.08, 0.01, 0.08] },
+        referenceDistribution: { levels: [0.05, 0.5, 0.95], quantiles: [-0.05, 0.01, 0.05] },
+      },
+    ])
+  })
+
   // Reads back the registration verdicts recorded by the first test.
   it('reads market scores, forecast counts and research counts for the dashboard', async () => {
     const research = createResearchRepository(client.db)

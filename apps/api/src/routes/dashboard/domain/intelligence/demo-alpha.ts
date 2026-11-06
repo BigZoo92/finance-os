@@ -242,7 +242,8 @@ const buildRegistry = () => {
         horizon,
         universe: INSTRUMENTS.map(instrument => instrument.id),
         registeredAt: REGISTERED_AT,
-        challengerCount: challengers.length,
+        // Demo ledger: one slot per registration, in registration order.
+        ledgerSlot: registrations.length + 1,
       })
       registrations.push({
         hash: sealed.hash,
@@ -688,6 +689,7 @@ export const getDemoMonthlyContext = (): MonthlyReportContext => {
   const sections = getDemoAlphaSections()
   return {
     alphaStatus: sections.evidence.status,
+    forecastStatus: sections.evidence.forecastStatus,
     calibration: calibrationSummary(sections.marketForecasts.rows),
     scoreboard: leadingScoreboard(sections.shadow),
     gatesCollecting: gatesCollecting(sections.research),

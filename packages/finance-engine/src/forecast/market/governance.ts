@@ -1,22 +1,42 @@
+import { crpsLossBound } from '../../backtest/forecast-walk-forward'
+import {
+  auditLedger,
+  DEFAULT_LEDGER_SCALE,
+  ledgerAlpha,
+  type LedgerAudit,
+} from '../../evaluation/alpha-ledger'
+import { canonicalJson } from '../../evaluation/hash'
 import {
   evaluateForecastPromotion,
   sealPreregistration,
   type ForecastRound,
   type GateEvaluation,
   type Preregistration,
+  type PromotionRule,
 } from '../../evaluation/promotion'
 import { REFERENCE_MODEL } from './models/reference'
-import type { EvidenceLevel, ForecastHorizon, MarketForecaster } from './types'
+import type { EvidenceLevel, ForecastHorizon, MarketForecaster, ReturnDistribution } from './types'
 
 /**
  * Champion/challenger governance of the market models. Each challenger is
  * pre-registered once per horizon — hypothesis, metric, minimum effect,
  * stopping and promotion rules fixed and hashed before any prospective
  * evidence — and evaluated every day on paired, prospective resolutions
- * only. The forecast gate is statistical: a promoted forecast model can
- * enter the meta-model, but it reaches a portfolio only through a strategy
- * that passes the strategy gate (forecast AND decision value, net of fees
- * and taxes, DSR and PBO with the total trial count).
+ * only. The forecast gate is statistical: its PROMOTE means better
+ * probabilistic forecasts than the reference, nothing more. A promoted
+ * forecast model can enter the meta-model, but it reaches a portfolio only
+ * through a strategy that passes the strategy gate (forecast AND decision
+ * value, net of fees and taxes, stressed costs, DSR and PBO with the total
+ * trial count), the only verdict that may be called net alpha.
+ *
+ * Family-wise control: every market forecast registration, whatever its
+ * model, horizon or date (learned challengers re-proposed years later
+ * included), holds one slot of the `market_forecast` alpha-spending ledger
+ * (`alpha-ledger.ts`) and is sealed at that slot's level, so the chance that
+ * any true-null registration is ever promoted stays below 5 % under
+ * arbitrary dependence. Its only promotion path is the anytime-valid
+ * e-process with predictable loss bounds (`createPredictableBettingEProcess`),
+ * valid under the daily monitoring the governance performs.
  *
  * Metric: d = clip((CRPS_M0 − CRPS_model) / σ_M0, −1, 1), with σ_M0 the
  * reference forecast's standard deviation at issue (known ex ante), averaged
@@ -41,14 +61,9 @@ export const marketEvidencePlan = (horizon: ForecastHorizon) => {
 }
 
 /**
- * Group-sequential looks, in non-overlapping resolutions: 1, 1.5, 2, 3 and 4
- * times the minimum, capped at what the stopping rule can reach (a one-month
- * window yields about 48 independent resolutions in four years, not 96).
- * The bounded e-process alone cannot promote a realistic edge in time: with
- * score differences bounded by 1 but a spread near 0.05, its bets are about
- * twenty times smaller than the Kelly bet, and a 3 % CRPS improvement would
- * need about 600 independent rounds (the learning-loop demonstration of
- * 2026-10-21, `docs/finance-os-intelligence/alphafabric/demos/`).
+ * Group-sequential looks of the superseded rule (`legacyMarketPromotionRule`),
+ * in non-overlapping resolutions: 1, 1.5, 2, 3 and 4 times the minimum,
+ * capped at what the stopping rule can reach.
  */
 export const marketLookSchedule = (horizon: ForecastHorizon) => {
   const { minEffectiveResolutions, maxDurationDays } = marketEvidencePlan(horizon)
@@ -60,12 +75,65 @@ export const marketLookSchedule = (horizon: ForecastHorizon) => {
   return looks.at(-1) === last ? looks : [...looks, last]
 }
 
-/** Promotion rule of a market challenger (α split over the challengers registered together). */
-export const marketPromotionRule = (challengerCount: number, horizon: ForecastHorizon) => ({
+/** Ledger of every market forecast registration. */
+export const MARKET_LEDGER = 'market_forecast'
+/** Family-wise level of the market forecast ledger. */
+export const MARKET_FAMILY_ALPHA = 0.05
+
+/**
+ * Non-overlapping resolutions the stopping rule allows (a window plus the
+ * day its resolution is recorded): the horizon the bets are sized for.
+ */
+export const marketPlannedRounds = (horizon: ForecastHorizon) =>
+  Math.max(1, Math.floor(marketEvidencePlan(horizon).maxDurationDays / (windowDays(horizon) + 1)))
+
+/**
+ * Promotion rule of a market forecast registration holding `ledgerSlot` of
+ * the market ledger: α = 0.05·γ_slot, promotion only through the
+ * anytime-valid e-process with predictable loss bounds (bets at most 90 % of
+ * the admissible one, prior spread 0.05 in scaled-CRPS units).
+ */
+export const marketPromotionRule = (
+  ledgerSlot: number,
+  horizon: ForecastHorizon
+): PromotionRule => {
+  const familyWise = {
+    ledger: MARKET_LEDGER,
+    familyAlpha: MARKET_FAMILY_ALPHA,
+    slot: ledgerSlot,
+    scale: DEFAULT_LEDGER_SCALE,
+  }
+  return {
+    alpha: ledgerAlpha(familyWise),
+    minEffectiveResolutions: marketEvidencePlan(horizon).minEffectiveResolutions,
+    maxCalibrationDegradation: 0.01,
+    // Economic value belongs to the decision and strategy gates; the forecast gate is statistical.
+    minEconomicEffect: 0,
+    stabilitySubperiods: 3,
+    anytimeValid: {
+      plannedRounds: marketPlannedRounds(horizon),
+      maxBetFraction: 0.9,
+      priorStandardDeviation: 0.05,
+    },
+    familyWise,
+  }
+}
+
+/**
+ * The superseded rule (registrations sealed before 2026-10-23): α split over
+ * the challengers registered together, group-sequential DM-HLN looks OR the
+ * symmetric-bound e-process. It bounds false promotions neither across
+ * horizons, batches and years nor at the small levels a family needs
+ * (qualification report 02-promotion-gates.md); kept to measure what it did
+ * and to re-read registrations sealed with it.
+ */
+export const legacyMarketPromotionRule = (
+  challengerCount: number,
+  horizon: ForecastHorizon
+): PromotionRule => ({
   alpha: 0.05 / Math.max(1, challengerCount),
   minEffectiveResolutions: marketEvidencePlan(horizon).minEffectiveResolutions,
   maxCalibrationDegradation: 0.01,
-  // Economic value belongs to the strategy gate; the forecast gate is statistical.
   minEconomicEffect: 0,
   stabilitySubperiods: 3,
   groupSequential: { looks: marketLookSchedule(horizon) },
@@ -78,7 +146,8 @@ export const buildMarketPreregistration = (input: {
   readonly horizon: ForecastHorizon
   readonly universe: readonly string[]
   readonly registeredAt: string
-  readonly challengerCount: number
+  /** Slot of the registration in the market ledger (`marketLedger(...).nextSlot`). */
+  readonly ledgerSlot: number
   /** Values the model's parameters were chosen from (their count floors the trial count). */
   readonly searchSpace?: Readonly<Record<string, readonly (string | number | boolean)[]>>
 }): Preregistration =>
@@ -101,35 +170,65 @@ export const buildMarketPreregistration = (input: {
       maxDurationDays: marketEvidencePlan(input.horizon).maxDurationDays,
       maxResolutions: 20_000,
     },
-    promotionRule: marketPromotionRule(input.challengerCount, input.horizon),
+    promotionRule: marketPromotionRule(input.ledgerSlot, input.horizon),
     registeredAt: input.registeredAt,
   })
 
+/** Ledger slot a sealed market registration holds, if any. */
+export const marketLedgerSlotOf = (preregistration: Pick<Preregistration, 'promotionRule'>) => {
+  const slot = preregistration.promotionRule.familyWise
+  return slot?.ledger === MARKET_LEDGER ? slot.slot : null
+}
+
+/**
+ * State of the market ledger from the registry rows: slots in use, their
+ * total share, conflicts (a slot held by two experiments that are not one
+ * amendment chain) and the next free slot.
+ */
+export const marketLedger = (
+  registrations: ReadonlyArray<{ readonly hash: string; readonly preregistration: unknown }>
+): LedgerAudit =>
+  auditLedger(
+    registrations.flatMap(row => {
+      const document = row.preregistration as Partial<Preregistration>
+      const familyWise = document.promotionRule?.familyWise
+      if (familyWise?.ledger !== MARKET_LEDGER) return []
+      return [
+        {
+          hash: row.hash,
+          slot: familyWise.slot,
+          scale: familyWise.scale,
+          ...(document.amends ? { amends: document.amends } : {}),
+        },
+      ]
+    })
+  )
+
 /**
  * Protocol amendment before data: the same experiment (hypothesis, metric,
- * universe, alpha, stopping rule, search space) re-sealed with the
- * group-sequential looks of `marketLookSchedule`, registered now and naming
- * the replaced hash. The caller must only use it while no prospective
- * evidence of the replaced registration has resolved. Null when the
- * registration already has looks.
+ * universe, minimum effect, stopping rule, search space) re-sealed under the
+ * current `marketPromotionRule`, registered now and naming the replaced hash.
+ * The ledger slot is inherited when the replaced registration holds one (it
+ * never saw evidence, so it spent nothing); otherwise `freeSlot` is taken.
+ * Moving a registration of the superseded rule to this one only lowers its α
+ * and removes the over-rejecting look path. The caller must only use it while
+ * no prospective evidence of the replaced registration, or of the chain it
+ * amends, has resolved. Null when the registration already follows the
+ * current rule.
  */
-export const amendWithGroupSequential = (
+export const amendToCurrentRule = (
   replaced: Preregistration,
   horizon: ForecastHorizon,
-  now: string
+  now: string,
+  freeSlot: number
 ): Preregistration | null => {
-  if (replaced.promotionRule.groupSequential !== undefined) return null
+  const rule = marketPromotionRule(marketLedgerSlotOf(replaced) ?? freeSlot, horizon)
+  if (canonicalJson(replaced.promotionRule) === canonicalJson(rule)) return null
   const { hash, ...content } = replaced
-  return sealPreregistration({
-    ...content,
-    promotionRule: {
-      ...content.promotionRule,
-      groupSequential: { looks: marketLookSchedule(horizon) },
-    },
-    registeredAt: now,
-    amends: hash,
-  })
+  return sealPreregistration({ ...content, promotionRule: rule, registeredAt: now, amends: hash })
 }
+
+type Quantiles = Pick<ReturnDistribution, 'levels' | 'quantiles'>
 
 export type ResolvedPair = {
   readonly issuedAt: string
@@ -142,13 +241,42 @@ export type ResolvedPair = {
   readonly probabilityModel: number
   readonly probabilityReference: number
   readonly positive: boolean
+  /** Both forecasts as issued, for the round's predictable loss bound (absent: the registered bound). */
+  readonly modelDistribution?: Quantiles | null
+  readonly referenceDistribution?: Quantiles | null
 }
+
+/** Floating-point slack between the swept bound and the CRPS sums it bounds. */
+const LOSS_BOUND_SLACK = 1e-9
+
+const isQuantiles = (value: Quantiles | null | undefined): value is Quantiles =>
+  value !== null &&
+  value !== undefined &&
+  Array.isArray(value.levels) &&
+  Array.isArray(value.quantiles) &&
+  value.levels.length >= 2 &&
+  value.levels.length === value.quantiles.length
+
+/**
+ * Largest scaled, clipped score loss of one pair, known at issue:
+ * min(1, sup_y [CRPS_model(y) − CRPS_reference(y)] / σ_ref). Null without
+ * both distributions.
+ */
+export const pairLossBound = (pair: ResolvedPair): number | null =>
+  isQuantiles(pair.modelDistribution) && isQuantiles(pair.referenceDistribution)
+    ? Math.min(
+        1,
+        crpsLossBound(pair.modelDistribution, pair.referenceDistribution) / pair.referenceStdev +
+          LOSS_BOUND_SLACK
+      )
+    : null
 
 /**
  * One round per issue date: the mean clipped, scaled CRPS difference over the
  * instruments; the calibration fields come from the first instrument of the
  * date (a deterministic subsample: probabilities of one window are not
- * averaged into a fake event).
+ * averaged into a fake event). The round's loss bound is the mean of its
+ * pairs' bounds, present only when every pair carries both distributions.
  */
 export const roundsFromPairs = (pairs: readonly ResolvedPair[]): ForecastRound[] => {
   const byDate = new Map<string, ResolvedPair[]>()
@@ -161,6 +289,10 @@ export const roundsFromPairs = (pairs: readonly ResolvedPair[]): ForecastRound[]
     .map(([issuedAt, group]) => {
       const ordered = [...group].sort((a, b) => (a.instrumentId < b.instrumentId ? -1 : 1))
       const first = ordered[0] as ResolvedPair
+      const bounds = ordered.map(pairLossBound)
+      const lossBound = bounds.every(bound => bound !== null)
+        ? Math.min(1, bounds.reduce((sum, bound) => sum + bound, 0) / bounds.length)
+        : null
       const difference =
         ordered.reduce(
           (sum, pair) =>
@@ -179,6 +311,7 @@ export const roundsFromPairs = (pairs: readonly ResolvedPair[]): ForecastRound[]
         benchmarkProbability: first.probabilityReference,
         outcome: first.positive ? 1 : 0,
         economicValue: 0,
+        ...(lossBound === null ? {} : { lossBound }),
       }
     })
 }
@@ -206,8 +339,9 @@ export const evaluateMarketGate = (input: {
 
 /**
  * Standing of each (model, horizon) for the meta-model, from the latest
- * verdicts: PROMOTED after a PROMOTE, DEMOTED after a REJECT, SHADOW while
- * evidence accrues, NONE when never registered.
+ * verdicts: PROMOTED after a PROMOTE (better forecasts than the reference,
+ * not alpha), DEMOTED after a REJECT, SHADOW while evidence accrues, NONE
+ * when never registered.
  */
 export const standingsFromVerdicts = (
   registrations: ReadonlyArray<{

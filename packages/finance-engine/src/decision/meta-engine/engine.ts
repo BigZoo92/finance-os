@@ -951,8 +951,8 @@ export const runMetaDecision = (input: MetaDecisionInput): MetaDecision => {
       level,
       alphaTiltApplied,
       statement: alphaTiltApplied
-        ? 'Une stratégie satellite promue influence ce plan, dans la limite de son poids de preuve.'
-        : 'Aucun avantage prédictif démontré : le cœur suit la politique et la distribution de référence M0.',
+        ? 'Une stratégie satellite promue par le test de stratégie influence ce plan, dans la limite de son poids de preuve.'
+        : 'Aucun alpha net démontré : le cœur suit la politique et la distribution de référence M0.',
     },
     forecastSources: core.sources,
     issues: [...issues].sort(),

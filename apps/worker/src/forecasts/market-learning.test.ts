@@ -92,7 +92,6 @@ const fakeDeps = (verdict: 'CONTINUE' | 'REJECT' | null) => {
 const input = (resolved: ResolvedReferenceForecast[]) => ({
   now: new Date('2026-10-21T18:00:00Z'),
   universeByAssetClass: new Map([['crypto', ['crypto:BTC', 'crypto:ETH']]]),
-  challengerCount: 5,
   resolved,
 })
 
@@ -132,6 +131,17 @@ describe('runLearningLoop', () => {
     expect(retry.created).toHaveLength(1)
     expect(rejected.registrations.map(row => row.modelVersion)).toHaveLength(2)
     expect(new Set(rejected.registrations.map(row => row.modelVersion)).size).toBe(2)
+    // Each re-proposal takes the next slot of the family-wise ledger: a smaller level each time.
+    const rules = rejected.registrations.map(
+      row =>
+        (
+          row.preregistration as {
+            promotionRule: { alpha: number; familyWise: { slot: number } }
+          }
+        ).promotionRule
+    )
+    expect(rules.map(rule => rule.familyWise.slot)).toEqual([1, 2])
+    expect(rules[1]?.alpha).toBeLessThan(rules[0]?.alpha as number)
   })
 
   it('does nothing for a calibrated reference', async () => {

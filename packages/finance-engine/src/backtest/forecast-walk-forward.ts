@@ -25,12 +25,52 @@ import type { IsoDate, IsoInstant } from '../market/types'
 /** Equally spaced midpoints used to score every distribution the same way. */
 const SCORING_LEVELS = Array.from({ length: 100 }, (_, index) => (index + 0.5) / 100)
 
-export const crpsOfDistribution = (distribution: ReturnDistribution, outcome: number) =>
+export const crpsOfDistribution = (
+  distribution: Pick<ReturnDistribution, 'levels' | 'quantiles'>,
+  outcome: number
+) =>
   crpsFromQuantiles({
     levels: SCORING_LEVELS,
     quantiles: SCORING_LEVELS.map(level => quantileAt(distribution, level)),
     outcome,
   })
+
+/**
+ * sup over every outcome y of crpsOfDistribution(model, y) − crpsOfDistribution(reference, y):
+ * the largest CRPS loss the model can suffer against the reference, known as
+ * soon as both forecasts are issued. On the scoring grid the difference
+ * (2/K) Σ_k [ρ_τk(y − a_k) − ρ_τk(y − b_k)] (a: model, b: reference
+ * quantiles) is piecewise linear in y, constant beyond the outermost kinks,
+ * and its slope rises by 2/K at each a_k and falls by 2/K at each b_k; a
+ * sweep over the sorted kinks finds its maximum exactly, in O(K log K).
+ * Never negative (0 when the forecasts coincide).
+ */
+export const crpsLossBound = (
+  model: Pick<ReturnDistribution, 'levels' | 'quantiles'>,
+  reference: Pick<ReturnDistribution, 'levels' | 'quantiles'>
+): number => {
+  const count = SCORING_LEVELS.length
+  const kinks: Array<{ at: number; step: number }> = []
+  // Value left of every kink: Σ (τ − 1)(b − a), times 2/K.
+  let value = 0
+  for (const level of SCORING_LEVELS) {
+    const a = quantileAt(model, level)
+    const b = quantileAt(reference, level)
+    value += (level - 1) * (b - a)
+    kinks.push({ at: a, step: 1 }, { at: b, step: -1 })
+  }
+  kinks.sort((left, right) => left.at - right.at)
+  let worst = Math.max(0, value)
+  let slope = 0
+  let position = kinks[0]?.at ?? 0
+  for (const kink of kinks) {
+    value += slope * (kink.at - position)
+    position = kink.at
+    slope += kink.step
+    worst = Math.max(worst, value)
+  }
+  return (2 * worst) / count
+}
 
 /** Variance of the horizon log return log(1 + R), integrated on the scoring grid. */
 export const logReturnVariance = (distribution: ReturnDistribution) => {

@@ -113,13 +113,13 @@ const statusLine = css({
 
 const statusMark = css({ boxSize: '6px', flexShrink: '0', bg: 'primary' })
 
-/** The alpha engine's state, before any figure: no alpha until a gate promotes a challenger. */
+/** The laboratory's state, before any figure: forecasting skill and net alpha shown apart. */
 export function AlphaStatusBanner({ evidence }: { evidence: AlphaEvidenceDto }) {
   const level = EVIDENCE_LEVEL_VIEW[evidence.level]
   return (
     <section aria-labelledby="alpha-status-title">
       <h2 id="alpha-status-title" className={detailLabel}>
-        État du moteur alpha
+        État du laboratoire de prévision
       </h2>
       <ul className={statusLine} aria-labelledby="alpha-status-title">
         {alphaStatusLines(evidence).map(line => (
@@ -145,8 +145,10 @@ export function AlphaStatusBanner({ evidence }: { evidence: AlphaEvidenceDto }) 
         ) : null}
       </styled.div>
       <styled.p mt="2" maxW="3xl" className={mutedText}>
-        Un backtest ou une simulation n’est jamais une preuve prospective. Aucune prévision
-        n’incline une décision tant qu’un test préenregistré ne l’a pas promue.
+        Un backtest ou une simulation n’est jamais une preuve prospective. Une prévision promue
+        prévoit mieux que la référence, sans plus : seule une stratégie promue par le test de
+        stratégie préenregistré, nette de frais et d’impôts, incline une décision et démontre un
+        alpha net.
       </styled.p>
     </section>
   )
@@ -157,7 +159,7 @@ function ArmReturns({ arms }: { arms: CounterfactualArmDto[] }) {
   return (
     <div>
       <h3 id={titleId} className={subsectionTitle}>
-        Rendement et alpha
+        Rendement et rendement actif
       </h3>
       <styled.div mt="2" overflowX="auto">
         <table className={dataTable} aria-labelledby={titleId}>
@@ -167,8 +169,8 @@ function ArmReturns({ arms }: { arms: CounterfactualArmDto[] }) {
               <th scope="col">Mois</th>
               <th scope="col">Valeur finale</th>
               <th scope="col">Rendement annualisé</th>
-              <th scope="col">Alpha vs référence passive</th>
-              <th scope="col">Alpha vs ne rien faire</th>
+              <th scope="col">Rendement actif vs référence passive</th>
+              <th scope="col">Rendement actif vs ne rien faire</th>
             </tr>
           </thead>
           <tbody>
@@ -632,7 +634,7 @@ function Registrations({ registrations }: { registrations: ResearchViewDto['regi
 }
 
 const MODEL_GROUPS: Array<{ title: string; statuses: Set<string | null> }> = [
-  { title: 'En service', statuses: new Set(['champion']) },
+  { title: 'Champions de prévision', statuses: new Set(['champion']) },
   {
     title: 'Challengers en observation',
     statuses: new Set(['shadow', 'research', 'proposed', null]),

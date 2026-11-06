@@ -796,6 +796,9 @@ const forecastStatisticalChecks = (
     harm.update(-round.scoreDifference)
   }
   const threshold = 1 / alpha
+  // Stopping a harmful model early is not a promotion: it may use the family's level, not the
+  // slot's, so a ledger's small α does not keep a clearly worse model running for years.
+  const harmAlpha = preregistration.promotionRule.familyWise?.familyAlpha ?? alpha
 
   const effective =
     rounds.length === 0 ? 0 : effectiveResolutions({ resolutions: windows, horizon }).effective
@@ -805,10 +808,10 @@ const forecastStatisticalChecks = (
   const checks: GateCheck[] = [
     check(
       'not_significantly_worse',
-      !harm.rejectsAt(alpha),
+      !harm.rejectsAt(harmAlpha),
       finiteEValue(harm.maxValue),
-      threshold,
-      'e-process for H0: E[d] ≥ 0 (the model is at least as good as the benchmark); crossing 1/α rejects the model.'
+      1 / harmAlpha,
+      'e-process for H0: E[d] ≥ 0 (the model is at least as good as the benchmark); crossing 1/α (the family level under a ledger) rejects the model.'
     ),
     check(
       'effective_resolutions',

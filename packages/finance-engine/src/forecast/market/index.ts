@@ -1,12 +1,19 @@
 export {
-  amendWithGroupSequential,
+  amendToCurrentRule,
   buildMarketPreregistration,
   evaluateMarketGate,
+  legacyMarketPromotionRule,
   marketEvidencePlan,
+  marketLedger,
+  marketLedgerSlotOf,
   marketLookSchedule,
+  marketPlannedRounds,
   marketPromotionRule,
+  pairLossBound,
   roundsFromPairs,
   standingsFromVerdicts,
+  MARKET_FAMILY_ALPHA,
+  MARKET_LEDGER,
   MARKET_MINIMUM_EFFECT,
   type ResolvedPair,
 } from './governance'
@@ -18,6 +25,12 @@ export {
   type CatalogEntry,
 } from './catalog'
 export { aggregateForecasts, type ModelStanding } from './aggregate'
+export {
+  forecastModelKey,
+  perturbAfterCutoff,
+  probeForecastLeakage,
+  type LeakageProbe,
+} from './leakage-probe'
 export {
   averageQuantiles,
   cdfAt,

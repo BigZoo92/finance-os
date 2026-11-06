@@ -107,8 +107,6 @@ try {
         {
           now,
           universeByAssetClass,
-          challengerCount: createMarketModelCatalog().filter(entry => entry.kind === 'challenger')
-            .length,
           resolved,
           evidenceSource: 'research_backtest',
         }

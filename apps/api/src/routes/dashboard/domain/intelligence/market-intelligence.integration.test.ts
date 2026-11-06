@@ -312,7 +312,7 @@ describe.skipIf(!baseUrl)('decision cycle with the meta engine against PostgreSQ
     expect(
       meta?.candidates.filter(candidate => candidate.status === 'selected').length
     ).toBeGreaterThanOrEqual(2)
-    expect(meta?.evidence.statement).toContain('Aucun avantage prédictif démontré')
+    expect(meta?.evidence.statement).toContain('Aucun alpha net démontré')
     // The robust rule and every candidate's economic uncertainty are frozen with the episode.
     expect(meta?.rule).toMatchObject({ kind: 'robust', parameterDraws: 32 })
     expect(meta?.candidates.every(candidate => candidate.robustness !== undefined)).toBe(true)

@@ -62,6 +62,7 @@ const alphaSections = (): Pick<
 > => ({
   evidence: {
     status: 'NO_ALPHA_DEMONSTRATED',
+    forecastStatus: 'NO_FORECAST_IMPROVEMENT',
     level: 'SHADOW',
     engineOperational: true,
     collectingEvidence: true,
@@ -478,7 +479,7 @@ describe('Performance page', () => {
       name: 'Sorties des comptes courants du mois (EUR)',
     })
     const reference = within(family).getByRole('article', { name: 'Référence' })
-    expect(within(reference).getByText('En service')).toBeTruthy()
+    expect(within(reference).getByText('Champion de prévision')).toBeTruthy()
     expect(within(reference).getByText('81,25')).toBeTruthy()
     expect(within(reference).getByText('91,7 %')).toBeTruthy()
     const challenger = within(family).getByRole('article', { name: 'Challenger' })
@@ -549,31 +550,33 @@ describe('Performance page', () => {
     ).toBeTruthy()
   })
 
-  it('states the alpha engine state in French before any figure, as three separate items', async () => {
+  it('states the laboratory state in French before any figure, as four separate items', async () => {
     apiFetchMock.mockImplementation(answer('admin', () => Promise.resolve(performanceFor('admin'))))
     renderPage()
 
-    const status = await screen.findByRole('region', { name: 'État du moteur alpha' })
+    const status = await screen.findByRole('region', { name: 'État du laboratoire de prévision' })
     const items = within(status)
       .getAllByRole('listitem')
       .map(item => item.textContent)
     expect(items).toEqual([
-      'Moteur alpha opérationnel',
+      'Laboratoire de prévision opérationnel',
       'Collecte de preuves active',
-      'Aucun alpha démontré à ce jour',
+      'Aucune prévision meilleure que la référence à ce jour',
+      'Aucun alpha net démontré à ce jour',
     ])
     expect(within(status).getByText('Niveau de preuve E2 Observation prospective')).toBeTruthy()
     expect(within(status).getByText(/jamais une preuve prospective/)).toBeTruthy()
     const headings = screen.getAllByRole('heading').map(heading => heading.textContent)
-    expect(headings.indexOf('État du moteur alpha')).toBe(1)
+    expect(headings.indexOf('État du laboratoire de prévision')).toBe(1)
     // The copy rules forbid the middle dot as a separator.
     expect(document.body.textContent).not.toContain('·')
   })
 
-  it('claims alpha only once a gate promoted a challenger on prospective evidence', async () => {
+  it('shows a forecast-gate promotion as better forecasting, never as alpha', async () => {
     const view = performanceFor('admin', {
       evidence: {
-        status: 'ALPHA_DEMONSTRATED',
+        status: 'NO_ALPHA_DEMONSTRATED',
+        forecastStatus: 'FORECAST_BETTER_THAN_REFERENCE',
         level: 'PROMOTED',
         engineOperational: true,
         collectingEvidence: false,
@@ -583,8 +586,32 @@ describe('Performance page', () => {
     apiFetchMock.mockImplementation(answer('admin', () => Promise.resolve(view)))
     renderPage()
 
-    const status = await screen.findByRole('region', { name: 'État du moteur alpha' })
-    expect(within(status).getByText('Alpha démontré par un test préenregistré')).toBeTruthy()
+    const status = await screen.findByRole('region', { name: 'État du laboratoire de prévision' })
+    expect(
+      within(status).getByText('Prévision meilleure que la référence (test préenregistré)')
+    ).toBeTruthy()
+    expect(within(status).getByText('Aucun alpha net démontré à ce jour')).toBeTruthy()
+    expect(within(status).queryByText(/^Alpha net démontré/)).toBeNull()
+  })
+
+  it('claims net alpha only once the strategy gate promoted on prospective evidence', async () => {
+    const view = performanceFor('admin', {
+      evidence: {
+        status: 'ALPHA_DEMONSTRATED',
+        forecastStatus: 'FORECAST_BETTER_THAN_REFERENCE',
+        level: 'PROMOTED',
+        engineOperational: true,
+        collectingEvidence: false,
+        since: '2025-10-06T20:00:00.000Z',
+      },
+    })
+    apiFetchMock.mockImplementation(answer('admin', () => Promise.resolve(view)))
+    renderPage()
+
+    const status = await screen.findByRole('region', { name: 'État du laboratoire de prévision' })
+    expect(
+      within(status).getByText('Alpha net démontré par le test de stratégie préenregistré')
+    ).toBeTruthy()
     expect(within(status).getByText('Aucune collecte en cours')).toBeTruthy()
   })
 
@@ -595,7 +622,7 @@ describe('Performance page', () => {
     const section = await screen.findByRole('region', { name: 'Portefeuilles contrefactuels' })
     expect(within(section).getByText('Trop court pour conclure')).toBeTruthy()
     expect(within(section).getByText(/Moins de 12 mois/)).toBeTruthy()
-    const returns = within(section).getByRole('table', { name: 'Rendement et alpha' })
+    const returns = within(section).getByRole('table', { name: 'Rendement et rendement actif' })
     const advisor = within(returns).getByRole('row', { name: /Tout suivre/ })
     expect(within(advisor).getByText('3')).toBeTruthy()
     expect(within(advisor).getByText('+0,4 %')).toBeTruthy()
@@ -661,7 +688,9 @@ describe('Performance page', () => {
       within(tsmom).getByText('Test séquentiel par paliers préenregistrés : non rempli')
     ).toBeTruthy()
     expect(within(tsmom).getAllByText('aaaaaaaaaaaa').length).toBeGreaterThanOrEqual(1)
-    expect(within(ledger).getByText(/En service puis Retiré après incident/)).toBeTruthy()
+    expect(
+      within(ledger).getByText(/Champion de prévision puis Retiré après incident/)
+    ).toBeTruthy()
     expect(
       within(ledger).getByText('Régime le plus probable').nextElementSibling?.textContent
     ).toBe('Normal')
@@ -686,6 +715,7 @@ describe('Performance page', () => {
     const view = performanceFor('admin', {
       evidence: {
         status: 'NO_ALPHA_DEMONSTRATED',
+        forecastStatus: 'NO_FORECAST_IMPROVEMENT',
         level: 'NONE',
         engineOperational: false,
         collectingEvidence: false,
@@ -730,7 +760,9 @@ describe('Performance page', () => {
     apiFetchMock.mockImplementation(answer('admin', () => Promise.resolve(view)))
     renderPage()
 
-    expect(await screen.findByText('Moteur alpha en attente de prévisions')).toBeTruthy()
+    expect(
+      await screen.findByText('Laboratoire de prévision en attente de prévisions')
+    ).toBeTruthy()
     expect(screen.getByText(/Aucun portefeuille rejoué pour le moment/)).toBeTruthy()
     expect(screen.getByText('Aucune prévision de marché enregistrée pour le moment.')).toBeTruthy()
     expect(screen.getByText('Aucune expérience préenregistrée pour le moment.')).toBeTruthy()
@@ -738,7 +770,7 @@ describe('Performance page', () => {
     expect(
       screen.getByText(/Rien à évaluer avant que l’horizon de 3 mois soit écoulé/)
     ).toBeTruthy()
-    expect(screen.queryByRole('table', { name: 'Rendement et alpha' })).toBeNull()
+    expect(screen.queryByRole('table', { name: 'Rendement et rendement actif' })).toBeNull()
   })
 
   it('renders a failed admin read as unavailable with a retry, never demo figures', async () => {

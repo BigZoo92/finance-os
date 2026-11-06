@@ -23,12 +23,16 @@ export const collectLlmForecasts = async (
   }
 ) => {
   const answers = new Map<string, LlmQuantiles>()
+  // The context each answer was given, so that the leakage probe can tell whether data
+  // published after the cutoff would have changed the question.
+  const contexts = new Map<string, string>()
   const statuses: Record<string, number> = {}
   let modelId: string | null = null
   for (const instrument of input.instruments) {
     for (const horizon of horizonsFor(instrument)) {
       const context = marketContextOf(input.panel, instrument.id, horizon)
       if (!context) continue
+      contexts.set(llmAnswerKey(instrument.id, horizon.label), context.sha256)
       const outcome = await router.extract<MarketReturnQuantiles>(
         'market_return_quantiles',
         { sha256: context.sha256, kind: 'market_context', text: context.text },
@@ -41,5 +45,31 @@ export const collectLlmForecasts = async (
       answers.set(llmAnswerKey(instrument.id, horizon.label), { q05, q25, q50, q75, q95 })
     }
   }
-  return { answers, modelId, statuses }
+  return { answers, contexts, modelId, statuses }
+}
+
+/**
+ * The answers that still apply to another panel at the same cutoff: an answer
+ * is kept only when the context it was given is unchanged. Used by the
+ * leakage probe; never calls the model.
+ */
+export const llmAnswersForPanel = (
+  collected: { answers: ReadonlyMap<string, LlmQuantiles>; contexts: ReadonlyMap<string, string> },
+  panel: PointInTimePanel,
+  instruments: readonly MarketInstrument[]
+) => {
+  const answers = new Map<string, LlmQuantiles>()
+  for (const instrument of instruments) {
+    for (const horizon of horizonsFor(instrument)) {
+      const key = llmAnswerKey(instrument.id, horizon.label)
+      const answer = collected.answers.get(key)
+      if (
+        answer &&
+        marketContextOf(panel, instrument.id, horizon)?.sha256 === collected.contexts.get(key)
+      ) {
+        answers.set(key, answer)
+      }
+    }
+  }
+  return answers
 }

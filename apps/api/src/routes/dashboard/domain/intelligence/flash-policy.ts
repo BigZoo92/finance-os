@@ -214,5 +214,5 @@ export const monthlyNotificationText = (input: {
     actionable.length === 0
       ? 'Rien à faire ce mois-ci.'
       : `${actionable.length} action${actionable.length > 1 ? 's' : ''} ce mois-ci${wrappers.length > 0 ? ` (${wrappers.join(', ')})` : ''}.`
-  return `[DÉCISION · ${month}] ${actions} Aucun avantage prédictif démontré : le cœur suit la politique. Détail dans Finance-OS (épisode ${input.episodeId.slice(0, 8)}).${input.chainHead ? ` Empreinte du journal : ${input.chainHead.slice(0, 12)}.` : ''}`
+  return `[DÉCISION · ${month}] ${actions} Aucune stratégie promue par le test préenregistré : le cœur suit la politique. Détail dans Finance-OS (épisode ${input.episodeId.slice(0, 8)}).${input.chainHead ? ` Empreinte du journal : ${input.chainHead.slice(0, 12)}.` : ''}`
 }

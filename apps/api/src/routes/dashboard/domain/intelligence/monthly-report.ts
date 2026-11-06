@@ -1,5 +1,6 @@
 import type {
   AlphaStatusDto,
+  ForecastSkillStatusDto,
   MonthlyReportDto,
   ShadowScoreboardDto,
 } from '@finance-os/api-contract/intelligence'
@@ -39,7 +40,10 @@ const SETTLED = new Set(['executed', 'modified', 'not_followed'])
 
 /** What the registries say about the alpha engine, besides the episodes. */
 export type MonthlyReportContext = {
+  /** Net alpha: strategy gate only. */
   alphaStatus: AlphaStatusDto
+  /** Better forecasts than the reference: forecast gate. */
+  forecastStatus: ForecastSkillStatusDto
   calibration: MonthlyReportDto['calibration']
   /** The shadow scoreboard with the most scored alternatives, null before any horizon passed. */
   scoreboard: ShadowScoreboardDto | null
@@ -48,6 +52,7 @@ export type MonthlyReportContext = {
 
 const NO_CONTEXT: MonthlyReportContext = {
   alphaStatus: 'NO_ALPHA_DEMONSTRATED',
+  forecastStatus: 'NO_FORECAST_IMPROVEMENT',
   calibration: {
     status: 'no_resolutions',
     modelId: null,
@@ -107,6 +112,7 @@ const alphaLines = (input: {
   return {
     alpha: {
       status: context.alphaStatus,
+      forecastStatus: context.forecastStatus,
       level: meta?.evidence.level ?? 'NONE',
       alphaTiltApplied: meta?.evidence.alphaTiltApplied ?? false,
       statement:
@@ -156,7 +162,7 @@ export const buildMonthlyReport = (input: {
     context: input.context ?? NO_CONTEXT,
   })
   const notes = [
-    'Aucun avantage prédictif démontré : le cœur suit la politique, la liquidité et la fiscalité.',
+    'Aucun alpha net démontré : le cœur suit la politique, la liquidité et la fiscalité.',
   ]
   const { current, previous } = input
   const previousMonth = previous

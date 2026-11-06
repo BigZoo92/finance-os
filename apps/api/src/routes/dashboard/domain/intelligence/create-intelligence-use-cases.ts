@@ -1153,6 +1153,7 @@ export const createIntelligenceUseCases = (deps: IntelligenceUseCasesDeps) => {
       previous,
       context: {
         alphaStatus: registries.evidence.status,
+        forecastStatus: registries.evidence.forecastStatus,
         calibration: calibrationSummary(registries.marketForecasts.rows),
         scoreboard: leadingScoreboard(registries.shadow),
         gatesCollecting: gatesCollecting(registries.research),

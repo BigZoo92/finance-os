@@ -183,9 +183,11 @@ export const flashListSchema = z.object({
 export type FlashListDto = z.infer<typeof flashListSchema>
 
 /**
- * Evidence behind a forecast or a decision (alphafabric/01_DESIGN.md §5): E0 none, E1 backtest
- * only, E2 prospective forecasts accruing (gate not passed), E3 promoted by a pre-registered
- * gate, E4 demoted. Below E3 no forecast tilts a decision.
+ * Evidence behind a forecast (alphafabric/01_DESIGN.md §5): E0 none, E1 backtest only, E2
+ * prospective forecasts accruing (gate not passed), E3 promoted by a pre-registered FORECAST
+ * gate, E4 demoted. E3 means better probabilistic forecasts than the reference model, nothing
+ * more: not better decisions (shadow scoreboard and decision gate) and not net alpha (strategy
+ * gate). A forecast tilts a decision only through a strategy promoted by the strategy gate.
  */
 export const evidenceLevelSchema = z.enum([
   'NONE',
@@ -309,7 +311,9 @@ export const forecastSourceSchema = z.enum(['forecast', 'proxy', 'class_prior', 
 export const metaDecisionViewSchema = z.object({
   engineVersion: z.string(),
   evidence: z.object({
+    /** Highest forecast-gate evidence level among the forecasts the core used. */
     level: evidenceLevelSchema,
+    /** A satellite promoted by the STRATEGY gate tilted the plan (forecast promotion alone never does). */
     alphaTiltApplied: z.boolean(),
     statement: z.string(),
   }),
@@ -647,13 +651,36 @@ export type DecisionSettingsDto = z.infer<typeof decisionSettingsSchema>
 
 const edgeStatusSchema = z.enum(['NO_DEMONSTRATED_EDGE', 'EDGE_DEMONSTRATED'])
 
-/** No alpha until a pre-registered gate promotes a challenger on prospective evidence. */
+/**
+ * Net alpha: demonstrated only when the pre-registered STRATEGY gate promotes a strategy on
+ * prospective evidence (forecast and decision value, net of fees, slippage and taxes, under
+ * stressed costs, with the deflated Sharpe ratio and the probability of backtest overfitting).
+ * A forecast-gate promotion never demonstrates alpha.
+ */
 export const alphaStatusSchema = z.enum(['NO_ALPHA_DEMONSTRATED', 'ALPHA_DEMONSTRATED'])
 export type AlphaStatusDto = z.infer<typeof alphaStatusSchema>
 
-/** Where the alpha engine stands: whether it runs, collects evidence, and what it has shown. */
+/**
+ * Forecasting skill: FORECAST_BETTER_THAN_REFERENCE once a pre-registered FORECAST gate has
+ * promoted a model on prospective evidence (a better proper score than the reference model, by
+ * more than the registered minimum effect). It claims better probabilistic forecasts only.
+ */
+export const forecastSkillStatusSchema = z.enum([
+  'NO_FORECAST_IMPROVEMENT',
+  'FORECAST_BETTER_THAN_REFERENCE',
+])
+export type ForecastSkillStatusDto = z.infer<typeof forecastSkillStatusSchema>
+
+/**
+ * Where the market laboratory stands: whether it runs, collects evidence, and what it has shown,
+ * with forecasting skill and net alpha kept as two separate claims.
+ */
 export const alphaEvidenceSchema = z.object({
+  /** Net alpha (strategy gate only). */
   status: alphaStatusSchema,
+  /** Better forecasts than the reference (forecast gate). */
+  forecastStatus: forecastSkillStatusSchema,
+  /** Evidence level of the market forecasts. */
   level: evidenceLevelSchema,
   /** Market forecasts are being issued. */
   engineOperational: z.boolean(),
@@ -672,7 +699,11 @@ export const counterfactualArmSchema = z.object({
   finalValueEur: z.number().nullable(),
   totalReturn: z.number().nullable(),
   cagr: z.number().nullable(),
-  /** Annualised mean monthly return over the passive reference (stationary bootstrap 95 %). */
+  /**
+   * Annualised mean monthly active return over the passive reference (stationary bootstrap
+   * 95 %). Counterfactual decision evidence: not deflated for the arms compared, so never a
+   * demonstration of net alpha (the strategy gate alone makes that claim).
+   */
   alphaVsPassive: intervalSchema.nullable(),
   /** Same, over doing nothing. */
   alphaVsDoNothing: intervalSchema.nullable(),
@@ -938,7 +969,7 @@ export const performanceViewSchema = z.object({
       deltaEur: z.number().nullable(),
     })
   ),
-  /** The alpha engine's state; "no alpha demonstrated" until a gate promotes a challenger. */
+  /** The laboratory's state: net alpha only after a strategy-gate promotion, forecast skill apart. */
   evidence: alphaEvidenceSchema,
   /** Counterfactual portfolios of the latest run (AlphaFabric arms). */
   portfolio: counterfactualPortfolioSchema,
@@ -1101,10 +1132,12 @@ export const monthlyReportSchema = z.object({
       unanswered: z.number(),
     })
     .nullable(),
-  /** Alpha status of the month's decision. */
+  /** Net alpha status (strategy gate) and forecasting skill (forecast gate), kept apart. */
   alpha: z.object({
     status: alphaStatusSchema,
+    forecastStatus: forecastSkillStatusSchema,
     level: evidenceLevelSchema,
+    /** A strategy promoted by the strategy gate tilted the month's plan. */
     alphaTiltApplied: z.boolean(),
     statement: z.string(),
   }),

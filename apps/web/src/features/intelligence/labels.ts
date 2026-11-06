@@ -155,7 +155,7 @@ const MODEL_STATUS_LABEL: Record<string, string> = {
   proposed: 'Proposé',
   research: 'Recherche',
   shadow: 'En observation',
-  champion: 'En service',
+  champion: 'Champion de prévision',
   rolled_back: 'Retiré après incident',
   rejected: 'Rejeté',
   retired: 'Retiré',

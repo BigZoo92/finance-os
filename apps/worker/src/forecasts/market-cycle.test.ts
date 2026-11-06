@@ -2,8 +2,13 @@ import { describe, expect, it } from 'bun:test'
 import {
   createGarchForecaster,
   createReferenceForecaster,
+  type MarketForecaster,
 } from '@finance-os/finance-engine/forecast-market'
-import { createSyntheticMarket, weekdaySessions } from '@finance-os/finance-engine/market'
+import {
+  createSyntheticMarket,
+  weekdaySessions,
+  type MarketStore,
+} from '@finance-os/finance-engine/market'
 import { expectedResolution, runMarketForecastCycle } from './market-cycle'
 
 type Row = Record<string, any>
@@ -140,6 +145,68 @@ describe('market forecast cycle', () => {
     expect(
       verdicts.every(row => row.verdict === 'CONTINUE' && row.evidenceKind === 'prospective')
     ).toBe(true)
+  })
+
+  it('probes every model for leakage each cycle and rejects the gates of a peeking one', async () => {
+    const { deps, registrations, verdicts } = fakeDeps()
+    // A deliberately leaking challenger: built from the store it is given, it reads the
+    // latest close in storage whatever the cutoff.
+    const peeking = (world: MarketStore): MarketForecaster => {
+      const reference = createReferenceForecaster()
+      return {
+        ...reference,
+        id: 'test.peeking',
+        version: '1',
+        family: 'trend',
+        hypothesis: 'Reads the latest close in storage.',
+        forecast: request =>
+          reference.forecast(request).map(forecast => ({
+            ...forecast,
+            modelId: 'test.peeking',
+            modelVersion: '1',
+            diagnostics: {
+              ...forecast.diagnostics,
+              notes: {
+                peek: world.bars.filter(bar => bar.instrumentId === forecast.instrumentId).at(-1)
+                  ?.close as number,
+              },
+            },
+          })),
+      }
+    }
+    const catalogFor = (world: MarketStore) => [
+      {
+        forecaster: createReferenceForecaster(),
+        kind: 'reference' as const,
+        initialStatus: 'champion' as const,
+      },
+      {
+        forecaster: createGarchForecaster(),
+        kind: 'challenger' as const,
+        initialStatus: 'shadow' as const,
+      },
+      { forecaster: peeking(world), kind: 'challenger' as const, initialStatus: 'shadow' as const },
+    ]
+    const now = new Date(`${sessions[2000]}T22:00:00.000Z`)
+    const result = await runMarketForecastCycle(deps as never, { now, store, catalogFor })
+    expect(result).toMatchObject({ leakage: { leakingModels: ['test.peeking@1'] } })
+    const modelOf = new Map(registrations.map(row => [row.hash, row.modelId]))
+    const byModel = (modelId: string) =>
+      verdicts.filter(row => modelOf.get(row.registrationHash) === modelId)
+    expect(byModel('test.peeking').map(row => row.verdict)).toEqual(['REJECT', 'REJECT', 'REJECT'])
+    expect(
+      byModel('test.peeking').every(
+        row =>
+          row.checks.find((check: { id: string }) => check.id === 'no_pit_leakage')?.passed ===
+          false
+      )
+    ).toBe(true)
+    // The honest challenger keeps collecting evidence.
+    expect(byModel('market.vol.garch11').map(row => row.verdict)).toEqual([
+      'CONTINUE',
+      'CONTINUE',
+      'CONTINUE',
+    ])
   })
 
   it('resolves only once the horizon has completed in the data, then scores', async () => {
