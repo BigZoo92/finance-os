@@ -10,6 +10,18 @@ const PRIVATE_AT_EVERY_LEVEL: Array<[string, PrivacyRule]> = [
   ['Réduire de ９００ €', 'currency_amount'],
   ['Réduire de 900\u200b€', 'currency_amount'],
   ['Réduire de 9\u200d0\u200d0 €', 'currency_amount'],
+  // Digits of other scripts (Arabic-Indic, Extended Arabic-Indic, Devanagari, Bengali).
+  ['Réduire de ٩٠٠ €', 'currency_amount'],
+  ['Réduire de ۹۰۰ EUR', 'currency_amount'],
+  ['Réduire de € ९००', 'currency_amount'],
+  ['Une ligne de ১২০k dépasse', 'magnitude_amount'],
+  // Punctuation or markup between the figure and its currency.
+  ['Réduire de €:900', 'currency_amount'],
+  ['Réduire de EUR: 900', 'currency_amount'],
+  ['Réduire de 900 *€*', 'currency_amount'],
+  ['Réduire de **900** €', 'currency_amount'],
+  ['Réduire de 900   €', 'currency_amount'],
+  ['Réduire de 900 · EUR', 'currency_amount'],
   // Brokerage account ids on their own.
   ['U1234567 à revoir', 'account_number'],
   ['Ordre paper sur DU7654321', 'account_number'],
