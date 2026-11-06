@@ -1,6 +1,11 @@
-# Matrice de preuves AlphaFabric (ré-audit indépendant, 2026-10-23)
+# Matrice de preuves AlphaFabric (ré-audit indépendant, mise à jour 2026-11-06)
 
 Cette matrice part du code, des tests et des services réels, pas du rapport final de la mission précédente. Chaque ligne cite ce qui a été réellement exécuté.
+
+Le 2026-11-06, le développement a changé de machine (voir [06-reproducibility.md](06-reproducibility.md)). Deux éléments ont été perdus avec l'ancienne :
+
+- **le travail non poussé de deux agents** de qualification. Il a été refait et revérifié ici ;
+- **la base de recherche**. Le registre prospectif a donc **repris de zéro le 2026-11-06**. Les mesures faites sur l'ancienne base sont marquées « ancienne machine ».
 
 ## Légende
 
@@ -18,32 +23,36 @@ Cette matrice part du code, des tests et des services réels, pas du rapport fin
 
 | Composant | Statut | Preuve exécutée | Prod / Stg | Ce qui manque |
 |---|---|---|---|---|
-| Branche et historique | V | 168 commits, `git fsck` propre, étiquette `alphafabric-v1-qualification-start`, bundle vérifié (`.git/backups/`) | — | — |
-| Installation reproductible | V | pnpm 11.28.0 via corepack, `install --frozen-lockfile --force`, `verify-workspace-install` sur 20 paquets | Prod | Installation propre dans un clone neuf : en cours (agent ops) |
-| Données BCE, Binance, Kraken | V | Chargements réels quotidiens dans `finance_os_research` (2026-10-21 à 23), recoupement Binance/Kraken | Prod | — |
-| Données ETF EODHD | V (symboles, sémantique) / **M** (profondeur) | 26/26 symboles confirmés, rendement total reconstruit à 0,005 % près de l'`adjusted_close` | Stg | Historique de 2 ans exigé par M0 : offre Historian (décision du propriétaire) |
+| Branche et historique | V | `alphafabric/v1` : 209 commits au-dessus de `main`, `git fsck` propre | — | 11 commits locaux à pousser : GitHub n'est pas encore connecté sur la nouvelle machine |
+| Installation reproductible | V | Clone neuf, outillage aux versions épinglées (Bun 1.4.2, Node 24.21.0, pnpm 11.28.0), `install --frozen-lockfile` en 32 s | Prod | — |
+| CI | V (rejeu local, deux machines) | validate, integration et e2e-smoke rejoués étape par étape : tout vert après correction de trois défauts de tests (dont un test dépendant du calendrier) ; E2E 74/74 | Prod | Exécution sur l'exécuteur GitHub (aucun push n'avait été autorisé) ; job Rust facultatif non joué |
+| Données BCE, Binance, Kraken | V | Historique complet rechargé le 2026-11-06 : 59 037 observations BCE, 7 953 barres Binance, 3 294 Kraken ; recoupement Binance/Kraken sur 720 séances (écart max 2,8 %, 1 séance au-delà de 2 %) | Prod | — |
+| Données ETF EODHD | V (symboles, sémantique) / **M** (profondeur) | 26/26 symboles confirmés ; rendement total reconstruit à 0,005 % près de l'`adjusted_close` | Stg | 2 ans d'historique exigés par M0 : offre Historian (décision du propriétaire). Sans elle, PEA et CTO à 0/13 et abstention visible |
 | Positions réelles du foyer | **M** | Aucune lue : seule la base de production les contient | — | Ledger de production |
-| Panneau point-in-time et canaris | V | Suite de canaris (moteur, PostgreSQL, Neo4j) ; contexte du challenger de langage : canari par marché tronqué | Prod | — |
-| M0 et challengers | T + R + P | Tests unitaires ; walk-forward crypto réel (recherche) ; 300+ prévisions prospectives depuis le 2026-10-21 | Stg | Aucune résolution avant le 2026-10-28 |
-| Challenger de langage | V (service) + P | Appels réels à Anthropic (20/20 valides le 2026-10-22) ; prévisions prospectives émises | Stg | Preuve : des mois. OpenAI : HTTP 429 |
-| Boucle d'apprentissage | S + R | Démonstration n° 2 (synthétique) ; deux challengers réels nés d'un walk-forward de recherche | Stg | Preuve prospective |
-| Gates de promotion | T + S | Étude sous H0 (synthétique, 6 000 à 20 000 expériences par scénario, intervalles de Wilson) : l'ancienne règle dépassait 5 % en famille (catalogue de 28 inscriptions 17,1 %) ; nouvelle règle (registre d'α, e-process à bornes prévisibles) 0,13 % [0,07 ; 0,26]. Sonde de fuite à chaque cycle, contrôle de coûts doublés. Voir [02-promotion-gates.md](02-promotion-gates.md) | Stg | Registre réel à reconstruire puis ré-amender au premier cycle ; aucune résolution prospective |
-| Intégrité des pré-inscriptions | V | `scripts/qualification/preregistration-audit.ts` sur le registre réel : 48 inscriptions, 22 amendements, invariants tenus | Prod | — |
-| Méta-moteur de décision | T | Tests unitaires et d'intégration | — | **En cours** : l'erreur-type est une erreur Monte-Carlo, donc une règle robuste à l'incertitude épistémique est nécessaire (agent décision) |
+| Panneau point-in-time et canaris | V | Suite de canaris (moteur, PostgreSQL, Neo4j). **Sonde de fuite à l'exécution** dans le cycle réel du 2026-11-06 : 160 prévisions recalculées sur un magasin altéré après la date de coupure, 0 modèle fautif | Prod | — |
+| M0 et challengers | T + R + P | Tests unitaires ; walk-forward crypto réel (recherche) ; registre prospectif repris le 2026-11-06 : 100 prévisions émises, 60 abstentions (ETF absents), 28 expériences ouvertes | Stg | Premières résolutions à 7 jours vers le 2026-11-13, à condition que le cycle tourne chaque jour |
+| Challenger de langage | V (service) + P | Appels réels à Anthropic : 20/20 réponses valides le 2026-11-06, 0,15 $ | Stg | Preuve : des mois. OpenAI : HTTP 429 (quota) |
+| Boucle d'apprentissage | S + R | Démonstration n° 2 (synthétique). Dans l'étude sous H0, 20 ans de propositions répétées : 0,010 % de fausses promotions | Stg | Preuve prospective |
+| Gates de promotion | V (registre réel) + S | **Registre réel** : 28 inscriptions dans les emplacements 1 à 28 du registre d'α, somme des niveaux scellés 0,0233. **Étude sous H0** (synthétique, intervalles de Wilson) : catalogue de 28 inscriptions à 17,1 % de fausses promotions avec l'ancienne règle, contre 0,13 % [0,07 ; 0,26] avec la nouvelle. Voir [02-promotion-gates.md](02-promotion-gates.md) | Stg | Aucune résolution prospective. Puissance plus faible : prix du contrôle |
+| Séparation des affirmations | T | Une prévision promue n'est jamais présentée comme un alpha : statut distinct (`forecastStatus`) dans le contrat, l'API, la page Performance et le rapport mensuel | Prod | Le gate de stratégie (seul habilité à dire « alpha net ») n'est appelé par aucun chemin de production |
+| Intégrité des pré-inscriptions | V | `preregistration-audit.ts` sur le registre réel repris : 28 inscriptions, invariants tenus. Sur une copie reconstituée de l'ancien registre : 82 inscriptions, 52 amendements, invariants tenus | Prod | — |
+| Méta-moteur de décision | T + S | Règle robuste 2.0, voir [03-decision-robustness.md](03-decision-robustness.md). Sur la grille d'invariance (ménages fictifs), l'ancienne règle passait de 0/5 à 5/5 graines « agir » sous l'effet du seul nombre de scénarios ; la règle robuste reste à 0/5 à toute taille. Test PostgreSQL du cycle de décision | Stg | Aucun épisode réel (positions du foyer absentes) |
+| Page Investissements | T | Quatre natures de conseil (règle du foyer, suggestion expérimentale, stratégie promue, abstention), fourchettes, hypothèses, raisons d'erreur. Revue navigateur (ancienne machine) ; E2E démo 74/74 | Stg | Relecture par le propriétaire sur ses vraies positions |
 | Décisions shadow et contrefactuels | T | Tests avec faux services et PostgreSQL | Stg | Aucun épisode réel avec méta-décision |
-| Graphe : graine, projection, requêtes au moment de | V (intégration) | Graine réelle appliquée ; Neo4j : projection, vérification, deux horloges (tests d'intégration) | Stg | **En cours** : capture SEC réelle, reconstruction et rapprochement sur enregistrements réels (agent graphe) |
-| Promotion d'affirmations | **M** | Désactivée (aucune précision d'extracteur mesurée) | — | **En cours** : correctif d'indépendance des sources (agent graphe, commit `b1aea3f`) |
-| Valeur décisionnelle du graphe | S | Démonstration n° 1 : gain réel mais sous l'effet minimal, challenger rejeté | — | Pondérations de fonds licites : à rechercher (agent graphe) |
-| GraphRAG | S (en échantillon) | Planificateur à gabarits : 0/10 sur les formulations réservées | — | **En cours** : planificateur par modèle sur un jeu vierge (agent graphe) |
+| Graphe : capture, projection, deux horloges | V (ancienne machine) | 131 dépôts SEC réels, 152 événements. Neo4j identique au journal (105 comparaisons, 0 écart). Rattrapage incrémental = reconstruction complète. Deux défauts d'horloge corrigés. Voir [05-temporal-graph.md](05-temporal-graph.md) | Stg | Rejouable par `scripts/research/graph-real-records.ts` ; projecteur v2 : une reconstruction au déploiement |
+| Promotion d'affirmations | T / **M** | Correctif d'indépendance des sources fusionné et testé | — | Toujours désactivée : aucune précision d'extracteur mesurée sur de vraies nouvelles |
+| Valeur décisionnelle du graphe | **M** | 0 instrument atteint : aucune pondération fonds → sociétés n'est licite aujourd'hui (R : 0 sur 1 378 instruments-dates) | — | Fichiers de détentions licites (seuls les deux fonds Vanguard physiques), 2 ans de prix, positions réelles |
+| GraphRAG | V (appels réels) | Planificateur à gabarits : 0/10, échec gardé visible. Planificateur par modèle : 9/10 sur le jeu réservé, 18/19 sur le jeu vierge figé avant toute exécution, 0,84 $. Une erreur affirmée (« géré depuis l'Irlande » lu comme « domicilié ») | Stg | Évaluation sur les événements SEC |
 | Exécution paper | T | Tests avec passerelle factice et PostgreSQL | Stg | Jamais connecté à un compte IBKR paper (inutile pour le conseiller) |
 | Live | V (impossible) | Revue de sécurité : aucun type, configuration ou drapeau ne l'atteint | — | — |
-| Garde Discord | V | 89 cas de test ; webhook d'alertes réel en HTTP 204 | Prod (alertes) / M (canaux) | Webhooks par canal absents ; relais éteint |
-| Sauvegardes et restauration | T | Exercice de restauration local | — | **En cours** : restauration réelle à un instant donné, et correctif P1 de l'archive WAL (agent ops) |
-| CI | T | Portes exécutées localement par le lot ops précédent | — | **En cours** : workflow complet, Docker, Python, E2E admin (agent ops) |
-| Retour arrière | T | Migrations additives (par conception) | — | **En cours** : image ancienne sur base migrée (agent ops) |
+| Garde Discord et notifications | V | Cas de test de la garde ; webhook d'alertes réel en HTTP 204 ; tests qui figent relais, webhooks et push désactivés par défaut | Prod (alertes) / M (canaux) | Webhooks par canal absents ; relais éteint |
+| Sauvegardes et restauration | **En cours** | Exercice de restauration local (CI, 160 tables) | — | Voir [07-security-ops-audit.md](07-security-ops-audit.md) |
+| Sécurité | **En cours** | Audit statique : aucun P0 | — | Voir [07-security-ops-audit.md](07-security-ops-audit.md) |
+| Retour arrière | **En cours** | Migrations additives (par conception) | — | Voir [07-security-ops-audit.md](07-security-ops-audit.md) |
 
 ## Ce qui n'est démontré nulle part
 
-- **Aucun alpha net.** Aucun gate de stratégie n'a dit PROMOTE.
-- **Aucune prévision meilleure que M0** en prospectif : aucune résolution n'existe encore.
+- **Aucun alpha net.** Aucun gate de stratégie n'a dit PROMOTE, et aucun chemin de production ne l'appelle.
+- **Aucune prévision meilleure que M0** en prospectif : le registre a repris le 2026-11-06 et rien n'est encore résolu.
 - **Aucune décision réelle notée** : pas d'épisode de production avec méta-décision.
+- **Aucune valeur du graphe pour les décisions** : il n'atteint aucun instrument détenu.
