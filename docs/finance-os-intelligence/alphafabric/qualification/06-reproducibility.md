@@ -103,6 +103,41 @@ for gate in db-integration api-integration worker-integration leakage-canaries-d
 pnpm test:e2e
 ```
 
+## Rejeu sur un poste neuf (2026-11-06)
+
+Le développement a changé de machine : macOS 27.2, Apple M5, 10 cœurs. Le dépôt est un clone neuf de `origin/alphafabric/v1`, et l'outillage est installé exactement aux versions épinglées :
+
+| Outil | Version |
+|---|---|
+| Bun | 1.4.2 (installeur officiel) |
+| Node | 24.21.0 (nvm) |
+| pnpm | 11.28.0 (corepack) |
+
+L'installation (`pnpm install --frozen-lockfile`) prend **32 s**. PostgreSQL 16 et Neo4j 5.26 tournent en conteneurs de test, réglés comme les services du workflow CI.
+
+Le même rejeu complet (validate, integration, e2e-smoke) a trouvé **trois vrais défauts**. Aucun ne venait de la charge, car la machine était au repos.
+
+| Étape | Cause | Correctif |
+|---|---|---|
+| lint | 3 assertions de type inutiles dans `scripts/research/decision-invariance.ts` (le lint typé ne parcourt pas les worktrees d'agents) | `243550d` |
+| worker-integration | **Test dépendant du calendrier.** Les lignes sont horodatées par la base (`recorded_at` = `now()`), mais le test demandait ce qui était connu le 2026-11-02. Il ne pouvait donc réussir qu'avant cette date. | Les dates du test suivent maintenant l'horloge réelle (`243550d`) |
+| api-integration, typecheck | Assertion périmée depuis la revue navigateur : garder les liquidités n'affiche plus de comparaison « +0 € ». Les tests PostgreSQL n'avaient pas été relancés, faute de Docker. | Le test vérifie l'abstention explicite et sa raison (`243550d`, `fa7d331`) |
+
+Après correction, **toutes les étapes passent** :
+
+- moon-ci : 61 tâches, dont 740 tests web ;
+- intégration : 22 tests API et 18 tests worker ;
+- E2E : 74 réussis, 3 ignorés.
+
+Un faux échec purement local a aussi été observé. Un second rejeu sur le même répertoire trouve dans `apps/web/.output` les restes du build E2E, sous le build remis par le cache de moon : le budget du bundle compte alors 133 morceaux au lieu de 85. Un build propre repasse (85 morceaux, 1 011 ko gzip). En CI, chaque job part d'un clone neuf.
+
+**Perdu avec l'ancienne machine**, faute de push :
+
+- le travail de deux agents de qualification (gates et ops), refait sur ce poste ;
+- la base de recherche `finance_os_research`, avec ses 48 pré-inscriptions et les prévisions prospectives émises du 2026-10-21 au 2026-10-23. Aucune n'était encore résolue.
+
+Le registre prospectif repart de zéro sur ce poste. Aucune preuve prospective n'est reprise de l'ancienne base.
+
 ## Ce qui n'a pas été exécuté
 
 - **Le workflow sur GitHub lui-même** (aucun push). Le rejeu local suit les mêmes commandes, mais pas l'image `ubuntu-latest`.
