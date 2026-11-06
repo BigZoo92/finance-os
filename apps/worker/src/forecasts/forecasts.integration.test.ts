@@ -16,7 +16,15 @@ const databaseName = `finance_os_forecast_${run}`
 describe.skipIf(!baseUrl)('household-flow forecasts against PostgreSQL', () => {
   let admin: ReturnType<typeof createDbClient>
   let client: ReturnType<typeof createDbClient>
+  // Rows are recorded at the wall clock (recorded_at defaults to now()), so the test's own clock
+  // runs in the following months: the issue month, then the month its outcome resolves in.
   const recordedAt = new Date()
+  const at = (monthOffset: number, day: number, hour = 8) =>
+    new Date(
+      Date.UTC(recordedAt.getUTCFullYear(), recordedAt.getUTCMonth() + 1 + monthOffset, day, hour)
+    )
+  const monthOf = (date: Date) => date.toISOString().slice(0, 7)
+  const issueMonth = monthOf(at(0, 1))
   const logs: unknown[] = []
 
   beforeAll(async () => {
@@ -35,10 +43,11 @@ describe.skipIf(!baseUrl)('household-flow forecasts against PostgreSQL', () => {
       currency: 'EUR',
       source: 'powens',
     })
-    // 2025-01 to 2026-11 debits (2025-01 is the partial first month), and one in December.
+    // Debits from 22 months before the issue month (the partial first month) to the issue month,
+    // and one early in the month after it.
     const debits = []
     for (let index = 0; index < 23; index += 1) {
-      const date = new Date(Date.UTC(2025, index, 15))
+      const date = at(index - 22, 15, 0)
       const month = date.toISOString().slice(0, 7)
       debits.push({
         sourceKey: `powens:test:${month}`,
@@ -52,12 +61,12 @@ describe.skipIf(!baseUrl)('household-flow forecasts against PostgreSQL', () => {
       })
     }
     debits.push({
-      sourceKey: 'powens:test:2026-12',
+      sourceKey: `powens:test:${monthOf(at(1, 2))}`,
       accountId: 'current',
       kind: 'BANK_EXPENSE' as const,
       grossAmount: '-20',
       currency: 'EUR',
-      occurredAt: new Date(Date.UTC(2026, 11, 2)),
+      occurredAt: at(1, 2, 0),
       source: 'powens' as const,
       availableAt: recordedAt,
     })
@@ -73,11 +82,11 @@ describe.skipIf(!baseUrl)('household-flow forecasts against PostgreSQL', () => {
   })
 
   it('issues both forecasts once at the month start, from complete past months only', async () => {
-    const now = new Date('2026-11-02T08:00:00Z')
+    const now = at(0, 2)
     const first = await runForecastsOnce({ db: client.db, now, log: event => logs.push(event) })
     expect(first.issued).toMatchObject({
       status: 'issued',
-      month: '2026-11',
+      month: issueMonth,
       created: 2,
       reference: 'issued',
       challenger: 'issued',
@@ -88,17 +97,17 @@ describe.skipIf(!baseUrl)('household-flow forecasts against PostgreSQL', () => {
       select id, target from forecast order by id
     `
     expect(rows.map(row => row.id)).toEqual([
-      'hf:household_flows.ewma_residuals:2026-11',
-      'hf:household_flows.trailing_quantiles:2026-11',
+      `hf:household_flows.ewma_residuals:${issueMonth}`,
+      `hf:household_flows.trailing_quantiles:${issueMonth}`,
     ])
-    // 2025-02 .. 2026-10: 21 complete months known before November.
+    // 21 complete months known before the issue month (the partial first month is left out).
     expect(rows[0]?.target.historyMonths).toBe(21)
   })
 
   it('refuses to issue late in the month', async () => {
     const late = await runForecastsOnce({
       db: client.db,
-      now: new Date('2026-11-20T08:00:00Z'),
+      now: at(0, 20),
       log: () => undefined,
     })
     expect(late.issued.status).toBe('too_late')
@@ -107,14 +116,14 @@ describe.skipIf(!baseUrl)('household-flow forecasts against PostgreSQL', () => {
   it('resolves once after the month closed and the data covers it, with scores', async () => {
     const early = await runForecastsOnce({
       db: client.db,
-      now: new Date('2026-12-05T08:00:00Z'),
+      now: at(1, 5),
       log: () => undefined,
     })
     expect(early.resolved.due).toBe(0)
 
     const resolution = await runForecastsOnce({
       db: client.db,
-      now: new Date('2026-12-09T08:00:00Z'),
+      now: at(1, 9),
       log: () => undefined,
     })
     expect(resolution.resolved).toMatchObject({ due: 2, resolved: 2, missing: 0 })
@@ -128,7 +137,7 @@ describe.skipIf(!baseUrl)('household-flow forecasts against PostgreSQL', () => {
     }
     const replay = await runForecastsOnce({
       db: client.db,
-      now: new Date('2026-12-10T08:00:00Z'),
+      now: at(1, 10),
       log: () => undefined,
     })
     expect(replay.resolved.resolved).toBe(0)

@@ -317,7 +317,18 @@ describe.skipIf(!baseUrl)('decision cycle with the meta engine against PostgreSQ
       ...view.general,
       ...view.accounts.flatMap(account => account.recommendations),
     ].flatMap(rec => rec.why)
-    expect(lines.some(line => line.includes('par rapport à « ne rien faire »'))).toBe(true)
+    // The robust rule keeps the surplus here: an explicit abstention with its reason, the core's
+    // proposal still visible, and no "+0 €" comparison for keeping the cash.
+    expect(
+      meta?.candidates.find(
+        candidate => candidate.status === 'selected' && candidate.resource === 'surplus'
+      )?.kind
+    ).toBe('KEEP_CASH')
+    expect(lines.some(line => line.startsWith('Abstention (incertitude des paramètres)'))).toBe(
+      true
+    )
+    expect(lines.some(line => line.startsWith('Proposition du cœur non retenue'))).toBe(true)
+    expect(lines.some(line => line.includes('+0 €'))).toBe(false)
     const shadows = await client.sql<
       { count: string }[]
     >`select count(*)::text as count from shadow_decision where episode_id = ${result.episodeId}`

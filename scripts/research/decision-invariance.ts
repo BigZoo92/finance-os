@@ -200,7 +200,7 @@ for (const fixture of selectedFixtures) {
       const modal: string[] = []
       const acting: number[] = []
       counts.forEach((count, index) => {
-        const runs = outcomes[index] as Outcome[]
+        const runs = outcomes[index] ?? []
         acting.push(
           runs.filter(outcome => !NO_ACTION.has(outcome.choice.get(resource) ?? 'HOLD')).length
         )
@@ -241,8 +241,8 @@ for (const fixture of selectedFixtures) {
       const identical = seeds.filter((_, seed) =>
         counts.every(
           (__, index) =>
-            (outcomes[index] as Outcome[])[seed]?.choice.get(resource) ===
-            (outcomes[0] as Outcome[])[seed]?.choice.get(resource)
+            outcomes[index]?.[seed]?.choice.get(resource) ===
+            outcomes[0]?.[seed]?.choice.get(resource)
         )
       ).length
       const drift = (acting.at(-1) ?? 0) - (acting[0] ?? 0)
