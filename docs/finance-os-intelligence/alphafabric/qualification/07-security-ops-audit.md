@@ -25,7 +25,7 @@ Qualification opérationnelle de `alphafabric/v1` (`fa7d331`, migration 0052) : 
 | P2 | `x-request-id` du visiteur sans borne | **Corrigé** (`ec8973e`) |
 | P2 | `smoke-api.mjs` attend `/debug/ping`, supprimé : échec permanent | **Corrigé** (`1606fac`) |
 | P2 | `smoke-prod.mjs` attend des routes d'API à la racine du web | Ouvert (§ 4) |
-| P2 | `x-request-id` de la réponse web ≠ celui transmis à l'API quand le navigateur n'en envoie pas | Ouvert (§ 5.2) |
+| P2 | `x-request-id` de la réponse web ≠ celui transmis à l'API quand le navigateur n'en envoie pas | **Corrigé** (`87890f7`) |
 | P2 | Tests sensibles à la charge (délai de 5 s de `bun test`) | Ouvert (§ 6) |
 | P2 | `/ops/scheduler/status`, `/ops/refresh/jobs` lisibles en démo ; sessions sans état ; `PRIVATE_ACCESS_TOKEN` d'au moins 12 caractères ; coupe-circuit partagé | Acceptés (§ 5.4) |
 
@@ -107,7 +107,7 @@ La base `finance_os_ops_rollback` est migrée par le code de la branche : 53 mig
 | api, worker `-aae2a1c` | 22 s, 11 s |
 | knowledge-service, quant-service `-head` | 17 s, 64 s |
 | api, worker, web `-head` (correctifs inclus) | 7 s, 5 s, 42 s |
-| `pnpm docker:build:smoke` (CI, 5 cibles) | en cours |
+| `pnpm docker:build:smoke` (CI, 5 cibles : web, api, worker, knowledge-service, quant-service) | réussi, 5/5, 304 s (dépendances réinstallées, `package.json` ayant changé) |
 
 ### Pile Compose de production
 
@@ -164,7 +164,7 @@ Sondes réelles : image web de la branche, API factice qui affiche les en-têtes
   - un pair public garde sa propre adresse, ce que couvrent les tests unitaires.
 - **Identifiants de requête.** Un `x-request-id` de 200 caractères est remplacé, un identifiant simple est conservé.
 - **Risque résiduel.** Un port publié et atteint par le proxy userland de Docker paraît privé. `docs/deployment.md` demande de publier `WEB_PORT` vers la bordure seulement.
-- **P2 ouvert.** Quand le navigateur n'envoie pas d'identifiant, l'en-tête de la réponse web et celui reçu par l'API diffèrent : `finalizeWebResponse` impose l'identifiant du middleware. La corrélation de bout en bout est donc rompue pour ces requêtes.
+- **P2, corrigé (`87890f7`).** Quand le navigateur n'envoyait pas d'identifiant, le middleware et le proxy tiraient chacun le leur : l'API journalisait l'un, la réponse portait l'autre. Le proxy reprend désormais l'identifiant du middleware. Sur l'image reconstruite, l'en-tête de la réponse égale l'identifiant reçu par l'API, avec ou sans identifiant du navigateur.
 
 ### 5.3 Isolation de la démo et frontières d'autorisation
 
@@ -237,7 +237,7 @@ Suites des paquets touchés, avec un délai de 30 s par test, sur la branche cor
 | `bun test --timeout 30000` (apps/api) | 939 réussis, 30 ignorés (sans base), 0 échec |
 | `bun test --timeout 30000` (apps/worker) | 352 réussis, 31 ignorés, 0 échec |
 | `bun test --timeout 30000` (packages/broker) | 84 réussis |
-| `vitest run --testTimeout 30000` (apps/web) | 749/749 |
+| `vitest run --testTimeout 30000` (apps/web) | 750/750 |
 | `node --test infra/docker/ops-alerts/monitor.test.mjs` | 12/12 |
 | `bun test scripts/db-backup.test.ts` | 11/11 |
 | `pnpm test` (outillage racine, avec `compose-topology`) | 40/40 |
@@ -254,10 +254,11 @@ Suites des paquets touchés, avec un délai de 30 s par test, sur la branche cor
 ## 8. Non exécuté, ou laissé en place
 
 - **E2E admin Playwright.** Hors de ce périmètre : le coordinateur exécute les suites E2E.
-- **Deux défauts P2 non corrigés** : la dérive de `smoke-prod.mjs` (§ 4) et la corrélation `x-request-id` (§ 5.2).
+- **Un défaut P2 non corrigé** : la dérive de `smoke-prod.mjs` (§ 4), qui dépend de la configuration réelle de la bordure.
 - **Objets jetables à supprimer à la main.** Le hook de cette session interdit `docker rm` et `docker network rm` :
   - le conteneur arrêté `finance-os-test-walpitr-restore` ;
   - les volumes `finance-os-test-walpitr-restore-data` et `finance-os-test-walpitr_postgres_wal_archive` ;
   - le réseau `finance-os-test-ops-net`.
+  - cinq images sans étiquette laissées par `pnpm docker:build:smoke` : la suppression (`docker rmi`) a été refusée par le classifieur de cette session.
 
   Les piles Compose ont été arrêtées avec `down -v`.
