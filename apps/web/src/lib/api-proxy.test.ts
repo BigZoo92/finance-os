@@ -279,6 +279,24 @@ describe('client address forwarded to the API (login rate-limit key)', () => {
   })
 })
 
+describe('request id continuity with the SSR request middleware', () => {
+  it('forwards and answers with the id the middleware chose when the browser sent none', async () => {
+    let forwarded: string | null = null
+    const response = await proxyApiRequest({
+      request: new Request('http://web.local/api/auth/me'),
+      splat: 'auth/me',
+      requestId: 'mw-request-id-1',
+      baseUrl: 'http://api:3001',
+      fetchImpl: async (_url, init) => {
+        forwarded = new Headers(init.headers).get('x-request-id')
+        return Response.json({ mode: 'demo' })
+      },
+    })
+    expect(forwarded).toBe('mw-request-id-1')
+    expect(response.headers.get('x-request-id')).toBe('mw-request-id-1')
+  })
+})
+
 describe('request id from the visitor', () => {
   it('keeps a plain id and replaces an oversized or unsafe one', async () => {
     const forwarded: Array<string | null> = []

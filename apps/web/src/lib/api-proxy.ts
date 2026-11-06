@@ -199,18 +199,23 @@ export const readPeerAddress = (request: Request): string | undefined => {
 export const proxyApiRequest = async ({
   request,
   splat,
+  requestId = resolveRequestId(request),
   peerAddress = readPeerAddress(request),
   baseUrl = resolveInternalApiBaseUrl(),
   fetchImpl = fetch,
 }: {
   request: Request
   splat: string | undefined
+  /**
+   * The id the request middleware already chose (start.ts): the API logs and the
+   * response header then carry the same id, also when the browser sent none.
+   */
+  requestId?: string
   /** The TCP peer of this request (the visitor, or the edge proxy in front of `web`). */
   peerAddress?: string | undefined
   baseUrl?: string
   fetchImpl?: ProxyFetch
 }): Promise<Response> => {
-  const requestId = resolveRequestId(request)
   const url = buildUpstreamUrl({ baseUrl, splat, search: new URL(request.url).search })
   const headers = buildUpstreamHeaders(request.headers, {
     clientAddress: resolveClientAddress({
