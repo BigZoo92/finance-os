@@ -196,6 +196,12 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+    # PostgreSQL is reachable on the internal network only: without it the
+    # `postgres` host does not resolve, the migration fails and the API never starts.
+    networks:
+      - finance_os_internal
+    security_opt:
+      - no-new-privileges:true
 
   api:
     <<: *resource-api
