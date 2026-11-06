@@ -210,11 +210,24 @@ const main = async () => {
     expectedStatuses: [200],
   })
 
+  // `/debug/ping` was removed from the API; `/db/health` reaches PostgreSQL and
+  // must refuse a caller without the private token.
   await runCheck({
-    name: 'debug_ping',
-    path: '/debug/ping',
-    expectedStatuses: [200],
+    name: 'db_health_without_token',
+    path: '/db/health',
+    expectedStatuses: [401],
   })
+
+  if (internalToken) {
+    await runCheck({
+      name: 'db_health_with_internal_token',
+      path: '/db/health',
+      expectedStatuses: [200],
+      headers: {
+        'x-internal-token': internalToken,
+      },
+    })
+  }
 
   if (debugToken) {
     await runCheck({

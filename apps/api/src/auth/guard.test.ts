@@ -5,6 +5,7 @@ import {
   isInternalTokenValid,
   rejectInvalidCredentials,
   requireAdmin,
+  secretTokensMatch,
 } from './guard'
 
 const requestMeta = {
@@ -100,5 +101,21 @@ describe('isInternalTokenValid', () => {
         env,
       })
     ).toBe(false)
+  })
+})
+
+describe('secretTokensMatch (debug metrics token, private access token)', () => {
+  it('matches only the exact configured secret, whatever the lengths', () => {
+    expect(secretTokensMatch('debug-metrics-secret', 'debug-metrics-secret')).toBe(true)
+    expect(secretTokensMatch('debug-metrics-secreT', 'debug-metrics-secret')).toBe(false)
+    expect(secretTokensMatch('debug', 'debug-metrics-secret')).toBe(false)
+    expect(secretTokensMatch('debug-metrics-secret-longer', 'debug-metrics-secret')).toBe(false)
+  })
+
+  it('never matches when either side is missing or empty', () => {
+    expect(secretTokensMatch(undefined, 'debug-metrics-secret')).toBe(false)
+    expect(secretTokensMatch(null, 'debug-metrics-secret')).toBe(false)
+    expect(secretTokensMatch('', '')).toBe(false)
+    expect(secretTokensMatch('debug-metrics-secret', undefined)).toBe(false)
   })
 })

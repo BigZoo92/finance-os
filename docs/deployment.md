@@ -16,7 +16,7 @@ The exact repository prefix comes from `GHCR_IMAGE_NAME`; tags are a release tag
 
 ## Runtime topology
 
-`web` is the only public service. API, worker, ops-alerts, knowledge-service, quant-service, Neo4j, Qdrant, PostgreSQL, and Redis remain on the internal network. PostgreSQL archives its WAL to the separate `postgres_wal_archive` volume, prepared by the one-shot `postgres-wal-archive-init` service before the server starts ([Operations](operations.md#point-in-time-recovery-wal-archive)). Schema migrations run once per release in the `migrate` service (`bun packages/db/src/migrate.ts`, the same API image); the API starts only after it completes successfully and never migrates at startup.
+`web` is the only public service. API, worker, ops-alerts, knowledge-service, quant-service, Neo4j, Qdrant, PostgreSQL, and Redis remain on the internal network. The `/api` proxy never relays a visitor's `x-forwarded-for`, `x-real-ip` or `forwarded`: it sends the API (login rate limit) the TCP peer, or, when the peer is on a private network (the edge proxy), the last `x-forwarded-for` entry the edge wrote. Publish `WEB_PORT` to the edge only (for example `WEB_PORT=127.0.0.1:3000`): a host port reached through Docker's userland proxy also appears private. API `/db/health` queries PostgreSQL and requires the private token. PostgreSQL archives its WAL to the separate `postgres_wal_archive` volume, prepared by the one-shot `postgres-wal-archive-init` service before the server starts ([Operations](operations.md#point-in-time-recovery-wal-archive)). Schema migrations run once per release in the `migrate` service (`bun packages/db/src/migrate.ts`, the same API image); the API starts only after it completes successfully and never migrates at startup.
 
 Health contracts:
 

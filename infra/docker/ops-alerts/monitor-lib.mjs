@@ -228,3 +228,49 @@ export const buildAlertPayload = ({
     ],
   }
 }
+
+/**
+ * `ALERTS_WEBHOOK_HEADERS_JSON`: extra webhook headers (often an Authorization
+ * secret). A malformed value is reported without any part of it: the JSON
+ * parser's message quotes the input.
+ */
+export const parseHeaderEntries = raw => {
+  if (!raw || raw.trim().length === 0) {
+    return {}
+  }
+
+  let parsed
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    throw new Error('ALERTS_WEBHOOK_HEADERS_JSON is invalid: not valid JSON (value not shown)')
+  }
+
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error('ALERTS_WEBHOOK_HEADERS_JSON is invalid: headers must be a JSON object')
+  }
+
+  return Object.fromEntries(
+    Object.entries(parsed).filter(entry => typeof entry[1] === 'string' && entry[1].length > 0)
+  )
+}
+
+/**
+ * Posts one alert to the webhook within `timeoutMs`: a hanging receiver must not
+ * stall the monitor loop (and every later alert) indefinitely.
+ */
+export const postWebhook = async ({ url, headers, payload, timeoutMs, fetchImpl = fetch }) => {
+  const response = await fetchImpl(url, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json; charset=utf-8',
+      ...headers,
+    },
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(timeoutMs),
+  })
+
+  if (!response.ok) {
+    throw new Error(`webhook returned ${response.status}`)
+  }
+}

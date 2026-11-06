@@ -1,3 +1,4 @@
+import { readdirSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import {
   applyWebSecurityHeaders,
@@ -5,6 +6,8 @@ import {
   createCspNonce,
   HSTS_HEADER_VALUE,
   isSecureRequest,
+  STATIC_FILE_PATHS,
+  staticFileRouteRules,
   WEB_SECURITY_HEADERS,
 } from './security-headers'
 
@@ -132,5 +135,27 @@ describe('applyWebSecurityHeaders', () => {
       isSecureRequest(new Request('http://x/', { headers: { 'x-forwarded-proto': 'https, http' } }))
     ).toBe(true)
     expect(isSecureRequest(new Request('http://x/'))).toBe(false)
+  })
+})
+
+describe('static file route rules', () => {
+  it('give the build assets and every public file the baseline headers, without HSTS', () => {
+    const rules = staticFileRouteRules()
+    expect(Object.keys(rules)).toEqual([...STATIC_FILE_PATHS])
+    for (const rule of Object.values(rules)) {
+      expect(rule.headers).toEqual(WEB_SECURITY_HEADERS)
+      expect(rule.headers['x-content-type-options']).toBe('nosniff')
+      expect(rule.headers['strict-transport-security']).toBeUndefined()
+    }
+  })
+
+  it('cover every file shipped in public/ (a new public file needs its rule)', () => {
+    const publicFiles = readdirSync(new URL('../../public', import.meta.url)).map(
+      name => `/${name}`
+    )
+    expect(publicFiles.length).toBeGreaterThan(0)
+    for (const file of publicFiles) {
+      expect(STATIC_FILE_PATHS).toContain(file)
+    }
   })
 })

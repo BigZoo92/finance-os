@@ -13,34 +13,13 @@ import {
   nextConsecutiveFailures,
   parseBackupStatus,
   parseBooleanEnv,
+  parseHeaderEntries,
   parsePositiveNumberEnv,
+  postWebhook,
   register5xxEvent,
 } from './monitor-lib.mjs'
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
-
-const parseHeaderEntries = raw => {
-  if (!raw || raw.trim().length === 0) {
-    return {}
-  }
-
-  try {
-    const parsed = JSON.parse(raw)
-
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      throw new Error('headers must be a JSON object')
-    }
-
-    return Object.fromEntries(
-      Object.entries(parsed)
-        .filter(entry => typeof entry[1] === 'string' && entry[1].length > 0)
-        .map(([key, value]) => [key, value])
-    )
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
-    throw new Error(`ALERTS_WEBHOOK_HEADERS_JSON is invalid: ${message}`, { cause: error })
-  }
-}
 
 const parseProbeTargets = (raw, fallback) => {
   if (!raw || raw.trim().length === 0) {
@@ -170,18 +149,12 @@ const sendWebhook = async payload => {
     return
   }
 
-  const response = await fetch(config.webhookUrl, {
-    method: 'POST',
-    headers: {
-      'content-type': 'application/json; charset=utf-8',
-      ...config.webhookHeaders,
-    },
-    body: JSON.stringify(payload),
+  await postWebhook({
+    url: config.webhookUrl,
+    headers: config.webhookHeaders,
+    payload,
+    timeoutMs: config.httpTimeoutMs,
   })
-
-  if (!response.ok) {
-    throw new Error(`webhook returned ${response.status}`)
-  }
 }
 
 const transitionAlert = async ({ key, family, severity, active, summary, details, now }) => {

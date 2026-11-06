@@ -1,7 +1,11 @@
 import { Elysia, t } from 'elysia'
 import { getAuth, getRequestMeta } from '../../../auth/context'
 import { demoOrReal } from '../../../auth/demo-mode'
-import { requireAdmin, requireAdminOrServiceAccess } from '../../../auth/guard'
+import {
+  rejectInvalidCredentials,
+  requireAdmin,
+  requireAdminOrServiceAccess,
+} from '../../../auth/guard'
 import { hasServiceAccess } from '../../../auth/service-routes'
 import { logApiEvent, toErrorLogFields } from '../../../observability/logger'
 import { internalServiceHeaders } from '../../../services/internal-service-auth'
@@ -1963,19 +1967,22 @@ export const createTradingLabRoute = ({
       // --- Attention rebuild (auto-generate from signals/providers/runs) ---
       .post('/attention/rebuild', async context => {
         const requestId = getRequestMeta(context).requestId
+        // A wrong token is a 401, not a silent demo success: a misconfigured worker
+        // must not look healthy.
+        rejectInvalidCredentials(context)
         return demoOrReal({
           context,
           // The worker scheduler calls this service route with the private token.
           isDemoMode: ctx => getAuth(ctx).mode !== 'admin' && !hasServiceAccess(ctx),
-          demo: () => ({
-            ok: true,
-            generated: 0,
-            fromSignals: 0,
-            fromProviders: 0,
-            fromIngestionRuns: 0,
-            fromBacktests: 0,
-            requestId,
-          }),
+          demo: () => {
+            context.set.status = 403
+            return {
+              ok: false,
+              code: 'DEMO_MODE_FORBIDDEN' as const,
+              message: 'Admin session or internal token required',
+              requestId,
+            }
+          },
           real: async () => {
             requireAdminOrServiceAccess(context)
             try {

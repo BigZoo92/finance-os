@@ -1,16 +1,8 @@
 import { createMiddleware, createStart } from '@tanstack/react-start'
+import { resolveRequestId } from '@/lib/request-id'
 import { createCspNonce } from '@/lib/security-headers'
 import { logSsrError } from '@/lib/ssr-logger'
 import { finalizeWebResponse } from '@/lib/ssr-response'
-
-const resolveRequestId = (request: Request) => {
-  const provided = request.headers.get('x-request-id')?.trim()
-  if (provided && provided.length > 0) {
-    return provided
-  }
-
-  return crypto.randomUUID()
-}
 
 // SSR API calls act with the visitor's own credentials (the forwarded session
 // cookie) and never with the server's private access token: a token on these

@@ -57,6 +57,38 @@ describe('paper guard construction', () => {
     ).toBe('gateway_host_public_ibkr')
   })
 
+  it('refuses a public IBKR host written as a fully qualified name (trailing dot)', () => {
+    for (const gatewayBaseUrl of [
+      'https://api.ibkr.com./v1/api',
+      'https://API.IBKR.COM../v1/api',
+      'https://localhost.interactivebrokers.com.:5000/v1/api',
+    ]) {
+      expect(
+        refusal({
+          gatewayBaseUrl,
+          allowedGatewayHosts: [
+            'api.ibkr.com.',
+            'api.ibkr.com',
+            'localhost.interactivebrokers.com.:5000',
+          ],
+        })
+      ).toBe('gateway_host_public_ibkr')
+    }
+  })
+
+  it('treats a trailing dot as the same allowlisted private host, never as another one', () => {
+    expect(refusal({ gatewayBaseUrl: 'https://paper-gateway.test./v1/api' })).toBe('constructed')
+    expect(
+      refusal({
+        gatewayBaseUrl: FAKE_GATEWAY_BASE_URL,
+        allowedGatewayHosts: ['paper-gateway.test.'],
+      })
+    ).toBe('constructed')
+    expect(refusal({ gatewayBaseUrl: 'https://paper-gateway.test.evil./v1/api' })).toBe(
+      'gateway_host_not_allowlisted'
+    )
+  })
+
   it('refuses a gateway that reports any non-paper account', () => {
     const guard = createPaperGuard(valid)
     expect(

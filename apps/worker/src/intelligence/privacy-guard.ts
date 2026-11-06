@@ -49,6 +49,13 @@ const CRYPTO_TICKER = String.raw`(?:btc|xbt|eth|usdt|usdc|eurc|eurt|busd|fdusd|t
 const CRYPTO_TICKER_UPPER = String.raw`(?:SOL|ADA|DOT|LINK|ATOM|TRX|DAI|TON|NEAR|ARB|SUI|APT|UNI|AAVE|PEPE)`
 const IDENTIFIER_CONTEXT = String.raw`(?:épisode|episode|empreinte du journal|empreinte|hash|fingerprint)\s*:?\s*`
 
+/**
+ * Between a figure and its currency or magnitude: spaces, but also the
+ * punctuation and markup that do not change the meaning (`€:900`, `900 *€*`,
+ * `900 · €`). Letters, digits and line breaks still separate.
+ */
+const AMOUNT_GAP = String.raw`[^\p{L}\p{N}\n]{0,3}`
+
 const rule = (source: string, flags = 'iu') => new RegExp(source, flags)
 
 const RULES: ReadonlyArray<{
@@ -62,10 +69,10 @@ const RULES: ReadonlyArray<{
     rule: 'currency_amount',
     levels: ['P0', 'P1'],
     patterns: [
-      // 900 €, 900€, 900 euros, 7,6 k€, 7.6k EUR, 2 millions d'euros, 50 $
-      rule(String.raw`\d\s{0,2}(?:${MAGNITUDE}\s{0,2})?(?:d['’]\s?)?${CURRENCY_AFTER}`),
-      // €900, € 900, EUR 900, USD 50, $50, US$50
-      rule(String.raw`${CURRENCY_BEFORE}\s{0,2}\d`),
+      // 900 €, 900€, 900 euros, 7,6 k€, 7.6k EUR, 2 millions d'euros, 50 $, 900 *€*
+      rule(String.raw`\d${AMOUNT_GAP}(?:${MAGNITUDE}${AMOUNT_GAP})?(?:d['’]\s?)?${CURRENCY_AFTER}`),
+      // €900, € 900, EUR 900, USD 50, $50, US$50, €:900
+      rule(String.raw`${CURRENCY_BEFORE}${AMOUNT_GAP}\d`),
       // mille euros, deux millions d'euros, cent €
       rule(
         String.raw`(?<!\p{L})(?:cents?|mille|millions?|milliards?)\s{0,2}(?:d['’]\s?)?${CURRENCY_AFTER}`
@@ -153,12 +160,28 @@ const RULES: ReadonlyArray<{
   },
 ]
 
+const DECIMAL_DIGIT = /\p{Nd}/u
+
 /**
- * Compatibility forms folded (fullwidth digits, non-breaking spaces) and
- * invisible format characters (zero-width spaces, joiners) removed, so that
- * neither can hide a figure from the rules.
+ * Every decimal digit of any script (Arabic-Indic `٩٠٠`, Devanagari `९००`, …)
+ * as its ASCII digit: the rules' `\d` matches 0-9 only. Unicode lays each
+ * script's digits out as a run starting at its zero.
  */
-const canonical = (text: string) => text.normalize('NFKC').replace(/\p{Cf}/gu, '')
+const asciiDigits = (text: string) =>
+  text.replace(/\p{Nd}/gu, char => {
+    if (char >= '0' && char <= '9') return char
+    const code = char.codePointAt(0) ?? 0
+    let zero = code
+    while (DECIMAL_DIGIT.test(String.fromCodePoint(zero - 1))) zero -= 1
+    return String((code - zero) % 10)
+  })
+
+/**
+ * Compatibility forms folded (fullwidth digits, non-breaking spaces),
+ * invisible format characters (zero-width spaces, joiners) removed and digits
+ * of every script made ASCII, so that none can hide a figure from the rules.
+ */
+const canonical = (text: string) => asciiDigits(text.normalize('NFKC').replace(/\p{Cf}/gu, ''))
 
 /** The first privacy rule the message breaks at this level, or null when it may go to Discord. */
 export const findPrivacyViolation = (privacyLevel: string, text: string): PrivacyRule | null => {
