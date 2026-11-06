@@ -47,3 +47,5 @@ e2e/__visual__/
 crates/hypercube/target/
 # Private market-data cache (provider terms forbid redistribution; never commit)
 data/market-cache/
+# Claude Code agent worktrees (separate checkouts of this repository)
+.claude/worktrees/
