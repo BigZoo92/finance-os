@@ -19,6 +19,16 @@ import { forecast } from '../schema/research'
 
 const ts = (date: Date) => sql`${date.toISOString()}::timestamptz`
 
+/** A stored return distribution's levels and quantiles, or null when either is missing or malformed. */
+const quantilesOf = (levels: unknown, quantiles: unknown) =>
+  Array.isArray(levels) &&
+  Array.isArray(quantiles) &&
+  levels.length >= 2 &&
+  levels.length === quantiles.length &&
+  [...levels, ...quantiles].every(value => typeof value === 'number' && Number.isFinite(value))
+    ? { levels: levels as number[], quantiles: quantiles as number[] }
+    : null
+
 export const createAlphaRepository = (db: LedgerDb) => {
   /** Registers a sealed pre-registration; registering the same hash twice is a no-op. */
   const registerExperiment = async (input: {
@@ -222,7 +232,9 @@ export const createAlphaRepository = (db: LedgerDb) => {
              (r.distribution->>'stdev')::float8 as reference_stdev,
              (m.distribution->>'probPositive')::float8 as probability_model,
              (r.distribution->>'probPositive')::float8 as probability_reference,
-             (rr.outcome->>'value')::float8 > 0 as positive
+             (rr.outcome->>'value')::float8 > 0 as positive,
+             m.distribution->'levels' as model_levels, m.distribution->'quantiles' as model_quantiles,
+             r.distribution->'levels' as reference_levels, r.distribution->'quantiles' as reference_quantiles
       from forecast m
       join forecast_resolution rm on rm.forecast_id = m.id
       join forecast r on r.family = 'market_returns' and r.model_id = ${input.referenceModelId}
@@ -243,6 +255,9 @@ export const createAlphaRepository = (db: LedgerDb) => {
       probabilityModel: Number(row.probability_model),
       probabilityReference: Number(row.probability_reference),
       positive: Boolean(row.positive),
+      // Both forecasts as issued: the gate's predictable loss bound of the pair.
+      modelDistribution: quantilesOf(row.model_levels, row.model_quantiles),
+      referenceDistribution: quantilesOf(row.reference_levels, row.reference_quantiles),
     }))
   }
 

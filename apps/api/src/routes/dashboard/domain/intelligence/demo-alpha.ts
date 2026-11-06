@@ -242,7 +242,8 @@ const buildRegistry = () => {
         horizon,
         universe: INSTRUMENTS.map(instrument => instrument.id),
         registeredAt: REGISTERED_AT,
-        challengerCount: challengers.length,
+        // Demo ledger: one slot per registration, in registration order.
+        ledgerSlot: registrations.length + 1,
       })
       registrations.push({
         hash: sealed.hash,

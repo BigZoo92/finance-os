@@ -282,7 +282,6 @@ export const runMarketForecastCycle = async (
   const learning = await runLearningLoop(deps, {
     now: input.now,
     universeByAssetClass,
-    challengerCount: catalog.filter(entry => entry.kind === 'challenger').length,
   })
   const verdicts = await runMarketGovernance(deps, {
     now: input.now,
