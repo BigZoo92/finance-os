@@ -277,7 +277,12 @@ describe.skipIf(!baseUrl)('decision cycle with the meta engine against PostgreSQ
       {
         decision: {
           meta?: {
-            candidates: Array<{ kind: string; status: string; robustness?: unknown }>
+            candidates: Array<{
+              kind: string
+              resource: string
+              status: string
+              robustness?: unknown
+            }>
             rule?: { kind: string; parameterDraws: number }
             forecastIds: string[]
             evidence: { statement: string }
