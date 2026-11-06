@@ -100,22 +100,32 @@ export const readInternalTokenFromRequest = (
   }
 }
 
+/**
+ * Constant-time comparison of a presented secret with the configured one. Both
+ * sides are hashed first, so neither the content nor the length leaks through
+ * timing. A missing side never matches.
+ */
+export const secretTokensMatch = (
+  provided: string | null | undefined,
+  expected: string | null | undefined
+) => {
+  if (!provided || !expected) {
+    return false
+  }
+
+  const providedDigest = createHash('sha256').update(provided).digest()
+  const expectedDigest = createHash('sha256').update(expected).digest()
+
+  return timingSafeEqual(providedDigest, expectedDigest)
+}
+
 export const isInternalTokenValid = ({
   providedToken,
   env,
 }: {
   providedToken: string | null
   env: Pick<ApiEnv, 'PRIVATE_ACCESS_TOKEN'>
-}) => {
-  if (!providedToken || !env.PRIVATE_ACCESS_TOKEN) {
-    return false
-  }
-
-  const providedDigest = createHash('sha256').update(providedToken).digest()
-  const expectedDigest = createHash('sha256').update(env.PRIVATE_ACCESS_TOKEN).digest()
-
-  return timingSafeEqual(providedDigest, expectedDigest)
-}
+}) => secretTokensMatch(providedToken, env.PRIVATE_ACCESS_TOKEN)
 
 export const isDemoModeForbiddenError = (error: unknown): error is DemoModeForbiddenError => {
   return error instanceof DemoModeForbiddenError
