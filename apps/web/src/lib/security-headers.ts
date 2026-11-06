@@ -25,6 +25,26 @@ export const WEB_SECURITY_HEADERS: Readonly<Record<string, string>> = {
 
 export const HSTS_HEADER_VALUE = 'max-age=31536000; includeSubDomains'
 
+/**
+ * Static files are served by Nitro before the request middleware runs, so they
+ * get the baseline headers from route rules (vite.config.ts): the hashed
+ * build output under `/assets/` and the files of `public/`. HTML never matches
+ * these paths, so its strict nonce policy and HSTS stay with the middleware.
+ */
+export const STATIC_FILE_PATHS = [
+  '/assets/**',
+  '/favicon.ico',
+  '/logo192.png',
+  '/logo512.png',
+  '/manifest.json',
+  '/robots.txt',
+] as const
+
+export const staticFileRouteRules = () =>
+  Object.fromEntries(
+    STATIC_FILE_PATHS.map(path => [path, { headers: { ...WEB_SECURITY_HEADERS } }])
+  ) as Record<(typeof STATIC_FILE_PATHS)[number], { headers: Record<string, string> }>
+
 /** A fresh nonce for one response: 128 random bits, base64. */
 export const createCspNonce = () => {
   const bytes = crypto.getRandomValues(new Uint8Array(16))
