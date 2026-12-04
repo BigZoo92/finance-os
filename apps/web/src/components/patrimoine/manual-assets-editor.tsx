@@ -31,7 +31,20 @@ import {
   dashboardManualAssetsQueryOptionsWithMode,
   dashboardQueryKeys,
 } from '@/features/dashboard-query-options'
-import type { DashboardManualAssetResponse, DashboardRange } from '@/features/dashboard-types'
+import type {
+  DashboardManualAssetLedgerSync,
+  DashboardManualAssetLedgerWrapper,
+  DashboardManualAssetResponse,
+  DashboardRange,
+} from '@/features/dashboard-types'
+import {
+  LEDGER_WRAPPER_NONE,
+  LEDGER_WRAPPER_OPTIONS,
+  ledgerSyncStatus,
+  ledgerWrapperHelp,
+  ledgerWrapperLabel,
+  toLedgerWrapper,
+} from './manual-asset-ledger-wrapper'
 
 type ManualAssetDraft = {
   assetType: 'cash' | 'investment' | 'manual'
@@ -42,6 +55,7 @@ type ManualAssetDraft = {
   category: string
   note: string
   enabled: boolean
+  ledgerWrapper: DashboardManualAssetLedgerWrapper | null
 }
 
 const EMPTY_DRAFT: ManualAssetDraft = {
@@ -53,6 +67,7 @@ const EMPTY_DRAFT: ManualAssetDraft = {
   category: '',
   note: '',
   enabled: true,
+  ledgerWrapper: null,
 }
 
 const assetTypeLabel = (type: ManualAssetDraft['assetType']) => {
@@ -78,6 +93,7 @@ const toDraft = (asset: DashboardManualAssetResponse): ManualAssetDraft => ({
   category: asset.category ?? '',
   note: asset.note ?? '',
   enabled: asset.enabled,
+  ledgerWrapper: asset.ledgerWrapper ?? null,
 })
 
 const optionalText = (value: string) => value.trim() || null
@@ -141,6 +157,9 @@ export function ManualAssetsEditor({ range }: { range: DashboardRange }) {
   const [draft, setDraft] = useState<ManualAssetDraft>(EMPTY_DRAFT)
   const [editingId, setEditingId] = useState<number | null>(null)
   const [deleteConfirmId, setDeleteConfirmId] = useState<number | null>(null)
+  // Outcome of the last write for the advisor ledger (fail-soft on the API side).
+  const [ledgerSync, setLedgerSync] = useState<DashboardManualAssetLedgerSync | undefined>()
+  const syncStatus = ledgerSyncStatus(ledgerSync)
   const validationError = validateDraft(draft)
 
   const invalidate = async () => {
@@ -168,19 +187,22 @@ export function ManualAssetsEditor({ range }: { range: DashboardRange }) {
         note: optionalText(draft.note),
         category: optionalText(draft.category),
         enabled: draft.enabled,
+        ledgerWrapper: draft.ledgerWrapper,
       }
       return editingId === null
         ? postDashboardManualAsset(payload)
         : patchDashboardManualAsset({ assetId: editingId, ...payload })
     },
-    onSuccess: async () => {
+    onSuccess: async saved => {
+      setLedgerSync(saved.ledger)
       closeEditor()
       await invalidate()
     },
   })
   const deleteMutation = useMutation({
     mutationFn: deleteDashboardManualAsset,
-    onSuccess: async () => {
+    onSuccess: async deleted => {
+      setLedgerSync(deleted.ledger)
       setDeleteConfirmId(null)
       await invalidate()
     },
@@ -220,6 +242,7 @@ export function ManualAssetsEditor({ range }: { range: DashboardRange }) {
       {assetsQuery.isError ? (
         <Status tone="attention" label="Actifs manuels indisponibles" />
       ) : null}
+      {syncStatus ? <Status tone={syncStatus.tone} label={syncStatus.label} /> : null}
       {!assetsQuery.isPending && assets.length === 0 ? (
         <styled.div
           borderWidth="1px"
@@ -259,6 +282,9 @@ export function ManualAssetsEditor({ range }: { range: DashboardRange }) {
                 >
                   <span>{assetTypeLabel(asset.type)}</span>
                   {asset.category ? <span>{asset.category}</span> : null}
+                  {asset.ledgerWrapper ? (
+                    <span>Conseiller : {ledgerWrapperLabel(asset.ledgerWrapper)}</span>
+                  ) : null}
                   <Freshness asOf={asset.valuationAsOf} />
                 </styled.div>
               </styled.div>
@@ -431,6 +457,43 @@ export function ManualAssetsEditor({ range }: { range: DashboardRange }) {
                 }
               />
             </label>
+            <div className={field({ wide: true })}>
+              <label htmlFor="manual-asset-ledger-wrapper" className={css({ display: 'block' })}>
+                Enveloppe (pour le conseiller)
+              </label>
+              <Select
+                value={draft.ledgerWrapper ?? LEDGER_WRAPPER_NONE}
+                onValueChange={value =>
+                  setDraft(current => ({ ...current, ledgerWrapper: toLedgerWrapper(value) }))
+                }
+              >
+                <SelectTrigger
+                  id="manual-asset-ledger-wrapper"
+                  aria-describedby="manual-asset-ledger-wrapper-help"
+                  w="full"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={LEDGER_WRAPPER_NONE}>
+                    Ne pas transmettre au conseiller
+                  </SelectItem>
+                  {LEDGER_WRAPPER_OPTIONS.map(option => (
+                    <SelectItem key={option.value} value={option.value}>
+                      {option.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <styled.span
+                id="manual-asset-ledger-wrapper-help"
+                display="block"
+                textStyle="xs"
+                color="muted.foreground"
+              >
+                {ledgerWrapperHelp(draft.ledgerWrapper)}
+              </styled.span>
+            </div>
             <label className={field({ wide: true })} htmlFor="manual-asset-note">
               <span>Note</span>
               <textarea
