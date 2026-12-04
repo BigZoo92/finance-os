@@ -36,12 +36,17 @@ try {
   `
   const lastOf = new Map(lastBars.map(row => [row.instrument_id as string, row]))
   const tradable = RESEARCH_UNIVERSE.filter(entry => entry.tradable)
+  // The owner keeps one year of ETF history (EODHD free plan): an instrument is
+  // forecastable from 120 daily returns (short-history reference M0s); M0 needs 504.
+  const SHORT_HISTORY_BARS = 121
+  const M0_BARS = 505
   for (const wrapper of ['pea', 'cto', 'crypto'] as const) {
     const members = tradable.filter(entry => entry.wrapper === wrapper)
-    const covered = members.filter(entry => (lastOf.get(entry.id)?.bars ?? 0) >= 504)
+    const covered = members.filter(entry => (lastOf.get(entry.id)?.bars ?? 0) >= SHORT_HISTORY_BARS)
+    const coveredM0 = members.filter(entry => (lastOf.get(entry.id)?.bars ?? 0) >= M0_BARS)
     add(
       'Couverture',
-      `Univers ${wrapper.toUpperCase()} : instruments avec ≥ 504 séances (historique exigé par M0)`,
+      `Univers ${wrapper.toUpperCase()} : instruments prévisibles (≥ 120 rendements, M0s ; dont ≥ 504 pour M0 : ${coveredM0.length})`,
       `${covered.length}/${members.length}`,
       '100 %',
       members.length === 0 ? 'WAIT' : covered.length === members.length ? 'OK' : 'FAIL'
@@ -62,6 +67,36 @@ try {
       members.length === 0 ? 'WAIT' : fresh.length === members.length ? 'OK' : 'FAIL'
     )
   }
+  // Held securities (latest snapshot per account) against the price series the forecasts need.
+  const heldIsins = await sql`
+    select distinct i.isin from ledger_holding_line l
+    join ledger_instrument i on i.id = l.instrument_id
+    join (
+      select distinct on (account_id) id from ledger_holding_snapshot
+      order by account_id, recorded_at desc, id desc
+    ) latest on latest.id = l.snapshot_id
+    where i.isin is not null
+  `
+  const universeByIsin = new Map(
+    RESEARCH_UNIVERSE.filter(entry => entry.isin !== null).map(entry => [entry.isin, entry])
+  )
+  const heldInUniverse = heldIsins
+    .map(row => universeByIsin.get(row.isin as string))
+    .filter(entry => entry !== undefined)
+  const heldCovered = heldInUniverse.filter(
+    entry => (lastOf.get(entry.id)?.bars ?? 0) >= SHORT_HISTORY_BARS
+  )
+  add(
+    'Couverture',
+    `Titres détenus avec une série de prix prévisible (${heldIsins.length - heldInUniverse.length} hors univers, sans série)`,
+    `${heldCovered.length}/${heldInUniverse.length}`,
+    '100 %',
+    heldInUniverse.length === 0
+      ? 'WAIT'
+      : heldCovered.length === heldInUniverse.length
+        ? 'OK'
+        : 'FAIL'
+  )
   const [holdings] = await sql`select count(*)::int as snapshots from ledger_holding_snapshot`
   add(
     'Couverture',
