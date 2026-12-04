@@ -48,10 +48,15 @@ export const readableMetaIssues = (
     const text = (
       left && right
         ? `corrélation inconnue entre ${named(left)} et ${named(right)} : supposée nulle`
-        : issue.replace(
-            /aucune prévision pour (\S+) :/,
-            (_, id: string) => `aucune prévision pour ${named(id)} :`
-          )
+        : issue
+            .replace(
+              /aucune prévision pour (\S+) :/,
+              (_, id: string) => `aucune prévision pour ${named(id)} :`
+            )
+            .replace(
+              /historique court \(1 an\) pour (\S+) :/,
+              (_, id: string) => `historique court (1 an) pour ${named(id)} :`
+            )
     ).replaceAll(' ; ', ', ')
     if (seen.has(text)) continue
     seen.add(text)

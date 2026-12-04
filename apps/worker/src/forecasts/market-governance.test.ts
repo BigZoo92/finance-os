@@ -6,6 +6,7 @@ import {
   createHarForecaster,
   legacyMarketPromotionRule,
   REFERENCE_MODEL,
+  SHORT_HISTORY_MODEL,
   type ResolvedPair,
 } from '@finance-os/finance-engine/forecast-market'
 import { leakageKey, runMarketGovernance } from './market-governance'
@@ -196,6 +197,12 @@ describe('market governance under the family-wise ledger', () => {
       leakingModels: new Set([leakageKey(REFERENCE_MODEL.id, REFERENCE_MODEL.version)]),
     })
     expect(reference.verdicts[0]?.verdict).toBe('REJECT')
+    // The short-history reference shares the panel pipeline: its leak taints every gate too.
+    const shortReference = await run({
+      rows: [row(current, registeredAt)],
+      leakingModels: new Set([leakageKey(SHORT_HISTORY_MODEL.id, SHORT_HISTORY_MODEL.version)]),
+    })
+    expect(shortReference.verdicts[0]?.verdict).toBe('REJECT')
     const honest = await run({ rows: [row(current, registeredAt)], leakingModels: new Set() })
     expect(honest.verdicts[0]?.verdict).toBe('CONTINUE')
   })

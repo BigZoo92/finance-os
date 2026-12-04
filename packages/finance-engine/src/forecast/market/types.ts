@@ -136,4 +136,9 @@ export type AggregatedForecast = {
   /** In [0, 1]; 0 unless the contributing family is promoted. */
   readonly alphaTiltWeight: number
   readonly dataQuality: number
+  /**
+   * History the reference stood on: `short` when it is the short-history reference M0s
+   * (labelled "historique court (1 an)", wider intervals for estimation error). Absent: M0.
+   */
+  readonly history?: 'full' | 'short'
 }

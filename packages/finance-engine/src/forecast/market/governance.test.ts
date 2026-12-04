@@ -13,7 +13,9 @@ import {
   marketLedger,
   marketLookSchedule,
   marketPlannedRounds,
+  MARKET_REFERENCES,
   pairLossBound,
+  referenceModelFor,
   roundsFromPairs,
   type ResolvedPair,
 } from './governance'
@@ -306,5 +308,16 @@ describe('market governance', () => {
       leakageDetected: true,
     })
     expect(result.evaluation.verdict).toBe('REJECT')
+  })
+})
+
+describe('references by history length', () => {
+  it('M0 from 504 returns, the short-history reference from 120 to 503, none below', () => {
+    expect(referenceModelFor(2000)?.id).toBe('market.m0.fhs_shrunk')
+    expect(referenceModelFor(504)?.id).toBe('market.m0.fhs_shrunk')
+    expect(referenceModelFor(503)?.id).toBe('market.m0s.short_history')
+    expect(referenceModelFor(120)?.id).toBe('market.m0s.short_history')
+    expect(referenceModelFor(119)).toBeNull()
+    expect(MARKET_REFERENCES.map(model => model.family)).toEqual(['reference', 'reference'])
   })
 })

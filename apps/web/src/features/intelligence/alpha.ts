@@ -112,6 +112,7 @@ export const FORECAST_SOURCE_LABEL: Record<
   string
 > = {
   forecast: 'Prévision enregistrée',
+  forecast_short_history: 'Prévision enregistrée, historique court (1 an)',
   proxy: 'Approchée par un indice',
   class_prior: 'Hypothèse de classe d’actifs',
   deterministic: 'Rendement contractuel',
@@ -261,6 +262,7 @@ export const SUFFICIENCY_VIEW: Record<
 
 const MODEL_LABEL: Record<string, string> = {
   'market.m0.fhs_shrunk': 'M0 référence',
+  'market.m0s.short_history': 'M0s référence, historique court (1 an)',
   'market.trend.tsmom_12m': 'Momentum 12 mois',
   'market.xsmom.12_1': 'Momentum relatif 12-1',
   'market.vol.garch11': 'GARCH(1,1)',

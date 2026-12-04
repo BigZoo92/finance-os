@@ -99,6 +99,34 @@ try {
     )
   }
 
+  // Calibration of the short-history reference (one-year instruments), kept apart from M0.
+  const shortCalibration = await sql`
+    select f.target->>'horizon' as horizon, count(*)::int as resolved,
+           avg((r.scores->>'inside90')::float8) as coverage90
+    from forecast f join forecast_resolution r on r.forecast_id = f.id
+    where f.model_id = 'market.m0s.short_history'
+    group by 1 order by 1
+  `
+  if (shortCalibration.length === 0) {
+    add(
+      'Calibration',
+      'Couverture à 90 % de M0s, historique court (1 an)',
+      'aucune résolution',
+      '85–95 % sur ≥ 20 résolutions indépendantes',
+      'WAIT'
+    )
+  }
+  for (const row of shortCalibration) {
+    const coverage = Number(row.coverage90)
+    add(
+      'Calibration',
+      `Couverture à 90 % de M0s, historique court (1 an), à ${row.horizon}`,
+      `${pct(coverage)} sur ${row.resolved}`,
+      '85–95 % sur ≥ 20 résolutions indépendantes',
+      Number(row.resolved) < 20 ? 'WAIT' : coverage >= 0.85 && coverage <= 0.95 ? 'OK' : 'FAIL'
+    )
+  }
+
   // Latest verdict of each registration.
   const verdicts = await sql`
     select distinct on (v.registration_hash) v.verdict, v.checks, v.evidence_kind, r.model_id, r.kind

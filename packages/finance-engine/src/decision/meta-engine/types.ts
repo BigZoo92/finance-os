@@ -145,7 +145,13 @@ export type DecisionAbstention = {
   readonly minimumGainEur: number
 }
 
-export type ForecastSource = 'forecast' | 'proxy' | 'class_prior' | 'deterministic'
+/** `forecast_short_history`: the instrument's own forecast, from the short-history reference M0s (one year). */
+export type ForecastSource =
+  | 'forecast'
+  | 'forecast_short_history'
+  | 'proxy'
+  | 'class_prior'
+  | 'deterministic'
 
 export type ShadowDecision = {
   readonly candidateId: string

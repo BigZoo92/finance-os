@@ -9,6 +9,7 @@ import {
   FIXTURE_CTO_WORLD,
   FIXTURE_WORLD,
   fixtureCoreInput as coreInput,
+  fixtureForecast,
   fixtureMetaInput as metaInput,
   fixtureModelView,
   thinMarginMetaInput,
@@ -273,6 +274,45 @@ describe('robust selection rule', () => {
         }),
       ])
     }
+  })
+
+  it('reads a short-history forecast with its wider intervals, says so and still abstains', () => {
+    /** The equity lines on one year of history: M0s, 1.4 times wider, marked short. */
+    const shortHistory = (input: MetaDecisionInput): MetaDecisionInput => {
+      const forecasts = new Map(input.forecasts)
+      for (const id of [WORLD, CTO_WORLD]) {
+        const widened = fixtureForecast(id, 0.035, 0.16 * 1.4, 1)
+        forecasts.set(
+          id,
+          new Map(
+            [...widened].map(([label, forecast]) => [
+              label,
+              {
+                ...forecast,
+                history: 'short' as const,
+                members: [{ modelId: 'market.m0s.short_history', version: '1', weight: 1 }],
+              },
+            ])
+          )
+        )
+      }
+      return { ...input, forecasts }
+    }
+    const full = runMetaDecision(metaInput(coreInput()))
+    const short = runMetaDecision(shortHistory(metaInput(coreInput())))
+    expect(short.forecastSources[WORLD]).toBe('forecast_short_history')
+    expect(short.forecastSources[BONDS]).toBe('forecast')
+    expect(
+      short.issues.some(issue => issue.startsWith(`historique court (1 an) pour ${WORLD}`))
+    ).toBe(true)
+    // The wider intervals lower the robust bound of the same plan.
+    expect(surplus(short, 'CORE_PLAN').robustness?.robustLowerEur as number).toBeLessThan(
+      surplus(full, 'CORE_PLAN').robustness?.robustLowerEur as number
+    )
+    // Where the robust bound fails, the decision abstains as before.
+    const thin = runMetaDecision(shortHistory(thinMarginMetaInput()))
+    expect(surplus(thin, 'KEEP_CASH').status).toBe('selected')
+    expect(surplus(thin, 'STAGED_PLAN').status).toBe('rejected')
   })
 
   it('keeps the threshold at the minimum gain when the outcome is certain', () => {

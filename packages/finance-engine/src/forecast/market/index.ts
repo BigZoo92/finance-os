@@ -9,6 +9,8 @@ export {
   marketLookSchedule,
   marketPlannedRounds,
   marketPromotionRule,
+  MARKET_REFERENCES,
+  referenceModelFor,
   pairLossBound,
   roundsFromPairs,
   standingsFromVerdicts,

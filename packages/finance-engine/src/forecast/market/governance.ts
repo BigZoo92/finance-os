@@ -14,7 +14,8 @@ import {
   type Preregistration,
   type PromotionRule,
 } from '../../evaluation/promotion'
-import { REFERENCE_MODEL } from './models/reference'
+import { REFERENCE_MODEL, REFERENCE_MODEL_CONFIG } from './models/reference'
+import { SHORT_HISTORY_CONFIG, SHORT_HISTORY_MODEL } from './models/short-history'
 import type { EvidenceLevel, ForecastHorizon, MarketForecaster, ReturnDistribution } from './types'
 
 /**
@@ -42,6 +43,28 @@ import type { EvidenceLevel, ForecastHorizon, MarketForecaster, ReturnDistributi
  * reference forecast's standard deviation at issue (known ex ante), averaged
  * over the instruments of an issue date (forecasts on one window count once).
  */
+
+/**
+ * The references of the market catalog, by history length: M0 from 504
+ * daily returns, the short-history reference M0s (labelled "historique court
+ * (1 an)") from 120 to 503, where M0 abstains. Each instrument has at most
+ * one issuing reference. References are never registered as experiments:
+ * they hold no slot of the market ledger and can never be promoted, so
+ * adding M0s leaves the family-wise level of the ledger untouched. Every
+ * challenger registration stays sealed against its benchmark (M0); a future
+ * challenger of one-year instruments would be sealed against M0s and take
+ * its own ledger slot under the same rule. A leaking reference taints every
+ * gate (`no_pit_leakage`): the panel pipeline it shares is suspect.
+ */
+export const MARKET_REFERENCES = [REFERENCE_MODEL, SHORT_HISTORY_MODEL] as const
+
+/** The reference that applies to an instrument with `returns` daily returns (null: none). */
+export const referenceModelFor = (returns: number) =>
+  returns >= REFERENCE_MODEL_CONFIG.minHistory
+    ? REFERENCE_MODEL
+    : returns >= SHORT_HISTORY_CONFIG.minHistory
+      ? SHORT_HISTORY_MODEL
+      : null
 
 /** Calendar days covered by one forecast window. */
 const windowDays = (horizon: ForecastHorizon) =>

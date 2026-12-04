@@ -1,10 +1,15 @@
 import { aggregateForecasts, type ModelStanding } from '../../forecast/market/aggregate'
 import { REFERENCE_MODEL } from '../../forecast/market/models/reference'
+import { SHORT_HISTORY_MODEL } from '../../forecast/market/models/short-history'
 import type { AggregatedForecast, EvidenceLevel, MarketForecast } from '../../forecast/market/types'
 import type { PointInTimePanel } from '../../market/panel'
 import { ledoitWolfCovariance } from '../../regime/ood'
 import type { DecisionHolding, Wrapper } from '../types'
 import type { MetaDecisionInput, ModelView, SatelliteSignal, VehicleChoice } from './types'
+
+/** A reference model (M0 or the short-history M0s): never a challenger view or satellite signal. */
+const isReference = (modelId: string) =>
+  modelId === REFERENCE_MODEL.id || modelId === SHORT_HISTORY_MODEL.id
 
 /**
  * Builds the meta engine's market inputs from what the registries and the
@@ -56,14 +61,22 @@ export const aggregateByInstrument = (
         weight: level === 'PROMOTED' ? PROMOTED_MEMBER_WEIGHT : 0,
       })
     }
+    // M0 when it issued; otherwise the short-history reference M0s (one year of history),
+    // marked so the decision and every surface say "historique court (1 an)". A stale M0s
+    // forecast never sits beside an M0 one.
+    const full = members.some(
+      member => member.modelId === REFERENCE_MODEL.id && member.distribution !== null
+    )
     const aggregated = aggregateForecasts({
-      forecasts: members,
-      referenceModelId: REFERENCE_MODEL.id,
+      forecasts: full
+        ? members.filter(member => member.modelId !== SHORT_HISTORY_MODEL.id)
+        : members,
+      referenceModelId: full ? REFERENCE_MODEL.id : SHORT_HISTORY_MODEL.id,
       standings: modelStandings,
     })
     if (!aggregated) continue
     const byHorizon = result.get(instrumentId) ?? new Map<string, AggregatedForecast>()
-    byHorizon.set(horizon, aggregated)
+    byHorizon.set(horizon, full ? aggregated : { ...aggregated, history: 'short' })
     result.set(instrumentId, byHorizon)
   }
   return result
@@ -209,10 +222,7 @@ export const satelliteSignals = (
   const promoted: SatelliteSignal[] = []
   const shadow: SatelliteSignal[] = []
   for (const forecast of forecasts) {
-    if (
-      forecast.modelId === REFERENCE_MODEL.id ||
-      decisionHorizonOf(forecast.horizon.label) !== '1y'
-    )
+    if (isReference(forecast.modelId) || decisionHorizonOf(forecast.horizon.label) !== '1y')
       continue
     const base = reference.get(forecast.instrumentId)
     if (!forecast.distribution || !base?.distribution) continue
@@ -252,7 +262,7 @@ export const modelViewsFrom = (
     }
   >()
   for (const forecast of forecasts) {
-    if (forecast.modelId === REFERENCE_MODEL.id || !forecast.distribution) continue
+    if (isReference(forecast.modelId) || !forecast.distribution) continue
     const horizon = decisionHorizonOf(forecast.horizon.label)
     if (!horizon) continue
     const key = `${forecast.modelId}@${forecast.horizon.label}`

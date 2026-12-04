@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import { createTimeSeriesMomentumForecaster } from '../../forecast/market/models/challengers'
 import { createReferenceForecaster } from '../../forecast/market/models/reference'
+import { createShortHistoryForecaster } from '../../forecast/market/models/short-history'
 import { createMarketIndex } from '../../market/panel'
 import { createSyntheticMarket, weekdaySessions } from '../../market/synthetic'
 import {
@@ -127,5 +128,44 @@ describe('meta engine inputs', () => {
     const yearly = views[0]?.distributions.get('WORLD')
     expect([...(yearly?.keys() ?? [])]).toEqual(['1y'])
     expect(views[1]?.distributions.get('BONDS')?.has('3m')).toBe(true)
+  })
+
+  it('falls back to the short-history reference on one year of history, and says so', () => {
+    const youngStore = createSyntheticMarket({
+      seed: 13,
+      start: '2025-01-01',
+      sessions: 270,
+      estrPercent: 2,
+      instruments: [{ id: 'NEWETF', annualDrift: 0.05 }],
+    })
+    const youngEnd = weekdaySessions('2025-01-01', 270).at(-1) as string
+    const youngPanel = createMarketIndex(youngStore).panelAt(`${youngEnd}T21:00:00.000Z`, 'replay')
+    const youngRequest = { panel: youngPanel, instrumentIds: ['NEWETF'], seed: 3 }
+    const young = [
+      { sessions: 63, label: '63s' as const },
+      { sessions: 252, label: '252s' as const },
+    ].flatMap(horizon => [
+      ...createReferenceForecaster().forecast({ ...youngRequest, horizon }),
+      ...createShortHistoryForecaster().forecast({ ...youngRequest, horizon }),
+    ])
+    const aggregated = aggregateByInstrument(young, new Map())
+    const yearly = aggregated.get('NEWETF')?.get('1y')
+    expect(yearly?.history).toBe('short')
+    expect(yearly?.members.map(member => member.modelId)).toEqual(['market.m0s.short_history'])
+    // A reference is never a challenger's view nor a satellite signal.
+    expect(modelViewsFrom(young, new Map())).toEqual([])
+    expect(satelliteSignals(young, new Map(), new Map()).shadow).toEqual([])
+    // With M0 present, a stale short-history forecast is ignored.
+    const mixed = aggregateByInstrument(
+      [...forecasts, ...young.map(row => ({ ...row, instrumentId: 'WORLD' }))],
+      new Map()
+    )
+    expect(mixed.get('WORLD')?.get('1y')?.history).toBeUndefined()
+    expect(
+      mixed
+        .get('WORLD')
+        ?.get('1y')
+        ?.members.map(member => member.modelId)
+    ).not.toContain('market.m0s.short_history')
   })
 })
