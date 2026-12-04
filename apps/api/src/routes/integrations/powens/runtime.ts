@@ -35,6 +35,7 @@ export const createPowensRouteRuntime = ({
 
   const handleCallback = createHandlePowensCallbackUseCase({
     exchangeCodeForToken: client.exchangeCodeForToken,
+    listUserConnectionIds: client.listUserConnectionIds,
     upsertConnectedConnection: connection.upsertConnectedConnection,
     enqueueConnectionSync: jobs.enqueueConnectionSync,
     encryptionKey: env.APP_ENCRYPTION_KEY,

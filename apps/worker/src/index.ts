@@ -888,6 +888,77 @@ const buildTransactionInsert = (params: {
   }
 }
 
+/**
+ * A Powens webview session can add several banks to one Powens user, but its callback names
+ * only the last connection. Every connection of that user shares the token, so a sync lists
+ * them and records the ones Finance-OS never saw, then queues their sync. A connection the
+ * owner disconnected (archived) is never brought back. Fail-soft: the current sync goes on.
+ */
+const discoverSiblingPowensConnections = async (params: {
+  connectionId: string
+  accessToken: string
+  accessTokenEncrypted: string
+  requestId?: string
+}) => {
+  try {
+    await recordPowensCall()
+    const userConnectionIds = await powensClient.listUserConnectionIds(params.accessToken)
+    const candidates = userConnectionIds.filter(id => id !== params.connectionId)
+    if (candidates.length === 0) {
+      return
+    }
+    const known = await dbClient.db
+      .select({ powensConnectionId: schema.powensConnection.powensConnectionId })
+      .from(schema.powensConnection)
+      .where(inArray(schema.powensConnection.powensConnectionId, candidates))
+    const knownIds = new Set(known.map(row => row.powensConnectionId))
+    const discovered = candidates.filter(id => !knownIds.has(id))
+    if (discovered.length === 0) {
+      return
+    }
+    const now = new Date()
+    await dbClient.db
+      .insert(schema.powensConnection)
+      .values(
+        discovered.map(id => ({
+          source: 'banking',
+          provider: 'powens',
+          powensConnectionId: id,
+          providerConnectionId: id,
+          accessTokenEncrypted: params.accessTokenEncrypted,
+          status: 'connected' as const,
+          updatedAt: now,
+        }))
+      )
+      .onConflictDoNothing({ target: schema.powensConnection.powensConnectionId })
+    for (const id of discovered) {
+      await redisClient.client.rPush(
+        POWENS_JOB_QUEUE_KEY,
+        serializePowensJob({
+          type: 'powens.syncConnection',
+          connectionId: id,
+          ...(params.requestId !== undefined ? { requestId: params.requestId } : {}),
+        })
+      )
+    }
+    logWorkerEvent({
+      level: 'info',
+      msg: 'worker discovered sibling powens connections',
+      connectionId: params.connectionId,
+      discoveredCount: discovered.length,
+      requestId: params.requestId ?? 'n/a',
+    })
+  } catch (error) {
+    logWorkerEvent({
+      level: 'warn',
+      msg: 'worker sibling powens connection discovery failed',
+      connectionId: params.connectionId,
+      requestId: params.requestId ?? 'n/a',
+      errMessage: toSafeErrorMessage(error),
+    })
+  }
+}
+
 const syncConnection = async (params: {
   connectionId: string
   requestId?: string
@@ -988,6 +1059,12 @@ const syncConnection = async (params: {
       .where(eq(schema.powensConnection.powensConnectionId, connectionId))
 
     const accessToken = decryptString(connection.accessTokenEncrypted, env.APP_ENCRYPTION_KEY)
+    await discoverSiblingPowensConnections({
+      connectionId,
+      accessToken,
+      accessTokenEncrypted: connection.accessTokenEncrypted,
+      ...(requestId !== undefined ? { requestId } : {}),
+    })
     await recordPowensCall()
     const accounts = await powensClient.listConnectionAccounts(connectionId, accessToken)
     const upsertedAccounts = await upsertAccounts(connectionId, accounts)

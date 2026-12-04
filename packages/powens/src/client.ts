@@ -63,6 +63,10 @@ interface PowensTransactionResponse {
   }
 }
 
+interface PowensConnectionListResponse {
+  connections?: Array<{ id?: number | string | null }>
+}
+
 interface PowensAccountResponse {
   accounts?: PowensAccount[]
 }
@@ -259,6 +263,27 @@ export const createPowensClient = (config: PowensClientConfig) => {
     return response
   }
 
+  /**
+   * Every connection of the Powens user behind `accessToken`. One webview
+   * session can add several banks, but its callback names only the last
+   * connection: the others are found here.
+   */
+  const listUserConnectionIds = async (accessToken: string) => {
+    const response = await requestJson<PowensConnectionListResponse>({
+      pathOrUrl: '/users/me/connections',
+      accessToken,
+      query: {
+        all: true,
+      },
+    })
+
+    const ids = (Array.isArray(response.connections) ? response.connections : [])
+      .map(connection => connection.id)
+      .filter((id): id is number | string => id !== null && id !== undefined && id !== '')
+      .map(id => String(id))
+    return [...new Set(ids)]
+  }
+
   const listConnectionAccounts = async (connectionId: string, accessToken: string) => {
     // Powens route alias for a connection account list.
     const response = await requestJson<PowensAccountResponse>({
@@ -325,6 +350,7 @@ export const createPowensClient = (config: PowensClientConfig) => {
 
   return {
     exchangeCodeForToken,
+    listUserConnectionIds,
     listConnectionAccounts,
     listAccountTransactions,
   }
