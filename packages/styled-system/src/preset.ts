@@ -91,9 +91,11 @@ export const financeOsPreset = definePreset({
           navbar: { value: 30 },
           mobileNav: { value: 30 },
           dropdown: { value: 40 },
-          popover: { value: 50 },
           drawer: { value: 60 },
           modal: { value: 70 },
+          // Floating layers (select menus, popovers, tooltips) open from inside drawers and
+          // modals, so they stack above them; below 70 a select inside a dialog opened behind it.
+          popover: { value: 75 },
           toast: { value: 80 },
         },
       },
