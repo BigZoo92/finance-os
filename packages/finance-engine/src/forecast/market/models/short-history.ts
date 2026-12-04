@@ -49,11 +49,16 @@ import {
  *   long-run variance, drawn from the log-variance posterior (variance
  *   preserving), on top of M0's volatility forecast error. The quantiles
  *   widen by exactly the parameter uncertainty a short sample leaves;
- * - `estimationWidening` scales the whole dispersion. It is 1 by default:
- *   the research calibration check (scripts/research/short-history-calibration.ts,
- *   qualification/01-data-path.md) decides whether a wider value is needed.
+ * - `estimationWidening` scales the whole dispersion around the drift. The
+ *   research calibration check (scripts/research/short-history-calibration.ts,
+ *   qualification/01-data-path.md, label R) found the unwidened model too
+ *   narrow on one-year crypto windows (90 % intervals covering 77–81 %, as
+ *   M0 itself on those series): 1.4 was chosen on the first half of the
+ *   cutoffs and held on the second half at 7, 30 and 90 days. It is a
+ *   research choice on crypto, not prospective evidence; on calmer ETFs it
+ *   errs wide, which only makes decisions abstain more often.
  *
- * Nothing is fitted to returns; every constant below is a documented prior.
+ * Nothing else is fitted to returns; every other constant is a documented prior.
  */
 
 export type ShortHistoryConfig = {
@@ -107,7 +112,7 @@ export const SHORT_HISTORY_CONFIG: ShortHistoryConfig = {
     other: 0.7,
   },
   shapeHalfWeight: 250,
-  estimationWidening: 1,
+  estimationWidening: 1.4,
   reference: REFERENCE_MODEL_CONFIG,
 }
 

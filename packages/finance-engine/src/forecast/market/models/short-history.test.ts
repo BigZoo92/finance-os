@@ -90,11 +90,13 @@ describe('M0s short-history reference', () => {
       research.forecast({ panel, instrumentIds: ['WORLD'], horizon: H252, seed: 5 })[0]
     )
     expect(sameWindow).toEqual(short)
-    const wider = createShortHistoryForecaster({ ...SHORT_HISTORY_CONFIG, estimationWidening: 1.3 })
-    const widened = distributionOf(
-      wider.forecast({ panel, instrumentIds: ['WORLD'], horizon: H252, seed: 5 })[0]
+    // The calibrated widening (1.4) is wider than the raw model.
+    expect(SHORT_HISTORY_CONFIG.estimationWidening).toBe(1.4)
+    const raw = createShortHistoryForecaster({ ...SHORT_HISTORY_CONFIG, estimationWidening: 1 })
+    const unwidened = distributionOf(
+      raw.forecast({ panel, instrumentIds: ['WORLD'], horizon: H252, seed: 5 })[0]
     )
-    expect(widened.stdev).toBeGreaterThan(short.stdev)
+    expect(short.stdev).toBeGreaterThan(unwidened.stdev * 1.2)
   })
 
   it('pulls the long-run volatility toward the class prior', () => {
