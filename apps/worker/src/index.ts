@@ -73,6 +73,10 @@ import { resolveAssetTypeFromPowensAccountType } from './powens-account-type'
 import { upsertPowensAccountAssets } from './powens-asset-upsert'
 import { startPowensAutoSyncScheduler } from './powens-auto-sync-scheduler'
 import {
+  fetchPowensAccountInvestments,
+  mirrorPowensInvestmentPositions,
+} from './powens-investments-sync'
+import {
   buildProviderRawImportRow,
   deriveAccountBalance,
   deriveAccountMetadata,
@@ -1183,6 +1187,42 @@ const syncConnection = async (params: {
       await upsertProviderRawImports(rawImportBatchBuffer)
     }
 
+    // Investment lines of PEA/CTO/life insurance/PER accounts: their balance
+    // is invested, not cash. A failed read degrades that account only.
+    const investmentsByAccountId = await fetchPowensAccountInvestments({
+      accounts: upsertedAccounts,
+      listAccountInvestments: accountId =>
+        powensClient.listAccountInvestments(accountId, accessToken),
+      beforeCall: recordPowensCall,
+      onFailure: failure =>
+        logWorkerEvent({
+          level: 'warn',
+          msg: 'worker powens investments unavailable',
+          connectionId,
+          requestId: requestId ?? 'n/a',
+          syncId: runId,
+          reason: failure.reason,
+          statusCode: failure.statusCode ?? 'n/a',
+        }),
+    })
+    try {
+      await mirrorPowensInvestmentPositions(dbClient.db, {
+        connectionId,
+        accounts: upsertedAccounts,
+        investments: investmentsByAccountId,
+        now: new Date(),
+      })
+    } catch (error) {
+      logWorkerEvent({
+        level: 'warn',
+        msg: 'worker powens investment positions mirror failed',
+        connectionId,
+        requestId: requestId ?? 'n/a',
+        syncId: runId,
+        errMessage: toSafeErrorMessage(error),
+      })
+    }
+
     const transactionGaps = [...bookingDatesByAccountId.entries()].flatMap(
       ([accountId, bookingDates]) =>
         detectTransactionGaps({
@@ -1298,6 +1338,7 @@ const syncConnection = async (params: {
           institution: connection.providerInstitutionName,
           accounts: upsertedAccounts,
           transactions: ledgerTransactions,
+          investments: investmentsByAccountId,
         }),
       ]
     )

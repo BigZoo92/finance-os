@@ -2,6 +2,7 @@ import {
   canonicalJson,
   type EnsureInstrumentInput,
   type LedgerHoldingLineInput,
+  type LedgerPriceInput,
   type LedgerRepository,
   type LedgerTransactionInput,
 } from '@finance-os/db/ledger'
@@ -26,6 +27,7 @@ export type LedgerWriterRepository = Pick<
   | 'ensureInstrument'
   | 'recordHoldingSnapshot'
   | 'recordTransactions'
+  | 'recordPrices'
 >
 
 export type LedgerIngestOptions = {
@@ -268,6 +270,27 @@ export const createLedgerWriter = ({
         } catch (error) {
           add('snapshotsFailed')
           fail('snapshot', error)
+        }
+      }
+
+      if (batch.prices.length > 0) {
+        try {
+          const inputs: LedgerPriceInput[] = []
+          for (const { instrument, ...price } of batch.prices) {
+            inputs.push({
+              ...price,
+              source: options.source,
+              instrumentId: await resolveInstrument(instrument),
+            })
+          }
+          const result = await ledger.recordPrices(inputs)
+          add('pricesInserted', result.inserted)
+          add('pricesSuperseded', result.superseded)
+          add('pricesUnchanged', result.unchanged)
+          successes += 1
+        } catch (error) {
+          add('pricesFailed', batch.prices.length)
+          fail('prices', error)
         }
       }
 

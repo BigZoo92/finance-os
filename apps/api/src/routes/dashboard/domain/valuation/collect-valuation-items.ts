@@ -123,15 +123,19 @@ export const collectValuationItems = ({
   )
   // A position bridged to an asset (assetId !== null) is counted through the
   // asset row; its cost basis is grafted onto the asset item so P&L survives.
-  const bridgedPositionByAssetId = new Map<number, ValuationInternalPositionRow>()
+  // An asset split into several lines (a Powens PEA or life insurance) gets no
+  // graft: one line's quantity or cost is not the whole account's.
+  const bridgedPositionByAssetId = new Map<number, ValuationInternalPositionRow | null>()
   for (const position of internalPositions) {
     if (
       position.assetId !== null &&
       position.closedAt === null &&
-      position.source !== 'external_investment' &&
-      !bridgedPositionByAssetId.has(position.assetId)
+      position.source !== 'external_investment'
     ) {
-      bridgedPositionByAssetId.set(position.assetId, position)
+      bridgedPositionByAssetId.set(
+        position.assetId,
+        bridgedPositionByAssetId.has(position.assetId) ? null : position
+      )
     }
   }
 
