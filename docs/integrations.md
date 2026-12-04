@@ -29,6 +29,8 @@ Server-only credentials:
 
 Never add browser credential forms or reintroduce the legacy `external_investment_credential` table (dropped in migration 0038). Forbidden capabilities include orders, withdrawal, transfer, convert, margin/futures, staking/earn mutation, rebalancing, and any hidden execution-ready path.
 
+An IBKR Flex query is requested with `SendRequest`, then `GetStatement` is polled until the statement is generated. IBKR answers 1019 ("statement generation in progress") meanwhile, so the poll waits up to `IBKR_FLEX_STATEMENT_WAIT_MS` with a gentle backoff that stays under the Flex pacing limit (error 1018). If the statement is still not ready, the sync run records `PROVIDER_STATEMENT_NOT_READY` with a safe message, and `/integrations` shows "Relevé IBKR pas encore prêt" with a retry action. It is not reported as a normalization failure.
+
 Jobs use the package key `external-investments:jobs`. Normalized snapshots and provider health feed valuation, the investments UI, diagnostics, and the Advisor. Missing FX/price/provider data must remain visible as partial or stale rather than fabricated.
 
 ## News, markets, macro, and social signals
@@ -43,7 +45,7 @@ Social and news content is untrusted input. Sanitize metadata, bound fetches, en
 
 The web surfaces are `/radar` (markets overview, deterministic market signals, persisted signal items shown as dated events, freshness; Admin-only manual market refresh) and `/social-intelligence` (followed sources; Admin-only create, enable/disable, delete, and X lookup). Manual Social import, Free Firehose estimate/run, X daily sync, and X source resolution live in the Social job detail on `/orchestration`; they reuse the existing guarded admin contracts and require explicit confirmation for live work. Ingestion runs, provider diagnostics, and raw statuses are not shown on Radar or Social Intelligence.
 
-Provider lifecycle ownership stays on `/integrations`: Powens connect/reconnect, cooldown-aware sync, and disconnect confirmation; IBKR and Binance server-managed read-only sync. The UI never exposes credentials, provider references, raw payloads, request IDs, or raw provider errors. `/sante` consumes only normalized human health, freshness, and coverage states, while `/orchestration` links back to Integrations instead of duplicating provider sync actions.
+Provider lifecycle ownership stays on `/integrations`: Powens connect/reconnect, "Ajouter une banque" (the same signed connect flow, offered to Admin next to sync/reconnect once one bank exists, hidden in safe mode and demo), cooldown-aware sync, and disconnect confirmation; IBKR and Binance server-managed read-only sync. The UI never exposes credentials, provider references, raw payloads, request IDs, or raw provider errors. `/sante` consumes only normalized human health, freshness, and coverage states, while `/orchestration` links back to Integrations instead of duplicating provider sync actions.
 
 When news fetching, ingestion, cache, fallback, fixtures, schema, or UI wiring changes, update this document in the same change.
 

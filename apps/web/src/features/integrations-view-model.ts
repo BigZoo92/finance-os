@@ -6,6 +6,8 @@ import type { PowensStatusResponse } from './powens/types'
 
 export type IntegrationProviderId = 'powens' | ExternalInvestmentProvider
 export type IntegrationPrimaryAction = 'connect' | 'reconnect' | 'sync' | 'none'
+/** Opens the Powens connect flow for one more bank while the existing ones stay connected. */
+export type IntegrationSecondaryAction = 'add_bank'
 export type IntegrationProviderState =
   | 'connected'
   | 'up_to_date'
@@ -26,6 +28,8 @@ export type IntegrationProviderModel = {
   detail: string
   primaryAction: IntegrationPrimaryAction
   primaryActionLabel: string | null
+  secondaryAction: IntegrationSecondaryAction | null
+  secondaryActionLabel: string | null
   safeMode: boolean
 }
 
@@ -56,6 +60,8 @@ const externalProvider = (
     label,
     role,
     lastSyncAt: health?.lastSuccessAt ?? connection?.lastSuccessAt ?? null,
+    secondaryAction: null,
+    secondaryActionLabel: null,
     safeMode,
   }
   if (configured === undefined) {
@@ -74,6 +80,17 @@ const externalProvider = (
       detail: 'Aucune connexion active',
       primaryAction: 'none',
       primaryActionLabel: null,
+    }
+  }
+  // IBKR answered "statement generation in progress" for the whole wait budget:
+  // nothing is broken, the next sync usually gets the statement.
+  if (health?.status === 'failing' && health.lastErrorCode === 'PROVIDER_STATEMENT_NOT_READY') {
+    return {
+      ...base,
+      state: 'attention',
+      detail: 'Relevé IBKR pas encore prêt. Relancez dans quelques minutes.',
+      primaryAction: 'sync',
+      primaryActionLabel: 'Relancer',
     }
   }
   if (health?.status === 'failing') {
@@ -135,6 +152,8 @@ export const createIntegrationProviders = ({
         detail: 'Statut indisponible',
         primaryAction: 'none',
         primaryActionLabel: null,
+        secondaryAction: null,
+        secondaryActionLabel: null,
         safeMode: false,
       }
     : {
@@ -170,6 +189,11 @@ export const createIntegrationProviders = ({
           : connections.length === 0
             ? 'Connecter'
             : 'Synchroniser',
+        // With no bank yet, "Connecter" already opens the connect flow. Once one bank exists,
+        // adding another must stay reachable next to "Synchroniser" or "Reconnecter".
+        ...(connections.length > 0 && !powens.safeModeActive
+          ? { secondaryAction: 'add_bank' as const, secondaryActionLabel: 'Ajouter une banque' }
+          : { secondaryAction: null, secondaryActionLabel: null }),
         safeMode: powens.safeModeActive,
       }
 
@@ -185,13 +209,16 @@ export const canRunIntegrationAction = ({
   isAdmin: boolean
   pending: boolean
   safeMode: boolean
-  action: IntegrationPrimaryAction
+  action: IntegrationPrimaryAction | IntegrationSecondaryAction
 }) => isAdmin && !pending && !safeMode && action !== 'none'
 
-export const getSafeIntegrationError = (action: IntegrationPrimaryAction | 'disconnect') => {
+export const getSafeIntegrationError = (
+  action: IntegrationPrimaryAction | IntegrationSecondaryAction | 'disconnect'
+) => {
   switch (action) {
     case 'connect':
     case 'reconnect':
+    case 'add_bank':
       return 'La connexion n’a pas pu être ouverte. Réessayez dans quelques instants.'
     case 'disconnect':
       return 'La connexion n’a pas pu être retirée. Réessayez dans quelques instants.'

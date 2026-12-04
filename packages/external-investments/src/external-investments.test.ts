@@ -181,7 +181,7 @@ describe('IBKR Flex XML parsing', () => {
       userAgent: 'finance-os-test',
       timeoutMs: 1000,
       statementMaxAttempts: 2,
-      statementRetryDelayMs: 0,
+      sleep: async () => {},
       fetchImpl,
     })
 

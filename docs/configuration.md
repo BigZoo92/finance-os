@@ -25,6 +25,8 @@ pnpm env:check:parity
 
 Use `.env.production.local` only for local production-like validation; production secrets belong in Dokploy.
 
+[Local development](local-dev.md) walks through running the stack on one machine with real accounts. It covers host addresses in `.env`, `pnpm db:migrate`, `pnpm db:seed:intelligence`, port conflicts, the admin password, Powens, IBKR Flex, and Binance. `pnpm db:migrate` and the `pnpm db:seed:*` commands read the root `.env` through `bun --env-file`. A missing file is ignored, and a variable already supplied by CI or Compose still wins.
+
 ## Ownership
 
 | Configuration | Consumers | Notes |
@@ -36,6 +38,7 @@ Use `.env.production.local` only for local production-like validation; productio
 | `AUTH_SESSION_SECRET` | API | HMAC-signs the admin session cookie and the distinct Powens callback state |
 | Powens credentials/config | API and worker as declared in schemas | codes/tokens never logged |
 | IBKR/Binance credentials | API/worker server runtime only | no database credential store or browser DTO |
+| `IBKR_FLEX_STATEMENT_WAIT_MS`, `IBKR_FLEX_STATEMENT_POLL_INTERVAL_MS` | worker | how long each Flex query waits for IBKR to finish generating its statement (default `150000`, at most 15 min) and the first pause between `GetStatement` polls (default `5000`; later pauses grow by 1.5x up to 30 s, and an error 1018 pacing answer waits at least 30 s). When the budget runs out, the run fails with the retryable `PROVIDER_STATEMENT_NOT_READY` ("Relevé IBKR pas encore prêt"). The IBKR connection lease grows with the query count so it always outlasts the wait |
 | model/provider keys | API/worker only | prompts/logs contain no key or raw sensitive payload |
 | knowledge/quant service config and `INTERNAL_SERVICE_TOKEN` | API and Python services | internal network only; the API sends the shared token as `x-internal-service-token`, the Python services require it on every route except `/health` and `/version` once set, and production sets `INTERNAL_SERVICE_AUTH_REQUIRED=true` so they refuse to start without it |
 | `ALERTS_*` webhook settings | ops-alerts only | webhook URL/headers remain secret |
