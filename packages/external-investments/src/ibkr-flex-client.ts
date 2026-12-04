@@ -115,8 +115,11 @@ export const parseIbkrFlexXml = (xml: string): IbkrFlexParsedResponse => {
     }
   }
 
+  // Keep the `FlexStatement` key: a response can hold several statements (one
+  // per account, or per day with a daily breakdown), parsed as an array.
   const statement = asRecord(
-    asRecord(parsed.FlexQueryResponse).FlexStatements ?? asRecord(parsed).FlexStatement ?? parsed
+    asRecord(parsed.FlexQueryResponse).FlexStatements ??
+      (parsed.FlexStatement === undefined ? parsed : { FlexStatement: parsed.FlexStatement })
   )
 
   return {

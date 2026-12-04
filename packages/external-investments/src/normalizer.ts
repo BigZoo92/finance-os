@@ -120,13 +120,71 @@ const rawImport = ({
   importStatus,
 })
 
-const getFlexStatementArray = (statement: Record<string, unknown>, key: string) => {
-  const flexStatement = asArray(asRecord(statement).FlexStatement)[0] ?? asRecord(statement)
-  const container = asRecord(flexStatement)[key]
+/**
+ * Every `<FlexStatement>` of a parsed Flex response. A query returns one
+ * statement per account and, with a daily breakdown (e.g. a
+ * `Last365CalendarDays` period), one per account and business day.
+ */
+export const listIbkrFlexStatements = (
+  statement: Record<string, unknown>
+): Record<string, unknown>[] => {
+  const root = asRecord(statement)
+  if (root.FlexStatement === undefined || root.FlexStatement === null) {
+    return [root]
+  }
+  return asArray(root.FlexStatement).map(asRecord)
+}
+
+const statementRecency = (node: Record<string, unknown>) => ({
+  toDate: stringValue(node.toDate) ?? '',
+  whenGenerated: stringValue(node.whenGenerated) ?? '',
+})
+
+/**
+ * The most recent statement of each account, by `toDate` then
+ * `whenGenerated`: the only ones whose point-in-time sections (positions,
+ * cash report, equity summary) describe the account now. Accounts keep their
+ * first-appearance order; statements without `accountId` share one group.
+ */
+export const selectLatestIbkrFlexStatements = (
+  statement: Record<string, unknown>
+): Record<string, unknown>[] => {
+  const latestByAccount = new Map<string, Record<string, unknown>>()
+  for (const node of listIbkrFlexStatements(statement)) {
+    const accountKey = stringValue(node.accountId) ?? ''
+    const previous = latestByAccount.get(accountKey)
+    if (previous) {
+      const current = statementRecency(node)
+      const known = statementRecency(previous)
+      const isOlder =
+        current.toDate < known.toDate ||
+        (current.toDate === known.toDate && current.whenGenerated < known.whenGenerated)
+      if (isOlder) continue
+    }
+    latestByAccount.set(accountKey, node)
+  }
+  return [...latestByAccount.values()]
+}
+
+/**
+ * Rows inherit their statement's `accountId` when a query leaves the
+ * per-row account field out, so they are neither dropped nor misattributed.
+ */
+const withStatementAccount = (rows: unknown[], node: Record<string, unknown>) => {
+  const accountId = stringValue(node.accountId)
+  if (!accountId) return rows
+  return rows.map(rowValue => {
+    const row = asRecord(rowValue)
+    return stringValue(row.accountId) === null ? { ...row, accountId } : row
+  })
+}
+
+const readFlexSectionRows = (node: Record<string, unknown>, key: string) => {
+  const container = node[key]
   if (!container) return []
   const singularKey = key.endsWith('s') ? key.slice(0, -1) : key
   const direct = asRecord(container)[singularKey]
-  return asArray(direct ?? container)
+  return withStatementAccount(asArray(direct ?? container), node)
 }
 
 /**
@@ -135,22 +193,32 @@ const getFlexStatementArray = (statement: Record<string, unknown>, key: string) 
  * (rows tagged <CashReportCurrency>) and EquitySummaryInBase
  * (<EquitySummaryByReportDateInBase>).
  */
-const getFlexStatementChildren = (
-  statement: Record<string, unknown>,
+const readFlexSectionChildren = (
+  node: Record<string, unknown>,
   containerKey: string,
   rowKey: string
 ) => {
-  const flexStatement = asArray(asRecord(statement).FlexStatement)[0] ?? asRecord(statement)
-  const container = asRecord(flexStatement)[containerKey]
+  const container = node[containerKey]
   if (!container) return []
   const rows = asRecord(container)[rowKey]
-  if (rows !== undefined && rows !== null) {
-    return asArray(rows)
-  }
   // Some XML emitters inline the row attributes directly on the container when
   // there is only one entry. Fall back to treating the container itself as a
   // single row in that case.
-  return asArray(container)
+  return withStatementAccount(asArray(rows ?? container), node)
+}
+
+/** Keeps the first row per account and IBKR id; rows without an id are all kept. */
+const dedupeByIbkrId = (rows: unknown[], idKeys: string[]) => {
+  const seen = new Set<string>()
+  return rows.filter(rowValue => {
+    const row = asRecord(rowValue)
+    const id = firstStringValue(row, idKeys)
+    if (id === null) return true
+    const key = `${stringValue(row.accountId) ?? ''}|${id}`
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
 }
 
 const positiveDecimal = (value: string | null) => {
@@ -177,7 +245,9 @@ type IbkrEquitySummary = {
 export const parseIbkrCashReport = (
   statement: Record<string, unknown>
 ): Map<string, IbkrCashBalance[]> => {
-  const rows = getFlexStatementChildren(statement, 'CashReport', 'CashReportCurrency')
+  const rows = selectLatestIbkrFlexStatements(statement).flatMap(node =>
+    readFlexSectionChildren(node, 'CashReport', 'CashReportCurrency')
+  )
   const byAccount = new Map<string, IbkrCashBalance[]>()
   for (const rowValue of rows) {
     const row = asRecord(rowValue)
@@ -208,10 +278,8 @@ export const parseIbkrCashReport = (
 export const parseIbkrEquitySummary = (
   statement: Record<string, unknown>
 ): Map<string, IbkrEquitySummary> => {
-  const rows = getFlexStatementChildren(
-    statement,
-    'EquitySummaryInBase',
-    'EquitySummaryByReportDateInBase'
+  const rows = selectLatestIbkrFlexStatements(statement).flatMap(node =>
+    readFlexSectionChildren(node, 'EquitySummaryInBase', 'EquitySummaryByReportDateInBase')
   )
   // Pick the most recent reportDate per account.
   const byAccount = new Map<string, IbkrEquitySummary>()
@@ -498,10 +566,22 @@ export const normalizeIbkrFlexStatement = ({
   queryId: string
   statement: Record<string, unknown>
 }): ExternalInvestmentNormalizedSnapshot => {
-  const accountRows = getFlexStatementArray(statement, 'AccountInformation')
-  const positionRows = getFlexStatementArray(statement, 'OpenPositions')
-  const tradeRows = getFlexStatementArray(statement, 'Trades')
-  const cashRows = getFlexStatementArray(statement, 'CashTransactions')
+  // Point-in-time sections come from each account's latest statement; trades
+  // and cash movements are activity, gathered once across every statement.
+  const statements = listIbkrFlexStatements(statement)
+  const latestStatements = selectLatestIbkrFlexStatements(statement)
+  const accountRows = latestStatements.flatMap(node =>
+    readFlexSectionRows(node, 'AccountInformation')
+  )
+  const positionRows = latestStatements.flatMap(node => readFlexSectionRows(node, 'OpenPositions'))
+  const tradeRows = dedupeByIbkrId(
+    statements.flatMap(node => readFlexSectionRows(node, 'Trades')),
+    ['tradeID', 'transactionID']
+  )
+  const cashRows = dedupeByIbkrId(
+    statements.flatMap(node => readFlexSectionRows(node, 'CashTransactions')),
+    ['transactionID']
+  )
   const cashReportByAccount = parseIbkrCashReport(statement)
   const equitySummaryByAccount = parseIbkrEquitySummary(statement)
 
@@ -539,6 +619,8 @@ export const normalizeIbkrFlexStatement = ({
       externalObjectId: queryId,
       payload: {
         queryId,
+        statementCount: statements.length,
+        snapshotStatementCount: latestStatements.length,
         accountRowCount: accountRows.length,
         positionRowCount: positionRows.length,
         tradeRowCount: tradeRows.length,

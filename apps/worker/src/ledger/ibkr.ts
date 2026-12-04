@@ -7,6 +7,7 @@ import type {
   ExternalInvestmentCanonicalTrade,
   ExternalInvestmentNormalizedSnapshot,
 } from '@finance-os/external-investments'
+import { selectLatestIbkrFlexStatements } from '@finance-os/external-investments/normalizer'
 import {
   absDecimal,
   asRecord,
@@ -50,28 +51,31 @@ const stringAttribute = (record: Record<string, unknown> | null, key: string) =>
 
 /**
  * Reads the report date, the OpenPositions presence and the account entity of
- * a parsed Flex statement. Like `normalizeIbkrFlexStatement`, only the first
- * FlexStatement is read.
+ * a parsed Flex response. Like `normalizeIbkrFlexStatement`, only the latest
+ * FlexStatement of each account describes holdings (a daily breakdown returns
+ * one statement per day); with several accounts the report date is the latest.
  */
 export const readIbkrStatementFacts = (statement: Record<string, unknown>): IbkrStatementFacts => {
-  const flex = asRecord(asArray(statement.FlexStatement)[0]) ?? statement
-  const container = flex.AccountInformation
   const accounts = new Map<string, { ibEntity: string | null; dateOpened: string | null }>()
-  for (const rowValue of asArray(asRecord(container)?.AccountInformation ?? container)) {
-    const row = asRecord(rowValue)
-    const accountId = stringAttribute(row, 'accountId')
-    if (accountId) {
-      accounts.set(accountId, {
-        ibEntity: stringAttribute(row, 'ibEntity'),
-        dateOpened: parseProviderDate(stringAttribute(row, 'dateOpened')),
-      })
+  let reportDate: string | null = null
+  let openPositionsReported = false
+  for (const flex of selectLatestIbkrFlexStatements(statement)) {
+    const container = flex.AccountInformation
+    for (const rowValue of asArray(asRecord(container)?.AccountInformation ?? container)) {
+      const row = asRecord(rowValue)
+      const accountId = stringAttribute(row, 'accountId') ?? stringAttribute(flex, 'accountId')
+      if (accountId) {
+        accounts.set(accountId, {
+          ibEntity: stringAttribute(row, 'ibEntity'),
+          dateOpened: parseProviderDate(stringAttribute(row, 'dateOpened')),
+        })
+      }
     }
+    const statementDate = parseProviderDate(stringAttribute(flex, 'toDate'))
+    if (statementDate && (!reportDate || statementDate > reportDate)) reportDate = statementDate
+    openPositionsReported ||= Object.hasOwn(flex, 'OpenPositions')
   }
-  return {
-    reportDate: parseProviderDate(stringAttribute(flex, 'toDate')),
-    openPositionsReported: Object.hasOwn(flex, 'OpenPositions'),
-    accounts,
-  }
+  return { reportDate, openPositionsReported, accounts }
 }
 
 export const ibkrLedgerAccountId = (accountExternalId: string) => `ibkr:${accountExternalId}`

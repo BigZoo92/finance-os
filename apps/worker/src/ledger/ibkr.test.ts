@@ -169,6 +169,32 @@ describe('readIbkrStatementFacts', () => {
     )
     expect(readIbkrStatementFacts(flexStatement({})).openPositionsReported).toBe(false)
   })
+
+  it('reads the latest statement of a daily-breakdown response', () => {
+    const day = (toDate: string, endingCash: string) => ({
+      accountId: 'U123',
+      toDate,
+      whenGenerated: '20260501;080000',
+      AccountInformation: {
+        AccountInformation: { accountId: 'U123', currency: 'EUR', ibEntity: 'IBIE' },
+      },
+      OpenPositions: '',
+      CashReport: {
+        CashReportCurrency: { accountId: 'U123', currency: 'EUR', endingCash },
+      },
+    })
+    const statement = { FlexStatement: [day('20260428', '0'), day('20260430', '250')] }
+    const facts = readIbkrStatementFacts(statement)
+    expect(facts.reportDate).toBe('2026-04-30')
+    expect(facts.openPositionsReported).toBe(true)
+    expect([...facts.accounts.keys()]).toEqual(['U123'])
+
+    // A cash-only account still yields one complete holding snapshot, at the latest day.
+    const batch = mapStatement(statement)
+    expect(batch.snapshots).toHaveLength(1)
+    expect(batch.snapshots[0]?.includesCash).toBe(true)
+    expect(batch.snapshots[0]?.lines.map(line => line.quantity)).toEqual(['250'])
+  })
 })
 
 describe('mapIbkrStatement', () => {
