@@ -251,7 +251,14 @@ const buildMarginals = (
       }
       const own = input.forecasts.get(instrumentId)?.get(horizon.label)
       if (own) {
-        sources[instrumentId] = 'forecast'
+        // A short-history forecast enters with its own, wider intervals: the robust rule
+        // reads that width like any other uncertainty, and the decision says where it came from.
+        if (own.history === 'short') {
+          sources[instrumentId] = 'forecast_short_history'
+          issues.add(
+            `historique court (1 an) pour ${instrumentId} : référence M0s, intervalles élargis pour l’erreur d’estimation, sans compétence démontrée`
+          )
+        } else sources[instrumentId] = 'forecast'
         evidence.push(own.evidenceLevel)
         return use === 'reference' ? own.reference : own.aggregate
       }

@@ -355,6 +355,7 @@ export const createTradingLabRoute = ({
     marketDataEodhdEnabled: boolean
     marketDataTwelveDataEnabled: boolean
     forceFixtureFallback: boolean
+    eodhdCallBudget?: { reserve: (calls: number) => Promise<boolean> }
   }
 }) => {
   const repo = repositories.tradingLab

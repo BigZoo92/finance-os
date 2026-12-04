@@ -302,7 +302,14 @@ export const metaResourceSchema = z.object({
 })
 export type MetaResourceDto = z.infer<typeof metaResourceSchema>
 
-export const forecastSourceSchema = z.enum(['forecast', 'proxy', 'class_prior', 'deterministic'])
+/** `forecast_short_history`: the instrument's own forecast from the short-history reference M0s (historique court, 1 an). */
+export const forecastSourceSchema = z.enum([
+  'forecast',
+  'forecast_short_history',
+  'proxy',
+  'class_prior',
+  'deterministic',
+])
 
 /**
  * The meta decision engine's comparison (AF-06): every candidate scored on one scenario cube

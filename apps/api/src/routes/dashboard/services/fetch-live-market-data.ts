@@ -324,6 +324,7 @@ export const createLiveMarketDataRefreshService = ({
   eodhdApiKey,
   twelveDataApiKey,
   fredApiKey,
+  eodhdCallBudget,
 }: {
   marketDataEodhdEnabled: boolean
   marketDataTwelveDataEnabled: boolean
@@ -332,6 +333,12 @@ export const createLiveMarketDataRefreshService = ({
   eodhdApiKey: string | undefined
   twelveDataApiKey: string | undefined
   fredApiKey: string | undefined
+  /**
+   * Shared daily EODHD call ledger (`provider_call_budget`): each quote books
+   * its call before it is sent; a refused booking skips the instrument (its
+   * cached quote stays). Absent: no cap (tests only).
+   */
+  eodhdCallBudget?: { reserve: (calls: number) => Promise<boolean> }
 }) => {
   return {
     async run({
@@ -369,8 +376,15 @@ export const createLiveMarketDataRefreshService = ({
           errorMessage: !eodhdApiKey && marketDataEodhdEnabled ? 'EODHD_API_KEY manquant.' : null,
         })
       } else {
+        // Book every call before sending it, in watchlist order; never retried.
+        const granted: MarketInstrumentDefinition[] = []
+        for (const instrument of instruments) {
+          if (eodhdCallBudget && !(await eodhdCallBudget.reserve(1))) break
+          granted.push(instrument)
+        }
+        const refused = instruments.length - granted.length
         const eodhdRuns = await Promise.allSettled(
-          instruments.map(async instrument => {
+          granted.map(async instrument => {
             const history = await fetchEodhdHistory({
               instrument,
               apiKey: eodhdApiKey,
@@ -395,7 +409,18 @@ export const createLiveMarketDataRefreshService = ({
         )
 
         const failed = eodhdRuns.filter(result => result.status === 'rejected')
-        if (failed.length === eodhdRuns.length && eodhdRuns.length > 0) {
+        if (granted.length === 0 && refused > 0) {
+          providerResults.push({
+            provider: 'eodhd',
+            status: 'skipped',
+            requestId,
+            fetchedCount: 0,
+            durationMs: Date.now() - eodhdStartedAt,
+            errorCode: 'DAILY_CALL_BUDGET_EXHAUSTED',
+            errorMessage:
+              'Budget quotidien d’appels EODHD atteint : cotations en cache conservées.',
+          })
+        } else if (failed.length === eodhdRuns.length && eodhdRuns.length > 0) {
           const normalized = normalizeProviderError(failed[0]?.reason)
           providerResults.push({
             provider: 'eodhd',
@@ -413,9 +438,16 @@ export const createLiveMarketDataRefreshService = ({
             requestId,
             fetchedCount: quoteMap.size,
             durationMs: Date.now() - eodhdStartedAt,
-            errorCode: failed.length > 0 ? 'PARTIAL_FETCH_FAILURE' : null,
+            errorCode:
+              failed.length > 0
+                ? 'PARTIAL_FETCH_FAILURE'
+                : refused > 0
+                  ? 'DAILY_CALL_BUDGET_EXHAUSTED'
+                  : null,
             errorMessage:
-              failed.length > 0 ? `${failed.length} instrument(s) non récupéré(s).` : null,
+              failed.length + refused > 0
+                ? `${failed.length + refused} instrument(s) non récupéré(s)${refused > 0 ? ` dont ${refused} faute de budget quotidien EODHD` : ''}.`
+                : null,
           })
         }
       }

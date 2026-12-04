@@ -9,6 +9,8 @@ export {
   marketLookSchedule,
   marketPlannedRounds,
   marketPromotionRule,
+  MARKET_REFERENCES,
+  referenceModelFor,
   pairLossBound,
   roundsFromPairs,
   standingsFromVerdicts,
@@ -86,4 +88,12 @@ export {
   type ReferenceDraws,
   type ReferenceModelConfig,
 } from './models/reference'
+export {
+  createShortHistoryForecaster,
+  SHORT_HISTORY_CONFIG,
+  SHORT_HISTORY_LABEL,
+  SHORT_HISTORY_MODEL,
+  shortHistoryDraws,
+  type ShortHistoryConfig,
+} from './models/short-history'
 export * from './types'

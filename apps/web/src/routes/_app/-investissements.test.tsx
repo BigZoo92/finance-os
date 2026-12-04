@@ -561,6 +561,11 @@ const metaView = (): NonNullable<InvestmentsDecisionView['meta']> => ({
     sources: [
       { instrumentId: 'crypto:JETONX', name: 'Jeton X (fictif)', source: 'class_prior' },
       { instrumentId: 'demo:etf-world', name: 'ETF actions monde', source: 'forecast' },
+      {
+        instrumentId: 'demo:etf-bonds-eur',
+        name: 'ETF obligations zone euro',
+        source: 'forecast_short_history',
+      },
     ],
   },
   shadowCount: 4,
@@ -809,6 +814,11 @@ describe('Investments decision v2: what to do and why it beats the alternatives'
       within(missing).getByText('Jeton X (fictif) : hypothèse de classe d’actifs')
     ).toBeTruthy()
     expect(within(missing).getByText(/aucune prévision pour Jeton X/)).toBeTruthy()
+    expect(
+      within(missing).getByText(
+        'ETF obligations zone euro : prévision enregistrée, historique court (1 an)'
+      )
+    ).toBeTruthy()
     expect(within(missing).getByText('Compte-titres : valeur inconnue')).toBeTruthy()
     expect(document.body.textContent).not.toMatch(/[·;—]/)
   })

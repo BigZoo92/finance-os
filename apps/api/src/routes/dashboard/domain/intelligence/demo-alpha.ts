@@ -701,9 +701,15 @@ export const getDemoMonthlyContext = (): MonthlyReportContext => {
 // ---------------------------------------------------------------------------
 
 /** Fictional reference forecasts of the instruments the October decision holds or buys. */
-const DECISION_FORECASTS: ReadonlyArray<{ id: string; excess: number; volatility: number }> = [
+const DECISION_FORECASTS: ReadonlyArray<{
+  id: string
+  excess: number
+  volatility: number
+  /** Fictional line with one year of history: forecast by the short-history reference M0s. */
+  shortHistory?: true
+}> = [
   { id: 'crypto:BTC', excess: 0.04, volatility: 0.6 },
-  { id: 'demo:etf-bonds-eur', excess: 0.008, volatility: 0.06 },
+  { id: 'demo:etf-bonds-eur', excess: 0.008, volatility: 0.06, shortHistory: true },
   { id: 'demo:etf-world', excess: 0.035, volatility: 0.16 },
   { id: 'demo:etf-world-cto', excess: 0.035, volatility: 0.16 },
   // A single stock: the risk of an index line without its diversification.
@@ -729,7 +735,8 @@ const aggregated = (
   instrumentId: string,
   excess: number,
   volatility: number,
-  knowledgeCutoff: string
+  knowledgeCutoff: string,
+  shortHistory = false
 ) =>
   new Map(
     DECISION_HORIZONS.map(horizon => {
@@ -747,12 +754,19 @@ const aggregated = (
         knowledgeCutoff,
         reference: distribution,
         aggregate: distribution,
-        members: [{ modelId: 'market.m0.fhs_shrunk', version: '1', weight: 1 }],
+        members: [
+          {
+            modelId: shortHistory ? 'market.m0s.short_history' : 'market.m0.fhs_shrunk',
+            version: '1',
+            weight: 1,
+          },
+        ],
         modelDisagreement: 0,
         modelUncertainty: 1,
         evidenceLevel: 'SHADOW',
         alphaTiltWeight: 0,
         dataQuality: 1,
+        ...(shortHistory ? { history: 'short' as const } : {}),
       }
       return [horizon.label, forecast] as const
     })
@@ -774,7 +788,13 @@ export const demoMetaDecision = (
     forecasts: new Map(
       DECISION_FORECASTS.map(item => [
         item.id,
-        aggregated(item.id, item.excess, item.volatility, input.knowledgeWatermark),
+        aggregated(
+          item.id,
+          item.excess,
+          item.volatility,
+          input.knowledgeWatermark,
+          item.shortHistory === true
+        ),
       ])
     ),
     horizons: DECISION_HORIZONS,
@@ -811,7 +831,7 @@ export const demoMetaDecision = (
     // What the decision stood on, as a real cycle freezes it: the fictional registry's standings.
     context: {
       regime: { ...DEMO_REGIME, outOfDistribution: false },
-      models: ['market.m0.fhs_shrunk@1'],
+      models: ['market.m0.fhs_shrunk@1', 'market.m0s.short_history@1'],
       standings: Object.fromEntries(
         [
           ...forecastStandings(demoRegistry().registrations, demoRegistry().verdicts).entries(),

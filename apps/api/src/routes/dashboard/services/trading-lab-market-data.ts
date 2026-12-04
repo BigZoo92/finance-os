@@ -71,6 +71,8 @@ export type ResolveDeps = {
   db: ApiDb
   eodhdApiKey: string | undefined
   twelveDataApiKey: string | undefined
+  /** Shared daily EODHD call ledger: the call is booked before it is sent; refused, EODHD is skipped. */
+  eodhdCallBudget?: { reserve: (calls: number) => Promise<boolean> }
   marketDataEodhdEnabled: boolean
   marketDataTwelveDataEnabled: boolean
   /** Force fixture even if other sources are configured. */
@@ -565,6 +567,14 @@ export const resolveMarketData = async ({
       }
     }
     for (const provider of enabledProviders) {
+      if (
+        provider === 'eodhd' &&
+        deps.eodhdCallBudget &&
+        !(await deps.eodhdCallBudget.reserve(1))
+      ) {
+        attempted.push({ source: 'provider:eodhd', reason: 'daily_call_budget_exhausted' })
+        continue
+      }
       try {
         const bars =
           provider === 'eodhd'

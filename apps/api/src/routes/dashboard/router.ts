@@ -8,7 +8,7 @@ import {
   createNeo4jHttpClient,
 } from '@finance-os/db/graph-projection'
 import { createLedgerRepository } from '@finance-os/db/ledger'
-import { createMarketDataRepository } from '@finance-os/db/market-data'
+import { createMarketDataRepository, createProviderCallBudget } from '@finance-os/db/market-data'
 import { createProductionHealthRepository } from '@finance-os/db/ops'
 import {
   createExecutionRepository,
@@ -143,6 +143,7 @@ export const createDashboardRoutes = ({
   marketDataDefaultWatchlistIds,
   marketDataFredSeriesIds,
   eodhdApiKey,
+  eodhdDailyCallBudget,
   twelveDataApiKey,
   aiAdvisorEnabled,
   aiAdvisorAdminOnly,
@@ -275,6 +276,8 @@ export const createDashboardRoutes = ({
   marketDataDefaultWatchlistIds: string[]
   marketDataFredSeriesIds: string[]
   eodhdApiKey: string | undefined
+  /** Hard daily cap on EODHD calls, shared through `provider_call_budget` (default 20). */
+  eodhdDailyCallBudget?: number | undefined
   twelveDataApiKey: string | undefined
   aiAdvisorEnabled: boolean
   aiAdvisorAdminOnly: boolean
@@ -395,6 +398,7 @@ export const createDashboardRoutes = ({
     marketDataDefaultWatchlistIds,
     marketDataFredSeriesIds,
     eodhdApiKey,
+    eodhdDailyCallBudget,
     twelveDataApiKey,
     aiAdvisorEnabled,
     aiAdvisorAdminOnly,
@@ -706,6 +710,10 @@ export const createDashboardRoutes = ({
               marketDataEodhdEnabled,
               marketDataTwelveDataEnabled,
               forceFixtureFallback: marketDataForceFixtureFallback,
+              eodhdCallBudget: createProviderCallBudget(db, {
+                provider: 'eodhd',
+                dailyLimit: eodhdDailyCallBudget ?? 20,
+              }),
             },
           })
         )

@@ -31,6 +31,10 @@ import {
   createTimeSeriesMomentumForecaster,
 } from '../forecast/market/models/challengers'
 import { createReferenceForecaster } from '../forecast/market/models/reference'
+import {
+  createShortHistoryForecaster,
+  SHORT_HISTORY_CONFIG,
+} from '../forecast/market/models/short-history'
 import { DEFAULT_COST_MODEL } from '../market/costs'
 import { createMarketIndex, type MarketIndex, type PanelMode } from '../market/panel'
 import type {
@@ -266,6 +270,12 @@ const FORECASTERS = [
   createReferenceForecaster(),
   createTimeSeriesMomentumForecaster(),
   createGarchForecaster(),
+  // The short-history reference on the last year of each series (it would defer to M0 here).
+  createShortHistoryForecaster({
+    ...SHORT_HISTORY_CONFIG,
+    deferToReferenceAt: null,
+    maxHistory: 252,
+  }),
 ]
 
 const forecasts = (index: MarketIndex) => {

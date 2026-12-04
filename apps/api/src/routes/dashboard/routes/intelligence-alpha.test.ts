@@ -356,9 +356,19 @@ describe('AlphaFabric surfaces in demo mode', () => {
     // What the decision stood on is frozen with it: regime, models, standings, strategies.
     expect(view.meta?.context).toMatchObject({
       regime: { mostLikely: 'normal', outOfDistribution: false },
-      models: [{ modelId: 'market.m0.fhs_shrunk', version: '1' }],
+      models: [
+        { modelId: 'market.m0.fhs_shrunk', version: '1' },
+        { modelId: 'market.m0s.short_history', version: '1' },
+      ],
       promotedStrategies: [],
     })
+    // The fictional one-year line says which reference it stands on.
+    expect(
+      view.meta?.forecasts.sources.find(source => source.instrumentId === 'demo:etf-bonds-eur')
+    ).toMatchObject({ source: 'forecast_short_history' })
+    expect(view.meta?.issues.some(issue => issue.startsWith('historique court (1 an) pour'))).toBe(
+      true
+    )
     expect(view.meta?.context?.standings).toContainEqual({
       modelId: 'market.vol.garch11',
       horizon: '21s',

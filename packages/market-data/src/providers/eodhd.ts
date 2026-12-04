@@ -251,7 +251,15 @@ export type EodhdHistory = FetchResult<DailyBar> & {
   rejectedDividends: EodhdRejectedDividend[]
 }
 
-/** Bars, dividends and splits of one listing: three requests (three API calls). */
+/** API calls EODHD bills for the bars of a listing and for its corporate events. */
+export const EODHD_CALLS = { bars: 1, events: 2 } as const
+
+/**
+ * Bars, dividends and splits of one listing: three requests (three API
+ * calls), or one with `events: false` (bars only, for a budgeted refresh;
+ * corporate events are then refreshed less often, and a dividend recorded
+ * later is applied from its recording instant, never earlier).
+ */
 export const fetchEodhdDailyHistory = async (
   client: HttpClient,
   {
@@ -261,6 +269,7 @@ export const fetchEodhdDailyHistory = async (
     currency,
     apiKey,
     from,
+    events = true,
   }: {
     symbol: string
     instrumentId: string
@@ -268,6 +277,8 @@ export const fetchEodhdDailyHistory = async (
     currency: string
     apiKey: string | null | undefined
     from?: IsoDate
+    /** Also fetch dividends and splits (two more calls). */
+    events?: boolean
   }
 ): Promise<EodhdHistory> => {
   // Refused before any request: no key, no call.
@@ -282,6 +293,14 @@ export const fetchEodhdDailyHistory = async (
     })
   const eod = await get('eod')
   const context = { instrumentId, calendar, currency, recordedAt: eod.receivedAt }
+  if (!events) {
+    return {
+      records: parseEodhdEod(payloadText(eod), context),
+      events: [],
+      rejectedDividends: [],
+      payloads: [eod],
+    }
+  }
   const div = await get('div')
   const splits = await get('splits')
   const dividends = parseEodhdDividends(payloadText(div), {

@@ -11,6 +11,7 @@ import {
   marketLedger,
   marketLedgerSlotOf,
   marketPlannedRounds,
+  MARKET_REFERENCES,
   REFERENCE_MODEL,
   type CatalogEntry,
   type ForecastHorizon,
@@ -89,7 +90,10 @@ export const runMarketGovernance = async (
     return nextSlot - 1
   }
   const leaking = input.leakingModels ?? new Set<string>()
-  const referenceLeaks = leaking.has(leakageKey(REFERENCE_MODEL.id, REFERENCE_MODEL.version))
+  // M0 or the short-history reference M0s: a leaking reference taints every gate.
+  const referenceLeaks = MARKET_REFERENCES.some(reference =>
+    leaking.has(leakageKey(reference.id, reference.version))
+  )
 
   const fromCatalog = (['listed', 'crypto'] as const)
     .filter(group => input.universe[group].length > 0)
