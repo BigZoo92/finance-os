@@ -1,3 +1,7 @@
 [mcp_servers.gitnexus]
 command = "npx"
 args = ["-y", "gitnexus@1.4.10", "mcp"]
+
+[mcp_servers.shaders]
+type = "http"
+url = "https://shaders.com/mcp"
