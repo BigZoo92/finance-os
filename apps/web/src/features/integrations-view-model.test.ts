@@ -157,6 +157,73 @@ describe('integration provider presentation', () => {
     })
   })
 
+  it('says so when a sync works but detects no holdings', () => {
+    const external = getDemoExternalInvestmentStatus()
+    const emptyBinance = {
+      ...external,
+      connections: external.connections.map(connection =>
+        connection.provider === 'binance'
+          ? {
+              ...connection,
+              status: 'connected',
+              lastSyncStatus: 'OK',
+              syncMetadata: { rowCounts: { positions: 0, rawImports: 1 }, degradedReasons: [] },
+            }
+          : connection
+      ),
+      health: external.health.map(item =>
+        item.provider === 'binance' ? { ...item, status: 'healthy' as const } : item
+      ),
+    }
+    const [, ibkr, binance] = createIntegrationProviders({ powens: null, external: emptyBinance })
+    expect(binance).toMatchObject({
+      state: 'up_to_date',
+      detail: 'Connexion opérationnelle · aucun avoir détecté',
+    })
+    // A provider with holdings keeps the plain healthy wording.
+    expect(ibkr?.detail).toBe('Connexion opérationnelle')
+  })
+
+  it('treats an IBKR period without activity as an empty, working connection', () => {
+    const external = getDemoExternalInvestmentStatus()
+    const noActivity = {
+      ...external,
+      connections: external.connections.map(connection =>
+        connection.provider === 'ibkr'
+          ? {
+              ...connection,
+              status: 'degraded',
+              syncMetadata: { rowCounts: {}, degradedReasons: ['PROVIDER_NO_ACTIVITY'] },
+            }
+          : connection
+      ),
+      health: external.health.map(item =>
+        item.provider === 'ibkr' ? { ...item, status: 'degraded' as const } : item
+      ),
+    }
+    expect(createIntegrationProviders({ powens: null, external: noActivity })[1]).toMatchObject({
+      state: 'up_to_date',
+      detail: 'Connexion opérationnelle · aucun avoir détecté',
+    })
+  })
+
+  it('claims no emptiness without a successful sync', () => {
+    const external = getDemoExternalInvestmentStatus()
+    const neverSynced = {
+      ...external,
+      connections: external.connections.map(connection => ({
+        ...connection,
+        lastSuccessAt: null,
+        syncMetadata: { rowCounts: { positions: 0 } },
+      })),
+      health: external.health.map(item => ({ ...item, status: 'healthy' as const })),
+    }
+    const details = createIntegrationProviders({ powens: null, external: neverSynced })
+      .slice(1)
+      .map(provider => provider.detail)
+    expect(details).toEqual(['Connexion opérationnelle', 'Connexion opérationnelle'])
+  })
+
   it('never returns a raw server error', () => {
     const raw = 'ECONNREFUSED PRIVATE_TOKEN request req-123'
     expect(getSafeIntegrationError('sync')).not.toContain(raw)

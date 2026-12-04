@@ -9,6 +9,11 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { ComponentProps, ComponentType, ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  getDemoExternalInvestmentPositions,
+  getDemoExternalInvestmentStatus,
+  getDemoExternalInvestmentSummary,
+} from '@/features/external-investments/demo-data'
 import { ApiRequestError } from '@/lib/api'
 
 const { apiFetchMock, searchState } = vi.hoisted(() => ({
@@ -1013,5 +1018,44 @@ describe('Investments decision in admin mode', () => {
 
     expect(await screen.findByText('Décision introuvable')).toBeTruthy()
     expect(screen.getByText('Voir la décision en cours')).toBeTruthy()
+  })
+})
+
+describe('Investments sources without holdings', () => {
+  it('says a working source detected no holdings instead of showing nothing', async () => {
+    const summary = getDemoExternalInvestmentSummary()
+    const status = getDemoExternalInvestmentStatus()
+    const emptyBinanceSummary = {
+      ...summary,
+      status: {
+        ...status,
+        connections: status.connections.map(connection =>
+          connection.provider === 'binance'
+            ? { ...connection, status: 'connected', syncMetadata: { rowCounts: { positions: 0 } } }
+            : connection
+        ),
+      },
+    }
+    const positions = getDemoExternalInvestmentPositions()
+    apiFetchMock.mockImplementation(
+      respondWith('admin', (path, init) => {
+        if (path === '/dashboard/external-investments/summary') {
+          return Promise.resolve(emptyBinanceSummary)
+        }
+        if (path === '/dashboard/external-investments/positions') {
+          return Promise.resolve({
+            ...positions,
+            items: positions.items.filter(position => position.provider !== 'binance'),
+          })
+        }
+        return readyAnswers('admin')(path, init)
+      })
+    )
+    renderPage(createQueryClient())
+
+    expect(
+      await screen.findByText('Binance · Connexion opérationnelle · aucun avoir détecté')
+    ).toBeTruthy()
+    expect(screen.queryByText(/IBKR · Connexion opérationnelle/)).toBeNull()
   })
 })

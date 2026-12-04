@@ -3,6 +3,7 @@ import { getDemoDashboardSummary } from '../demo-data'
 import {
   getDemoExternalInvestmentBundle,
   getDemoExternalInvestmentPositions,
+  getDemoExternalInvestmentStatus,
 } from '../external-investments/demo-data'
 import { buildInvestmentsViewModel } from './view-model'
 
@@ -65,5 +66,51 @@ describe('investments view model', () => {
     })
     expect(model.positions[0]?.value).toBe(0)
     expect(model.positions[0]?.pnlAmount).toBe(0)
+  })
+})
+
+describe('investments view model — providers without holdings', () => {
+  const emptyBinanceConnections = () =>
+    getDemoExternalInvestmentStatus().connections.map(connection =>
+      connection.provider === 'binance'
+        ? { ...connection, status: 'connected', syncMetadata: { rowCounts: { positions: 0 } } }
+        : connection
+    )
+
+  it('lists a synced provider that found no holdings', () => {
+    const positions = getDemoExternalInvestmentPositions().items.filter(
+      position => position.provider !== 'binance'
+    )
+    const model = buildInvestmentsViewModel({
+      summary: undefined,
+      externalPositions: positions,
+      externalBundle: getDemoExternalInvestmentBundle(),
+      externalConnections: emptyBinanceConnections(),
+    })
+    expect(model.emptyProviders).toEqual([{ provider: 'binance', label: 'Binance' }])
+  })
+
+  it('lists nothing in demo, without status, or while positions are still shown', () => {
+    const positions = getDemoExternalInvestmentPositions().items
+    const demo = buildInvestmentsViewModel({
+      summary: undefined,
+      externalPositions: positions,
+      externalBundle: getDemoExternalInvestmentBundle(),
+      externalConnections: getDemoExternalInvestmentStatus().connections,
+    })
+    expect(demo.emptyProviders).toEqual([])
+    const withoutStatus = buildInvestmentsViewModel({
+      summary: undefined,
+      externalPositions: [],
+      externalBundle: null,
+    })
+    expect(withoutStatus.emptyProviders).toEqual([])
+    const stillShown = buildInvestmentsViewModel({
+      summary: undefined,
+      externalPositions: positions,
+      externalBundle: getDemoExternalInvestmentBundle(),
+      externalConnections: emptyBinanceConnections(),
+    })
+    expect(stillShown.emptyProviders).toEqual([])
   })
 })
