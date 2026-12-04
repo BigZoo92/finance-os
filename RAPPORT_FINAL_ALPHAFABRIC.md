@@ -1,16 +1,150 @@
-# Rapport final complet : mission AlphaFabric
+# Rapport final : AlphaFabric v1
 
-**Date :** 22 octobre 2026
-**Branche :** `alphafabric/v1`, 166 commits au-dessus de `main`, dont 107 pour cette mission (au-dessus de `intelligence/v1`). Rien n'a été poussé, rien n'a été déployé.
-**Ce fichier n'est pas commité.** La version de référence suivie par git est `docs/finance-os-intelligence/alphafabric/FINAL_REPORT.md`.
+**Date :** 4 décembre 2026
+**Branche :** `alphafabric/v1`, à jour en local. Les commits restent à pousser par toi : `git push origin alphafabric/v1`. Rien n'a été déployé et aucun ordre n'a été transmis.
 
-> **Statut : ALPHA ENGINE OPERATIONAL · EVIDENCE COLLECTION ACTIVE · NO ALPHA DEMONSTRATED YET**
->
-> - Le moteur tourne sur des données réelles et accumule des preuves prospectives depuis le 21 octobre 2026 ; la première prévision se résout le 28 octobre.
-> - Aucun modèle n'a encore battu la référence sur des prévisions émises avant leur résultat, donc aucun avantage n'est revendiqué.
-> - Aucun ordre réel n'existe ni ne peut exister dans ce code.
+> **Statut : prêt pour le staging. Le conseiller tourne sur tes vrais comptes et s'abstient honnêtement là où il lui manque une information. Aucun alpha n'est démontré, ni revendiqué.**
+
+Ce rapport couvre trois phases :
+
+1. **La qualification**, du 22 octobre au 6 novembre. Elle a ré-audité ce que la mission initiale affirmait et corrigé ce qui ne tenait pas.
+2. **Le changement de machine** du 6 novembre. Le travail non poussé a été perdu puis refait.
+3. **La prod locale sur tes vrais comptes**, du 9 novembre au 4 décembre.
+
+Le rapport de la mission initiale (22 octobre) suit en annexe, pour l'historique.
 
 ---
+
+## 1. Verdicts
+
+| Cible | Décision | Condition |
+|---|---|---|
+| **Staging privé en lecture seule** | **GO** | — |
+| **Production, code avec fonctions AlphaFabric éteintes** | **GO conditionnel** | Répéter un déploiement et un retour arrière sur le staging Dokploy |
+| **Production, conseiller activé** | **GO conditionnel** | Tes réglages remplis (§ 6), quelques jours de staging sans incident, une restauration faite sur un autre hôte |
+| **Notifications Discord** | **NO-GO** | Webhooks par canal, puis une semaine de messages journalisés et relus |
+| **Paper / live** | Hors périmètre | Live : jamais sans une nouvelle autorisation écrite |
+
+Le détail est dans [`docs/finance-os-intelligence/alphafabric/qualification/10-release-decision.md`](docs/finance-os-intelligence/alphafabric/qualification/10-release-decision.md).
+
+## 2. Ce qui est prouvé
+
+### Sur le code (CI rejoué en local, code final, copie propre de la branche)
+
+| Contrôle | Résultat |
+|---|---|
+| moon-ci | 61 tâches vertes (783 tests web, 65 UI, plus moteur, API, worker et paquets) |
+| Intégration PostgreSQL/Neo4j | db 96, API 27, worker 21, reconstruction du graphe 9, exercice de restauration |
+| E2E Playwright | 74 réussis |
+| Lint, format, liens de doc | verts |
+| Contrôle des skills | 25 skills externes déclarés |
+| Scan de secrets | 0 trouvaille sur 3 804 fichiers |
+| Images Docker | 5/5 construites |
+| Pile Compose de production | démarre saine |
+| Archive WAL | 51 fois plus légère ; restauration à un instant donné exacte |
+| Retour arrière | prouvé avec une image d'avant les migrations |
+
+### Sur les statistiques
+
+| Point | Résultat |
+|---|---|
+| **Fausses promotions** | Étude sous H0 avec intervalles de Wilson : l'ancienne règle dépassait 17 % sur un catalogue de 28 expériences, la nouvelle est à **0,13 % [0,07 ; 0,26]**. Chaque pré-inscription a son emplacement dans un registre d'α global. |
+| **Fuite** | Une sonde à chaque cycle recalcule toutes les prévisions sur des données altérées après la date de coupure : **0 fuite** sur tous les cycles réels. |
+| **Règle de décision** | Plus de simulations ne suffisent plus à faire agir. Sur un ménage à marge étroite, l'ancienne règle passait à « agir » dès 10 000 scénarios ; la nouvelle s'abstient à toute taille. |
+| **Affirmations** | Une prévision promue n'est jamais appelée « alpha ». Seul un PROMOTE prospectif d'une stratégie, net de frais, d'impôts et de coûts doublés, le pourrait. Aucune stratégie n'est inscrite, et l'interface le dit. |
+
+### Sur tes vraies données (prod locale, 4 décembre)
+
+| Élément | Résultat |
+|---|---|
+| **Comptes** | 7 connexions Powens (dont Trade Republic, Fortuneo, l'assurance-vie GMO), IBKR Flex (du cash), Binance (vide), actifs manuels |
+| **Contenu réel des comptes** | Ton PEA est lu comme un **ETF** avec son ISIN, ton assurance-vie comme **2 supports**, et non plus comme du cash |
+| **Données de marché** | 5 cryptos depuis 2020, change BCE, taux, et l'ETF de ton PEA (1 an via EODHD, gratuit). Les autres ETF arrivent par rotation, 20 appels par jour. |
+| **Graphe** | 137 dépôts SEC, 158 événements, 111 actualités en quarantaine. Neo4j vérifié : 319 relations, 252 nœuds. |
+| **Prévisions** | 46 pré-inscriptions, toutes sous la règle stricte, intégrité vérifiée. La référence « historique court » (un an, élargie ×1,4 après calibrage de recherche) prévoit tes ETF. |
+| **Décisions** | 2 cycles réels, chacun avec un **verdict d'abstention** explicite. Le score de qualité des données passe de 0,60 à 0,68. |
+| **Métriques d'acceptation** | **OK 9 · attente 5 · échec 4**. Les échecs portent sur des ETF que tu ne détiens pas, que la rotation comblera ; les attentes dépendent du temps (calibration, regret, alpha). |
+| **Coût des modèles** | 1 $ sur 30 jours (budget 10 $) |
+
+## 3. Défauts corrigés
+
+Il n'y a **aucun P0** : rien ne permet de passer un ordre, de bouger de l'argent, de fuiter un secret ou de présenter une simulation comme une preuve.
+
+**17 P1 corrigés.** Les plus importants, trouvés sur tes vraies données :
+
+1. **PEA, CTO et assurance-vie lus comme du cash.** Le conseiller aurait proposé d'investir de l'argent déjà investi.
+2. **Assurance-vie lue à 0 €.** Powens donne des quantités nulles, et le registre jetait ces lignes.
+3. **Plusieurs banques ajoutées d'un coup.** Seule la dernière était suivie, et Fortuneo était perdue. Il n'existait pas non plus de bouton pour ajouter une banque.
+4. **IBKR invisible.** Sur 261 relevés quotidiens, seul le plus ancien était lu.
+5. **Lancement global de l'orchestration toujours en erreur 500.**
+6. **Listes déroulantes inutilisables dans les fenêtres.** L'actif manuel ne pouvait pas être saisi.
+7. **Compte GMO affiché comme compte courant.**
+8. **Vérification X.** Le message était trompeur et les refus étaient comptés comme des lectures facturées.
+
+Trouvés pendant la qualification :
+
+- taux global de fausses promotions non maîtrisé ;
+- contrôle de fuite codé en dur ;
+- dépôts SEC datés trop tôt ;
+- archive WAL sans purge ;
+- pile de production qui ne démarrait pas ;
+- `x-forwarded-for` du visiteur relayé à l'API ;
+- erreurs de l'API en texte brut.
+
+La liste complète, avec les commits et les preuves, est au § 2 du document 10.
+
+**Ajouts demandés en cours de route :**
+
+- actifs manuels transmis au conseiller, avec le choix de l'enveloppe (LDDS…) ;
+- bouton « Ajouter une banque » ;
+- classification automatique des fonds de l'univers vérifié ;
+- budget EODHD partagé ;
+- guide `docs/local-dev.md` ;
+- skills communautaires et impeccable intégrés.
+
+## 4. Ce qui n'est démontré nulle part
+
+- **Aucun alpha net.** Aucune stratégie n'est inscrite.
+- **Aucune prévision meilleure que la référence** en conditions réelles : les premières résolutions arrivent à 7 jours, et une calibration crédible demande des mois.
+- **Aucune décision notée.** Les alternatives écartées n'ont pas encore atteint leur échéance (3 mois, 1 an).
+- **Aucune valeur du graphe pour tes décisions.** Aucune pondération licite ne relie tes fonds aux sociétés suivies.
+
+## 5. Sécurité : deux secrets à régénérer
+
+- **Le webhook Discord d'alertes** a été collé en clair dans la conversation. Il est utilisé tel quel, à ta demande.
+- **Le jeton du serveur MCP « thinkui »**, dans `.vscode/mcp.json`, s'est affiché dans le terminal pendant une vérification. Ce fichier n'est pas commité, et il est maintenant exclu par `.gitignore`.
+
+Aucune clé n'est dans git : le scan de secrets passe. Le User-Agent SEC n'a été passé que sur la ligne de commande, jamais écrit.
+
+## 6. Ce qui te reste à faire
+
+1. **Pousser :** `git push origin alphafabric/v1`.
+2. **Remplir `/investissements/reglages`.** Sans ces réglages, le conseiller s'abstient :
+   - tes dépenses essentielles ;
+   - la validation d'une politique ;
+   - le classement de « GMO EUROS » (fonds euros) et de « GMO POSTE AVENIR ».
+
+   Puis clique « Lancer un cycle ».
+3. **Ajouter ton LDDS** sur `/patrimoine`, avec l'enveloppe « LDDS ». Relance d'abord `pnpm install`, puis `pnpm dev:apps`.
+4. **Dans `.env`, mettre `MARKET_DATA_EODHD_ENABLED=false`.** Le rafraîchissement des cours épuise le quota EODHD gratuit.
+5. **Régénérer les deux secrets du § 5.**
+6. **Quand le serveur est prêt :** ouvrir le staging (drapeaux de l'étape 1, document 09) et une copie hors site des sauvegardes, puis répéter un déploiement et un retour arrière avant la production.
+
+## 7. Documents
+
+| Document | Contenu |
+|---|---|
+| [`qualification/00-evidence-matrix.md`](docs/finance-os-intelligence/alphafabric/qualification/00-evidence-matrix.md) | Chaque composant et son niveau de preuve |
+| [`qualification/01`](docs/finance-os-intelligence/alphafabric/qualification/01-data-path.md) à [`09`](docs/finance-os-intelligence/alphafabric/qualification/09-vps-and-rollout.md) | Données, gates, décision, pré-inscriptions, graphe, reproductibilité, sécurité, pistes de recherche, VPS |
+| [`qualification/10-release-decision.md`](docs/finance-os-intelligence/alphafabric/qualification/10-release-decision.md) | Verdicts, défauts, métriques |
+| [`SETUP_REQUIRED.md`](SETUP_REQUIRED.md) | Chaque clé et chaque accès, avec son coût et son test |
+| [`docs/local-dev.md`](docs/local-dev.md) | Lancer la prod locale |
+
+---
+
+# Annexe : rapport de la mission initiale (22 octobre 2026)
+
+> Ce qui suit date d'avant la qualification. Plusieurs affirmations y sont corrigées par les § 1 à 4 ci-dessus et par les documents 00 et 10, notamment sur les gates de promotion, la règle de décision et la lecture des comptes.
 
 ## Sommaire
 
