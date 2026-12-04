@@ -1,5 +1,7 @@
 import type { AiRunStatus } from '@finance-os/ai/run-status'
 import type {
+  DashboardManualAssetLedgerSync,
+  DashboardManualAssetLedgerWrapper,
   DashboardManualAssetResponse,
   DashboardManualAssetsResponse,
   DashboardRange,
@@ -188,6 +190,8 @@ export interface DashboardManualAssetWriteInput {
   note: string | null
   category: string | null
   enabled: boolean
+  /** Null: not shared with the advisor; absent: unchanged on update. */
+  ledgerWrapper?: DashboardManualAssetLedgerWrapper | null
 }
 
 export interface DashboardManualAssetPersistenceInput {
@@ -199,6 +203,8 @@ export interface DashboardManualAssetPersistenceInput {
   note: string | null
   category: string | null
   enabled: boolean
+  /** Stored in `metadata.ledgerWrapper`; absent keeps the stored value. */
+  ledgerWrapper?: DashboardManualAssetLedgerWrapper | null
 }
 
 export interface InvestmentPositionRow {
@@ -1099,16 +1105,16 @@ export interface DashboardCoreUseCases {
   getSummary: (range: DashboardRange) => Promise<DashboardSummaryResponse>
   getManualAssets?: (input: { mode: 'demo' | 'admin' }) => Promise<DashboardManualAssetsResponse>
   createManualAsset?: (
-    input: { mode: 'demo' | 'admin' } & DashboardManualAssetWriteInput
+    input: { mode: 'demo' | 'admin'; requestId?: string } & DashboardManualAssetWriteInput
   ) => Promise<DashboardManualAssetResponse>
   updateManualAsset?: (
     assetId: number,
-    input: { mode: 'demo' | 'admin' } & DashboardManualAssetWriteInput
+    input: { mode: 'demo' | 'admin'; requestId?: string } & DashboardManualAssetWriteInput
   ) => Promise<DashboardManualAssetResponse | null>
   deleteManualAsset?: (
     assetId: number,
-    input: { mode: 'demo' | 'admin' }
-  ) => Promise<{ ok: boolean; assetId: number }>
+    input: { mode: 'demo' | 'admin'; requestId?: string }
+  ) => Promise<{ ok: boolean; assetId: number; ledger?: DashboardManualAssetLedgerSync }>
   getTransactions: (input: {
     range: DashboardRange
     limit: number

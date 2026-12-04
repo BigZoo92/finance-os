@@ -4,6 +4,7 @@ import { demoOrReal } from '../../../auth/demo-mode'
 import { requireAdmin } from '../../../auth/guard'
 import { getDashboardSummaryMock } from '../../../mocks/dashboardSummary.mock'
 import { getDashboardRuntime } from '../context'
+import { readManualAssetLedgerWrapper } from '../domain/dashboard-manual-assets'
 import { dashboardManualAssetBodySchema, dashboardManualAssetParamsSchema } from '../schemas'
 import type { DashboardManualAssetResponse } from '../types'
 
@@ -32,6 +33,7 @@ const toDemoManualAssets = () => {
               asset.metadata && typeof asset.metadata.category === 'string'
                 ? asset.metadata.category
                 : null,
+            ledgerWrapper: readManualAssetLedgerWrapper(asset.metadata ?? null),
             metadata: asset.metadata,
             createdAt: '2026-04-14T08:00:00.000Z',
             updatedAt: '2026-04-14T08:00:00.000Z',
@@ -96,6 +98,7 @@ export const createManualAssetsRoute = () =>
 
             return dashboard.useCases.createManualAsset({
               mode: getAuth(context).mode,
+              requestId,
               ...context.body,
             })
           },
@@ -136,6 +139,7 @@ export const createManualAssetsRoute = () =>
 
             const updated = await dashboard.useCases.updateManualAsset(context.params.assetId, {
               mode: getAuth(context).mode,
+              requestId,
               ...context.body,
             })
             if (!updated) {
@@ -188,6 +192,7 @@ export const createManualAssetsRoute = () =>
 
             const deleted = await dashboard.useCases.deleteManualAsset(context.params.assetId, {
               mode: getAuth(context).mode,
+              requestId,
             })
             if (!deleted.ok) {
               context.set.status = 404
@@ -203,6 +208,7 @@ export const createManualAssetsRoute = () =>
               ok: true,
               requestId,
               assetId: context.params.assetId,
+              ...(deleted.ledger ? { ledger: deleted.ledger } : {}),
             }
           },
         })

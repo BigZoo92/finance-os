@@ -209,8 +209,10 @@ export const buildDecisionInput = async (
     ]
   )
 
+  // An account closed on or before `asOf` is gone (a retired manual asset
+  // must not stay a parking target); a later closing keeps it for replays.
   const accounts: DecisionAccount[] = ledgerAccounts
-    .filter(account => account.closedAt === null)
+    .filter(account => account.closedAt === null || account.closedAt > asOfDate)
     .map(account => ({
       id: account.id,
       wrapper: account.wrapper,

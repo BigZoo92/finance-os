@@ -481,4 +481,26 @@ describe.skipIf(!databaseUrl)('ledger repository against PostgreSQL', () => {
     }
     expect(code).toBe('23001')
   })
+
+  it('keeps an owner-declared wrapper and closing date across ingestion, and reopens', async () => {
+    const id = `test:${run}:livret`
+    const account = {
+      id,
+      wrapper: 'SAVINGS_OTHER' as const,
+      displayName: 'Livret',
+      currency: 'EUR',
+      source: 'manual' as const,
+    }
+    const read = async () => (await ledger.listAccounts()).find(row => row.id === id)
+    await ledger.upsertAccount(account)
+    await ledger.declareAccount({ id, wrapper: 'LDDS', closedAt: '2026-11-30' })
+    await ledger.upsertAccount(account)
+    expect(await read()).toMatchObject({
+      wrapper: 'LDDS',
+      closedAt: '2026-11-30',
+      ownerDeclared: true,
+    })
+    await ledger.declareAccount({ id, closedAt: null })
+    expect(await read()).toMatchObject({ wrapper: 'LDDS', closedAt: null })
+  })
 })

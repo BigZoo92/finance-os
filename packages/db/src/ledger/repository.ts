@@ -351,11 +351,15 @@ export const createLedgerRepository = (db: LedgerDb) => {
       })
   }
 
-  /** Owner correction of an account's wrapper or opening date; ingestion keeps it. */
+  /**
+   * Owner correction of an account's wrapper, opening or closing date;
+   * ingestion keeps it. `closedAt: null` reopens a closed account.
+   */
   const declareAccount = async (input: {
     id: string
     wrapper?: LedgerWrapper
     openedAt?: string | null
+    closedAt?: string | null
     venueId?: string | null
     country?: string | null
   }) => {
@@ -366,6 +370,7 @@ export const createLedgerRepository = (db: LedgerDb) => {
         updatedAt: new Date(),
         ...(input.wrapper ? { wrapper: input.wrapper } : {}),
         ...(input.openedAt !== undefined ? { openedAt: input.openedAt } : {}),
+        ...(input.closedAt !== undefined ? { closedAt: input.closedAt } : {}),
         ...(input.venueId !== undefined ? { venueId: input.venueId } : {}),
         ...(input.country !== undefined ? { country: input.country } : {}),
       })
