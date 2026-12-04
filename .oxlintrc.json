@@ -135,6 +135,9 @@
     "**/.moon/**",
     "e2e/__visual__/**",
     "test-results/**",
-    "**/.venv/**"
+    "**/.venv/**",
+    "skills/**",
+    ".agents/skills/**",
+    ".claude/skills/**"
   ]
 }

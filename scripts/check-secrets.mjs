@@ -9,7 +9,7 @@
  *   node scripts/check-secrets.mjs
  */
 import { execFileSync } from 'node:child_process'
-import { readFileSync, statSync } from 'node:fs'
+import { lstatSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -65,7 +65,11 @@ export const scanRepository = () => {
     const full = resolve(REPO_ROOT, path)
     let size = 0
     try {
-      size = statSync(full).size
+      // A tracked symbolic link (a skill projected into .claude/skills) is not content:
+      // its target is scanned through its own tracked path.
+      const stats = lstatSync(full)
+      if (!stats.isFile()) continue
+      size = stats.size
     } catch {
       continue
     }
