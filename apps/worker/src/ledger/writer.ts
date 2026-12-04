@@ -6,6 +6,7 @@ import {
   type LedgerRepository,
   type LedgerTransactionInput,
 } from '@finance-os/db/ledger'
+import { RESEARCH_UNIVERSE } from '@finance-os/market-data/universe'
 import {
   addDecimals,
   type LedgerBatch,
@@ -28,7 +29,13 @@ export type LedgerWriterRepository = Pick<
   | 'recordHoldingSnapshot'
   | 'recordTransactions'
   | 'recordPrices'
->
+> &
+  Partial<Pick<LedgerRepository, 'classificationsAsOf' | 'recordClassification'>>
+
+/** Verified research-universe facts by ISIN: the seed classification of a held fund. */
+const UNIVERSE_BY_ISIN = new Map(
+  RESEARCH_UNIVERSE.filter(entry => entry.isin !== null).map(entry => [entry.isin as string, entry])
+)
 
 export type LedgerIngestOptions = {
   /** Provenance stamped on every fact: the provider, or `backfill_legacy`. */
@@ -208,7 +215,43 @@ export const createLedgerWriter = ({
       const instrumentId = await ledger.ensureInstrument(input)
       instrumentIds.set(key, instrumentId)
       add('instrumentsResolved')
+      await seedUniverseClassification(instrumentId, input)
       return instrumentId
+    }
+
+    /**
+     * A held fund of the research universe gets its verified asset class, broad-index flag
+     * and PEA eligibility as a `seed` declaration, once: the decision no longer abstains on
+     * a line the repository already knows. The owner's declaration still wins. Fail-soft.
+     */
+    const seedUniverseClassification = async (
+      instrumentId: string,
+      input: EnsureInstrumentInput
+    ) => {
+      const entry = input.isin ? UNIVERSE_BY_ISIN.get(input.isin.trim().toUpperCase()) : undefined
+      if (!entry || !ledger.classificationsAsOf || !ledger.recordClassification) return
+      try {
+        const now = new Date()
+        const existing = await ledger.classificationsAsOf({
+          asOf: now,
+          knownAt: now,
+          instrumentIds: [instrumentId],
+        })
+        if (existing.size > 0) return
+        await ledger.recordClassification({
+          instrumentId,
+          assetClass: entry.assetClass === 'unclassified' ? 'other' : entry.assetClass,
+          isBroadIndex: entry.isBroadIndex,
+          peaEligible: entry.peaEligible,
+          source: 'seed',
+          note: 'univers de recherche vérifié',
+          validFrom: '1970-01-01',
+        })
+        add('classificationsSeeded')
+      } catch (error) {
+        add('classificationsFailed')
+        fail('classification', error)
+      }
     }
 
     const resolveLines = async (drafts: readonly LedgerHoldingLineDraft[]) => {

@@ -115,6 +115,76 @@ const accountBatch = (accountId: string): LedgerBatch => ({
   transactions: [transaction(`${accountId}:t1`, accountId)],
 })
 
+describe('createLedgerWriter universe classification', () => {
+  const universeEtf: EnsureInstrumentInput = {
+    kind: 'etf',
+    name: 'Amundi MSCI World (PEA)',
+    currency: 'EUR',
+    isin: 'LU1681043599',
+    source: 'powens',
+  }
+  const snapshotOf = (instrument: EnsureInstrumentInput): LedgerBatch => ({
+    ...emptyLedgerBatch(),
+    snapshots: [
+      {
+        accountId: 'powens:21',
+        observedAt: AT,
+        availableAt: AT,
+        isComplete: true,
+        includesCash: true,
+        lines: [{ instrument, quantity: '3', marketValue: '1500', marketValueCurrency: 'EUR' }],
+      },
+    ],
+  })
+
+  const withClassifications = (alreadyClassified: string[] = []) => {
+    const fake = createFakeLedger()
+    const recorded: Array<Record<string, unknown>> = []
+    const ledger: LedgerWriterRepository = {
+      ...fake.ledger,
+      classificationsAsOf: async ({ instrumentIds }) =>
+        new Map(
+          instrumentIds.filter(id => alreadyClassified.includes(id)).map(id => [id, {} as never])
+        ),
+      recordClassification: async input => {
+        recorded.push(input)
+        return recorded.length
+      },
+    }
+    return { ledger, recorded }
+  }
+
+  it('seeds the verified class of a held research-universe fund once, as a seed declaration', async () => {
+    const { ledger, recorded } = withClassifications()
+    const writer = createLedgerWriter({ ledger, log: createLog().log })
+    await writer.ingest({ source: 'powens', kind: 'test' }, () => [snapshotOf(universeEtf)])
+
+    expect(recorded).toEqual([
+      {
+        instrumentId: expect.any(String),
+        assetClass: 'equity',
+        isBroadIndex: true,
+        peaEligible: true,
+        source: 'seed',
+        note: 'univers de recherche vérifié',
+        validFrom: '1970-01-01',
+      },
+    ])
+  })
+
+  it('never overrides an existing declaration and ignores instruments outside the universe', async () => {
+    const instrumentId = deriveInstrumentId(universeEtf)
+    const { ledger, recorded } = withClassifications([instrumentId])
+    const writer = createLedgerWriter({ ledger, log: createLog().log })
+    await writer.ingest({ source: 'powens', kind: 'test' }, () => [
+      snapshotOf(universeEtf),
+      snapshotOf({ ...universeEtf, isin: 'FR0000120271', name: 'Hors univers' }),
+    ])
+
+    expect(recorded).toEqual([])
+  })
+})
+
 describe('createLedgerWriter', () => {
   it('writes a batch in one succeeded run, stamping source and run on every fact', async () => {
     const { ledger, calls } = createFakeLedger()
