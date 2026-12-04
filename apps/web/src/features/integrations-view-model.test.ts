@@ -20,6 +20,76 @@ describe('integration provider presentation', () => {
     ).toMatchObject({ state: 'not_configured', primaryAction: 'connect' })
   })
 
+  it('keeps adding another bank reachable once a bank is connected', () => {
+    const response = getDemoPowensStatus()
+    const connected = response.connections.map(connection => ({
+      ...connection,
+      status: 'connected' as const,
+    }))
+    expect(
+      createIntegrationProviders({
+        powens: { ...response, connections: connected },
+        external: null,
+      })[0]
+    ).toMatchObject({
+      primaryAction: 'sync',
+      primaryActionLabel: 'Synchroniser',
+      secondaryAction: 'add_bank',
+      secondaryActionLabel: 'Ajouter une banque',
+    })
+    expect(createIntegrationProviders({ powens: response, external: null })[0]).toMatchObject({
+      primaryAction: 'reconnect',
+      primaryActionLabel: 'Reconnecter',
+      secondaryAction: 'add_bank',
+    })
+  })
+
+  it('offers no add-bank action without a bank, in safe mode, or without Powens status', () => {
+    const response = getDemoPowensStatus()
+    const withoutBank = createIntegrationProviders({
+      powens: { ...response, connections: [] },
+      external: null,
+    })[0]
+    expect(withoutBank).toMatchObject({ primaryAction: 'connect', secondaryAction: null })
+    expect(
+      createIntegrationProviders({
+        powens: { ...response, safeModeActive: true },
+        external: null,
+      })[0]?.secondaryAction
+    ).toBeNull()
+    expect(
+      createIntegrationProviders({ powens: null, external: null })[0]?.secondaryAction
+    ).toBeNull()
+    const external = createIntegrationProviders({
+      powens: null,
+      external: getDemoExternalInvestmentStatus(),
+    }).slice(1)
+    expect(external.map(provider => provider.secondaryAction)).toEqual([null, null])
+  })
+
+  it('gates the add-bank action like the other Admin mutations', () => {
+    expect(
+      canRunIntegrationAction({
+        isAdmin: false,
+        pending: false,
+        safeMode: false,
+        action: 'add_bank',
+      })
+    ).toBe(false)
+    expect(
+      canRunIntegrationAction({ isAdmin: true, pending: false, safeMode: true, action: 'add_bank' })
+    ).toBe(false)
+    expect(
+      canRunIntegrationAction({
+        isAdmin: true,
+        pending: false,
+        safeMode: false,
+        action: 'add_bank',
+      })
+    ).toBe(true)
+    expect(getSafeIntegrationError('add_bank')).toBe(getSafeIntegrationError('connect'))
+  })
+
   it('uses the legitimate connect flow for reconnect-required state', () => {
     const model = createIntegrationProviders({ powens: getDemoPowensStatus(), external: null })[0]
     expect(model?.primaryAction).toBe('reconnect')
