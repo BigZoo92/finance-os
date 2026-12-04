@@ -20,10 +20,11 @@
   },
   "scripts": {
     "db:generate": "drizzle-kit generate --config=drizzle.config.cjs",
-    "db:migrate": "bun src/migrate.ts",
+    "db:migrate": "bun --env-file=../../.env src/migrate.ts",
     "db:check": "drizzle-kit check --config=drizzle.config.cjs",
     "db:studio": "drizzle-kit studio --config=drizzle.config.cjs",
-    "db:seed:recurring-costs": "bun src/seeds/recurring-provider-cost.ts",
+    "db:seed:recurring-costs": "bun --env-file=../../.env src/seeds/recurring-provider-cost.ts",
+    "db:seed:intelligence": "bun --env-file=../../.env src/seeds/intelligence-seeds.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
     "test": "bun test src"
   },

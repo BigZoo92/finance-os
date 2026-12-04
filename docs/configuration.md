@@ -25,6 +25,8 @@ pnpm env:check:parity
 
 Use `.env.production.local` only for local production-like validation; production secrets belong in Dokploy.
 
+[Local development](local-dev.md) walks through running the stack on one machine with real accounts. It covers host addresses in `.env`, `pnpm db:migrate`, `pnpm db:seed:intelligence`, port conflicts, the admin password, Powens, IBKR Flex, and Binance. `pnpm db:migrate` and the `pnpm db:seed:*` commands read the root `.env` through `bun --env-file`. A missing file is ignored, and a variable already supplied by CI or Compose still wins.
+
 ## Ownership
 
 | Configuration | Consumers | Notes |

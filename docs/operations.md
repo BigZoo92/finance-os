@@ -111,7 +111,7 @@ Design and status: `docs/finance-os-intelligence/` (`IMPLEMENTATION_STATUS.md` i
 ### First setup after deployment
 
 1. Apply migrations (the `migrate` service). Migrations 0039-0046 add the point-in-time ledger, the decision layer, the research registries, the graph journal and the simulation tables, then harden them (one fill per simulated order, no fork of the decision chain, guarded intent transitions); they only create tables, constraints and triggers.
-2. Seed venues and rules once: `bun packages/db/src/seeds/intelligence-seeds.ts` with `DATABASE_URL` set (idempotent; rules carry their official source and verification date).
+2. Seed venues and rules once: `pnpm db:seed:intelligence` (reads the root `.env`), or `bun packages/db/src/seeds/intelligence-seeds.ts` with `DATABASE_URL` set (idempotent; rules carry their official source and verification date).
 3. Fill the ledger from the legacy tables: `bun scripts/ledger-backfill.ts --dry-run`, then without `--dry-run` (insert-only, never overwrites). Later syncs double-write by themselves.
 4. In `/investissements/reglages`: declare the household profile (essential spending sets the safety buffer), approve a policy (until then the seed policy is used and flagged), classify every held ETF or fund (allocation abstains while a material line is unclassified).
 5. Run a first decision cycle from the Investments page ("Lancer un cycle"), then enable `DECISION_CYCLE_ENABLED`, and when the Discord webhooks are set, `NOTIFICATION_RELAY_ENABLED`. `REGULATORY_REGISTERS_ENABLED` turns on the daily register snapshots; `FORECASTS_ENABLED` is on by default.
