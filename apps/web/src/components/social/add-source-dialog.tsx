@@ -30,6 +30,7 @@ import { createSignalSource, type SignalSourceGroup } from '@/features/signals-a
 import {
   avatarTintFor,
   describeCreateFailure,
+  describeLookupError,
   describeLookupOutcome,
   GROUP_LABEL,
   PLATFORM_LABEL,
@@ -267,7 +268,7 @@ export function AddSourceDialog({
                   {lookupMutation.isPending ? 'Vérification' : 'Vérifier sur X'}
                 </Button>
                 {lookupMutation.isError ? (
-                  <Status tone="attention" label="Vérification indisponible pour le moment" />
+                  <Status tone="attention" label={describeLookupError(lookupMutation.error)} />
                 ) : lookup ? (
                   <Status
                     tone={lookup.ok ? 'positive' : 'attention'}

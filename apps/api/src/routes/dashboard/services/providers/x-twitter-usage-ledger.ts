@@ -74,6 +74,14 @@ export const resolveCostBasis = (
   return actualRows === totalRows ? 'actual' : 'mixed'
 }
 
+/**
+ * User reads X actually billed. Rows of refused calls (HTTP >= 400) carry no
+ * billable resource: older lookups still recorded one read for them, which
+ * must not consume the `X_MAX_USER_READS_PER_DAY` cap.
+ */
+const billedUserReads = () =>
+  sql<number>`coalesce(sum(${schema.xTwitterUsageLedger.userReads}) filter (where ${schema.xTwitterUsageLedger.statusCode} is null or ${schema.xTwitterUsageLedger.statusCode} < 400), 0)`
+
 export const readXUsageSnapshot = async (
   db: ApiDb,
   now: Date = new Date()
@@ -86,9 +94,7 @@ export const readXUsageSnapshot = async (
       postReads: sql<number>`coalesce(sum(${schema.xTwitterUsageLedger.postReads}), 0)`.as(
         'post_reads'
       ),
-      userReads: sql<number>`coalesce(sum(${schema.xTwitterUsageLedger.userReads}), 0)`.as(
-        'user_reads'
-      ),
+      userReads: billedUserReads().as('user_reads'),
       estimatedCost:
         sql<number>`coalesce(sum(${schema.xTwitterUsageLedger.estimatedCostUsd}), 0)`.as(
           'estimated_cost'
@@ -114,9 +120,7 @@ export const readXUsageSnapshot = async (
       postReads: sql<number>`coalesce(sum(${schema.xTwitterUsageLedger.postReads}), 0)`.as(
         'post_reads'
       ),
-      userReads: sql<number>`coalesce(sum(${schema.xTwitterUsageLedger.userReads}), 0)`.as(
-        'user_reads'
-      ),
+      userReads: billedUserReads().as('user_reads'),
       estimatedCost:
         sql<number>`coalesce(sum(${schema.xTwitterUsageLedger.estimatedCostUsd}), 0)`.as(
           'estimated_cost'
