@@ -44,6 +44,7 @@ import type {
 import { computeRegimeState } from '../regime/engine'
 import { syntheticRegimeMarket } from '../regime/synthetic'
 import { FRENCH_TAX_RULES_2026 } from '../tax/rules'
+import { HEAVY_TEST_TIMEOUT_MS } from '../testing/heavy-test'
 
 // ---------------------------------------------------------------------------
 // The world before the cutoff
@@ -389,44 +390,60 @@ const readsAfterCutoff: IndexFactory = store => {
 // ---------------------------------------------------------------------------
 
 describe('LEAKAGE CANARIES: knowledge published after the cutoff changes nothing', () => {
-  it('has a meaningful baseline: every consumer produces output at the cutoff', () => {
-    const index = createMarketIndex(clean)
-    const panel = index.panelAt(CUTOFF, 'replay')
-    expect(panel.closes('EQ00').dates.at(-1)).toBe(cutoffSession)
-    expect(panel.composition('EQ00')?.holdings).toEqual([{ entityId: 'issuer:A', weight: 1 }])
-    const issued = FORECASTERS.flatMap(model =>
-      model.forecast({ panel, instrumentIds: ['EQ00'], horizon: H21, seed: 7 })
-    ).filter(forecast => forecast.status === 'issued')
-    expect(issued.length).toBe(FORECASTERS.length)
-    expect(computeRegimeState(index.panelAt(CUTOFF, 'research')).mostLikely).not.toBeNull()
-  })
+  it(
+    'has a meaningful baseline: every consumer produces output at the cutoff',
+    () => {
+      const index = createMarketIndex(clean)
+      const panel = index.panelAt(CUTOFF, 'replay')
+      expect(panel.closes('EQ00').dates.at(-1)).toBe(cutoffSession)
+      expect(panel.composition('EQ00')?.holdings).toEqual([{ entityId: 'issuer:A', weight: 1 }])
+      const issued = FORECASTERS.flatMap(model =>
+        model.forecast({ panel, instrumentIds: ['EQ00'], horizon: H21, seed: 7 })
+      ).filter(forecast => forecast.status === 'issued')
+      expect(issued.length).toBe(FORECASTERS.length)
+      expect(computeRegimeState(index.panelAt(CUTOFF, 'research')).mostLikely).not.toBeNull()
+    },
+    HEAVY_TEST_TIMEOUT_MS
+  )
 
   for (const leakCase of CASES) {
-    it(`${leakCase.id}: historical queries, forecasts, regime and backtests are byte-identical`, () => {
-      expect(findLeaks(store => createMarketIndex(store), [leakCase])).toEqual([])
-    })
+    it(
+      `${leakCase.id}: historical queries, forecasts, regime and backtests are byte-identical`,
+      () => {
+        expect(findLeaks(store => createMarketIndex(store), [leakCase])).toEqual([])
+      },
+      HEAVY_TEST_TIMEOUT_MS
+    )
   }
 })
 
 describe('LEAKAGE CANARIES bite: deliberately leaky panels are caught', () => {
   const publicationCases = CASES.filter(leakCase => leakCase.id !== 'future_prices')
 
-  it('a panel ignoring availableAt leaks every late publication, and the canary sees it', () => {
-    const leaks = findLeaks(ignoresPublicationTime, publicationCases)
-    // Every late publication is visible to a historical query...
-    for (const leakCase of publicationCases) {
-      expect(leaks).toContainEqual({ case: leakCase.id, consumer: 'historical_queries' })
-    }
-    // ...and those a model reads reach the forecasts, the regime state and the backtests.
-    for (const id of ['revised_macro', 'future_corporate_action', 'delisted_asset_knowledge']) {
-      for (const consumer of ['forecasts', 'regime', 'backtests'] as const) {
-        expect(leaks).toContainEqual({ case: id, consumer })
+  it(
+    'a panel ignoring availableAt leaks every late publication, and the canary sees it',
+    () => {
+      const leaks = findLeaks(ignoresPublicationTime, publicationCases)
+      // Every late publication is visible to a historical query...
+      for (const leakCase of publicationCases) {
+        expect(leaks).toContainEqual({ case: leakCase.id, consumer: 'historical_queries' })
       }
-    }
-  })
+      // ...and those a model reads reach the forecasts, the regime state and the backtests.
+      for (const id of ['revised_macro', 'future_corporate_action', 'delisted_asset_knowledge']) {
+        for (const consumer of ['forecasts', 'regime', 'backtests'] as const) {
+          expect(leaks).toContainEqual({ case: id, consumer })
+        }
+      }
+    },
+    HEAVY_TEST_TIMEOUT_MS
+  )
 
-  it('a consumer reading the world after the cutoff is caught on every case', () => {
-    const caught = new Set(findLeaks(readsAfterCutoff).map(leak => leak.case))
-    expect([...caught].sort()).toEqual(CASES.map(leakCase => leakCase.id).sort())
-  })
+  it(
+    'a consumer reading the world after the cutoff is caught on every case',
+    () => {
+      const caught = new Set(findLeaks(readsAfterCutoff).map(leak => leak.case))
+      expect([...caught].sort()).toEqual(CASES.map(leakCase => leakCase.id).sort())
+    },
+    HEAVY_TEST_TIMEOUT_MS
+  )
 })

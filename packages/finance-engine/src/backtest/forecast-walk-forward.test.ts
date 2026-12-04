@@ -5,6 +5,7 @@ import type { MarketForecaster } from '../forecast/market/types'
 import { createMarketIndex } from '../market/panel'
 import { createSyntheticMarket, weekdaySessions } from '../market/synthetic'
 import type { MarketStore } from '../market/types'
+import { HEAVY_TEST_TIMEOUT_MS } from '../testing/heavy-test'
 import { monthEndCutoffs, resolveOutcome, runForecastWalkForward } from './forecast-walk-forward'
 
 const store = createSyntheticMarket({
@@ -48,79 +49,91 @@ describe('forecast walk-forward', () => {
     expect(resolveOutcome(panel, 'A', end, H21)).toBeNull()
   })
 
-  it('M0 is close to calibrated on GARCH data it was not fitted to', () => {
-    const index = createMarketIndex(store)
-    const result = runForecastWalkForward(index, {
-      cutoffs: monthEndCutoffs('2008-01-01', '2024-06-30'),
-      horizons: [H21],
-      models: [createReferenceForecaster()],
-      seed: 11,
-      mode: 'research',
-      resolutionCutoff: `${end}T23:00:00.000Z`,
-    })
-    const [summary] = result.summaries
-    expect(summary?.resolved as number).toBeGreaterThan(500)
-    // Nominal 90 % interval: within a few points.
-    expect(summary?.coverage90 as number).toBeGreaterThan(0.85)
-    expect(summary?.coverage90 as number).toBeLessThan(0.96)
-    // No PIT decile holds more than twice its share.
-    const total = (summary?.pitHistogram ?? []).reduce((sum, count) => sum + count, 0)
-    for (const count of summary?.pitHistogram ?? []) expect(count / total).toBeLessThan(0.2)
-  })
-
-  it('NEGATIVE CONTROL: momentum does not beat M0 on a market without momentum', () => {
-    const index = createMarketIndex(store)
-    const result = runForecastWalkForward(index, {
-      cutoffs: monthEndCutoffs('2008-01-01', '2024-06-30'),
-      horizons: [H21],
-      models: [createReferenceForecaster(), createTimeSeriesMomentumForecaster()],
-      seed: 11,
-      mode: 'research',
-      resolutionCutoff: `${end}T23:00:00.000Z`,
-    })
-    const crps = Object.fromEntries(
-      result.summaries.map(row => [row.modelId, row.meanCrps as number])
-    )
-    const reference = crps['market.m0.fhs_shrunk'] as number
-    const momentum = crps['market.trend.tsmom_12m'] as number
-    // Momentum may not improve CRPS by more than noise (it should usually be slightly worse).
-    expect(momentum).toBeGreaterThan(reference * 0.99)
-  })
-
-  it('LOOK-AHEAD CANARY: polluting the future leaves every past forecast identical', () => {
-    const cutoffs = monthEndCutoffs('2015-01-01', '2016-12-31')
-    const pollutionStart = '2017-02-01'
-    const polluted: MarketStore = {
-      ...store,
-      bars: store.bars.map(bar =>
-        bar.session >= pollutionStart ? { ...bar, close: bar.close * 3, source: 'polluted' } : bar
-      ),
-      series: [
-        ...store.series,
-        {
-          seriesId: 'ecb:ESTR',
-          period: '2016-06-01',
-          value: 9,
-          availableAt: '2017-03-01T00:00:00.000Z',
-          recordedAt: '2017-03-01T00:00:00.000Z',
-          source: 'revision',
-          vintageQuality: 'true_vintage',
-        },
-      ],
-    }
-    const models: MarketForecaster[] = [
-      createReferenceForecaster(),
-      createTimeSeriesMomentumForecaster(),
-    ]
-    const run = (data: MarketStore) =>
-      runForecastWalkForward(createMarketIndex(data), {
-        cutoffs,
+  it(
+    'M0 is close to calibrated on GARCH data it was not fitted to',
+    () => {
+      const index = createMarketIndex(store)
+      const result = runForecastWalkForward(index, {
+        cutoffs: monthEndCutoffs('2008-01-01', '2024-06-30'),
         horizons: [H21],
-        models,
-        seed: 5,
+        models: [createReferenceForecaster()],
+        seed: 11,
         mode: 'research',
-        resolutionCutoff: '2016-12-31T23:00:00.000Z',
-      }).scored.map(entry => entry.forecast)
-    expect(run(polluted)).toEqual(run(store))
-  })
+        resolutionCutoff: `${end}T23:00:00.000Z`,
+      })
+      const [summary] = result.summaries
+      expect(summary?.resolved as number).toBeGreaterThan(500)
+      // Nominal 90 % interval: within a few points.
+      expect(summary?.coverage90 as number).toBeGreaterThan(0.85)
+      expect(summary?.coverage90 as number).toBeLessThan(0.96)
+      // No PIT decile holds more than twice its share.
+      const total = (summary?.pitHistogram ?? []).reduce((sum, count) => sum + count, 0)
+      for (const count of summary?.pitHistogram ?? []) expect(count / total).toBeLessThan(0.2)
+    },
+    HEAVY_TEST_TIMEOUT_MS
+  )
+
+  it(
+    'NEGATIVE CONTROL: momentum does not beat M0 on a market without momentum',
+    () => {
+      const index = createMarketIndex(store)
+      const result = runForecastWalkForward(index, {
+        cutoffs: monthEndCutoffs('2008-01-01', '2024-06-30'),
+        horizons: [H21],
+        models: [createReferenceForecaster(), createTimeSeriesMomentumForecaster()],
+        seed: 11,
+        mode: 'research',
+        resolutionCutoff: `${end}T23:00:00.000Z`,
+      })
+      const crps = Object.fromEntries(
+        result.summaries.map(row => [row.modelId, row.meanCrps as number])
+      )
+      const reference = crps['market.m0.fhs_shrunk'] as number
+      const momentum = crps['market.trend.tsmom_12m'] as number
+      // Momentum may not improve CRPS by more than noise (it should usually be slightly worse).
+      expect(momentum).toBeGreaterThan(reference * 0.99)
+    },
+    HEAVY_TEST_TIMEOUT_MS
+  )
+
+  it(
+    'LOOK-AHEAD CANARY: polluting the future leaves every past forecast identical',
+    () => {
+      const cutoffs = monthEndCutoffs('2015-01-01', '2016-12-31')
+      const pollutionStart = '2017-02-01'
+      const polluted: MarketStore = {
+        ...store,
+        bars: store.bars.map(bar =>
+          bar.session >= pollutionStart ? { ...bar, close: bar.close * 3, source: 'polluted' } : bar
+        ),
+        series: [
+          ...store.series,
+          {
+            seriesId: 'ecb:ESTR',
+            period: '2016-06-01',
+            value: 9,
+            availableAt: '2017-03-01T00:00:00.000Z',
+            recordedAt: '2017-03-01T00:00:00.000Z',
+            source: 'revision',
+            vintageQuality: 'true_vintage',
+          },
+        ],
+      }
+      const models: MarketForecaster[] = [
+        createReferenceForecaster(),
+        createTimeSeriesMomentumForecaster(),
+      ]
+      const run = (data: MarketStore) =>
+        runForecastWalkForward(createMarketIndex(data), {
+          cutoffs,
+          horizons: [H21],
+          models,
+          seed: 5,
+          mode: 'research',
+          resolutionCutoff: '2016-12-31T23:00:00.000Z',
+        }).scored.map(entry => entry.forecast)
+      expect(run(polluted)).toEqual(run(store))
+    },
+    HEAVY_TEST_TIMEOUT_MS
+  )
 })
