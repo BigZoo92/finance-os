@@ -70,6 +70,7 @@ import {
   normalizePowensIban,
 } from './powens-account-dedupe'
 import { resolveAssetTypeFromPowensAccountType } from './powens-account-type'
+import { upsertPowensAccountAssets } from './powens-asset-upsert'
 import { startPowensAutoSyncScheduler } from './powens-auto-sync-scheduler'
 import {
   buildProviderRawImportRow,
@@ -722,46 +723,11 @@ const upsertAccounts = async (connectionId: string, accounts: PowensAccount[]) =
       },
     })
 
-  await dbClient.db
-    .insert(schema.asset)
-    .values(
-      dedupedAccounts.map(account => ({
-        assetType: account.assetType,
-        origin: 'provider' as const,
-        source: 'banking',
-        provider: 'powens',
-        providerConnectionId: connectionId,
-        providerExternalAssetId: account.powensAccountId,
-        powensConnectionId: connectionId,
-        powensAccountId: account.powensAccountId,
-        name: account.name,
-        currency: account.currency,
-        valuation: account.balance,
-        valuationAsOf: now,
-        enabled: account.enabled,
-        raw: account.raw,
-        updatedAt: now,
-      }))
-    )
-    .onConflictDoUpdate({
-      target: [
-        schema.asset.provider,
-        schema.asset.providerConnectionId,
-        schema.asset.providerExternalAssetId,
-      ],
-      set: {
-        source: sql`excluded.source`,
-        powensConnectionId: sql`excluded.powens_connection_id`,
-        powensAccountId: sql`excluded.powens_account_id`,
-        name: sql`excluded.name`,
-        currency: sql`excluded.currency`,
-        valuation: sql`excluded.valuation`,
-        valuationAsOf: sql`excluded.valuation_as_of`,
-        enabled: sql`excluded.enabled`,
-        raw: sql`excluded.raw`,
-        updatedAt: now,
-      },
-    })
+  await upsertPowensAccountAssets(dbClient.db, {
+    connectionId,
+    accounts: dedupedAccounts,
+    now,
+  })
 
   return accountValues
 }

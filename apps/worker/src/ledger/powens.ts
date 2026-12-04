@@ -1,3 +1,4 @@
+import { resolvePowensWrapper } from '@finance-os/finance-engine/accounts'
 import {
   cashLine,
   countSkip,
@@ -5,7 +6,6 @@ import {
   emptyLedgerBatch,
   type LedgerBatch,
   type LedgerTransactionDraft,
-  type LedgerWrapperName,
   decimalSign,
   metadataString,
   parseProviderDate,
@@ -48,83 +48,8 @@ export const powensLedgerAccountId = (powensAccountId: string) => `powens:${powe
 /** Placeholder written by `derivePowensTransactionCategory` when Powens sends none. */
 const UNKNOWN_CATEGORY = 'Unknown'
 
-/**
- * Powens account type (the `type` id such as `checking`, or its label when
- * Powens sent an object) to the ledger wrapper. `savings` and `pea` are
- * refined from the account names, since Powens files every livret under
- * `savings`.
- */
-const POWENS_TYPE_WRAPPERS = new Map<string, LedgerWrapperName | 'savings' | 'pea'>([
-  ['checking', 'CURRENT'],
-  ['compte courant', 'CURRENT'],
-  ['joint', 'CURRENT'],
-  ['compte joint', 'CURRENT'],
-  ['savings', 'savings'],
-  ['livret', 'savings'],
-  ['epargne', 'savings'],
-  ['compte epargne', 'savings'],
-  ['compte sur livret', 'savings'],
-  ['deposit', 'SAVINGS_OTHER'],
-  ['compte a terme', 'SAVINGS_OTHER'],
-  ['depot a terme', 'SAVINGS_OTHER'],
-  ['market', 'CTO'],
-  ['compte titres', 'CTO'],
-  ['compte titre', 'CTO'],
-  ['pea', 'pea'],
-  ['plan d epargne en actions', 'pea'],
-  ['lifeinsurance', 'ASSURANCE_VIE'],
-  ['life insurance', 'ASSURANCE_VIE'],
-  ['assurance vie', 'ASSURANCE_VIE'],
-  ['per', 'PER'],
-  ['perin', 'PER'],
-  ['pereco', 'PER'],
-  ['pero', 'PER'],
-  ['plan epargne retraite', 'PER'],
-  ['plan d epargne retraite', 'PER'],
-])
-
-const normalizeToken = (value: string) =>
-  value
-    .normalize('NFD')
-    .replace(/\p{Diacritic}/gu, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, ' ')
-    .trim()
-
-const LEP_PATTERN = /\blep\b|epargne populaire/
-const LDDS_PATTERN = /\bldds?\b|developpement durable|\bdev(?:elop)? durable\b/
-const LIVRET_A_PATTERN = /\b(?:livret|liv) ?a\b/
-const PEA_PME_PATTERN = /\bpea ?pme\b/
-
-/**
- * Wrapper of a Powens account. Unknown, loan, card, employee-savings (PEE,
- * PERCO, RSP, article 83), legacy retirement (PERP, Madelin), capitalisation,
- * real-estate and crowdlending accounts are `OTHER`: their tax regime is not
- * one of the ledger wrappers and is never guessed.
- */
-export const resolvePowensWrapper = ({
-  type,
-  name,
-  originalName,
-}: {
-  type: string | null
-  name: string
-  originalName?: string | null
-}): LedgerWrapperName => {
-  const mapped = type ? POWENS_TYPE_WRAPPERS.get(normalizeToken(type)) : undefined
-  if (mapped === undefined) return 'OTHER'
-  const names = normalizeToken([name, originalName ?? '', type ?? ''].join(' '))
-  if (mapped === 'savings') {
-    if (LEP_PATTERN.test(names)) return 'LEP'
-    if (LDDS_PATTERN.test(names)) return 'LDDS'
-    if (LIVRET_A_PATTERN.test(names)) return 'LIVRET_A'
-    return 'SAVINGS_OTHER'
-  }
-  if (mapped === 'pea') {
-    return PEA_PME_PATTERN.test(names) ? 'PEA_PME' : 'PEA'
-  }
-  return mapped
-}
+/** Wrapper of a Powens account, shared with the asset type and cockpit groups. */
+export { resolvePowensWrapper }
 
 /**
  * Identity of a Powens transaction in the ledger: the Powens id when present,

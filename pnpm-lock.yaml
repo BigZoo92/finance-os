@@ -141,6 +141,9 @@ importers:
       '@finance-os/api-contract':
         specifier: workspace:*
         version: link:../../packages/api-contract
+      '@finance-os/finance-engine':
+        specifier: workspace:*
+        version: link:../../packages/finance-engine
       '@finance-os/prelude':
         specifier: workspace:*
         version: link:../../packages/prelude
