@@ -69,7 +69,9 @@ export const alphaStatusLines = (evidence: AlphaEvidenceDto) => [
     label:
       evidence.status === 'ALPHA_DEMONSTRATED'
         ? 'Alpha net démontré par le test de stratégie préenregistré'
-        : 'Aucun alpha net démontré à ce jour',
+        : evidence.strategyGate.status === 'NO_STRATEGY_REGISTERED'
+          ? 'Aucun alpha net démontré : aucune stratégie enregistrée'
+          : 'Aucun alpha net démontré à ce jour',
     tone: evidence.status === 'ALPHA_DEMONSTRATED' ? ('positive' as const) : ('neutral' as const),
   },
 ]

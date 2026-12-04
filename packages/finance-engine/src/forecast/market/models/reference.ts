@@ -321,7 +321,7 @@ export const createReferenceForecaster = (
 ): MarketForecaster => ({
   ...REFERENCE_MODEL,
   hypothesis:
-    'Rendement de l’horizon = sans risque + prime log shrinkée vers la classe d’actifs ; volatilité EWMA à retour vers la moyenne ; forme Cornish–Fisher des résidus filtrés ; erreur de volatilité log-normale.',
+    'Rendement de l’horizon = sans risque + prime log shrinkée vers la classe d’actifs, volatilité EWMA à retour vers la moyenne, forme Cornish–Fisher des résidus filtrés, erreur de volatilité log-normale.',
   requires: [{ kind: 'total_returns', minSessions: config.minHistory }],
   forecast: ({ panel, instrumentIds, horizon, seed }) =>
     instrumentIds.map(instrumentId => {

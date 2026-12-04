@@ -84,7 +84,7 @@ export const computePostmortem = (input: PostmortemInput): Postmortem => {
   if (input.eventsDuringWindow.length > 0 && input.forecast?.tailMiss) {
     causes.push('unforeseen_event')
     facts.push(
-      `événements pendant la fenêtre : ${input.eventsDuringWindow.map(event => event.title).join(' ; ')}`
+      `événements pendant la fenêtre : ${input.eventsDuringWindow.map(event => event.title).join(', ')}`
     )
   }
   if (input.forecast) {
@@ -124,14 +124,14 @@ export const computePostmortem = (input: PostmortemInput): Postmortem => {
               ? 'Les distributions du segment sont trop étroites : élargir la volatilité de l’horizon améliore le CRPS sans dégrader la couverture.'
               : 'Le centre des distributions du segment est biaisé : une correction de biais estimée hors échantillon améliore le CRPS.',
           falsification:
-            'Challenger pré-enregistré, évalué en shadow ; rejeté si l’e-process sur les différences de CRPS ne dépasse pas son seuil avant la durée maximale.',
+            'Challenger pré-enregistré, évalué en shadow. Rejeté si l’e-process sur les différences de CRPS ne dépasse pas son seuil avant la durée maximale.',
         }
       : primary === 'execution'
         ? {
             statement:
               'Le modèle de coûts sous-estime le glissement : recalibrer le demi-écart et l’impact améliore la prévision des coûts réalisés.',
             falsification:
-              'Comparer coûts prévus et réalisés sur les prochains ordres paper ; rejeté si l’erreur absolue moyenne ne baisse pas.',
+              'Comparer coûts prévus et réalisés sur les prochains ordres paper. Rejeté si l’erreur absolue moyenne ne baisse pas.',
           }
         : null
   return { subject: input.subject, causes: unique, primaryCause: primary, facts, hypothesisDraft }

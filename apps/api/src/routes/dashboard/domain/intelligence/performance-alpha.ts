@@ -348,6 +348,68 @@ export const calibrationSummary = (
 // Evidence status
 // ---------------------------------------------------------------------------
 
+/** Checks only the strategy gate (`evaluateStrategyPromotion`) emits: value net of every cost. */
+const NET_OF_COST_CHECKS = ['net_of_fees', 'net_of_taxes', 'cost_stress'] as const
+
+const passedNetOfCostChecks = (checks: unknown[]) =>
+  NET_OF_COST_CHECKS.every(id =>
+    checks.some(
+      raw =>
+        typeof raw === 'object' &&
+        raw !== null &&
+        (raw as { id?: unknown }).id === id &&
+        (raw as { passed?: unknown }).passed === true
+    )
+  )
+
+/**
+ * A verdict that may be reported as net alpha: a prospective PROMOTE carrying the passed
+ * net-of-fees, net-of-taxes and stressed-cost checks of the strategy gate.
+ */
+export const isNetAlphaPromotion = (
+  verdict: Pick<VerdictRow, 'verdict' | 'evidenceKind' | 'checks'> | null | undefined
+) =>
+  verdict?.verdict === 'PROMOTE' &&
+  verdict.evidenceKind === 'prospective' &&
+  passedNetOfCostChecks(verdict.checks)
+
+/** Strategy registrations in force: a sealed strategy rule, not replaced by an amendment. */
+export const strategiesInForce = <
+  Row extends Pick<RegistrationRow, 'hash' | 'kind' | 'preregistration'>,
+>(
+  registrations: readonly Row[]
+): Row[] => {
+  const superseded = new Set(
+    registrations.flatMap(row => {
+      const amends = row.preregistration.amends
+      return typeof amends === 'string' ? [amends] : []
+    })
+  )
+  return registrations.filter(
+    row =>
+      row.kind === 'strategy' &&
+      !superseded.has(row.hash) &&
+      typeof row.preregistration.strategyRule === 'object' &&
+      row.preregistration.strategyRule !== null
+  )
+}
+
+/** Where the strategy gate stands over the strategy registrations in force. */
+export const strategyGateStanding = (
+  registrations: readonly RegistrationRow[],
+  verdictOf: ReadonlyMap<string, VerdictRow>
+): AlphaEvidenceDto['strategyGate'] => {
+  const strategies = strategiesInForce(registrations)
+  if (strategies.length === 0) return { status: 'NO_STRATEGY_REGISTERED', registered: 0 }
+  const latest = strategies.map(row => verdictOf.get(row.hash) ?? null)
+  const status = latest.some(isNetAlphaPromotion)
+    ? 'PROMOTED'
+    : latest.every(verdict => verdict?.verdict === 'REJECT')
+      ? 'REJECTED'
+      : 'COLLECTING'
+  return { status, registered: strategies.length }
+}
+
 export const alphaEvidence = (input: {
   counts: MarketCountRow[]
   scores: MarketScoreRow[]
@@ -367,7 +429,8 @@ export const alphaEvidence = (input: {
         latest[index]?.verdict === 'PROMOTE' &&
         latest[index]?.evidenceKind === 'prospective'
     )
-  const strategyPromoted = prospectivePromote('strategy')
+  const strategyGate = strategyGateStanding(input.registrations, verdictOf)
+  const strategyPromoted = strategyGate.status === 'PROMOTED'
   const forecastPromoted = prospectivePromote('forecast')
   const promoted = strategyPromoted || forecastPromoted
   const rejected = latest.some(verdict => verdict?.verdict === 'REJECT')
@@ -385,6 +448,7 @@ export const alphaEvidence = (input: {
   const since = issued.map(row => row.firstIssuedAt.getTime()).sort((a, b) => a - b)[0]
   return {
     status: strategyPromoted ? 'ALPHA_DEMONSTRATED' : 'NO_ALPHA_DEMONSTRATED',
+    strategyGate,
     forecastStatus: forecastPromoted ? 'FORECAST_BETTER_THAN_REFERENCE' : 'NO_FORECAST_IMPROVEMENT',
     level,
     engineOperational: issued.length > 0,

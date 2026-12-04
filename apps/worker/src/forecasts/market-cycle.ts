@@ -23,6 +23,7 @@ import { loadEventExposures, type EventExposureSnapshot } from './event-exposure
 import { collectLlmForecasts, llmAnswersForPanel } from './llm-forecasts'
 import { runMarketGovernance } from './market-governance'
 import { runLearningLoop } from './market-learning'
+import { noStrategyEvidence, runStrategyGovernance } from './strategy-governance'
 
 /**
  * Daily market forecast cycle: what makes prospective evidence accrue.
@@ -330,6 +331,12 @@ export const runMarketForecastCycle = async (
   })
   const verdictCounts: Record<string, number> = {}
   for (const row of verdicts) verdictCounts[row.verdict] = (verdictCounts[row.verdict] ?? 0) + 1
+  // Net alpha is judged by the strategy gate alone. No assembler of prospective net-of-cost
+  // strategy evidence exists yet, so a registered strategy waits without a verdict.
+  const strategies = await runStrategyGovernance(deps, {
+    now: input.now,
+    evidenceFor: noStrategyEvidence,
+  })
   return {
     status: 'ran' as const,
     issued,
@@ -338,6 +345,11 @@ export const runMarketForecastCycle = async (
     awaiting,
     regime: regime.mostLikely,
     verdicts: verdictCounts,
+    strategies: {
+      registered: strategies.registered,
+      evaluated: strategies.evaluated.length,
+      awaitingEvidence: strategies.awaitingEvidence,
+    },
     learnedChallengers: learning.created,
     eventExposures: events?.exposures.length ?? null,
     llmAnswers: llm ? llm.statuses : null,

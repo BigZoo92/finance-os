@@ -24,9 +24,9 @@ Qualification opérationnelle de `alphafabric/v1` (`fa7d331`, migration 0052) : 
 | P2 | `/assets/*` et fichiers de `public/` sans en-têtes de sécurité | **Corrigé** (`ec8973e`) |
 | P2 | `x-request-id` du visiteur sans borne | **Corrigé** (`ec8973e`) |
 | P2 | `smoke-api.mjs` attend `/debug/ping`, supprimé : échec permanent | **Corrigé** (`1606fac`) |
-| P2 | `smoke-prod.mjs` attend des routes d'API à la racine du web | Ouvert (§ 4) |
+| P2 | `smoke-prod.mjs` attend des routes d'API à la racine du web | **Corrigé** (`b797e2a4`) : base `https://<domaine>/api` |
 | P2 | `x-request-id` de la réponse web ≠ celui transmis à l'API quand le navigateur n'en envoie pas | **Corrigé** (`87890f7`) |
-| P2 | Tests sensibles à la charge (délai de 5 s de `bun test`) | Ouvert (§ 6) |
+| P2 | Tests sensibles à la charge (délai de 5 s de `bun test`) | **Corrigé** (`c8ae4980`) |
 | P2 | `/ops/scheduler/status`, `/ops/refresh/jobs` lisibles en démo ; sessions sans état ; `PRIVATE_ACCESS_TOKEN` d'au moins 12 caractères ; coupe-circuit partagé | Acceptés (§ 5.4) |
 
 **Aucun P0.** La frontière simulation/papier tient, et la démo n'ouvre aucune connexion à la base sur 118 routes GET.
@@ -134,7 +134,7 @@ Pile `finance-os-test-smoke`, avec un `.env` factice (`.tmp/opsq/stack/mkstacken
 | `smoke-api.mjs`, depuis le réseau interne | 6/6 |
 | `smoke-prod.mjs`, base = web | **8/13** : 5 contrôles appellent l'API à la racine du web (`/auth/me`, `/dashboard/summary`, `/integrations/powens/*`, `/__routes`) et reçoivent 404 ; leurs versions `/api/*` réussissent. En mode admin, la connexion se fait à `/auth/login` à la racine, donc 404. |
 
-Défaut P2 ouvert : `smoke-prod.mjs` suppose une bordure qui route ces chemins vers l'API, alors que la topologie documentée ne publie que le web. À aligner avant de s'en servir en production.
+Défaut P2, corrigé ensuite (`b797e2a4`) : `smoke-prod.mjs` supposait une bordure qui route ces chemins vers l'API, alors que la topologie documentée ne publie que le web. Sa base est désormais `https://<domaine>/api`.
 
 ## 5. Sécurité vérifiée sur serveurs réels
 
@@ -213,7 +213,7 @@ Sondes réelles : image web de la branche, API factice qui affiche les en-têtes
 - **Ops-alerts.** Le webhook expire désormais après `ALERTS_HTTP_TIMEOUT_MS`, et une valeur d'en-têtes invalide n'est plus recopiée.
 - **Analyse des secrets.** `node scripts/check-secrets.mjs` : 0 constat.
 
-## 6. Tests sensibles à la charge (P2, ouvert)
+## 6. Tests sensibles à la charge (P2, corrigé en `c8ae4980`)
 
 Plusieurs tests lourds en calcul tournent près du délai de 5 s de `bun test` :
 - performance du moteur de régime ;
@@ -254,8 +254,8 @@ Suites des paquets touchés, avec un délai de 30 s par test, sur la branche cor
 
 ## 8. Non exécuté, ou laissé en place
 
-- **E2E admin Playwright.** Hors de ce périmètre : le coordinateur exécute les suites E2E.
-- **Un défaut P2 non corrigé** : la dérive de `smoke-prod.mjs` (§ 4), qui dépend de la configuration réelle de la bordure.
+- **E2E admin Playwright.** Fait ensuite (`a5c32d0f`) : `e2e/admin-live.spec.ts` passe sur une pile jetable.
+- **Dérive de `smoke-prod.mjs`** (§ 4) : corrigée ensuite (`b797e2a4`), prouvée sur une pile locale, pas encore contre la production.
 - **Objets jetables à supprimer à la main.** Le hook de cette session interdit `docker rm` et `docker network rm` :
   - le conteneur arrêté `finance-os-test-walpitr-restore` ;
   - les volumes `finance-os-test-walpitr-restore-data` et `finance-os-test-walpitr_postgres_wal_archive` ;

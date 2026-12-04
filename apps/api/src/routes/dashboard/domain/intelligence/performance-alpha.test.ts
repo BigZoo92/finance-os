@@ -148,14 +148,26 @@ const registration = (
     metric: { name: `crps_scaled_by_reference_sd@${horizon}` },
     minimumEffect: 0.01,
     stoppingRule: { maxDurationDays: 1460 },
+    ...(kind === 'strategy' ? { strategyRule: { minDeflatedSharpe: 0.95 } } : {}),
   },
   registeredAt: new Date('2026-01-01T00:00:00.000Z'),
 })
 
+/** Checks of a strategy-gate verdict: value net of fees, of taxes and under stressed costs. */
+const netOfCost = (passed = true) =>
+  ['net_of_fees', 'net_of_taxes', 'cost_stress'].map(id => ({
+    id,
+    passed: id === 'net_of_taxes' ? passed : true,
+    value: 1,
+    threshold: 0,
+    detail: '',
+  }))
+
 const verdict = (
   hash: string,
   value: VerdictRow['verdict'],
-  evidenceKind: VerdictRow['evidenceKind'] = 'prospective'
+  evidenceKind: VerdictRow['evidenceKind'] = 'prospective',
+  extraChecks: unknown[] = []
 ): VerdictRow => ({
   registrationHash: hash,
   evaluatedAt: new Date('2026-06-01T00:00:00.000Z'),
@@ -165,6 +177,7 @@ const verdict = (
     { id: 'effective_resolutions', passed: false, value: 6, threshold: 24, detail: '6 sur 24' },
     { check: 'legacy', passed: true, value: { nested: true }, threshold: null, detail: 'ok' },
     'not a check',
+    ...extraChecks,
   ],
 })
 
@@ -192,18 +205,69 @@ describe('alpha evidence', () => {
     expect(
       alphaEvidence({
         ...base,
-        verdicts: [verdict('h1', 'PROMOTE'), verdict('s1', 'PROMOTE', 'backtest')],
+        verdicts: [verdict('h1', 'PROMOTE'), verdict('s1', 'PROMOTE', 'backtest', netOfCost())],
       }).status
     ).toBe('NO_ALPHA_DEMONSTRATED')
-    // Only a prospective strategy-gate promotion is net alpha.
+    // A PROMOTE without the strategy gate's net-of-cost checks is not a strategy-gate verdict.
     expect(
       alphaEvidence({
         ...base,
         verdicts: [verdict('h1', 'CONTINUE'), verdict('s1', 'PROMOTE')],
       })
     ).toMatchObject({
+      status: 'NO_ALPHA_DEMONSTRATED',
+      strategyGate: { status: 'COLLECTING', registered: 1 },
+    })
+    // Nor is one whose value after taxes failed.
+    expect(
+      alphaEvidence({
+        ...base,
+        verdicts: [
+          verdict('h1', 'CONTINUE'),
+          verdict('s1', 'PROMOTE', 'prospective', netOfCost(false)),
+        ],
+      }).status
+    ).toBe('NO_ALPHA_DEMONSTRATED')
+    // Only a prospective strategy-gate promotion, net of every cost, is net alpha.
+    expect(
+      alphaEvidence({
+        ...base,
+        verdicts: [verdict('h1', 'CONTINUE'), verdict('s1', 'PROMOTE', 'prospective', netOfCost())],
+      })
+    ).toMatchObject({
       status: 'ALPHA_DEMONSTRATED',
+      strategyGate: { status: 'PROMOTED', registered: 1 },
       forecastStatus: 'NO_FORECAST_IMPROVEMENT',
+    })
+  })
+
+  it('states that no strategy is registered, and reads the strategies in force only', () => {
+    const base = { counts: counts('market.m0.fhs_shrunk', 10), scores: [], trials: 3 }
+    expect(
+      alphaEvidence({
+        ...base,
+        registrations: [registration('h1', 'market.vol.garch11')],
+        verdicts: [verdict('h1', 'PROMOTE')],
+      }).strategyGate
+    ).toEqual({ status: 'NO_STRATEGY_REGISTERED', registered: 0 })
+    // A strategy row without a sealed strategy rule is not a strategy registration.
+    const unsealed = { ...registration('s0', 'strategy.x', '21s', 'strategy'), preregistration: {} }
+    expect(
+      alphaEvidence({ ...base, registrations: [unsealed], verdicts: [] }).strategyGate.status
+    ).toBe('NO_STRATEGY_REGISTERED')
+    // An amended registration is replaced by its amendment.
+    const original = registration('s1', 'strategy.vol_satellite', '21s', 'strategy')
+    const amendment = registration('s2', 'strategy.vol_satellite', '21s', 'strategy')
+    amendment.preregistration.amends = 's1'
+    expect(
+      alphaEvidence({
+        ...base,
+        registrations: [original, amendment],
+        verdicts: [verdict('s1', 'PROMOTE', 'prospective', netOfCost()), verdict('s2', 'REJECT')],
+      })
+    ).toMatchObject({
+      status: 'NO_ALPHA_DEMONSTRATED',
+      strategyGate: { status: 'REJECTED', registered: 1 },
     })
   })
 
@@ -238,6 +302,7 @@ describe('alpha evidence', () => {
       alphaEvidence({ counts: [], scores: [], registrations: [], verdicts: [], trials: 4 })
     ).toEqual({
       status: 'NO_ALPHA_DEMONSTRATED',
+      strategyGate: { status: 'NO_STRATEGY_REGISTERED', registered: 0 },
       forecastStatus: 'NO_FORECAST_IMPROVEMENT',
       level: 'BACKTEST_ONLY',
       engineOperational: false,

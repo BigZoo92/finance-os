@@ -62,6 +62,7 @@ const alphaSections = (): Pick<
 > => ({
   evidence: {
     status: 'NO_ALPHA_DEMONSTRATED',
+    strategyGate: { status: 'COLLECTING', registered: 1 },
     forecastStatus: 'NO_FORECAST_IMPROVEMENT',
     level: 'SHADOW',
     engineOperational: true,
@@ -576,6 +577,7 @@ describe('Performance page', () => {
     const view = performanceFor('admin', {
       evidence: {
         status: 'NO_ALPHA_DEMONSTRATED',
+        strategyGate: { status: 'COLLECTING', registered: 1 },
         forecastStatus: 'FORECAST_BETTER_THAN_REFERENCE',
         level: 'PROMOTED',
         engineOperational: true,
@@ -598,6 +600,7 @@ describe('Performance page', () => {
     const view = performanceFor('admin', {
       evidence: {
         status: 'ALPHA_DEMONSTRATED',
+        strategyGate: { status: 'PROMOTED', registered: 1 },
         forecastStatus: 'FORECAST_BETTER_THAN_REFERENCE',
         level: 'PROMOTED',
         engineOperational: true,
@@ -715,6 +718,7 @@ describe('Performance page', () => {
     const view = performanceFor('admin', {
       evidence: {
         status: 'NO_ALPHA_DEMONSTRATED',
+        strategyGate: { status: 'NO_STRATEGY_REGISTERED', registered: 0 },
         forecastStatus: 'NO_FORECAST_IMPROVEMENT',
         level: 'NONE',
         engineOperational: false,
@@ -767,6 +771,7 @@ describe('Performance page', () => {
     expect(screen.getByText('Aucune prévision de marché enregistrée pour le moment.')).toBeTruthy()
     expect(screen.getByText('Aucune expérience préenregistrée pour le moment.')).toBeTruthy()
     expect(screen.getByText('Aucun régime de marché calculé.')).toBeTruthy()
+    expect(screen.getByText('Aucun alpha net démontré : aucune stratégie enregistrée')).toBeTruthy()
     expect(
       screen.getByText(/Rien à évaluer avant que l’horizon de 3 mois soit écoulé/)
     ).toBeTruthy()

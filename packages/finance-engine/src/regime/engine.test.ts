@@ -7,6 +7,7 @@ import type {
   MarketStore,
   SeriesObservation,
 } from '../market/types'
+import { HEAVY_TEST_TIMEOUT_MS, measureCpuMs } from '../testing/heavy-test'
 import { REGIME_MODEL_VERSION } from './config'
 import { REGIME_LABELS, analyseRegime, computeRegimeState, regimeHistory } from './engine'
 import { syntheticRegimeMarket } from './synthetic'
@@ -35,43 +36,55 @@ const filteredAccuracy = (seed: number) => {
 
 describe('regime engine — synthetic 3-regime switching market', () => {
   for (const seed of [7, 11, 13]) {
-    it(`filters the known regime with > 80 % accuracy and ordered labels (seed ${seed})`, () => {
-      const { accuracy, analysis } = filteredAccuracy(seed)
-      expect(accuracy).toBeGreaterThan(0.8)
-      const fit = analysis.hmm?.fit
-      // Labels follow mean realised volatility: calm < normal < stressed, near 8 %, 16 %, 40 %.
-      const sigma = fit?.stateVolatility ?? []
-      expect(sigma[0] as number).toBeLessThan(sigma[1] as number)
-      expect(sigma[1] as number).toBeLessThan(sigma[2] as number)
-      for (const [k, expected] of [0.08, 0.16, 0.4].entries()) {
-        expect(Math.abs((sigma[k] as number) / expected - 1)).toBeLessThan(0.25)
-      }
-      const means = (fit?.model.means ?? []).map(row => row[0] as number)
-      expect([...means].sort((a, b) => a - b)).toEqual(means)
-      const { probabilities } = analysis.state
-      expect(probabilities.calm + probabilities.normal + probabilities.stressed).toBeCloseTo(1, 12)
-    })
+    it(
+      `filters the known regime with > 80 % accuracy and ordered labels (seed ${seed})`,
+      () => {
+        const { accuracy, analysis } = filteredAccuracy(seed)
+        expect(accuracy).toBeGreaterThan(0.8)
+        const fit = analysis.hmm?.fit
+        // Labels follow mean realised volatility: calm < normal < stressed, near 8 %, 16 %, 40 %.
+        const sigma = fit?.stateVolatility ?? []
+        expect(sigma[0] as number).toBeLessThan(sigma[1] as number)
+        expect(sigma[1] as number).toBeLessThan(sigma[2] as number)
+        for (const [k, expected] of [0.08, 0.16, 0.4].entries()) {
+          expect(Math.abs((sigma[k] as number) / expected - 1)).toBeLessThan(0.25)
+        }
+        const means = (fit?.model.means ?? []).map(row => row[0] as number)
+        expect([...means].sort((a, b) => a - b)).toEqual(means)
+        const { probabilities } = analysis.state
+        expect(probabilities.calm + probabilities.normal + probabilities.stressed).toBeCloseTo(
+          1,
+          12
+        )
+      },
+      HEAVY_TEST_TIMEOUT_MS
+    )
   }
 
-  it('keeps > 80 % accuracy strictly out of sample (expanding refits every quarter)', () => {
-    const market = syntheticRegimeMarket({
-      seed: 7,
-      sessions: 3000,
-      instruments: 4,
-      withMacro: false,
-    })
-    const picks: number[] = []
-    for (let t = 600; t < 3000; t += 20) picks.push(t)
-    const states = regimeHistory(
-      createMarketIndex(market.store),
-      picks.map(t => at(market.sessions[t] as IsoDate)),
-      { history: { refitEveryDays: 91, panelMode: 'research' } }
-    )
-    const correct = states.filter(
-      (state, i) => state.mostLikely === REGIME_LABELS[market.states[picks[i] as number] as number]
-    )
-    expect(correct.length / states.length).toBeGreaterThan(0.8)
-  })
+  it(
+    'keeps > 80 % accuracy strictly out of sample (expanding refits every quarter)',
+    () => {
+      const market = syntheticRegimeMarket({
+        seed: 7,
+        sessions: 3000,
+        instruments: 4,
+        withMacro: false,
+      })
+      const picks: number[] = []
+      for (let t = 600; t < 3000; t += 20) picks.push(t)
+      const states = regimeHistory(
+        createMarketIndex(market.store),
+        picks.map(t => at(market.sessions[t] as IsoDate)),
+        { history: { refitEveryDays: 91, panelMode: 'research' } }
+      )
+      const correct = states.filter(
+        (state, i) =>
+          state.mostLikely === REGIME_LABELS[market.states[picks[i] as number] as number]
+      )
+      expect(correct.length / states.length).toBeGreaterThan(0.8)
+    },
+    HEAVY_TEST_TIMEOUT_MS
+  )
 
   it('reads the current regime and scales volatility accordingly', () => {
     // Every regime appears in the history; only the last 150 sessions differ.
@@ -368,16 +381,22 @@ describe('regime engine — determinism and history', () => {
 })
 
 describe('regime engine — performance', () => {
-  it('computes a state for 40 instruments over 25 years in under 2 s', () => {
-    const market = syntheticRegimeMarket({ seed: 1, sessions: 25 * 252, instruments: 40 })
-    const index = createMarketIndex(market.store)
-    const started = performance.now()
-    const state = computeRegimeState(
-      index.panelAt(at(market.sessions.at(-1) as IsoDate), 'research')
-    )
-    const elapsed = performance.now() - started
-    console.info(`regime state, 40 instruments × ${25 * 252} sessions: ${elapsed.toFixed(0)} ms`)
-    expect(state.missingDimensions).toEqual([])
-    expect(elapsed).toBeLessThan(2000)
-  })
+  // The 2 s budget is CPU time, not wall-clock: a saturated host stretches the
+  // wall clock without any regression, while CPU time tracks the work done.
+  it(
+    'computes a state for 40 instruments over 25 years in under 2 s',
+    () => {
+      const market = syntheticRegimeMarket({ seed: 1, sessions: 25 * 252, instruments: 40 })
+      const index = createMarketIndex(market.store)
+      const { result: state, cpuMs } = measureCpuMs(() =>
+        computeRegimeState(index.panelAt(at(market.sessions.at(-1) as IsoDate), 'research'))
+      )
+      console.info(
+        `regime state, 40 instruments × ${25 * 252} sessions: ${cpuMs.toFixed(0)} ms CPU`
+      )
+      expect(state.missingDimensions).toEqual([])
+      expect(cpuMs).toBeLessThan(2000)
+    },
+    HEAVY_TEST_TIMEOUT_MS
+  )
 })

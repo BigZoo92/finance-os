@@ -320,7 +320,7 @@ const estimatePeaSale = (input: PeaSaleInput): SaleTaxResult => {
     return untaxedArbitrage(
       input,
       ruleSet,
-      'Vente à l’intérieur du PEA : aucune imposition tant que les sommes restent dans le plan ; l’impôt n’intervient qu’au retrait.',
+      'Vente à l’intérieur du PEA : aucune imposition tant que les sommes restent dans le plan. L’impôt n’intervient qu’au retrait.',
       S.peaTax
     )
   }
@@ -367,7 +367,7 @@ const estimateCtoSale = (input: CtoSaleInput): SaleTaxResult => {
       input,
       ['history'],
       [
-        'CTO : l’historique des achats est nécessaire ; sans lui le prix moyen pondéré d’acquisition ne peut pas être reconstitué.',
+        'CTO : l’historique des achats est nécessaire. Sans lui, le prix moyen pondéré d’acquisition ne peut pas être reconstitué.',
       ]
     )
   }
@@ -430,7 +430,7 @@ const estimateCtoSale = (input: CtoSaleInput): SaleTaxResult => {
 
   const reasoning = [
     `CTO : plus-value au prix moyen pondéré d’acquisition (CGI art. 150-0 D, 3), frais d’acquisition inclus et frais de cession déduits, ${withSale.value.pmpScope === 'ACCOUNT' ? 'compte par compte (tolérance BOI-RPPM-PVBMI-20-10-20-40 §40)' : 'tous comptes-titres ordinaires confondus'}.`,
-    `PMP avant la vente : ${formatUnitEur(disposal.weightedAverageCostEur)} ; coût d’acquisition des ${formatQuantity(disposal.quantity)} titres : ${formatEur(toCents(disposal.acquisitionCostEur, 'cost'))} ; prix de cession net de frais : ${formatEur(toCents(disposal.netProceedsEur, 'net'))} ; résultat : ${formatEur(toCents(disposal.gainEur, 'gain'))}.`,
+    `PMP avant la vente : ${formatUnitEur(disposal.weightedAverageCostEur)}. Coût d’acquisition des ${formatQuantity(disposal.quantity)} titres : ${formatEur(toCents(disposal.acquisitionCostEur, 'cost'))}. Prix de cession net de frais : ${formatEur(toCents(disposal.netProceedsEur, 'net'))}. Résultat : ${formatEur(toCents(disposal.gainEur, 'gain'))}.`,
     `Résultat net des cessions de ${year} : ${formatEur(yearWithout === undefined ? 0 : toCents(yearWithout.netResultEur, 'net'))} avant la vente, ${formatEur(toCents(yearWith.netResultEur, 'net'))} après.`,
   ]
   if (extraCarryForwardCents > 0) {
@@ -480,7 +480,7 @@ const estimateCryptoSale = (input: CryptoSaleInput): SaleTaxResult => {
       socialLeviesCents: 0,
       closesWrapper: false,
       reasoning: [
-        'Échange contre un autre actif numérique (stablecoin compris) sans soulte : sursis d’imposition (CGI art. 150 VH bis ; BOI-RPPM-PVBMC-30-10 §80) ; le prix total d’acquisition du portefeuille est inchangé.',
+        'Échange contre un autre actif numérique (stablecoin compris) sans soulte : sursis d’imposition (CGI art. 150 VH bis, BOI-RPPM-PVBMC-30-10 §80). Le prix total d’acquisition du portefeuille est inchangé.',
         'À surveiller : le PLF 2027 envisage de taxer les conversions vers les stablecoins (non adopté au 2026-10-10).',
       ],
       sourceUrls: [deferral.sourceUrl],
@@ -530,12 +530,12 @@ const estimateCryptoSale = (input: CryptoSaleInput): SaleTaxResult => {
   const cents = (eur: number) => toCents(eur, 'amount')
 
   const reasoning = [
-    `Crypto : formule du portefeuille global (CGI art. 150 VH bis) : ${formatEur(cents(disposal.netProceedsEur))} (prix net de frais) − ${formatEur(cents(disposal.totalAcquisitionPriceBeforeEur))} × ${formatEur(cents(disposal.proceedsEur))} / ${formatEur(cents(disposal.portfolioValueEur))} = ${formatEur(cents(disposal.gainEur))} ; les frais ne réduisent pas le prix retenu dans le rapport (BOI-RPPM-PVBMC-30-20 §50).`,
+    `Crypto : formule du portefeuille global (CGI art. 150 VH bis) : ${formatEur(cents(disposal.netProceedsEur))} (prix net de frais) − ${formatEur(cents(disposal.totalAcquisitionPriceBeforeEur))} × ${formatEur(cents(disposal.proceedsEur))} / ${formatEur(cents(disposal.portfolioValueEur))} = ${formatEur(cents(disposal.gainEur))}. Les frais ne réduisent pas le prix retenu dans le rapport (BOI-RPPM-PVBMC-30-20 §50).`,
     `Prix total d’acquisition ramené de ${formatEur(cents(disposal.totalAcquisitionPriceBeforeEur))} à ${formatEur(cents(disposal.totalAcquisitionPriceAfterEur))}.`,
   ]
   const totalLine = `cessions de ${year} : ${formatEur(cents(yearWith.totalProceedsEur))} pour un seuil de ${formatEur(cents(yearWith.exemptionThresholdEur))}`
   if (yearWith.exempt) {
-    reasoning.push(`Exonération : ${totalLine} ; aucun impôt.`)
+    reasoning.push(`Exonération : ${totalLine}. Aucun impôt.`)
   } else if (yearWithout !== undefined && yearWithout.exempt) {
     reasoning.push(
       `La vente fait dépasser le seuil (${totalLine}) : les plus-values des cessions antérieures de l’année deviennent aussi imposables.`
@@ -544,7 +544,7 @@ const estimateCryptoSale = (input: CryptoSaleInput): SaleTaxResult => {
     reasoning.push(`Seuil dépassé : ${totalLine}.`)
   }
   reasoning.push(
-    `Résultat net de ${year} : ${formatEur(yearWithout === undefined ? 0 : cents(yearWithout.netResultEur))} avant la vente, ${formatEur(cents(yearWith.netResultEur))} après ; les moins-values ne s’imputent que sur la même année et ne se reportent pas.`,
+    `Résultat net de ${year} : ${formatEur(yearWithout === undefined ? 0 : cents(yearWithout.netResultEur))} avant la vente, ${formatEur(cents(yearWith.netResultEur))} après. Les moins-values ne s’imputent que sur la même année et ne se reportent pas.`,
     describeYearTax(year, taxWith, delta),
     'Option pour le barème progressif (case 3CN) non modélisée.'
   )
@@ -565,7 +565,7 @@ const estimateAssuranceVieSale = (input: AssuranceVieSaleInput): SaleTaxResult =
     return untaxedArbitrage(
       input,
       ruleSet,
-      'Arbitrage à l’intérieur du contrat d’assurance vie : non imposable ; seul un rachat l’est.',
+      'Arbitrage à l’intérieur du contrat d’assurance vie : non imposable. Seul un rachat l’est.',
       S.assuranceVie
     )
   }
@@ -598,7 +598,7 @@ const estimateAssuranceVieSale = (input: AssuranceVieSaleInput): SaleTaxResult =
     ) > 0
   ) {
     return unsupported(input, [
-      'Primes versées avant le 27/09/2017 : leur régime fiscal n’est pas modélisé ; estimation impossible sans ventilation par date de versement.',
+      'Primes versées avant le 27/09/2017 : leur régime fiscal n’est pas modélisé. Estimation impossible sans ventilation par date de versement.',
     ])
   }
 
@@ -613,7 +613,7 @@ const estimateAssuranceVieSale = (input: AssuranceVieSaleInput): SaleTaxResult =
   const socialLevies = resolveRule(ruleSet, 'socialLevies.reducedRateProducts', input.saleDate)
   const reasoning = [
     `Assurance vie : produits du rachat = ${formatEur(surrenderCents)} − ${formatEur(premiumsCents)} × ${formatEur(surrenderCents)} / ${formatEur(valueCents)} = ${formatEur(gainCents)} (BOI-RPPM-RCM-20-10-20-50 §80).`,
-    `Contrat ouvert le ${contract.openingDate} : ${holding.value} ans atteints le ${matureDate} ; rachat ${mature ? 'après' : 'avant'} cette date.`,
+    `Contrat ouvert le ${contract.openingDate} : ${holding.value} ans atteints le ${matureDate}, rachat ${mature ? 'après' : 'avant'} cette date.`,
   ]
   const sourceUrls: string[] = [S.assuranceVieSurrenders, holding.sourceUrl, socialLevies.sourceUrl]
 
@@ -696,7 +696,7 @@ const estimateAssuranceVieSale = (input: AssuranceVieSaleInput): SaleTaxResult =
   const socialLeviesCents = applyRate(taxableCents, socialLevies.value)
   const closesWrapper = surrenderCents === valueCents
   reasoning.push(
-    `Prélèvements sociaux : ${formatRate(socialLevies.value)} × ${formatEur(taxableCents)} = ${formatEur(socialLeviesCents)} ; sur la part en fonds euros ils sont déjà prélevés chaque année, l’estimation les recompte et majore alors l’impôt.`
+    `Prélèvements sociaux : ${formatRate(socialLevies.value)} × ${formatEur(taxableCents)} = ${formatEur(socialLeviesCents)}. Sur la part en fonds euros, ils sont déjà prélevés chaque année, l’estimation les recompte et majore alors l’impôt.`
   )
   if (closesWrapper) {
     reasoning.push('Rachat total : le contrat est clos et son antériorité est perdue.')
@@ -718,7 +718,7 @@ const estimatePerSale = (input: PerSaleInput): SaleTaxResult => {
     return untaxedArbitrage(
       input,
       ruleSet,
-      'Arbitrage à l’intérieur du PER : non imposable ; l’impôt intervient à la sortie.',
+      'Arbitrage à l’intérieur du PER : non imposable. L’impôt intervient à la sortie.',
       S.per
     )
   }
@@ -731,7 +731,7 @@ const estimatePerSale = (input: PerSaleInput): SaleTaxResult => {
         ...(plan === undefined ? ['plan'] : []),
       ],
       [
-        'PER : l’épargne est bloquée jusqu’à la retraite, sauf déblocage anticipé légal (achat de la résidence principale, accidents de la vie) ; le motif de sortie et l’état du plan sont nécessaires.',
+        'PER : l’épargne est bloquée jusqu’à la retraite, sauf déblocage anticipé légal (achat de la résidence principale, accidents de la vie). Le motif de sortie et l’état du plan sont nécessaires.',
       ]
     )
   }
@@ -780,7 +780,7 @@ const estimatePerSale = (input: PerSaleInput): SaleTaxResult => {
         input,
         ['marginalIncomeTaxRate'],
         [
-          'PER : la part de versements déduits est imposée au barème à la sortie ; le taux marginal d’imposition est nécessaire.',
+          'PER : la part de versements déduits est imposée au barème à la sortie. Le taux marginal d’imposition est nécessaire.',
         ]
       )
     }
@@ -793,13 +793,13 @@ const estimatePerSale = (input: PerSaleInput): SaleTaxResult => {
         taxesDeductedShare && tmi !== undefined
           ? `versements déduits au barème, TMI ${formatRate(tmi)} × ${formatEur(deductedShareCents)} = ${formatEur(deductedTaxCents)} (approximation qui ignore un éventuel changement de tranche)`
           : 'aucun versement déduit à imposer'
-      } ; versements non déduits exonérés ; gains à ${formatRate(pfu.value)} = ${formatEur(gainTaxCents)}.`
+      }. Versements non déduits exonérés, gains à ${formatRate(pfu.value)} = ${formatEur(gainTaxCents)}.`
     )
   }
   const socialLeviesCents = applyRate(gainCents, socialLevies.value)
   const closesWrapper = withdrawalCents === valueCents
   reasoning.push(
-    `Prélèvements sociaux sur les gains : ${formatRate(socialLevies.value)} × ${formatEur(gainCents)} = ${formatEur(socialLeviesCents)} ; aucun sur les versements.`
+    `Prélèvements sociaux sur les gains : ${formatRate(socialLevies.value)} × ${formatEur(gainCents)} = ${formatEur(socialLeviesCents)}. Aucun sur les versements.`
   )
   return estimated(input, ruleSet, {
     realizedGainCents: gainCents,
@@ -838,7 +838,7 @@ const estimateLivretSale = (input: LivretSaleInput): SaleTaxResult => {
     socialLeviesCents: 0,
     closesWrapper: false,
     reasoning: [
-      `${LIVRET_LABELS[input.livret]} : intérêts exonérés d’impôt sur le revenu et de prélèvements sociaux ; un retrait n’est pas imposable.`,
+      `${LIVRET_LABELS[input.livret]} : intérêts exonérés d’impôt sur le revenu et de prélèvements sociaux. Un retrait n’est pas imposable.`,
     ],
     sourceUrls: [rule.sourceUrl],
   })

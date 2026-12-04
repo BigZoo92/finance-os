@@ -93,6 +93,10 @@ test.describe('decision system (demo)', () => {
     const performance = await (await request.get('/api/dashboard/intelligence/performance')).json()
     expect(performance.mode).toBe('demo')
     expect(performance.evidence.status).toBe('NO_ALPHA_DEMONSTRATED')
+    expect(performance.evidence.strategyGate).toEqual({
+      status: 'NO_STRATEGY_REGISTERED',
+      registered: 0,
+    })
     expect(performance.shadow.horizons.map((board: { horizon: string }) => board.horizon)).toEqual([
       '3m',
       '1y',
@@ -109,7 +113,7 @@ test.describe('decision system (demo)', () => {
     await expect(status).toContainText('Laboratoire de prévision opérationnel')
     await expect(status).toContainText('Collecte de preuves active')
     await expect(status).toContainText('Aucune prévision meilleure que la référence à ce jour')
-    await expect(status).toContainText('Aucun alpha net démontré à ce jour')
+    await expect(status).toContainText('Aucun alpha net démontré : aucune stratégie enregistrée')
     await expect(page.getByRole('region', { name: 'Portefeuilles contrefactuels' })).toContainText(
       'Indicatif seulement'
     )

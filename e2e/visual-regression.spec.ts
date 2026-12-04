@@ -16,6 +16,7 @@ const routes = [
   '/depenses',
   '/patrimoine',
   '/investissements',
+  '/investissements/performance',
   '/objectifs',
   '/ia',
   '/ia/chat',

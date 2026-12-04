@@ -781,7 +781,7 @@ export const runMetaDecision = (input: MetaDecisionInput): MetaDecision => {
     const mandatory = options.some(item => item.candidate.mandatory)
     for (const item of options) {
       if (item.violations.length > 0)
-        status.set(item, { status: 'infeasible', reason: item.violations.join(' ; ') })
+        status.set(item, { status: 'infeasible', reason: item.violations.join(', ') })
     }
     const feasible = options.filter(item => item.violations.length === 0)
     const ranked = [...feasible].sort(
@@ -905,7 +905,7 @@ export const runMetaDecision = (input: MetaDecisionInput): MetaDecision => {
       candidateId: evaluation.id,
       resource: evaluation.resource,
       kind: evaluation.kind,
-      reason: evaluation.rejectionReason ?? evaluation.violations.join(' ; '),
+      reason: evaluation.rejectionReason ?? evaluation.violations.join(', '),
       deltaCeEur: evaluation.metrics[main]?.deltaCeEur ?? null,
       primitives: evaluation.primitives,
     }))

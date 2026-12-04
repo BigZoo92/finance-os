@@ -403,6 +403,7 @@ describe('AlphaFabric surfaces in demo mode', () => {
     expect(view).toEqual(getDemoPerformance())
     expect(view.evidence).toMatchObject({
       status: 'NO_ALPHA_DEMONSTRATED',
+      strategyGate: { status: 'NO_STRATEGY_REGISTERED', registered: 0 },
       engineOperational: true,
       collectingEvidence: true,
     })
@@ -522,6 +523,7 @@ describe('AlphaFabric surfaces for the admin, over the real use cases', () => {
       expect(view.mode).toBe('admin')
       expect(view.evidence).toEqual({
         status: 'NO_ALPHA_DEMONSTRATED',
+        strategyGate: { status: 'NO_STRATEGY_REGISTERED', registered: 0 },
         forecastStatus: 'NO_FORECAST_IMPROVEMENT',
         level: 'NONE',
         engineOperational: false,

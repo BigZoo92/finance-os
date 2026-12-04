@@ -57,7 +57,7 @@ For routing/proxy changes also exercise `pnpm smoke:api` locally against the int
 3. Confirm API, worker heartbeat, PostgreSQL, Redis, knowledge, quant, Neo4j, Qdrant, and ops-alerts health.
 4. Open demo mode first; it must work even if providers are unavailable.
 5. In admin mode inspect provider diagnostics and data quality before running manual refresh, then `/ops/production-health` (WAL archiving active, backups recorded) and `/dashboard/execution/paper/status` (environment `simulation` unless paper was deliberately configured; `live: does_not_exist`).
-6. Run `scripts/smoke-prod.mjs` with the target URL and credentials supplied through the documented environment contract.
+6. Run `pnpm smoke:prod --base https://<host>/api` with credentials supplied through the documented environment contract. The base is the API behind the web edge; the web `/health` and `/version` probes run against the host root.
 
 ## Rollback
 

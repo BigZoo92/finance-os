@@ -151,11 +151,11 @@ export const computePeaWithdrawalTax = (input: PeaWithdrawalInput): PeaWithdrawa
   const socialLeviesCents = applyRate(taxableCents, socialLevies.value)
 
   const reasoning = [
-    `PEA ouvert le ${input.openingDate} : ${holdingPeriod.value} ans atteints le ${holdingPeriodEndDate} ; retrait le ${date} ${afterHoldingPeriod ? 'après' : 'avant'} cette date.`,
+    `PEA ouvert le ${input.openingDate} : ${holdingPeriod.value} ans atteints le ${holdingPeriodEndDate}, retrait le ${date} ${afterHoldingPeriod ? 'après' : 'avant'} cette date.`,
   ]
   if (closesPlan && !afterHoldingPeriod && withdrawalCents < planValueCents) {
     reasoning.push(
-      `Retrait avant ${holdingPeriod.value} ans : le plan est clos et le gain net de tout le plan (${formatEur(planValueCents)}) est imposé, pas seulement le retrait ; l’antériorité fiscale est perdue.`
+      `Retrait avant ${holdingPeriod.value} ans : le plan est clos et le gain net de tout le plan (${formatEur(planValueCents)}) est imposé, pas seulement le retrait. L’antériorité fiscale est perdue.`
     )
   } else if (closesPlan) {
     reasoning.push('Retrait total : le plan est clos.')
@@ -190,7 +190,7 @@ export const computePeaWithdrawalTax = (input: PeaWithdrawalInput): PeaWithdrawa
   }
   if (input.openingDate < '2026-01-01' && date >= '2026-01-01' && gainCents > 0) {
     reasoning.push(
-      'Incertitude : 18,6 % appliqués à tout le gain ; le maintien de 17,2 % sur les gains acquis avant 2026 n’a pas pu être vérifié (questions-réponses BOSS de mai 2026 inaccessible).'
+      'Incertitude : 18,6 % appliqués à tout le gain. Le maintien de 17,2 % sur les gains acquis avant 2026 n’a pas pu être vérifié (questions-réponses BOSS de mai 2026 inaccessible).'
     )
   }
 

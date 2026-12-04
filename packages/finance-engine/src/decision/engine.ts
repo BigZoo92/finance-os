@@ -796,7 +796,7 @@ const saleRecommendation = (
               deltaCeNetEur: null,
               reason:
                 fullSaleTax.status === 'ok'
-                  ? `impôt ≈ ${formatEur(fullSaleTax.taxEur)} ; ${input.reasonRejectedFullSale}`
+                  ? `impôt ≈ ${formatEur(fullSaleTax.taxEur)}, ${input.reasonRejectedFullSale}`
                   : input.reasonRejectedFullSale,
             },
             {
@@ -856,7 +856,7 @@ const planConcentration = (ctx: Context, financialWealth: number) => {
         tax,
         summary: `Réduire de ${formatEur(amount)} la ligne ${holding.name} (${WRAPPER_LABELS[account.wrapper] ?? account.wrapper}).`,
         why: [
-          `La ligne pèse ${formatPct(weight)} du patrimoine financier ; plafond ${formatPct(policy.singleLineCap)}, toléré jusqu’à ${formatPct(edge)}.`,
+          `La ligne pèse ${formatPct(weight)} du patrimoine financier (plafond ${formatPct(policy.singleLineCap)}, toléré jusqu’à ${formatPct(edge)}).`,
           `Réduction jusqu’à la bordure de la bande (${formatPct(edge)}), pas jusqu’à la cible : c’est la vente la plus petite qui respecte la limite.`,
         ],
         driver: 'risk_budget',
@@ -973,7 +973,7 @@ const planRegulatory = (ctx: Context) => {
         `${symbol} n’est pas un stablecoin autorisé dans l’UE${token?.evidence ? ` (${token.evidence})` : ''} : les prestataires ne gardent que la liquidation, la conversion et le retrait${deadline ? ` jusqu’au ${deadline}` : ''}.`
       )
       why.push(
-        'Convertir vers un stablecoin autorisé (USDC, EURC) reste un échange crypto-crypto en sursis d’imposition ; vendre contre euros est imposable.'
+        'Convertir vers un stablecoin autorisé (USDC, EURC) reste un échange crypto-crypto en sursis d’imposition. Vendre contre euros est imposable.'
       )
     }
     ctx.candidates.push({
@@ -1194,7 +1194,7 @@ export const runCoreDecision = (
         why: [
           `Tampon visé : ${formatEur(buffer.target)} (${buffer.months} mois de dépenses essentielles${buffer.goalReserve > 0 ? ` et ${formatEur(buffer.goalReserve)} réservés aux objectifs proches` : ''}).`,
           `Liquidités disponibles : ${formatEur(liquidTotal)}.`,
-          'Aucun nouvel investissement tant que le tampon n’est pas complet ; aucune vente forcée sans besoin daté.',
+          'Aucun nouvel investissement tant que le tampon n’est pas complet. Aucune vente forcée sans besoin daté.',
         ],
         attribution: [{ driver: 'liquidity', deltaCeEur: 0 }],
         expectedImpact: { deltaCeNetEur: 0, deltaCeSeEur: 0, taxEur: null, feesEur: 0 },

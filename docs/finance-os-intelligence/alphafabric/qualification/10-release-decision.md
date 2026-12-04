@@ -51,13 +51,14 @@ Aucun défaut ne permet de transmettre un ordre, de déplacer de l'argent, d'exp
 
 ### P2 ouverts
 
-- **Tests sensibles à la charge.** Le délai de 5 s de `bun test` est dépassé sur une machine saturée : performance du moteur de régime, walk-forward, canaris de fuite. Tous passent au repos.
-- **`smoke-prod.mjs`** vise l'API. Lancé contre la racine du web, 5 contrôles sur 13 échouent. Il faut le pointer vers `https://<domaine>/api`, et ce n'est pas vérifié en production.
-- **Gate de stratégie.** Aucun chemin de production ne l'appelle, si bien qu'un alpha net ne peut jamais être revendiqué. C'est sûr, mais incomplet.
+- **Tests sensibles à la charge. Corrigé (`c8ae4980`).** Plafond explicite de 30 s par test pour le moteur de régime, le walk-forward et les canaris de fuite. Le budget de performance du régime (2 s) se mesure en temps CPU. Sous 30 boucles actives sur 10 cœurs, les trois fichiers passent.
+- **`smoke-prod.mjs`. Corrigé (`b797e2a4`).** `pnpm smoke:prod --base https://<domaine>/api` fonctionne de bout en bout, connexion admin comprise (en-tête `Origin` exigé par la garde CSRF). Prouvé sur une pile locale jetable : démo 9/9, admin 9/9. Pas encore lancé contre la production.
+- **Gate de stratégie. Câblé (`25eff058`).** Le cycle quotidien du worker appelle `evaluateStrategyPromotion` pour chaque stratégie inscrite. Aucune source de preuves prospectives nettes de coûts n'existe encore : une stratégie inscrite attend sans verdict. La preuve de performance indique `NO_STRATEGY_REGISTERED`. Seul un PROMOTE prospectif dont les contrôles nets de frais, d'impôts et de coûts doublés passent vaut alpha net.
 - **Puissance réduite par le contrôle en famille.** À l'horizon 30 jours, pour un avantage de 0,043, la puissance tombe de 31 % à 7 % dans l'emplacement 1. C'est le prix d'une erreur de type I maîtrisée.
 - **Promotion d'affirmations désactivée.** Les nouvelles captées avant la migration 0052 ne pourront jamais compter, par conception.
 - **Planificateur GraphRAG par modèle.** Il commet une erreur affirmée sur 10 questions réservées.
-- **Textes et instantanés.** Des explications du cœur contiennent des points-virgules (règle de rédaction). Les instantanés de régression visuelle sont à régénérer, la page Investissements ayant changé.
+- **Textes et instantanés. Corrigés (`3634e8bd`, `2d535a98`).** Les explications du cœur n'ont plus de points-virgules, et un test le garantit. Les instantanés visuels sont régénérés après revue des écarts avec `main`. La page Performance entre dans la matrice.
+- **E2E admin réel (`a5c32d0f`).** `e2e/admin-live.spec.ts`, sur option, se connecte vraiment et parcourt 22 routes admin. Il passe sur une pile jetable.
 - **Services externes.** OpenAI répond HTTP 429 (quota). Python 3.14 tourne en local contre 3.12 épinglé, sans écart observé ; les images utilisent la version épinglée.
 - **Acceptés** ([07](07-security-ops-audit.md), § 5.4) : `/ops/*` lisible en démo, sessions sans état, jeton privé d'au moins 12 caractères, coupe-circuit partagé.
 
