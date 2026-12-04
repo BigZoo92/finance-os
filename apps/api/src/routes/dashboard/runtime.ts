@@ -4,6 +4,7 @@ import {
   createOpenAiResponsesClient,
 } from '@finance-os/ai/providers'
 import type { InvestmentsDecisionView } from '@finance-os/api-contract/intelligence'
+import { createLedgerRepository } from '@finance-os/db/ledger'
 import { createExternalInvestmentsRepository } from '@finance-os/external-investments/repository'
 import { buildAdvisorKnowledgeContextQuery } from '@finance-os/finance-engine'
 import { computeProviderDiagnostics } from '@finance-os/provider-runtime'
@@ -432,6 +433,8 @@ export const createDashboardRouteRuntime = ({
   })
   const manualAssets = createDashboardManualAssetUseCases({
     repository: readModel,
+    // Shared manual assets reach the advisor through the point-in-time ledger.
+    ledger: { ledger: createLedgerRepository(db), now: () => new Date() },
   })
   const createGoal = createCreateDashboardGoalUseCase({
     createGoal: readModel.createGoal,
@@ -1062,7 +1065,11 @@ export const createDashboardRouteRuntime = ({
       getManualAssets: async () => manualAssets.getManualAssets(),
       createManualAsset: async input => manualAssets.createManualAsset(input),
       updateManualAsset: async (assetId, input) => manualAssets.updateManualAsset(assetId, input),
-      deleteManualAsset: async assetId => manualAssets.deleteManualAsset(assetId),
+      deleteManualAsset: async (assetId, input) =>
+        manualAssets.deleteManualAsset(
+          assetId,
+          input.requestId ? { requestId: input.requestId } : {}
+        ),
       getTransactions,
       requestTransactionsBackgroundRefresh,
       updateTransactionClassification,

@@ -23,6 +23,8 @@ import type {
 } from '@finance-os/api-contract/investments'
 
 export type {
+  DashboardManualAssetLedgerSync,
+  DashboardManualAssetLedgerWrapper,
   DashboardManualAssetResponse,
   DashboardManualAssetsResponse,
   DashboardRange,

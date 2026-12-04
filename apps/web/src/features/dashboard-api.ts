@@ -29,6 +29,8 @@ import type {
   DashboardInvestmentStatusResponse,
   DashboardInvestmentStrategyResponse,
   DashboardInvestmentStrategyUpdateInput,
+  DashboardManualAssetLedgerSync,
+  DashboardManualAssetLedgerWrapper,
   DashboardManualAssetResponse,
   DashboardManualAssetsResponse,
   DashboardNewsResponse,
@@ -769,6 +771,7 @@ export const getDemoDashboardManualAssets = (): DashboardManualAssetsResponse =>
           asset.metadata && typeof asset.metadata.category === 'string'
             ? asset.metadata.category
             : null,
+        ledgerWrapper: null,
         metadata: asset.metadata,
         createdAt: DEMO_ADVISOR_GENERATED_AT,
         updatedAt: DEMO_ADVISOR_GENERATED_AT,
@@ -1090,6 +1093,7 @@ export const postDashboardManualAsset = async (input: {
   note: string | null
   category: string | null
   enabled: boolean
+  ledgerWrapper: DashboardManualAssetLedgerWrapper | null
 }) => {
   return apiFetch<DashboardManualAssetResponse>('/dashboard/manual-assets', {
     method: 'POST',
@@ -1110,6 +1114,7 @@ export const patchDashboardManualAsset = async (params: {
   note: string | null
   category: string | null
   enabled: boolean
+  ledgerWrapper: DashboardManualAssetLedgerWrapper | null
 }) => {
   return apiFetch<DashboardManualAssetResponse>(`/dashboard/manual-assets/${params.assetId}`, {
     method: 'PATCH',
@@ -1125,17 +1130,20 @@ export const patchDashboardManualAsset = async (params: {
       note: params.note,
       category: params.category,
       enabled: params.enabled,
+      ledgerWrapper: params.ledgerWrapper,
     }),
   })
 }
 
 export const deleteDashboardManualAsset = async (assetId: number) => {
-  return apiFetch<{ ok: boolean; requestId: string; assetId: number }>(
-    `/dashboard/manual-assets/${assetId}`,
-    {
-      method: 'DELETE',
-    }
-  )
+  return apiFetch<{
+    ok: boolean
+    requestId: string
+    assetId: number
+    ledger?: DashboardManualAssetLedgerSync
+  }>(`/dashboard/manual-assets/${assetId}`, {
+    method: 'DELETE',
+  })
 }
 
 export const patchTransactionClassification = async (params: {
