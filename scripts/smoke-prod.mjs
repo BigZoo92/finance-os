@@ -40,10 +40,10 @@ const baseUrl = normalizeBaseUrl(
 const deriveWebBase = apiBase => {
   try {
     const url = new URL(apiBase)
-    if (!/\/api$/.test(url.pathname)) {
+    if (!url.pathname.endsWith('/api')) {
       return ''
     }
-    return normalizeBaseUrl(`${url.origin}${url.pathname.replace(/\/api$/, '')}`)
+    return normalizeBaseUrl(`${url.origin}${url.pathname.slice(0, -'/api'.length)}`)
   } catch {
     return ''
   }

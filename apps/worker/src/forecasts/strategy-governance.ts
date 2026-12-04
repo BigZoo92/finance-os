@@ -57,7 +57,7 @@ export const runStrategyGovernance = async (
     row =>
       row.kind === 'strategy' &&
       !superseded.has(row.hash) &&
-      isStrategyPreregistration(row.preregistration as Record<string, unknown>)
+      isStrategyPreregistration(row.preregistration)
   )
   const evaluated: StrategyGovernanceResult['evaluated'] = []
   let awaitingEvidence = 0
