@@ -119,6 +119,44 @@ describe('integration provider presentation', () => {
     expect(JSON.stringify(providers)).not.toMatch(/token|secret|requestId|credential|environment/i)
   })
 
+  it('explains an IBKR statement that is not ready yet as a retryable state', () => {
+    const external = getDemoExternalInvestmentStatus()
+    const notReady = {
+      ...external,
+      health: external.health.map(item =>
+        item.provider === 'ibkr'
+          ? {
+              ...item,
+              status: 'failing' as const,
+              lastErrorCode: 'PROVIDER_STATEMENT_NOT_READY',
+              lastErrorMessage: 'Relevé IBKR pas encore prêt',
+            }
+          : item
+      ),
+    }
+    const ibkr = createIntegrationProviders({ powens: null, external: notReady })[1]
+    expect(ibkr).toMatchObject({
+      id: 'ibkr',
+      state: 'attention',
+      detail: 'Relevé IBKR pas encore prêt. Relancez dans quelques minutes.',
+      primaryAction: 'sync',
+      primaryActionLabel: 'Relancer',
+    })
+
+    const failing = {
+      ...external,
+      health: external.health.map(item =>
+        item.provider === 'ibkr'
+          ? { ...item, status: 'failing' as const, lastErrorCode: 'PROVIDER_SCHEMA_CHANGED' }
+          : item
+      ),
+    }
+    expect(createIntegrationProviders({ powens: null, external: failing })[1]).toMatchObject({
+      state: 'error',
+      detail: 'La dernière synchronisation a échoué',
+    })
+  })
+
   it('never returns a raw server error', () => {
     const raw = 'ECONNREFUSED PRIVATE_TOKEN request req-123'
     expect(getSafeIntegrationError('sync')).not.toContain(raw)

@@ -380,6 +380,10 @@ const externalInvestmentsShape = {
     .min(1, 'IBKR_FLEX_USER_AGENT is required')
     .default('Finance-OS External Investments/1.0'),
   IBKR_FLEX_TIMEOUT_MS: z.coerce.number().int().positive().default(30000),
+  /** Total wait for IBKR to finish generating a Flex statement (error 1019) per query. */
+  IBKR_FLEX_STATEMENT_WAIT_MS: z.coerce.number().int().positive().max(900_000).default(150_000),
+  /** First pause between GetStatement polls; later pauses back off by 1.5x up to 30 s. */
+  IBKR_FLEX_STATEMENT_POLL_INTERVAL_MS: z.coerce.number().int().min(1000).max(60_000).default(5000),
   IBKR_FLEX_TOKEN: z.string().trim().min(1).optional(),
   IBKR_FLEX_QUERY_IDS: z
     .string()

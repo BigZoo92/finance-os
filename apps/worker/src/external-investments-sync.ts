@@ -8,6 +8,7 @@ import {
   type ExternalInvestmentCredentialPayload,
   type ExternalInvestmentNormalizedSnapshot,
   type ExternalInvestmentProvider,
+  ExternalInvestmentProviderError,
   type ExternalInvestmentsJob,
   enrichBinanceValuations,
   enrichMarketQuotedValuations,
@@ -70,6 +71,35 @@ type LedgerSyncInput =
   | { provider: 'binance'; snapshot: ExternalInvestmentNormalizedSnapshot; fetchedAt: Date }
 
 const EXTERNAL_INVESTMENT_LOCK_TTL_SECONDS = 15 * 60
+/** Headroom on top of the IBKR wait estimate: normalization, DB writes, ledger write. */
+const EXTERNAL_INVESTMENT_LOCK_MARGIN_SECONDS = 5 * 60
+/**
+ * Per-query request allowance on top of the statement wait: SendRequest plus a
+ * few slow GetStatement polls, each bounded by IBKR_FLEX_TIMEOUT_MS.
+ */
+const IBKR_FLEX_REQUESTS_PER_QUERY_ALLOWANCE = 4
+
+/**
+ * The connection lease is also the cancellation signal for in-flight provider
+ * calls, so it must outlast the IBKR statement wait of every configured query.
+ * Binance keeps the fixed 15 min lease.
+ */
+export const resolveExternalInvestmentLockTtlSeconds = ({
+  payload,
+  env,
+}: {
+  payload: ExternalInvestmentCredentialPayload
+  env: Pick<WorkerEnv, 'IBKR_FLEX_STATEMENT_WAIT_MS' | 'IBKR_FLEX_TIMEOUT_MS'>
+}) => {
+  if (payload.provider !== 'ibkr') return EXTERNAL_INVESTMENT_LOCK_TTL_SECONDS
+  const perQueryMs =
+    env.IBKR_FLEX_STATEMENT_WAIT_MS +
+    IBKR_FLEX_REQUESTS_PER_QUERY_ALLOWANCE * env.IBKR_FLEX_TIMEOUT_MS
+  const estimateSeconds =
+    Math.ceil((Math.max(1, payload.queryIds.length) * perQueryMs) / 1000) +
+    EXTERNAL_INVESTMENT_LOCK_MARGIN_SECONDS
+  return Math.max(EXTERNAL_INVESTMENT_LOCK_TTL_SECONDS, estimateSeconds)
+}
 const EXTERNAL_INVESTMENT_LOCK_PREFIX = 'external-investments:lock:connection:'
 const EXTERNAL_INVESTMENT_REQUEST_LOCK_TTL_SECONDS = 6 * 60 * 60
 const EXTERNAL_INVESTMENT_REQUEST_LOCK_PREFIX = 'external-sync:'
@@ -142,10 +172,25 @@ export const resolveExternalInvestmentWorkerServerConfig = (
 
 const sanitizeError = (error: unknown) => toSafeExternalInvestmentErrorMessage(error).slice(0, 1000)
 
-const providerFailureStatus = (error: unknown) => ({
+/** The code and safe message persisted on the sync run, connection and provider health. */
+export const providerFailureStatus = (error: unknown) => ({
   errorCode: toExternalInvestmentErrorCode(error),
   errorMessage: sanitizeError(error),
 })
+
+/**
+ * The error an IBKR connection sync fails with when no query produced data.
+ * The first query's provider error is kept as is so its code and safe message
+ * (e.g. PROVIDER_STATEMENT_NOT_READY) reach the sync-run row instead of an
+ * opaque NORMALIZATION_FAILED.
+ */
+export const toIbkrAllQueriesFailedError = (firstQueryError: unknown) =>
+  firstQueryError ??
+  new ExternalInvestmentProviderError({
+    provider: 'ibkr',
+    code: 'PROVIDER_SCHEMA_CHANGED',
+    message: 'No IBKR Flex query is configured for this connection.',
+  })
 
 export const buildExternalInvestmentRequestSyncKey = ({
   requestId,
@@ -260,11 +305,11 @@ export const createExternalInvestmentsSyncWorker = ({
           : [mapBinanceSnapshot({ snapshot: input.snapshot, fetchedAt: input.fetchedAt })]
     )
 
-  const acquireConnectionLock = (connectionId: number) =>
+  const acquireConnectionLock = (record: ExternalInvestmentEnvironmentRecord) =>
     acquireRedisLock({
       client: redisClient,
-      key: `${EXTERNAL_INVESTMENT_LOCK_PREFIX}${connectionId}`,
-      ttlSeconds: EXTERNAL_INVESTMENT_LOCK_TTL_SECONDS,
+      key: `${EXTERNAL_INVESTMENT_LOCK_PREFIX}${record.connection.id}`,
+      ttlSeconds: resolveExternalInvestmentLockTtlSeconds({ payload: record.payload, env }),
     })
 
   const marketQuoteLookup: MarketQuoteLookup = async ({ symbol, isin, conid }) => {
@@ -326,9 +371,13 @@ export const createExternalInvestmentsSyncWorker = ({
       baseUrl: payload.baseUrl ?? env.IBKR_FLEX_BASE_URL,
       userAgent: payload.userAgent ?? env.IBKR_FLEX_USER_AGENT,
       timeoutMs: env.IBKR_FLEX_TIMEOUT_MS,
+      statementWaitMs: env.IBKR_FLEX_STATEMENT_WAIT_MS,
+      statementRetryDelayMs: env.IBKR_FLEX_STATEMENT_POLL_INTERVAL_MS,
       ...(signal ? { signal } : {}),
     })
     let rowCounts: Record<string, number> = {}
+    /** The first failing query's error, rethrown as is when every query failed. */
+    let firstQueryError: unknown = null
     const degradedReasons: string[] = []
     let successCount = 0
     /**
@@ -413,6 +462,7 @@ export const createExternalInvestmentsSyncWorker = ({
         // count as failures of this specific query — the connection might
         // be intermittently broken.
         degradedReasons.push(code)
+        firstQueryError ??= error
         log({
           level: soft ? 'warn' : 'warn',
           msg: 'external investments ibkr flex query failed',
@@ -432,7 +482,7 @@ export const createExternalInvestmentsSyncWorker = ({
     // Last-Business-Day-only setup with no weekend trades hits the
     // softSuccessCount path and should NOT be marked failed.
     if (successCount === 0 && softSuccessCount === 0) {
-      throw new Error(degradedReasons[0] ?? 'PROVIDER_SCHEMA_CHANGED')
+      throw toIbkrAllQueriesFailedError(firstQueryError)
     }
 
     return {
@@ -697,7 +747,7 @@ export const createExternalInvestmentsSyncWorker = ({
       triggerSource,
     })
 
-    const lock = await acquireConnectionLock(connection.id)
+    const lock = await acquireConnectionLock(record)
     if (!lock) {
       await repository.finishSyncRun({
         runId,

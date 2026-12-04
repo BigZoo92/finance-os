@@ -82,6 +82,17 @@ const externalProvider = (
       primaryActionLabel: null,
     }
   }
+  // IBKR answered "statement generation in progress" for the whole wait budget:
+  // nothing is broken, the next sync usually gets the statement.
+  if (health?.status === 'failing' && health.lastErrorCode === 'PROVIDER_STATEMENT_NOT_READY') {
+    return {
+      ...base,
+      state: 'attention',
+      detail: 'Relevé IBKR pas encore prêt. Relancez dans quelques minutes.',
+      primaryAction: 'sync',
+      primaryActionLabel: 'Relancer',
+    }
+  }
   if (health?.status === 'failing') {
     return {
       ...base,
