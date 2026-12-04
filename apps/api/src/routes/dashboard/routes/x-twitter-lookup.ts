@@ -27,6 +27,7 @@ import {
   type XTwitterBatchLookupOutcome,
   type XTwitterFetch,
   type XTwitterProfile,
+  type XTwitterProfileOutcome,
 } from '../services/providers/x-twitter-profile-client'
 import {
   dedupeXSignalSources,
@@ -35,11 +36,30 @@ import {
 import { readXUsageSnapshot, writeXUsageLedger } from '../services/providers/x-twitter-usage-ledger'
 import type { ApiDb, RedisClient } from '../types'
 
+// The UI accepts pasted profile links (`https://x.com/<handle>?s=21&t=...`),
+// so the transport cap stays generous; `normalizeXHandle` enforces the
+// 1–15 `[a-z0-9_]` username contract and answers INVALID_HANDLE otherwise.
 const lookupBodySchema = t.Object({
-  handle: t.String({ minLength: 1, maxLength: 32 }),
+  handle: t.String({ minLength: 1, maxLength: 256 }),
   forceRefresh: t.Optional(t.Boolean()),
   persist: t.Optional(t.Boolean()),
 })
+
+const LOOKUP_FAILURE_HTTP_STATUS: Record<
+  Extract<XTwitterProfileOutcome, { ok: false }>['code'],
+  number
+> = {
+  TOKEN_MISSING: 401,
+  TOKEN_INVALID: 401,
+  PAYMENT_REQUIRED: 402,
+  FORBIDDEN: 403,
+  NOT_FOUND: 404,
+  SUSPENDED: 404,
+  RATE_LIMITED: 429,
+  INVALID_HANDLE: 400,
+  PROVIDER_UNAVAILABLE: 502,
+  NETWORK_ERROR: 502,
+}
 
 const CACHE_TTL_SECONDS = 24 * 60 * 60
 const cacheKey = (handle: string) => `x:profile:v1:${handle.replace(/^@/, '').toLowerCase()}`
@@ -237,21 +257,7 @@ export const createXTwitterLookupRoute = ({
             })
 
             if (!outcome.ok) {
-              const status =
-                outcome.code === 'TOKEN_MISSING' || outcome.code === 'TOKEN_INVALID'
-                  ? 401
-                  : outcome.code === 'PAYMENT_REQUIRED'
-                    ? 402
-                    : outcome.code === 'FORBIDDEN'
-                      ? 403
-                      : outcome.code === 'NOT_FOUND'
-                        ? 404
-                        : outcome.code === 'RATE_LIMITED'
-                          ? 429
-                          : outcome.code === 'INVALID_HANDLE'
-                            ? 400
-                            : 502
-              context.set.status = status
+              context.set.status = LOOKUP_FAILURE_HTTP_STATUS[outcome.code]
               return {
                 ok: false as const,
                 code: outcome.code,
@@ -621,6 +627,7 @@ const mapVerificationStatus = (
   | 'unverified_forbidden'
   | 'unverified_rate_limited'
   | 'unverified_not_found'
+  | 'unverified_suspended'
   | 'unverified_token_invalid'
   | 'unverified_invalid_handle'
   | 'unverified_provider_error' => {
@@ -633,6 +640,8 @@ const mapVerificationStatus = (
       return 'unverified_rate_limited'
     case 'NOT_FOUND':
       return 'unverified_not_found'
+    case 'SUSPENDED':
+      return 'unverified_suspended'
     case 'TOKEN_INVALID':
     case 'TOKEN_MISSING':
       return 'unverified_token_invalid'

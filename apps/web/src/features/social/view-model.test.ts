@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import type { SignalItem, SignalSource } from '@/features/signals-api'
+import { ApiRequestError } from '@/lib/api'
 import {
   buildSocialFacets,
   buildSourceCards,
   countActiveFilters,
   countRelatedSignals,
   describeCreateFailure,
+  describeLookupError,
   describeLookupOutcome,
   EMPTY_SOCIAL_FILTERS,
   filterSourceCards,
@@ -257,5 +259,50 @@ describe('admin copy', () => {
       expect(copy).not.toMatch(/HTTP|40\d|token|payload|[·—;]/i)
     }
     expect(describeLookupOutcome('unverified_not_found', false)).toBe('Compte introuvable sur X')
+  })
+
+  it('names the actionable reason when the lookup request fails', () => {
+    const failure = (status: number, code: string) =>
+      new ApiRequestError({
+        message: 'x',
+        status,
+        url: '/api/dashboard/signals/sources/x-twitter/lookup-handle',
+        path: '/dashboard/signals/sources/x-twitter/lookup-handle',
+        code,
+      })
+
+    expect(describeLookupError(failure(402, 'PAYMENT_REQUIRED'))).toBe(
+      'Crédits API X épuisés : rechargez le solde du compte développeur X, puis réessayez'
+    )
+    expect(describeLookupError(failure(429, 'BUDGET_EXCEEDED'))).toBe(
+      'Plafond quotidien de vérifications X atteint, réessayez demain'
+    )
+    expect(describeLookupError(failure(404, 'SUSPENDED'))).toBe('Compte suspendu par X')
+    expect(describeLookupError(failure(404, 'NOT_FOUND'))).toBe('Compte introuvable sur X')
+    expect(describeLookupError(failure(400, 'INVALID_HANDLE'))).toMatch(/^Identifiant invalide/)
+    expect(describeLookupError(failure(401, 'TOKEN_INVALID'))).toMatch(/refusée/)
+    expect(describeLookupError(failure(401, 'TOKEN_MISSING'))).toMatch(/absente/)
+    expect(describeLookupError(failure(403, 'FORBIDDEN'))).toMatch(/^Accès refusé par X/)
+    expect(describeLookupError(failure(429, 'RATE_LIMITED'))).toMatch(/réessayez/)
+    expect(describeLookupError(failure(502, 'PROVIDER_UNAVAILABLE'))).toBe(
+      'Vérification indisponible pour le moment'
+    )
+    expect(describeLookupError(new Error('boom'))).toBe('Vérification indisponible pour le moment')
+    expect(describeLookupOutcome('unverified_budget_exceeded', false)).toBe(
+      'Plafond quotidien de vérifications X atteint, réessayez demain'
+    )
+
+    for (const code of [
+      'PAYMENT_REQUIRED',
+      'BUDGET_EXCEEDED',
+      'SUSPENDED',
+      'TOKEN_INVALID',
+      'TOKEN_MISSING',
+      'FORBIDDEN',
+      'RATE_LIMITED',
+      'INVALID_HANDLE',
+    ]) {
+      expect(describeLookupError(failure(400, code))).not.toMatch(/HTTP|40\d|token|payload|[·—;]/i)
+    }
   })
 })
