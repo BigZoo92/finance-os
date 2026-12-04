@@ -3,6 +3,7 @@ import {
   createGarchForecaster,
   createReferenceForecaster,
   type MarketForecaster,
+  SHORT_HISTORY_MODEL,
 } from '@finance-os/finance-engine/forecast-market'
 import {
   createSyntheticMarket,
@@ -115,6 +116,27 @@ describe('market forecast cycle', () => {
     expect(sample.target.originSession).toBe(sessions[2000])
     expect(sample.distribution.kind).toBe('return_quantiles')
     expect(sample.issuedAt.getTime()).toBeLessThan(sample.resolvesAt.getTime())
+  })
+
+  it('forecasts a one-year instrument with the short-history reference only, probed for leakage', async () => {
+    const { deps, forecasts, registrations } = fakeDeps()
+    const young = createSyntheticMarket({
+      seed: 8,
+      start: '2025-01-01',
+      sessions: 300,
+      estrPercent: 2,
+      instruments: [{ id: 'NEWETF', annualDrift: 0.05 }],
+    })
+    const now = new Date(`${weekdaySessions('2025-01-01', 300)[260]}T22:00:00.000Z`)
+    const result = await runMarketForecastCycle(deps as never, { now, store: young })
+    const issuedBy = new Set(
+      [...forecasts.values()].filter(row => row.status === 'issued').map(row => row.modelId)
+    )
+    expect([...issuedBy]).toEqual([SHORT_HISTORY_MODEL.id])
+    expect(result.leakage?.leakingModels).toEqual([])
+    expect(result.leakage?.compared).toBeGreaterThan(0)
+    // A reference: no experiment registered for it, no ledger slot spent.
+    expect(registrations.some(row => row.modelId === SHORT_HISTORY_MODEL.id)).toBe(false)
   })
 
   it('pre-registers each challenger once per horizon and records a verdict every day', async () => {

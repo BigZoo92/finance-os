@@ -16,6 +16,11 @@ import {
   type ReferenceModelConfig,
 } from './models/reference'
 import {
+  createShortHistoryForecaster,
+  SHORT_HISTORY_CONFIG,
+  type ShortHistoryConfig,
+} from './models/short-history'
+import {
   CRYPTO_HORIZONS,
   EQUITY_HORIZONS,
   type ForecastHorizon,
@@ -42,6 +47,7 @@ export type CatalogEntry = {
 export const createMarketModelCatalog = (
   options: {
     readonly referenceConfig?: ReferenceModelConfig
+    readonly shortHistoryConfig?: ShortHistoryConfig
     readonly regimeConfig?: RegimeConfigInput
     /** Graph-derived event exposures known now (null: no source, the event model abstains). */
     readonly eventExposures?: readonly EventExposure[] | null
@@ -51,6 +57,13 @@ export const createMarketModelCatalog = (
 ): CatalogEntry[] => [
   {
     forecaster: createReferenceForecaster(options.referenceConfig ?? REFERENCE_MODEL_CONFIG),
+    kind: 'reference',
+    initialStatus: 'champion',
+  },
+  // The reference of instruments with one year of history (120–503 returns), where M0
+  // abstains; it abstains wherever M0 applies. A reference: never registered, never promoted.
+  {
+    forecaster: createShortHistoryForecaster(options.shortHistoryConfig ?? SHORT_HISTORY_CONFIG),
     kind: 'reference',
     initialStatus: 'champion',
   },

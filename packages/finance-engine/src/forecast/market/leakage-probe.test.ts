@@ -6,6 +6,7 @@ import { buildMarketPreregistration, evaluateMarketGate } from './governance'
 import { forecastModelKey, perturbAfterCutoff, probeForecastLeakage } from './leakage-probe'
 import { createGarchForecaster, createTimeSeriesMomentumForecaster } from './models/challengers'
 import { createReferenceForecaster } from './models/reference'
+import { createShortHistoryForecaster, SHORT_HISTORY_MODEL } from './models/short-history'
 import { EQUITY_HORIZONS, type MarketForecaster } from './types'
 
 const SESSIONS = 1400
@@ -108,6 +109,49 @@ describe('runtime leakage probe', () => {
       forecastAll: world => forecastAll(world, true),
     })
     expect([...probe.leakingModels]).toEqual(['test.peeking@1'])
+  })
+
+  it('covers the short-history reference on one year of history', () => {
+    const young = createSyntheticMarket({
+      seed: 12,
+      start: '2025-01-01',
+      sessions: 400,
+      estrPercent: 2,
+      instruments: [{ id: 'NEWETF', annualDrift: 0.05 }],
+    })
+    const youngCutoff = `${weekdaySessions('2025-01-01', 400)[260]}T22:00:00.000Z`
+    const run = (world: MarketStore, peek: boolean) => {
+      const panel = createMarketIndex(world).panelAt(youngCutoff, 'replay')
+      const forecasts = [createReferenceForecaster(), createShortHistoryForecaster()].flatMap(
+        model =>
+          EQUITY_HORIZONS.flatMap(horizon =>
+            model.forecast({ panel, instrumentIds: ['NEWETF'], horizon, seed: 42 })
+          )
+      )
+      if (!peek) return forecasts
+      const latest = world.bars.at(-1)?.close ?? 0
+      return forecasts.map(forecast =>
+        forecast.modelId === SHORT_HISTORY_MODEL.id
+          ? { ...forecast, diagnostics: { ...forecast.diagnostics, notes: { peek: latest } } }
+          : forecast
+      )
+    }
+    const issued = run(young, false).filter(
+      forecast => forecast.modelId === SHORT_HISTORY_MODEL.id && forecast.status === 'issued'
+    )
+    expect(issued).toHaveLength(EQUITY_HORIZONS.length)
+    const honest = probeForecastLeakage({
+      store: young,
+      cutoff: youngCutoff,
+      forecastAll: world => run(world, false),
+    })
+    expect([...honest.leakingModels]).toEqual([])
+    const leaking = probeForecastLeakage({
+      store: young,
+      cutoff: youngCutoff,
+      forecastAll: world => run(world, true),
+    })
+    expect([...leaking.leakingModels]).toEqual([`${SHORT_HISTORY_MODEL.id}@1`])
   })
 
   it('makes the gate of the leaking model REJECT, whatever its evidence', () => {
