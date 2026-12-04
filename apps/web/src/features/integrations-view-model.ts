@@ -1,3 +1,8 @@
+import {
+  EXTERNAL_PROVIDER_NO_HOLDINGS_DETAIL,
+  isExternalProviderNoActivityOnly,
+  isExternalProviderWithoutHoldings,
+} from './external-investments/holdings-state'
 import type {
   ExternalInvestmentProvider,
   ExternalInvestmentStatusResponse,
@@ -102,7 +107,9 @@ const externalProvider = (
       primaryActionLabel: 'Relancer',
     }
   }
-  if (health?.status === 'degraded') {
+  // A period without any activity (IBKR) is reported as degraded, yet nothing is missing.
+  const noActivityOnly = isExternalProviderNoActivityOnly(provider, response?.connections)
+  if (health?.status === 'degraded' && !noActivityOnly) {
     return {
       ...base,
       state: 'attention',
@@ -111,11 +118,14 @@ const externalProvider = (
       primaryActionLabel: 'Synchroniser',
     }
   }
-  if (health?.status === 'healthy') {
+  if (health?.status === 'healthy' || health?.status === 'degraded') {
     return {
       ...base,
       state: 'up_to_date',
-      detail: 'Connexion opérationnelle',
+      // Say it when the sync worked but found nothing, rather than look like missing data.
+      detail: isExternalProviderWithoutHoldings(provider, response?.connections)
+        ? EXTERNAL_PROVIDER_NO_HOLDINGS_DETAIL
+        : 'Connexion opérationnelle',
       primaryAction: 'sync',
       primaryActionLabel: 'Synchroniser',
     }

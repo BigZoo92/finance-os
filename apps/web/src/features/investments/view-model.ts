@@ -1,8 +1,11 @@
 import type { DashboardSummaryResponse, DashboardValuationStatus } from '../dashboard-types'
+import { isExternalProviderWithoutHoldings } from '../external-investments/holdings-state'
 import type {
   ExternalInvestmentAssetClass,
+  ExternalInvestmentConnection,
   ExternalInvestmentContextBundle,
   ExternalInvestmentPosition,
+  ExternalInvestmentProvider,
 } from '../external-investments/types'
 import { getUnpositionedPowensInvestmentAssets } from './powens-investment-assets'
 
@@ -33,6 +36,8 @@ export type InvestmentsViewModel = {
   positions: InvestmentPositionRow[]
   providerAllocation: InvestmentAllocation[]
   assetClassAllocation: InvestmentAllocation[]
+  /** Connected providers whose last sync worked and found nothing to show. */
+  emptyProviders: Array<{ provider: ExternalInvestmentProvider; label: string }>
 }
 
 const externalValue = (position: ExternalInvestmentPosition): number | null => {
@@ -97,10 +102,12 @@ export const buildInvestmentsViewModel = ({
   summary,
   externalPositions,
   externalBundle,
+  externalConnections,
 }: {
   summary: DashboardSummaryResponse | null | undefined
   externalPositions: ExternalInvestmentPosition[]
   externalBundle: ExternalInvestmentContextBundle | null | undefined
+  externalConnections?: readonly ExternalInvestmentConnection[] | null | undefined
 }): InvestmentsViewModel => {
   const rows: InvestmentPositionRow[] = []
 
@@ -240,5 +247,12 @@ export const buildInvestmentsViewModel = ({
     positions: rows,
     providerAllocation: buildAllocation(providerValues, totalKnownValue ?? 0),
     assetClassAllocation: buildAllocation(classValues, totalKnownValue ?? 0),
+    emptyProviders: (['ibkr', 'binance'] as const)
+      .filter(
+        provider =>
+          !externalPositions.some(position => position.provider === provider) &&
+          isExternalProviderWithoutHoldings(provider, externalConnections)
+      )
+      .map(provider => ({ provider, label: allocationLabel(provider) })),
   }
 }

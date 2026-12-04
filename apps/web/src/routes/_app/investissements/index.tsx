@@ -56,6 +56,7 @@ import type { AuthMode } from '@/features/auth-types'
 import { resolveAuthViewState } from '@/features/auth-view-state'
 import { dashboardSummaryQueryOptionsWithMode } from '@/features/dashboard-query-options'
 import type { DashboardRange } from '@/features/dashboard-types'
+import { EXTERNAL_PROVIDER_NO_HOLDINGS_DETAIL } from '@/features/external-investments/holdings-state'
 import {
   externalInvestmentsPositionsQueryOptionsWithMode,
   externalInvestmentsSummaryQueryOptionsWithMode,
@@ -502,8 +503,14 @@ function InvestissementsPage() {
         summary: summaryQuery.data,
         externalPositions: externalPositionsQuery.data?.items ?? [],
         externalBundle: externalSummaryQuery.data?.bundle,
+        externalConnections: externalSummaryQuery.data?.status.connections,
       }),
-    [externalPositionsQuery.data?.items, externalSummaryQuery.data?.bundle, summaryQuery.data]
+    [
+      externalPositionsQuery.data?.items,
+      externalSummaryQuery.data?.bundle,
+      externalSummaryQuery.data?.status.connections,
+      summaryQuery.data,
+    ]
   )
 
   const providerOptions = ['all', ...new Set(model.positions.map(position => position.provider))]
@@ -794,6 +801,19 @@ function InvestissementsPage() {
           </div>
         </styled.div>
 
+        {model.emptyProviders.length > 0 ? (
+          <styled.ul display="flex" flexWrap="wrap" columnGap="5" rowGap="2">
+            {model.emptyProviders.map(item => (
+              <li key={item.provider}>
+                <Status
+                  tone="neutral"
+                  label={`${item.label} · ${EXTERNAL_PROVIDER_NO_HOLDINGS_DETAIL}`}
+                />
+              </li>
+            ))}
+          </styled.ul>
+        ) : null}
+
         {isPending && model.positions.length === 0 ? (
           <Status tone="progress" label="Chargement des positions" className={loadingStatus} />
         ) : hasError && model.positions.length === 0 ? (
@@ -804,7 +824,11 @@ function InvestissementsPage() {
         ) : filteredPositions.length === 0 ? (
           <PersonalEmptyState
             title="Aucune position"
-            description="Aucune position ne correspond à ces filtres."
+            description={
+              model.positions.length === 0 && model.emptyProviders.length > 0
+                ? 'Les sources connectées ont été synchronisées sans détecter d’avoir.'
+                : 'Aucune position ne correspond à ces filtres.'
+            }
           />
         ) : (
           <PositionsTable

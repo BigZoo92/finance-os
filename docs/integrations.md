@@ -31,6 +31,8 @@ Never add browser credential forms or reintroduce the legacy `external_investmen
 
 An IBKR Flex query is requested with `SendRequest`, then `GetStatement` is polled until the statement is generated. IBKR answers 1019 ("statement generation in progress") meanwhile, so the poll waits up to `IBKR_FLEX_STATEMENT_WAIT_MS` with a gentle backoff that stays under the Flex pacing limit (error 1018). If the statement is still not ready, the sync run records `PROVIDER_STATEMENT_NOT_READY` with a safe message, and `/integrations` shows "Relevé IBKR pas encore prêt" with a retry action. It is not reported as a normalization failure.
 
+A Flex response can hold several `<FlexStatement>`s: one per account and, with a daily breakdown (for example a `Last365CalendarDays` period), one per business day. Positions, the cash report and the equity summary come from each account's latest statement (by `toDate`, then `whenGenerated`); trades and cash transactions are gathered from every statement and deduplicated by their IBKR ids. A cash-only account therefore still yields its cash positions, which reach valuation, Patrimoine and Investissements. When a sync succeeds without any holding (an empty Binance account, an IBKR period without activity), `/integrations` and `/investissements` say "Connexion opérationnelle · aucun avoir détecté" instead of showing nothing.
+
 Jobs use the package key `external-investments:jobs`. Normalized snapshots and provider health feed valuation, the investments UI, diagnostics, and the Advisor. Missing FX/price/provider data must remain visible as partial or stale rather than fabricated.
 
 ## News, markets, macro, and social signals
