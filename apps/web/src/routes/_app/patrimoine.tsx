@@ -23,6 +23,10 @@ import type { AuthMode } from '@/features/auth-types'
 import { resolveAuthViewState } from '@/features/auth-view-state'
 import { dashboardSummaryQueryOptionsWithMode } from '@/features/dashboard-query-options'
 import type { DashboardRange, DashboardSummaryResponse } from '@/features/dashboard-types'
+import {
+  getPositionIsin,
+  groupBridgedPositionsByAssetId,
+} from '@/features/investments/powens-investment-assets'
 import { buildPatrimoineViewModel } from '@/features/patrimoine-view-model'
 import { prefetchPanelQuery } from '@/features/route-prefetch'
 
@@ -95,6 +99,8 @@ function PatrimoinePage() {
   )
   const summary = summaryQuery.data
   const model = buildPatrimoineViewModel(summary)
+  // Investment lines (Powens PEA, life insurance) under the account they make up.
+  const linesByAssetId = groupBridgedPositionsByAssetId(summary?.positions ?? [])
   const summaryUnavailable = summaryQuery.isError && summary === undefined
   // Without a summary the lists have nothing to show: no zero counts, no "Aucune connexion".
   const sectionFallback = (
@@ -344,6 +350,48 @@ function PatrimoinePage() {
                     sm={{ justifyContent: 'flex-end' }}
                   />
                 </styled.div>
+                {linesByAssetId.get(asset.assetId)?.length ? (
+                  <styled.ul
+                    aria-label={`Lignes de ${asset.name}`}
+                    sm={{ gridColumn: '1 / -1' }}
+                    borderLeftWidth="1px"
+                    borderColor="border"
+                    pl="4"
+                    spaceY="2"
+                  >
+                    {linesByAssetId.get(asset.assetId)?.map(line => {
+                      const isin = getPositionIsin(line)
+                      return (
+                        <styled.li
+                          key={line.positionId}
+                          display="flex"
+                          alignItems="baseline"
+                          justifyContent="space-between"
+                          gap="4"
+                          textStyle="sm"
+                        >
+                          <styled.span minW="0">
+                            {line.name}
+                            {isin ? (
+                              <styled.span
+                                ml="2"
+                                fontFamily="mono"
+                                textStyle="xs"
+                                color="muted.foreground"
+                              >
+                                {isin}
+                              </styled.span>
+                            ) : null}
+                          </styled.span>
+                          <CurrencyAmount
+                            value={line.currentValue ?? line.lastKnownValue}
+                            currency={line.currency}
+                          />
+                        </styled.li>
+                      )
+                    })}
+                  </styled.ul>
+                ) : null}
               </styled.article>
             ))}
           </div>

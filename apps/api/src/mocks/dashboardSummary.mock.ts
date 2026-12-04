@@ -290,6 +290,8 @@ export const getDashboardSummaryMock = (range: DashboardRange): DashboardSummary
         enabled: true,
         metadata: {
           pricingMode: 'manual_snapshot',
+          isin: 'LU1681043599',
+          assetClass: 'etf',
         },
       },
       {

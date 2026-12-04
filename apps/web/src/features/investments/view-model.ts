@@ -7,7 +7,11 @@ import type {
   ExternalInvestmentPosition,
   ExternalInvestmentProvider,
 } from '../external-investments/types'
-import { getUnpositionedPowensInvestmentAssets } from './powens-investment-assets'
+import {
+  getPositionAssetClass,
+  getPositionIsin,
+  getUnpositionedPowensInvestmentAssets,
+} from './powens-investment-assets'
 
 export type InvestmentPositionRow = {
   id: string
@@ -51,7 +55,9 @@ const externalValue = (position: ExternalInvestmentPosition): number | null => {
 const internalValue = (position: DashboardSummaryResponse['positions'][number]): number | null => {
   const native = position.currentValue ?? position.lastKnownValue
   if (native === null) return null
-  if (position.valueBase !== undefined) return position.valueBase
+  // A line bridged to an account asset is valued through that asset, so it
+  // carries no base value of its own: a EUR line is its own base value.
+  if (position.valueBase !== undefined && position.valueBase !== null) return position.valueBase
   return position.currency === 'EUR' ? native : null
 }
 
@@ -156,8 +162,8 @@ export const buildInvestmentsViewModel = ({
     rows.push({
       id: `internal-${position.positionId}`,
       asset: position.name,
-      symbol: null,
-      assetClass: 'unknown',
+      symbol: getPositionIsin(position),
+      assetClass: getPositionAssetClass(position),
       provider: position.provider ?? 'manual',
       account: position.accountName,
       value,
