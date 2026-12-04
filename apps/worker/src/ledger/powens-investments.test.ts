@@ -185,6 +185,36 @@ describe('mapPowensSync investment accounts', () => {
     ])
   })
 
+  it('keeps life insurance lines reported with quantity 0 and a valuation, counted in currency units', () => {
+    // Powens often sends contract lines with quantity 0 and a real valuation: before, the writer
+    // dropped them and the contract became a complete but empty snapshot (worth 0 to the engine).
+    const batch = mapPowensSync({
+      institution: null,
+      accounts: [LIFE_INSURANCE],
+      transactions: [],
+      investments: new Map([
+        [
+          '22',
+          read([
+            { ...EURO_FUND, quantity: 0 },
+            { ...UNIT_LINKED, quantity: 0 },
+          ]),
+        ],
+      ]),
+    })
+
+    const [snapshot] = batch.snapshots
+    expect(snapshot?.isComplete).toBe(true)
+    expect(snapshot?.lines.map(line => [line.quantity, line.marketValue, line.unitPrice])).toEqual([
+      ['12000', '12000', undefined],
+      ['6200.24', '6200.24', undefined],
+    ])
+    expect(snapshot?.lines.every(line => line.quantity !== '0')).toBe(true)
+    // The provider unit value is not the price of currency units: no statement price.
+    expect(batch.prices).toEqual([])
+    expect(batch.skipped.powensInvestmentWithoutQuantity).toBe(2)
+  })
+
   it('recognizes an unnamed uncoded euro fund by its unit value of 1', () => {
     const batch = mapPowensSync({
       institution: null,

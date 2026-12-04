@@ -187,9 +187,14 @@ export const normalizePowensInvestments = ({
       ? securityKind(isin)
       : uncodedKind({ wrapper, label, code, quantity: rawQuantity, marketValue, unitValue })
     // A euro fund is kept in currency units; another line without a quantity
-    // keeps its value as quantity rather than being dropped (counted).
-    if (rawQuantity === null) skip('powensInvestmentWithoutQuantity')
-    const quantity = rawQuantity ?? marketValue ?? '0'
+    // keeps its value as quantity rather than being dropped (counted). Powens
+    // often reports life-insurance lines with quantity 0 and a real valuation:
+    // a zero quantity is the same "no unit count", and the writer would drop it,
+    // leaving a complete but empty snapshot (the contract read as worth 0).
+    const unitCountMissing =
+      rawQuantity === null || (decimalSign(rawQuantity) === 0 && marketValue !== null)
+    if (unitCountMissing) skip('powensInvestmentWithoutQuantity')
+    const quantity = unitCountMissing ? (marketValue ?? '0') : rawQuantity
     const providerLineId =
       investment.id === undefined || investment.id === null ? null : String(investment.id)
     const identity =
@@ -206,7 +211,8 @@ export const normalizePowensInvestments = ({
       currency,
       quantity,
       marketValue,
-      unitValue,
+      // Units counted in currency: the provider's unit value is not the price of those units.
+      unitValue: unitCountMissing ? null : unitValue,
       valueDate: parseProviderDate(investment.vdate),
     })
     if (marketValue === null) investedKnown = false
