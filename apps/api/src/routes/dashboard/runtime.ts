@@ -5,6 +5,7 @@ import {
 } from '@finance-os/ai/providers'
 import type { InvestmentsDecisionView } from '@finance-os/api-contract/intelligence'
 import { createLedgerRepository } from '@finance-os/db/ledger'
+import { createProviderCallBudget } from '@finance-os/db/market-data'
 import { createExternalInvestmentsRepository } from '@finance-os/external-investments/repository'
 import { buildAdvisorKnowledgeContextQuery } from '@finance-os/finance-engine'
 import { computeProviderDiagnostics } from '@finance-os/provider-runtime'
@@ -135,6 +136,7 @@ export const createDashboardRouteRuntime = ({
   marketDataDefaultWatchlistIds,
   marketDataFredSeriesIds,
   eodhdApiKey,
+  eodhdDailyCallBudget,
   twelveDataApiKey,
   aiAdvisorEnabled,
   aiAdvisorAdminOnly,
@@ -229,6 +231,8 @@ export const createDashboardRouteRuntime = ({
   marketDataDefaultWatchlistIds: string[]
   marketDataFredSeriesIds: string[]
   eodhdApiKey: string | undefined
+  /** Hard daily cap on EODHD calls, shared through `provider_call_budget` (default 20). */
+  eodhdDailyCallBudget?: number | undefined
   twelveDataApiKey: string | undefined
   aiAdvisorEnabled: boolean
   aiAdvisorAdminOnly: boolean
@@ -554,6 +558,10 @@ export const createDashboardRouteRuntime = ({
     marketDataFredEnabled,
     marketDataUsFreshOverlayEnabled,
     eodhdApiKey,
+    eodhdCallBudget: createProviderCallBudget(db, {
+      provider: 'eodhd',
+      dailyLimit: eodhdDailyCallBudget ?? 20,
+    }),
     twelveDataApiKey,
     fredApiKey: newsProviderFredApiKey,
   })

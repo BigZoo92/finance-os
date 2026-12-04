@@ -205,6 +205,25 @@ describe('key handling', () => {
     ])
   })
 
+  test('bars only: one call, no events', async () => {
+    const endpoints: string[] = []
+    const fetch: FetchLike = async url => {
+      endpoints.push(new URL(url).pathname.split('/')[2] ?? '')
+      return new Response(fixture('eodhd-aapl-eod-2020-split.json'), { status: 200 })
+    }
+    const client = createHttpClient({ fetch, sleep: async () => {} })
+    const history = await fetchEodhdDailyHistory(client, {
+      ...context,
+      symbol: 'AAPL.US',
+      apiKey: 'demo',
+      events: false,
+    })
+    expect(endpoints).toEqual(['eod'])
+    expect(history.records).toHaveLength(6)
+    expect(history.events).toEqual([])
+    expect(history.payloads).toHaveLength(1)
+  })
+
   test('URL builder validates symbol, dates and key', () => {
     const url = new URL(eodhdUrl('eod', 'CW8.PA', 'abc123', { from: '2020-01-01' }))
     expect(url.origin + url.pathname).toBe('https://eodhd.com/api/eod/CW8.PA')

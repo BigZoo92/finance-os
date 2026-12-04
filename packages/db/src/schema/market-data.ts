@@ -183,3 +183,22 @@ export const marketFundComposition = pgTable(
     index('market_fund_composition_lookup_idx').on(table.fundInstrumentId, table.asOf),
   ]
 )
+
+/**
+ * Daily call ledger of a metered market-data provider (EODHD's free plan
+ * allows 20 calls a day). Every caller reserves its calls here BEFORE sending
+ * them, in one conditional upsert, so the history fetch, the dashboard quote
+ * refresh and the trading lab share one hard cap. A call that fails still
+ * counts: the provider bills it.
+ */
+export const providerCallBudget = pgTable(
+  'provider_call_budget',
+  {
+    provider: text('provider').notNull(),
+    /** UTC day the provider counts calls on. */
+    day: date('day').notNull(),
+    calls: integer('calls').notNull().default(0),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  table => [uniqueIndex('provider_call_budget_provider_day_unique').on(table.provider, table.day)]
+)

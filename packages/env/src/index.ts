@@ -773,6 +773,8 @@ export const getApiEnv = () => {
         ])
       ),
     EODHD_API_KEY: z.string().min(1).optional(),
+    // Hard daily cap on EODHD calls, shared by every caller (free plan: 20 a day).
+    EODHD_DAILY_CALL_BUDGET: z.coerce.number().int().min(0).default(20),
     TWELVEDATA_API_KEY: z.string().min(1).optional(),
     FX_RATES_ENABLED: z
       .string()

@@ -375,6 +375,7 @@ const registerAppRoutes = (app: Elysia) => {
         marketDataDefaultWatchlistIds: env.MARKET_DATA_DEFAULT_WATCHLIST_IDS,
         marketDataFredSeriesIds: env.MARKET_DATA_FRED_SERIES_IDS,
         eodhdApiKey: env.EODHD_API_KEY,
+        eodhdDailyCallBudget: env.EODHD_DAILY_CALL_BUDGET,
         twelveDataApiKey: env.TWELVEDATA_API_KEY,
         aiAdvisorEnabled: env.AI_ADVISOR_ENABLED,
         aiAdvisorAdminOnly: env.AI_ADVISOR_ADMIN_ONLY,
