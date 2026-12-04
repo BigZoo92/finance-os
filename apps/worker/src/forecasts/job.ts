@@ -73,6 +73,7 @@ export const runForecastsOnce = async (input: {
     abstained: market.abstained,
     resolved: market.resolved,
     awaitingData: market.awaiting,
+    ...('strategies' in market ? { strategiesRegistered: market.strategies.registered } : {}),
   })
   const counterfactuals = await runCounterfactualCycle(
     {

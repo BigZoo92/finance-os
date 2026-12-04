@@ -672,12 +672,31 @@ export const forecastSkillStatusSchema = z.enum([
 export type ForecastSkillStatusDto = z.infer<typeof forecastSkillStatusSchema>
 
 /**
+ * Strategy gate, the only source of a net alpha claim. NO_STRATEGY_REGISTERED while no strategy
+ * is pre-registered. PROMOTED only for a prospective PROMOTE of the strategy gate whose
+ * net-of-fees, net-of-taxes and stressed-cost checks passed; COLLECTING while a registered
+ * strategy has no such verdict; REJECTED when every registered strategy was rejected.
+ */
+export const strategyGateStatusSchema = z.enum([
+  'NO_STRATEGY_REGISTERED',
+  'COLLECTING',
+  'PROMOTED',
+  'REJECTED',
+])
+export type StrategyGateStatusDto = z.infer<typeof strategyGateStatusSchema>
+
+/**
  * Where the market laboratory stands: whether it runs, collects evidence, and what it has shown,
  * with forecasting skill and net alpha kept as two separate claims.
  */
 export const alphaEvidenceSchema = z.object({
-  /** Net alpha (strategy gate only). */
+  /** Net alpha (strategy gate only): ALPHA_DEMONSTRATED exactly when `strategyGate` is PROMOTED. */
   status: alphaStatusSchema,
+  /** Strategy registrations in force and where their gate stands. */
+  strategyGate: z.object({
+    status: strategyGateStatusSchema,
+    registered: z.number(),
+  }),
   /** Better forecasts than the reference (forecast gate). */
   forecastStatus: forecastSkillStatusSchema,
   /** Evidence level of the market forecasts. */

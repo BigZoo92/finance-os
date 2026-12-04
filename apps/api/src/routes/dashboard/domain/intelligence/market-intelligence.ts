@@ -28,6 +28,7 @@ import {
 import type { RegimeState } from '@finance-os/finance-engine/regime'
 import { FRENCH_TAX_RULES_2026 } from '@finance-os/finance-engine/tax'
 import type { MetaDecisionContext } from './episode-record'
+import { isNetAlphaPromotion, strategiesInForce } from './performance-alpha'
 
 /**
  * Market intelligence for a decision cycle: reads the latest registered
@@ -126,10 +127,11 @@ export const createMarketIntelligence =
       registrations.filter(row => row.kind === 'forecast'),
       verdicts
     )
-    const verdictOf = new Map(verdicts.map(row => [row.registrationHash, row.verdict]))
+    // A strategy tilts the plan only on a net-alpha promotion: prospective, net of every cost.
+    const verdictOf = new Map(verdicts.map(row => [row.registrationHash, row]))
     const strategyStandings = new Map<string, EvidenceLevel>(
-      registrations
-        .filter(row => row.kind === 'strategy' && verdictOf.get(row.hash) === 'PROMOTE')
+      strategiesInForce(registrations)
+        .filter(row => isNetAlphaPromotion(verdictOf.get(row.hash)))
         .map(row => [row.modelId, 'PROMOTED' as const])
     )
     const aggregated = aggregateByInstrument(forecasts, forecastStandings)
