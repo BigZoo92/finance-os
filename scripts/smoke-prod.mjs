@@ -22,12 +22,49 @@ const normalizeBaseUrl = value => {
   return (value || '').trim().replace(/\/+$/, '')
 }
 
+/**
+ * `--base` is the API base URL, in one of two shapes:
+ * - `https://<host>/api`: the public edge. Only the web is published; it serves
+ *   `/health` and `/version` itself and proxies `/api/*` to the internal API.
+ *   The web checks run against the base without `/api`.
+ * - `http://127.0.0.1:3001`: the API directly, with no web checks.
+ * `--web-base` overrides the derived web base.
+ */
 const baseUrl = normalizeBaseUrl(
   readArg(
     '--base',
     process.env.API_SMOKE_BASE_URL ?? process.env.API_BASE_URL ?? 'http://127.0.0.1:3001'
   )
 )
+
+const deriveWebBase = apiBase => {
+  try {
+    const url = new URL(apiBase)
+    if (!/\/api$/.test(url.pathname)) {
+      return ''
+    }
+    return normalizeBaseUrl(`${url.origin}${url.pathname.replace(/\/api$/, '')}`)
+  } catch {
+    return ''
+  }
+}
+
+const webBaseUrl = normalizeBaseUrl(
+  readArg('--web-base', process.env.SMOKE_WEB_BASE_URL ?? '') || deriveWebBase(baseUrl)
+)
+// Behind the web edge, the proxy drops server credentials (`x-internal-token`),
+// so the private token is never sent there and `/__routes` stays closed in production.
+const throughWebEdge = webBaseUrl.length > 0
+// The API's CSRF guard refuses an unsafe method without a same-origin Origin, as a
+// browser on the web origin sends it.
+const requestOrigin = (() => {
+  try {
+    return new URL(webBaseUrl || baseUrl).origin
+  } catch {
+    return ''
+  }
+})()
+const originHeaders = requestOrigin ? { origin: requestOrigin } : {}
 
 const internalToken = readArg('--internal-token', process.env.PRIVATE_ACCESS_TOKEN ?? '').trim()
 const requestedAuthMode = (readArg('--auth-mode', process.env.SMOKE_AUTH_MODE ?? 'demo') || 'demo')
@@ -138,13 +175,14 @@ const withAuthHeaders = (headers = {}) => {
 const runCheck = async ({
   name,
   method = 'GET',
+  base = baseUrl,
   path,
   expectedStatuses,
   headers = {},
   body,
   assert,
 }) => {
-  const url = `${baseUrl}${path}`
+  const url = `${base}${path}`
   let response
   let rawBody = ''
   let bodyPreview = ''
@@ -275,6 +313,7 @@ const loginAdminSession = async () => {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
+        ...originHeaders,
       },
       body: JSON.stringify({
         email: adminEmail,
@@ -596,35 +635,39 @@ const finalize = async () => {
 const main = async () => {
   await resolveExpectedMode()
 
-  await runCheck({
-    name: 'health_root',
-    path: '/health',
-    expectedStatuses: [200],
-    assert: ({ rawBody }) => assertHealthPayload({ rawBody, expectedService: 'web' }),
-  })
+  if (webBaseUrl) {
+    await runCheck({
+      name: 'web_health',
+      base: webBaseUrl,
+      path: '/health',
+      expectedStatuses: [200],
+      assert: ({ rawBody }) => assertHealthPayload({ rawBody, expectedService: 'web' }),
+    })
+
+    await runCheck({
+      name: 'web_version',
+      base: webBaseUrl,
+      path: '/version',
+      expectedStatuses: [200],
+      assert: ({ rawBody }) =>
+        assertVersionPayload({
+          rawBody,
+          expectedService: 'web',
+          expectedTag: expectedReleaseTag,
+        }),
+    })
+  }
 
   await runCheck({
-    name: 'health_api_prefix',
-    path: '/api/health',
+    name: 'api_health',
+    path: '/health',
     expectedStatuses: [200],
     assert: ({ rawBody }) => assertHealthPayload({ rawBody, expectedService: 'api' }),
   })
 
   await runCheck({
-    name: 'version_root',
+    name: 'api_version',
     path: '/version',
-    expectedStatuses: [200],
-    assert: ({ rawBody }) =>
-      assertVersionPayload({
-        rawBody,
-        expectedService: 'web',
-        expectedTag: expectedReleaseTag,
-      }),
-  })
-
-  await runCheck({
-    name: 'version_api_prefix',
-    path: '/api/version',
     expectedStatuses: [200],
     assert: ({ rawBody }) =>
       assertVersionPayload({
@@ -635,7 +678,7 @@ const main = async () => {
   })
 
   await runCheck({
-    name: 'auth_me_root',
+    name: 'auth_me',
     path: '/auth/me',
     expectedStatuses: [200],
     headers: withAuthHeaders(),
@@ -644,16 +687,7 @@ const main = async () => {
   })
 
   await runCheck({
-    name: 'auth_me_api_prefix',
-    path: '/api/auth/me',
-    expectedStatuses: [200],
-    headers: withAuthHeaders(),
-    assert: ({ rawBody }) =>
-      assertAuthMePayload({ rawBody, expectedMode: authContext.resolvedMode }),
-  })
-
-  await runCheck({
-    name: 'dashboard_summary_root',
+    name: 'dashboard_summary',
     path: `/dashboard/summary?range=${encodeURIComponent(summaryRange)}`,
     expectedStatuses: [200],
     headers: withAuthHeaders(),
@@ -666,20 +700,7 @@ const main = async () => {
   })
 
   await runCheck({
-    name: 'dashboard_summary_api_prefix',
-    path: `/api/dashboard/summary?range=${encodeURIComponent(summaryRange)}`,
-    expectedStatuses: [200],
-    headers: withAuthHeaders(),
-    assert: ({ rawBody }) =>
-      assertSummaryPayload({
-        rawBody,
-        expectedMode: authContext.resolvedMode,
-        expectedRange: summaryRange,
-      }),
-  })
-
-  await runCheck({
-    name: 'powens_status_root',
+    name: 'powens_status',
     path: '/integrations/powens/status',
     expectedStatuses: [200],
     headers: withAuthHeaders(),
@@ -691,54 +712,31 @@ const main = async () => {
   })
 
   await runCheck({
-    name: 'powens_status_api_prefix',
-    path: '/api/integrations/powens/status',
-    expectedStatuses: [200],
-    headers: withAuthHeaders(),
-    assert: ({ rawBody }) =>
-      assertPowensStatusPayload({
-        rawBody,
-        expectedMode: authContext.resolvedMode,
-      }),
-  })
-
-  await runCheck({
-    name: 'powens_callback_root_exists',
+    name: 'powens_callback_exists',
     method: 'POST',
     path: '/integrations/powens/callback',
     headers: {
       'content-type': 'application/json',
+      ...originHeaders,
     },
     body: JSON.stringify({
       connection_id: 'smoke-connection',
       code: 'smoke-code',
     }),
-    expectedStatuses: [400, 401, 403, 422, 502],
+    // 503 only as the route's own safe-mode answer (EXTERNAL_INTEGRATIONS_SAFE_MODE).
+    expectedStatuses: [400, 401, 403, 422, 502, 503],
+    assert: ({ response, rawBody }) =>
+      response.status !== 503 ||
+      asJson(rawBody)?.code === 'INTEGRATIONS_SAFE_MODE_ENABLED' ||
+      '503 without the INTEGRATIONS_SAFE_MODE_ENABLED code',
   })
 
-  await runCheck({
-    name: 'powens_callback_api_prefix_exists',
-    method: 'POST',
-    path: '/api/integrations/powens/callback',
-    headers: {
-      'content-type': 'application/json',
-    },
-    body: JSON.stringify({
-      connection_id: 'smoke-connection',
-      code: 'smoke-code',
-    }),
-    expectedStatuses: [400, 401, 403, 422, 502],
-  })
-
+  const sendInternalToken = Boolean(internalToken) && !throughWebEdge
   await runCheck({
     name: '__routes_access',
     path: '/__routes',
-    expectedStatuses: internalToken ? [200] : [200, 401, 403],
-    headers: internalToken
-      ? {
-          'x-internal-token': internalToken,
-        }
-      : {},
+    expectedStatuses: sendInternalToken ? [200] : [200, 401, 403],
+    headers: sendInternalToken ? { 'x-internal-token': internalToken } : {},
     assert: ({ response, rawBody }) => {
       if (response.status !== 200) {
         return true
