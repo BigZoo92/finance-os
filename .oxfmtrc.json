@@ -55,6 +55,7 @@
     "test-results/**",
     // Community skills (skills-lock.json): kept exactly as their upstream ships them.
     "skills/**",
+    ".github/skills/**",
     ".agents/skills/**",
     ".claude/skills/**",
     "skills-lock.json"

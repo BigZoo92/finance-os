@@ -49,3 +49,8 @@ crates/hypercube/target/
 data/market-cache/
 # Claude Code agent worktrees (separate checkouts of this repository)
 .claude/worktrees/
+
+# Local editor MCP servers (may hold access tokens): never committed
+.vscode/mcp.json
+# Panda CSS output when the web dev server runs codegen from apps/web
+apps/web/generated/

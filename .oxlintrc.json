@@ -137,6 +137,7 @@
     "test-results/**",
     "**/.venv/**",
     "skills/**",
+    ".github/skills/**",
     ".agents/skills/**",
     ".claude/skills/**"
   ]
