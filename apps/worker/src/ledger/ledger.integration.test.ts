@@ -185,6 +185,123 @@ describe.skipIf(!databaseUrl)('ledger ingestion against PostgreSQL', () => {
       ])
       expect(runs[0]?.stats.transactionsInserted).toBe(2)
     })
+
+    it('holds PEA and life insurance lines, not cash, and an opaque line without a read', async () => {
+      const fetchedAt = new Date('2026-02-21T07:00:09.000Z')
+      const investmentAccounts: PowensLedgerAccountRow[] = [
+        {
+          ...accounts[0]!,
+          powensAccountId: `${run}-pea`,
+          name: 'PEA',
+          type: 'pea',
+          balance: '5230.50',
+        },
+        {
+          ...accounts[0]!,
+          powensAccountId: `${run}-av`,
+          name: 'Assurance vie',
+          type: 'lifeinsurance',
+          balance: '18200.00',
+        },
+        {
+          ...accounts[0]!,
+          powensAccountId: `${run}-cto`,
+          name: 'CTO',
+          type: 'market',
+          balance: '310',
+        },
+      ]
+      const outcome = await writer.ingest(
+        { source: 'powens', kind: 'powens.connection_sync', requestId: `${run}-inv` },
+        () => [
+          mapPowensSync({
+            institution: 'Banque Test',
+            accounts: investmentAccounts,
+            transactions: [],
+            investments: new Map([
+              [
+                `${run}-pea`,
+                {
+                  ok: true,
+                  fetchedAt,
+                  investments: [
+                    {
+                      id: 301,
+                      label: 'AMUNDI MSCI WORLD',
+                      code: 'LU1681043599',
+                      code_type: 'ISIN',
+                      quantity: 9,
+                      unitvalue: 552.3,
+                      valuation: 4970.7,
+                      vdate: '2026-02-20',
+                    },
+                  ],
+                },
+              ],
+              [
+                `${run}-av`,
+                {
+                  ok: true,
+                  fetchedAt,
+                  investments: [
+                    { id: 401, label: 'Fonds en euros', quantity: 12000, valuation: 12000 },
+                    { id: 402, label: 'Actions Monde', quantity: 48.5, valuation: 6200.24 },
+                  ],
+                },
+              ],
+              [`${run}-cto`, { ok: false, fetchedAt, reason: 'http_error' }],
+            ]),
+          }),
+        ]
+      )
+      expect(outcome.status).toBe('succeeded')
+      expect(outcome.stats).toMatchObject({
+        snapshotsCreated: 3,
+        'skipped.powensInvestmentsUnavailable': 1,
+      })
+
+      const holdings = await ledger.holdingsAsOf({
+        asOf: new Date(),
+        knownAt: new Date(),
+        accountIds: [`powens:${run}-pea`, `powens:${run}-av`, `powens:${run}-cto`],
+      })
+      const linesOf = (accountId: string) =>
+        holdings
+          .find(holding => holding.accountId === `powens:${accountId}`)
+          ?.lines.map(line => [line.instrumentId, line.marketValue])
+          .sort(([left], [right]) => String(left).localeCompare(String(right)))
+      // The PEA is no longer cash-only: the ETF line plus the uninvested remainder.
+      expect(linesOf(`${run}-pea`)).toEqual([
+        ['cash:EUR', '259.8000000000'],
+        ['isin:LU1681043599', '4970.7000000000'],
+      ])
+      expect(linesOf(`${run}-av`)).toEqual([
+        [`prov:powens:investment:${run}-av:401`, '12000.0000000000'],
+        [`prov:powens:investment:${run}-av:402`, '6200.2400000000'],
+      ])
+      expect(linesOf(`${run}-cto`)).toEqual([[`prov:powens:opaque:${run}-cto`, '310.0000000000']])
+      const instruments = await ledger.getInstruments([
+        'isin:LU1681043599',
+        `prov:powens:investment:${run}-av:401`,
+        `prov:powens:investment:${run}-av:402`,
+        `prov:powens:opaque:${run}-cto`,
+      ])
+      expect(instruments.map(instrument => [instrument.id, instrument.kind]).sort()).toEqual(
+        [
+          ['isin:LU1681043599', 'etf'],
+          [`prov:powens:investment:${run}-av:401`, 'euro_fund'],
+          [`prov:powens:investment:${run}-av:402`, 'other'],
+          [`prov:powens:opaque:${run}-cto`, 'other'],
+        ].sort()
+      )
+
+      const [price] = await client.sql<{ count: number }[]>`
+        select count(*)::int as count from ledger_price
+        where instrument_id = 'isin:LU1681043599' and source = 'powens'
+          and price_type = 'STATEMENT' and available_at = ${fetchedAt.toISOString()}
+      `
+      expect(price?.count).toBe(1)
+    })
   })
 
   describe('IBKR double write', () => {

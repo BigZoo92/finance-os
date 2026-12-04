@@ -56,6 +56,50 @@ export interface PowensTransaction {
   [key: string]: unknown
 }
 
+/**
+ * One line of an investment account (`GET /users/me/accounts/{id}/investments`).
+ * Amounts (`valuation`, `unitvalue`, `unitprice`, `diff`) are in the account
+ * currency; `original_*` fields are in the line's own currency. `code` is an
+ * ISIN when `code_type` is `ISIN`; Powens files account liquidity under the
+ * code `XX-liquidity`.
+ */
+export interface PowensInvestment {
+  id?: number | string
+  id_account?: number | string
+  label?: string | null
+  code?: string | null
+  code_type?: string | null
+  quantity?: number | string | null
+  unitprice?: number | string | null
+  unitvalue?: number | string | null
+  valuation?: number | string | null
+  diff?: number | string | null
+  portfolio_share?: number | string | null
+  vdate?: string | null
+  original_currency?: string | { id?: string } | null
+  deleted?: string | null
+  [key: string]: unknown
+}
+
+interface PowensInvestmentResponse {
+  investments?: unknown
+}
+
+/**
+ * Outcome of an investments read. Never thrown: one account whose investments
+ * cannot be read must not fail the connection sync (the caller degrades it).
+ */
+export type PowensAccountInvestmentsResult =
+  | { ok: true; investments: PowensInvestment[] }
+  | {
+      ok: false
+      reason: 'http_error' | 'network_error' | 'invalid_payload'
+      statusCode: number | null
+    }
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  value !== null && typeof value === 'object' && !Array.isArray(value)
+
 interface PowensTransactionResponse {
   transactions?: PowensTransaction[]
   _links?: {
@@ -348,10 +392,46 @@ export const createPowensClient = (config: PowensClientConfig) => {
     return transactions
   }
 
+  /**
+   * Investment lines of one account (PEA, CTO, life insurance, PER). Fail-soft:
+   * an HTTP, network or payload failure is returned, never thrown. Lines
+   * Powens marks `deleted` are dropped.
+   */
+  const listAccountInvestments = async (
+    accountId: string,
+    accessToken: string
+  ): Promise<PowensAccountInvestmentsResult> => {
+    let response: PowensInvestmentResponse
+    try {
+      response = await requestJson<PowensInvestmentResponse>({
+        pathOrUrl: `/users/me/accounts/${encodeURIComponent(accountId)}/investments`,
+        accessToken,
+      })
+    } catch (error) {
+      const statusCode = error instanceof PowensApiError ? error.statusCode : null
+      return {
+        ok: false,
+        reason: statusCode === null ? 'network_error' : 'http_error',
+        statusCode,
+      }
+    }
+    if (!isRecord(response) || !Array.isArray(response.investments)) {
+      return { ok: false, reason: 'invalid_payload', statusCode: null }
+    }
+    return {
+      ok: true,
+      investments: response.investments.filter(
+        (investment): investment is PowensInvestment =>
+          isRecord(investment) && (investment.deleted === null || investment.deleted === undefined)
+      ),
+    }
+  }
+
   return {
     exchangeCodeForToken,
     listUserConnectionIds,
     listConnectionAccounts,
     listAccountTransactions,
+    listAccountInvestments,
   }
 }

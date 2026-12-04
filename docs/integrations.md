@@ -10,7 +10,9 @@ Every adapter preserves provider, source identifier, observed timestamp, normali
 
 ## Powens
 
-Powens supplies banking connections, accounts, and transactions.
+Powens supplies banking connections, accounts, transactions, and the investment lines of PEA, PEA-PME, CTO, life insurance and PER accounts.
+
+Each sync reads `GET /users/me/accounts/{id}/investments` for those accounts (wrapper from `resolvePowensWrapper`). The read is fail-soft: a failed or empty read degrades that account only. In the ledger, an investment account with lines holds one line per holding (ISIN instrument when `code` is a valid ISIN, `etf` when the research universe lists it, otherwise `fund`; an uncoded euro fund becomes `euro_fund`, any other uncoded line `other`) plus a CASH line for the balance the lines leave unexplained above one unit; each `unitvalue` is also recorded as a `STATEMENT` price available from the read time. Without usable lines, a non-zero balance is one opaque `other` line, never cash, and the skip reason (`powensInvestmentsUnavailable`, `powensInvestmentsEmpty`, `powensInvestmentsNotFetched`) is counted on the ingest run. The lines are also mirrored to `investment_position` rows bridged to the account `asset` (closed after a failed read), so `/investissements` and `/patrimoine` list them by name, ISIN and value while valuation keeps counting the account once.
 
 The connect URL includes a signed callback state from `apps/api/src/auth/powens-state.ts`. It is HMAC-signed with `AUTH_SESSION_SECRET`, contains `admin: true` and an expiry, lasts ten minutes with bounded clock skew, and is verified timing-safely. The callback accepts an admin session or valid state, respects `EXTERNAL_INTEGRATIONS_SAFE_MODE`, audits the decision, encrypts sensitive values, and never returns codes/tokens to the browser.
 

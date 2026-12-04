@@ -3,6 +3,7 @@ import {
   deriveInstrumentId,
   type EnsureInstrumentInput,
   type LedgerHoldingSnapshotInput,
+  type LedgerPriceInput,
   type LedgerTransactionInput,
 } from '@finance-os/db/ledger'
 import { emptyLedgerBatch, type LedgerBatch, type LedgerTransactionDraft } from './batch'
@@ -44,6 +45,7 @@ const createFakeLedger = (
     instruments: [] as EnsureInstrumentInput[],
     snapshots: [] as LedgerHoldingSnapshotInput[],
     transactionChunks: [] as LedgerTransactionInput[][],
+    prices: [] as LedgerPriceInput[],
     finished: [] as Array<{ id: number; status: string; errorCode: string | null | undefined }>,
   }
   const ledger: LedgerWriterRepository = {
@@ -69,6 +71,10 @@ const createFakeLedger = (
     recordTransactions: async inputs => {
       if (options.failTransactions) throw databaseError()
       calls.transactionChunks.push(inputs)
+      return { inserted: inputs.length, superseded: 0, unchanged: 0 }
+    },
+    recordPrices: async inputs => {
+      calls.prices.push(...inputs)
       return { inserted: inputs.length, superseded: 0, unchanged: 0 }
     },
   }
@@ -290,6 +296,41 @@ describe('createLedgerWriter', () => {
     )
     expect(calls.transactionChunks.map(chunk => chunk.length)).toEqual([500, 500, 200])
     expect(outcome.stats.transactionsInserted).toBe(1200)
+  })
+
+  it('records statement prices against resolved instruments with the run source', async () => {
+    const { ledger, calls } = createFakeLedger()
+    const { log } = createLog()
+    const outcome = await createLedgerWriter({ ledger, log }).ingest(
+      { source: 'powens', kind: 'powens.connection_sync' },
+      () => [
+        {
+          ...emptyLedgerBatch(),
+          prices: [
+            {
+              instrument: { ...WORLD_ETF, source: 'powens' },
+              priceType: 'STATEMENT',
+              priceAt: AT,
+              value: '552.3',
+              currency: 'EUR',
+              availableAt: AT,
+            },
+          ],
+        },
+      ]
+    )
+    expect(calls.prices).toEqual([
+      {
+        instrumentId: 'isin:IE00B4L5Y983',
+        priceType: 'STATEMENT',
+        priceAt: AT,
+        value: '552.3',
+        currency: 'EUR',
+        availableAt: AT,
+        source: 'powens',
+      },
+    ])
+    expect(outcome).toMatchObject({ status: 'succeeded', stats: { pricesInserted: 1 } })
   })
 })
 

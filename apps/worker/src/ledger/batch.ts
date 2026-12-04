@@ -1,6 +1,7 @@
 import {
   type EnsureInstrumentInput,
   type LedgerAccountInput,
+  type LedgerPriceInput,
   type LedgerTransactionInput,
   normalizeDecimal,
 } from '@finance-os/db/ledger'
@@ -47,10 +48,16 @@ export type LedgerTransactionDraft = Omit<
   counterInstrument?: EnsureInstrumentInput
 }
 
+/** A price observation; `source` is stamped by the writer. */
+export type LedgerPriceDraft = Omit<LedgerPriceInput, 'instrumentId' | 'source'> & {
+  instrument: EnsureInstrumentInput
+}
+
 export type LedgerBatch = {
   accounts: LedgerAccountInput[]
   snapshots: LedgerSnapshotDraft[]
   transactions: LedgerTransactionDraft[]
+  prices: LedgerPriceDraft[]
   /** Provider records that cannot become a fact, by reason (never invented). */
   skipped: Record<string, number>
 }
@@ -59,6 +66,7 @@ export const emptyLedgerBatch = (): LedgerBatch => ({
   accounts: [],
   snapshots: [],
   transactions: [],
+  prices: [],
   skipped: {},
 })
 
