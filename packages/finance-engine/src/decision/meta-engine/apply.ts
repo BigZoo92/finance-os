@@ -97,10 +97,7 @@ const rejectedOf = (
     .map(candidate => ({
       action: candidate.label,
       deltaCeNetEur: main(candidate) ? Math.round(expectedGain(candidate) * 100) / 100 : null,
-      reason: (candidate.rejectionReason ?? candidate.violations.join(', ')).replaceAll(
-        ' ; ',
-        ', '
-      ),
+      reason: candidate.rejectionReason ?? candidate.violations.join(', '),
     }))
 
 const ABSTENTION_CODE: Record<DecisionAbstention['code'], AbstentionCode> = {

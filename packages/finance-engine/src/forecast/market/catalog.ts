@@ -101,7 +101,7 @@ export const UNTESTED_FAMILIES: ReadonlyArray<{
   {
     family: 'liquidity',
     reason:
-      'pas de fourchettes achat-vente historiques ; volumes seuls insuffisants pour des ETF UCITS multi-places',
+      'pas de fourchettes achat-vente historiques, volumes seuls insuffisants pour des ETF UCITS multi-places',
   },
   {
     family: 'neural',
@@ -111,18 +111,18 @@ export const UNTESTED_FAMILIES: ReadonlyArray<{
   {
     family: 'tree',
     reason:
-      'reporté : à ouvrir comme challenger une fois des caractéristiques au-delà des prix disponibles ; sur prix seuls il double les familles momentum et volatilité',
+      'reporté : à ouvrir comme challenger une fois des caractéristiques au-delà des prix disponibles. Sur prix seuls, il double les familles momentum et volatilité',
   },
   { family: 'regularized_linear', reason: 'reporté pour la même raison que tree' },
   {
     family: 'llm',
     reason:
-      'implémenté (`market.llm.quantiles`) mais ne tourne qu’avec une clé de modèle et MARKET_LLM_CHALLENGER_ENABLED ; preuve prospective seulement (les données d’entraînement d’un modèle contaminent tout backtest)',
+      'implémenté (`market.llm.quantiles`) mais ne tourne qu’avec une clé de modèle et MARKET_LLM_CHALLENGER_ENABLED, preuve prospective seulement (les données d’entraînement d’un modèle contaminent tout backtest)',
   },
   {
     family: 'macro_state',
     reason:
-      'séries macro FRED interdites de stockage par leurs conditions ; vintages BCE à intégrer',
+      'séries macro FRED interdites de stockage par leurs conditions, vintages BCE à intégrer',
   },
 ]
 

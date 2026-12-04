@@ -160,6 +160,10 @@ describe('estimateSaleTax — CTO', () => {
       closesWrapper: false,
     })
     expect(result.reasoning[1]).toContain('105 €')
+    // The PMP explanation is shown verbatim: one sentence per figure, no semicolon (DESIGN.md).
+    expect(result.reasoning[1]).toStartWith('PMP avant la vente : ')
+    expect(result.reasoning[1]).toContain('. Coût d’acquisition des 100 titres : ')
+    for (const line of result.reasoning) expect(line).not.toContain(';')
   })
 
   it('lets carried-forward losses absorb the gain and says so', () => {
@@ -266,6 +270,10 @@ describe('estimateSaleTax — CRYPTO', () => {
       })
     )
     expect(result).toMatchObject({ totalTaxEur: 0, realizedGainEur: null })
+    expect(result.reasoning).toContain(
+      'Échange contre un autre actif numérique (stablecoin compris) sans soulte : sursis d’imposition (CGI art. 150 VH bis, BOI-RPPM-PVBMC-30-10 §80). Le prix total d’acquisition du portefeuille est inchangé.'
+    )
+    for (const line of result.reasoning) expect(line).not.toContain(';')
   })
 
   it('reports every missing input of the global-portfolio formula', () => {

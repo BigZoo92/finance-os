@@ -208,7 +208,7 @@ export const proposeChallengers = (
         hypothesis: {
           statement: `Les distributions de référence ${diagnostics.assetClass} à ${diagnostics.horizon} sont trop ${widen ? 'étroites' : 'larges'} (couverture à 90 % : ${(diagnostics.coverage90 * 100).toFixed(1)} %, test de calibration p = ${diagnostics.calibrationPValue.toPrecision(2)}, ${diagnostics.effectiveResolutions} résolutions indépendantes) : multiplier leur volatilité par ${diagnostics.impliedScale.toFixed(2)} améliore le CRPS.`,
           falsification:
-            'Challenger pré-enregistré évalué en shadow sur des prévisions émises après son enregistrement ; rejeté si son e-process ne dépasse pas le seuil avant la règle d’arrêt, ou si la calibration se dégrade.',
+            'Challenger pré-enregistré évalué en shadow sur des prévisions émises après son enregistrement. Rejeté si son e-process ne dépasse pas le seuil avant la règle d’arrêt, ou si la calibration se dégrade.',
         },
       },
     ]

@@ -275,6 +275,10 @@ describe('core decision engine', () => {
     })
     expect(move?.priority).toBe(5)
     expect(move?.why.join(' ')).toContain('Binance France n’est pas autorisée')
+    expect(move?.why).toContain(
+      'Convertir vers un stablecoin autorisé (USDC, EURC) reste un échange crypto-crypto en sursis d’imposition. Vendre contre euros est imposable.'
+    )
+    for (const line of move?.why ?? []) expect(line).not.toContain(';')
     expect(output.headline.verdict).toBe('URGENT')
     expect(output.recommendations[0]?.action).toBe('MOVE')
   })

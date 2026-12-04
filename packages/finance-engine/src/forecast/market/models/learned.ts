@@ -37,7 +37,7 @@ export const createLearnedVolatilityForecaster = (
   }
   return {
     ...model,
-    hypothesis: `Postmortem : les distributions de référence (${parameters.assetClass}, ${parameters.horizon}) sont mal calibrées ; multiplier leur volatilité d’horizon par ${parameters.scale.toFixed(2)} améliore le CRPS sans dégrader la calibration.`,
+    hypothesis: `Postmortem : les distributions de référence (${parameters.assetClass}, ${parameters.horizon}) sont mal calibrées. Multiplier leur volatilité d’horizon par ${parameters.scale.toFixed(2)} améliore le CRPS sans dégrader la calibration.`,
     requires: [{ kind: 'total_returns', minSessions: REFERENCE_MODEL_CONFIG.minHistory }],
     forecast: ({ panel, instrumentIds, horizon, seed }) =>
       instrumentIds.map(instrumentId => {

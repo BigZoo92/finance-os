@@ -119,11 +119,11 @@ export const buildForm2074Summary = (input: Form2074Input): Form2074Summary => {
   const previous = computation.years.filter(summary => summary.year < taxYear).at(-1)
   const notes = [
     'Courtier étranger sans IFU : plus-values calculées par le contribuable, détaillées sur la 2074 puis reportées sur la 2042 C (case 3VG ou 3VH).',
-    'Prix d’acquisition au prix moyen pondéré, frais d’acquisition inclus ; prix de cession net des frais de cession.',
+    'Prix d’acquisition au prix moyen pondéré, frais d’acquisition inclus. Prix de cession net des frais de cession.',
     computation.pmpScope === 'ACCOUNT'
       ? 'Prix moyen pondéré calculé compte par compte (tolérance BOI-RPPM-PVBMI-20-10-20-40 §40).'
       : 'Prix moyen pondéré calculé sur l’ensemble des comptes-titres ordinaires (CGI art. 150-0 D, 3).',
-    'Montants en euros au cours du jour de chaque opération ; la déclaration attend des euros entiers.',
+    'Montants en euros au cours du jour de chaque opération. La déclaration attend des euros entiers.',
     'Numéros de lignes du formulaire non vérifiés : reporter chaque montant à son libellé.',
   ]
   return {
@@ -215,7 +215,7 @@ export const buildForm2086Summary = ({
     notes.push(`Aucune cession imposable d’actifs numériques en ${taxYear}.`)
   } else if (exempt) {
     notes.push(
-      `Total des prix de cession ≤ ${year.exemptionThresholdEur} € : cessions exonérées (BOI-RPPM-PVBMC-30-10 §90-§110) ; aucune plus-value à reporter.`
+      `Total des prix de cession ≤ ${year.exemptionThresholdEur} € : cessions exonérées (BOI-RPPM-PVBMC-30-10 §90-§110). Aucune plus-value à reporter.`
     )
   } else if (year.netResultEur >= 0) {
     notes.push(
@@ -524,8 +524,8 @@ export const buildForm2047Summary = ({
     issues,
     notes: [
       'Dividendes encaissés à l’étranger : déclaration 2047, crédit d’impôt conventionnel reporté case 8VL de la 2042 C.',
-      'Crédit par dividende = impôt étranger, plafonné au montant net × taux de la notice 2047 du pays ; il ne peut excéder l’impôt français afférent à ces revenus.',
-      'Le dividende brut reste imposable en France (PFU ou barème) ; son report sur la 2042 n’est pas déterminé ici.',
+      'Crédit par dividende = impôt étranger, plafonné au montant net × taux de la notice 2047 du pays. Il ne peut excéder l’impôt français afférent à ces revenus.',
+      'Le dividende brut reste imposable en France (PFU ou barème). Son report sur la 2042 n’est pas déterminé ici.',
       'Taux par pays fournis par l’appelant depuis la notice 2047 de l’année : non vérifiés par le module.',
     ],
     sourceUrls: [S.foreignIncome],
