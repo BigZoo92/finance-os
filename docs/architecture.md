@@ -17,9 +17,13 @@ flowchart LR
   G --> V[(Qdrant)]
   K --> X[read-only providers]
   A --> X
+  C[apps/collector Go] --> P
+  C --> Y[Chess.com, Riot, Data Dragon]
+  K -->|spawn| E[chess-core Rust]
+  E -->|spawn UCI| S[Stockfish]
 ```
 
-Only `apps/web` receives public traffic. The API, worker, knowledge service, quant service, PostgreSQL, Redis, Neo4j, and Qdrant are internal runtime surfaces.
+Only `apps/web` receives public traffic. The API, worker, collector, knowledge service, quant service, PostgreSQL, Redis, Neo4j, and Qdrant are internal runtime surfaces. Every runtime edge and its meaning (HTTP, SQL, spawn, file) is drawn in [BigZoo-OS graphs](bigzoo-os/graphs/README.md).
 
 ## Applications
 
@@ -30,6 +34,8 @@ Only `apps/web` receives public traffic. The API, worker, knowledge service, qua
 | `worker` | Typed Redis queues, schedules, ingestion, derived recompute, heartbeat |
 | `knowledge-service` | Internal temporal graph ingestion/retrieval with provenance and contradiction history |
 | `quant-service` | Isolated read-only research/backtesting; no brokerage execution |
+| `collector` (Go) | Chess.com PubAPI, Riot API and Data Dragon into `ingest_raw_document`; never normalizes; idle until `COLLECTOR_ENABLED` ([README](../apps/collector/README.md)) |
+| `crates/chess-core` (Rust CLI) | PGN parsing, legal replay, position keys and features, UCI engine driver; spawned by the worker; Stockfish is a separate process, never linked |
 
 ## Shared packages
 
@@ -44,6 +50,18 @@ Only `apps/web` receives public traffic. The API, worker, knowledge service, qua
 - `api-contract`: transport-only Zod schemas and inferred DTO types for the financial API responses shared by `api` and `web` (`null` means unknown, never 0).
 - `styled-system`: Command Pixel design tokens as a Panda CSS preset, the single Panda config, and the generated (gitignored) styling runtime.
 - `ui`: shared components built on the styled-system.
+- `integrations`: reliability runtime (provider states, incidents, Discord notices, repair tasks), see [Reliability](bigzoo-os/reliability.md).
+- `home`, `rift`, `chess`: domain modules of Maison, RIFT//OS and CHESS LAB (pure logic, Zod contracts, demo or showcase data).
+
+## BigZoo-OS domains
+
+BigZoo-OS is one app with four domains: Finance, Maison (`home`), RIFT//OS (`rift`) and CHESS LAB (`chess`). The [working contract](bigzoo-os/contract.md) fixes paths, scopes and ownership; decisions are in the [ADRs](bigzoo-os/adr/README.md).
+
+- Dependency direction: applications (`web`, `api`, `worker`) import domain packages; a domain package never imports another domain package, and platform packages never import a domain. Moon tag rules enforce the browser/backend split; `node docs/bigzoo-os/graphs/generate.mjs` checks cycles and the domain rule ([graphs](bigzoo-os/graphs/README.md)).
+- Each domain is a deep module behind a small interface: `packages/<domain>` (logic and contracts), `apps/api/src/routes/<domain>/` (`create<Domain>Routes(deps)`), worker jobs in `apps/worker/src/<domain>/`, web code in `apps/web/src/domains/<domain>/`.
+- Access: the API derives `demo` or `admin` from the session; domains map it to `demo` (Finance and Maison fixtures), `public` (Rift and Chess allowlist DTOs over published or showcase data, with `provenance`) and `owner` (admin session, `no-store`).
+- Polyglot seam: Go and Rust share no memory and no network interface with TypeScript. The Go collector and the TypeScript normalizers meet in PostgreSQL (`ingest_raw_document`, `ingest_cursor`, `ingest_target`); the worker meets `chess-core` through a subprocess speaking JSON Lines. Both seams are typed by JSON Schemas in `contracts/` whose fixtures are validated in both languages (integers above 2^53 as strings, UTC `Z` times, centipawns from White's view or `mate`, never both).
+- Runtime jobs: the worker runs the Maison electricity scheduler (Conso API, Redis lock), the rift normalizer (`RIFT_NORMALIZER_ENABLED`), the chess pipeline (normalization and engine analysis, only with `CHESS_CORE_BIN` and `CHESS_ENGINE_PATH`) and the reliability loop (`RELIABILITY_ENABLED`). The API never calls Riot, Chess.com, Enedis or an engine.
 
 ## Demo and admin
 
@@ -104,4 +122,4 @@ The edge accepts or creates `x-request-id`; web, API, jobs, worker callbacks, lo
 
 ## Deployment architecture
 
-Production Compose is `docker-compose.prod.yml`; the release workflow publishes web, API, worker, knowledge-service, and quant-service images to GHCR and updates the immutable `APP_IMAGE_TAG` in Dokploy. See [Deployment](deployment.md).
+Production Compose is `docker-compose.prod.yml`; the release workflow publishes web, API, worker, knowledge-service, quant-service, ops-alerts, and collector images to GHCR and updates the immutable `APP_IMAGE_TAG` in Dokploy. See [Deployment](deployment.md).

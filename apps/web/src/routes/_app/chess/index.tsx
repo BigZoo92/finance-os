@@ -46,28 +46,30 @@ function ChessOverviewPage() {
               </LabSection>
             </div>
             <LabSection title="Dernières parties">
-              <table className={tableClass}>
+              <table className={tableClass} data-stack="">
                 <thead>
                   <tr>
                     <th>Date</th>
                     <th>Adversaire</th>
                     <th>Ouverture</th>
                     <th>Résultat</th>
-                    <th>Précision</th>
+                    <th data-num="">Précision</th>
                   </tr>
                 </thead>
                 <tbody>
                   {data.recent.map(game => (
                     <tr key={game.id}>
-                      <td>{game.date ?? 'n.d.'}</td>
-                      <td>
+                      <td data-label="Date">{game.date ?? 'n.d.'}</td>
+                      <td data-label="Adversaire">
                         <Link to="/chess/parties/$gameId" params={{ gameId: game.id }}>
                           {game.opponent}
                         </Link>
                       </td>
-                      <td>{game.opening}</td>
-                      <td>{OUTCOME_LABELS[game.outcome]}</td>
-                      <td data-num="">{formatNumber(game.accuracy)}</td>
+                      <td data-label="Ouverture">{game.opening}</td>
+                      <td data-label="Résultat">{OUTCOME_LABELS[game.outcome]}</td>
+                      <td data-label="Précision" data-num="">
+                        {formatNumber(game.accuracy)}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
