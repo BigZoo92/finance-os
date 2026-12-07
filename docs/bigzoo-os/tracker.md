@@ -41,7 +41,7 @@ flowchart TD
 
 | Agent | Scope | Worktree branch | Status | Report |
 |---|---|---|---|---|
-| platform | shell, hub, rebrand, tokens | (set at launch) | running | |
+| platform | shell, hub, rebrand, tokens | worktree-agent-ae7d…148977a | merged (7 commits) | P-01..09, P-13 verified; P-10 plan written |
 | home | Home domain and Enedis | | running | |
 | reliability | incidents, Discord, repair | | running | |
 | rift | RIFT//OS | | running | |
@@ -51,6 +51,14 @@ flowchart TD
 ## Lead-applied requests
 
 (Exact patches requested by agents for lead-owned files.)
+
+- platform: `VITE_APP_TITLE` fallback to BigZoo-OS in release.yml and docker-compose.prod.yml (applied f95e7a9a).
+
+## Decisions
+
+- Finance Mémoire keeps its pre-existing lazy three.js import (dynamic, three core only): allowed explicitly by the bundle isolation check.
+- Baseline e2e failure (not ours): `ui3-core-finance` expects a disabled "Ajouter un objectif" on /objectifs, not rendered in demo since d50e2d55.
+- QA wave must run `finance-os-ui-review`, `finance-os-browser-qa`, `accessibility-engineering`, `impeccable` on the shell (platform skipped them).
 
 ## Blockers and external actions
 
