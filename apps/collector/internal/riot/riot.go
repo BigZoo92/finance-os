@@ -61,8 +61,9 @@ type targetCursor struct {
 }
 
 var (
-	puuidRe   = regexp.MustCompile(`^[A-Za-z0-9_-]{40,100}$`)
-	matchIDRe = regexp.MustCompile(`^[A-Z0-9]{2,6}_[0-9]{1,20}$`)
+	puuidRe     = regexp.MustCompile(`^[A-Za-z0-9_-]{40,100}$`)
+	targetKeyRe = regexp.MustCompile(`^\S{1,128}$`) // contracts/ingest-target.schema.json
+	matchIDRe   = regexp.MustCompile(`^[A-Z0-9]{2,6}_[0-9]{1,20}$`)
 )
 
 // TTL fallbacks when Riot sends no Cache-Control max-age.
@@ -120,7 +121,7 @@ func (c *Collector) collectTarget(ctx context.Context, s *collect.Session, t ing
 		return nil
 	}
 	rt, ok := resolveRouting(cfg)
-	if !ok {
+	if !ok || !targetKeyRe.MatchString(t.TargetKey) {
 		s.Fail(ctx, "target", collect.ErrInvalidTarget)
 		return nil
 	}

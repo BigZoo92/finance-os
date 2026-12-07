@@ -1,0 +1,24 @@
+{
+  "id": "2",
+  "provider": "chesscom",
+  "resource_key": "chesscom:profile:fixture_player",
+  "fetched_at": "2026-12-07T06:00:00Z",
+  "http_status": 200,
+  "etag": null,
+  "last_modified": null,
+  "content_sha256": "56789e13bfac3fac44e9027c8008723f9cbb662af27df8e6f6c9a50b3e469b7b",
+  "payload": {
+    "@id": "https://api.chess.com/pub/player/fixture_player",
+    "username": "fixture_player",
+    "player_id": 100000001,
+    "status": "basic",
+    "joined": 1600000000,
+    "last_online": 1796032800,
+    "country": "https://api.chess.com/pub/country/FR",
+    "is_streamer": false,
+    "verified": false,
+    "league": "Wood"
+  },
+  "schema_version": 1,
+  "processed_at": "2026-12-07T06:05:00Z"
+}

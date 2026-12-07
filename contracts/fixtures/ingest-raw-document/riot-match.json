@@ -1,0 +1,62 @@
+{
+  "id": "9007199254740993",
+  "provider": "riot",
+  "resource_key": "riot:match:EUW1_7000000001",
+  "fetched_at": "2026-12-07T06:00:00Z",
+  "http_status": 200,
+  "etag": null,
+  "last_modified": null,
+  "content_sha256": "d934e7378bba8d64c8779c7c970b30e5de2e94604dd2b52c0e10817e030cc5a6",
+  "payload": {
+    "metadata": {
+      "dataVersion": "2",
+      "matchId": "EUW1_7000000001",
+      "participants": [
+        "fixture-owner-puuid-000000000000000000000000000000000000000000000000000000",
+        "anon-5f1c0a9e3b7d2c4e6a80"
+      ]
+    },
+    "info": {
+      "gameId": 7000000001,
+      "gameCreation": 1796030000000,
+      "gameDuration": 1834,
+      "gameVersion": "16.23.700.1234",
+      "queueId": 420,
+      "platformId": "EUW1",
+      "participants": [
+        {
+          "puuid": "fixture-owner-puuid-000000000000000000000000000000000000000000000000000000",
+          "riotIdGameName": "FixtureOwner",
+          "riotIdTagline": "EUW",
+          "participantId": 1,
+          "teamId": 100,
+          "championId": 103,
+          "championName": "Ahri",
+          "teamPosition": "MIDDLE",
+          "kills": 7,
+          "deaths": 2,
+          "assists": 9,
+          "totalMinionsKilled": 210,
+          "goldEarned": 13200,
+          "win": true
+        },
+        {
+          "puuid": "anon-5f1c0a9e3b7d2c4e6a80",
+          "participantId": 6,
+          "teamId": 200,
+          "championId": 238,
+          "championName": "Zed",
+          "teamPosition": "MIDDLE",
+          "kills": 3,
+          "deaths": 6,
+          "assists": 2,
+          "totalMinionsKilled": 190,
+          "goldEarned": 10100,
+          "win": false
+        }
+      ]
+    }
+  },
+  "schema_version": 1,
+  "processed_at": null
+}

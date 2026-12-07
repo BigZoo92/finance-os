@@ -1,0 +1,30 @@
+[
+  {
+    "case": "chesscom username not lowercased",
+    "value": { "provider": "chesscom", "target_key": "Fixture_Player", "config": {}, "enabled": true, "updated_at": "2026-12-07T06:00:00Z" }
+  },
+  {
+    "case": "chesscom config with fields",
+    "value": { "provider": "chesscom", "target_key": "fixture_player", "config": { "token": "x" }, "enabled": true, "updated_at": "2026-12-07T06:00:00Z" }
+  },
+  {
+    "case": "riot platform outside the routing allowlist",
+    "value": { "provider": "riot", "target_key": "owner-main", "config": { "gameName": "A", "tagLine": "B", "platform": "evil.example.com" }, "enabled": true, "updated_at": "2026-12-07T06:00:00Z" }
+  },
+  {
+    "case": "riot gameName without tagLine",
+    "value": { "provider": "riot", "target_key": "owner-main", "config": { "gameName": "A", "platform": "euw1" }, "enabled": true, "updated_at": "2026-12-07T06:00:00Z" }
+  },
+  {
+    "case": "riot credential in config",
+    "value": { "provider": "riot", "target_key": "owner-main", "config": { "platform": "euw1", "apiKey": "RGAPI-nope" }, "enabled": true, "updated_at": "2026-12-07T06:00:00Z" }
+  },
+  {
+    "case": "riot without platform",
+    "value": { "provider": "riot", "target_key": "owner-main", "config": { "gameName": "A", "tagLine": "B" }, "enabled": true, "updated_at": "2026-12-07T06:00:00Z" }
+  },
+  {
+    "case": "enabled as a string",
+    "value": { "provider": "chesscom", "target_key": "fixture_player", "config": {}, "enabled": "true", "updated_at": "2026-12-07T06:00:00Z" }
+  }
+]

@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -287,5 +289,35 @@ func TestPseudonymsAreStablePerMatchOnly(t *testing.T) {
 	c := MinimizeParticipants(doc(), "EUW1_2", nil).(map[string]any)["metadata"].(map[string]any)["participants"].([]any)[0]
 	if a != b || a == c {
 		t.Fatalf("pseudonyms: %v %v %v", a, b, c)
+	}
+}
+
+// TestSharedTargetFixturesResolve parses contracts/fixtures/ingest-target with the
+// production config type and routing rules.
+func TestSharedTargetFixturesResolve(t *testing.T) {
+	want := map[string]routing{
+		"riot-riot-id.json": {platform: "euw1", region: "europe"},
+		"riot-puuid.json":   {platform: "oc1", region: "sea"},
+	}
+	for file, wantRT := range want {
+		raw, err := os.ReadFile(filepath.Join("../../../../contracts/fixtures/ingest-target", file))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var row struct {
+			TargetKey string          `json:"target_key"`
+			Config    json.RawMessage `json:"config"`
+		}
+		if err := json.Unmarshal(raw, &row); err != nil {
+			t.Fatal(err)
+		}
+		var cfg TargetConfig
+		if err := json.Unmarshal(row.Config, &cfg); err != nil {
+			t.Fatalf("%s: %v", file, err)
+		}
+		rt, ok := resolveRouting(cfg)
+		if !ok || rt != wantRT || !targetKeyRe.MatchString(row.TargetKey) {
+			t.Errorf("%s: routing %+v ok=%v", file, rt, ok)
+		}
 	}
 }

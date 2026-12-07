@@ -1,0 +1,30 @@
+[
+  {
+    "case": "numeric id (bigserial must travel as a string)",
+    "value": { "id": 5, "provider": "ddragon", "resource_key": "ddragon:versions", "fetched_at": "2026-12-07T06:00:00Z", "http_status": 200, "etag": null, "last_modified": null, "content_sha256": "0000000000000000000000000000000000000000000000000000000000000000", "payload": [], "schema_version": 1, "processed_at": null }
+  },
+  {
+    "case": "uppercase username and month 13",
+    "value": { "id": "5", "provider": "chesscom", "resource_key": "chesscom:archive:Fixture:2026-13", "fetched_at": "2026-12-07T06:00:00Z", "http_status": 200, "etag": null, "last_modified": null, "content_sha256": "0000000000000000000000000000000000000000000000000000000000000000", "payload": {}, "schema_version": 1, "processed_at": null }
+  },
+  {
+    "case": "local time instead of UTC Z",
+    "value": { "id": "5", "provider": "ddragon", "resource_key": "ddragon:versions", "fetched_at": "2026-12-07T07:00:00+01:00", "http_status": 200, "etag": null, "last_modified": null, "content_sha256": "0000000000000000000000000000000000000000000000000000000000000000", "payload": [], "schema_version": 1, "processed_at": null }
+  },
+  {
+    "case": "extra column carrying a secret",
+    "value": { "id": "5", "provider": "ddragon", "resource_key": "ddragon:versions", "fetched_at": "2026-12-07T06:00:00Z", "http_status": 200, "etag": null, "last_modified": null, "content_sha256": "0000000000000000000000000000000000000000000000000000000000000000", "payload": [], "schema_version": 1, "processed_at": null, "api_key": "RGAPI-must-never-be-here" }
+  },
+  {
+    "case": "304 row, uppercase hash, scalar payload, schema version 0",
+    "value": { "id": "5", "provider": "ddragon", "resource_key": "ddragon:versions", "fetched_at": "2026-12-07T06:00:00Z", "http_status": 304, "etag": null, "last_modified": null, "content_sha256": "ABC", "payload": "x", "schema_version": 0, "processed_at": null }
+  },
+  {
+    "case": "unknown provider",
+    "value": { "id": "5", "provider": "lichess", "resource_key": "ddragon:versions", "fetched_at": "2026-12-07T06:00:00Z", "http_status": 200, "etag": null, "last_modified": null, "content_sha256": "0000000000000000000000000000000000000000000000000000000000000000", "payload": [], "schema_version": 1, "processed_at": null }
+  },
+  {
+    "case": "missing processed_at column",
+    "value": { "id": "5", "provider": "ddragon", "resource_key": "ddragon:versions", "fetched_at": "2026-12-07T06:00:00Z", "http_status": 200, "etag": null, "last_modified": null, "content_sha256": "0000000000000000000000000000000000000000000000000000000000000000", "payload": [], "schema_version": 1 }
+  }
+]
