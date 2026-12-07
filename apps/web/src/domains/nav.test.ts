@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { MOBILE_TABS, NAV_ENTRIES } from '@/components/shell/nav-items'
 import { DOMAIN_LINKS, DOMAIN_NAV, getDomainNav, HUB_NAV, UNIVERSE_LINKS } from './nav'
 import { DOMAIN_IDS, DOMAINS, resolveRouteDomain, resolveRouteLayout } from './registry'
-import { domainScopeLabel } from './shared/domain-scope'
+import { domainScopeLabel, shellModeLabel } from './shared/domain-scope'
 import { isDemoBadgeDomain } from './shared/use-shell-state'
 
 describe('route chrome resolution', () => {
@@ -133,6 +133,15 @@ describe('domain scope and demo badge', () => {
     expect(domainScopeLabel(DOMAINS.rift, 'demo')).toBe('Public')
     expect(domainScopeLabel(DOMAINS.chess, 'demo')).toBe('Public')
     expect(domainScopeLabel(DOMAINS.rift, 'admin')).toBe('Privé')
+  })
+
+  it('uses the hub card vocabulary in the navbar marker', () => {
+    expect(shellModeLabel(DOMAINS.rift, 'demo')).toBe('PUBLIC')
+    expect(shellModeLabel(DOMAINS.chess, 'demo')).toBe('PUBLIC')
+    expect(shellModeLabel(DOMAINS.home, 'demo')).toBe('DÉMO')
+    expect(shellModeLabel(null, 'demo')).toBe('VISITEUR')
+    expect(shellModeLabel(DOMAINS.rift, 'admin')).toBe('ADMIN')
+    expect(shellModeLabel(null, 'admin')).toBe('ADMIN')
   })
 
   it('shows the persistent demo badge on Finance and Maison only', () => {
