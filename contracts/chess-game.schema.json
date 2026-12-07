@@ -5,13 +5,28 @@
   "description": "Produced by `chess-core parse`. A line is either a reconstructed game or a per-game error. Clocks are milliseconds; a missing clock is null, never 0.",
   "oneOf": [{ "$ref": "#/$defs/game" }, { "$ref": "#/$defs/error" }],
   "$defs": {
-    "fen": { "type": "string", "pattern": "^[1-8pnbrqkPNBRQK/]+ [wb] (-|[KQkqA-Ha-h]+) (-|[a-h][36]) \\d+ \\d+$" },
-    "positionKey": { "type": "string", "pattern": "^[1-8pnbrqkPNBRQK/]+ [wb] (-|[KQkqA-Ha-h]+) (-|[a-h][36])$" },
+    "fen": {
+      "type": "string",
+      "pattern": "^[1-8pnbrqkPNBRQK/]+ [wb] (-|[KQkqA-Ha-h]+) (-|[a-h][36]) \\d+ \\d+$"
+    },
+    "positionKey": {
+      "type": "string",
+      "pattern": "^[1-8pnbrqkPNBRQK/]+ [wb] (-|[KQkqA-Ha-h]+) (-|[a-h][36])$"
+    },
     "pieceChar": { "type": "string", "enum": ["p", "n", "b", "r", "q", "k"] },
     "side": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["material", "mobility", "kingShield", "kingAttackers", "kingOpenFiles", "passedPawns", "isolatedPawns", "doubledPawns"],
+      "required": [
+        "material",
+        "mobility",
+        "kingShield",
+        "kingAttackers",
+        "kingOpenFiles",
+        "passedPawns",
+        "isolatedPawns",
+        "doubledPawns"
+      ],
       "properties": {
         "material": { "type": "integer", "minimum": 0 },
         "mobility": { "type": ["integer", "null"], "minimum": 0 },
@@ -37,7 +52,24 @@
     "ply": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["ply", "color", "san", "uci", "piece", "capture", "check", "mate", "castle", "promotion", "enPassant", "fen", "positionKey", "clockMs", "nags", "comment"],
+      "required": [
+        "ply",
+        "color",
+        "san",
+        "uci",
+        "piece",
+        "capture",
+        "check",
+        "mate",
+        "castle",
+        "promotion",
+        "enPassant",
+        "fen",
+        "positionKey",
+        "clockMs",
+        "nags",
+        "comment"
+      ],
       "properties": {
         "ply": { "type": "integer", "minimum": 1 },
         "color": { "enum": ["white", "black"] },
@@ -72,7 +104,21 @@
     "game": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["schemaVersion", "kind", "index", "tags", "variant", "initialFen", "initialPositionKey", "result", "termination", "repetitionPlies", "timeControl", "warnings", "plies"],
+      "required": [
+        "schemaVersion",
+        "kind",
+        "index",
+        "tags",
+        "variant",
+        "initialFen",
+        "initialPositionKey",
+        "result",
+        "termination",
+        "repetitionPlies",
+        "timeControl",
+        "warnings",
+        "plies"
+      ],
       "properties": {
         "schemaVersion": { "const": 1 },
         "kind": { "const": "game" },
@@ -83,7 +129,16 @@
         "initialPositionKey": { "$ref": "#/$defs/positionKey" },
         "result": { "enum": ["1-0", "0-1", "1/2-1/2", "*"] },
         "termination": {
-          "enum": ["checkmate", "stalemate", "threefold_repetition", "fivefold_repetition", "fifty_move_rule", "insufficient_material", "declared", "unterminated"]
+          "enum": [
+            "checkmate",
+            "stalemate",
+            "threefold_repetition",
+            "fivefold_repetition",
+            "fifty_move_rule",
+            "insufficient_material",
+            "declared",
+            "unterminated"
+          ]
         },
         "repetitionPlies": { "type": "array", "items": { "type": "integer", "minimum": 1 } },
         "timeControl": { "oneOf": [{ "$ref": "#/$defs/timeControl" }, { "type": "null" }] },
@@ -100,7 +155,15 @@
         "schemaVersion": { "const": 1 },
         "kind": { "const": "error" },
         "index": { "type": "integer", "minimum": 0 },
-        "code": { "enum": ["MALFORMED_PGN", "UNSUPPORTED_VARIANT", "INVALID_FEN", "ILLEGAL_MOVE", "EMPTY_GAME"] },
+        "code": {
+          "enum": [
+            "MALFORMED_PGN",
+            "UNSUPPORTED_VARIANT",
+            "INVALID_FEN",
+            "ILLEGAL_MOVE",
+            "EMPTY_GAME"
+          ]
+        },
         "message": { "type": "string" },
         "retryable": { "const": false },
         "ply": { "type": ["integer", "null"], "minimum": 1 }

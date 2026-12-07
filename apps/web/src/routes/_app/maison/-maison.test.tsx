@@ -1,13 +1,16 @@
 // @vitest-environment jsdom
 
-import { buildDemoHomeOverview } from '@finance-os/home/demo'
 import type { HomeEnergyOverview } from '@finance-os/home/contracts'
+import { buildDemoHomeOverview } from '@finance-os/home/demo'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ComponentType } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { apiFetchMock, apiRequestMock } = vi.hoisted(() => ({ apiFetchMock: vi.fn(), apiRequestMock: vi.fn() }))
+const { apiFetchMock, apiRequestMock } = vi.hoisted(() => ({
+  apiFetchMock: vi.fn(),
+  apiRequestMock: vi.fn(),
+}))
 
 vi.mock('@/lib/api', async importOriginal => ({
   ...(await importOriginal<typeof import('@/lib/api')>()),
@@ -49,11 +52,30 @@ const emptyOverview = (): HomeEnergyOverview => {
       loadCurveEnabled: false,
       manualRefresh: { allowed: false, reason: 'not_configured', nextAllowedAt: null },
     },
-    freshness: { ...demo.freshness, state: 'empty', latestDay: null, delayDays: null, missingDaysLast90: [], correctedDaysLast90: 0 },
-    days: demo.days.map(day => ({ ...day, energyWh: null, status: 'pending' as const, revision: null, costMicroEur: null })),
+    freshness: {
+      ...demo.freshness,
+      state: 'empty',
+      latestDay: null,
+      delayDays: null,
+      missingDaysLast90: [],
+      correctedDaysLast90: 0,
+    },
+    days: demo.days.map(day => ({
+      ...day,
+      energyWh: null,
+      status: 'pending' as const,
+      revision: null,
+      costMicroEur: null,
+    })),
     months: [],
     intraday: null,
-    latest: { day: null, energyWh: null, previousDay: null, previousEnergyWh: null, weekAgoEnergyWh: null },
+    latest: {
+      day: null,
+      energyWh: null,
+      previousDay: null,
+      previousEnergyWh: null,
+      weekAgoEnergyWh: null,
+    },
   }
 }
 
@@ -95,18 +117,25 @@ describe('/maison', () => {
     expect(screen.getByText('Coût estimé du mois')).toBeTruthy()
     expect(screen.getAllByText('Tarifs fictifs de démonstration').length).toBeGreaterThan(0)
     expect(screen.queryByRole('button', { name: 'Actualiser' })).toBeNull()
-    expect(apiFetchMock.mock.calls.map(call => call[0]).filter(path => String(path).startsWith('/home'))).toEqual([])
+    expect(
+      apiFetchMock.mock.calls.map(call => call[0]).filter(path => String(path).startsWith('/home'))
+    ).toEqual([])
   })
 
   it('renders private data for the owner and queues a refresh', async () => {
     apiFetchMock.mockImplementation(respondAs('admin', privateOverview()))
-    apiRequestMock.mockResolvedValue({ ok: true, data: { ok: true, status: 'queued', nextAllowedAt: null } })
+    apiRequestMock.mockResolvedValue({
+      ok: true,
+      data: { ok: true, status: 'queued', nextAllowedAt: null },
+    })
     renderPage()
     expect(await screen.findByText('Données privées')).toBeTruthy()
     expect(screen.queryByText('Mode démo')).toBeNull()
     const button = await screen.findByRole('button', { name: 'Actualiser' })
     fireEvent.click(button)
-    await waitFor(() => expect(apiRequestMock).toHaveBeenCalledWith('/home/energy/refresh', { method: 'POST' }))
+    await waitFor(() =>
+      expect(apiRequestMock).toHaveBeenCalledWith('/home/energy/refresh', { method: 'POST' })
+    )
     expect(await screen.findByText('Demande envoyée, synchro au prochain passage')).toBeTruthy()
   })
 
@@ -124,7 +153,11 @@ describe('/maison', () => {
     apiFetchMock.mockImplementation(
       respondAs('admin', {
         ...overview,
-        integration: { ...overview.integration, state: 'auth_required', lastErrorCode: 'ConsentExpired' },
+        integration: {
+          ...overview.integration,
+          state: 'auth_required',
+          lastErrorCode: 'ConsentExpired',
+        },
       })
     )
     renderPage()
@@ -133,7 +166,9 @@ describe('/maison', () => {
 
   it('keeps the page usable when the overview fails', async () => {
     apiFetchMock.mockImplementation((path: string) =>
-      path === '/auth/me' ? Promise.resolve({ mode: 'admin', user: null }) : Promise.reject(new Error('boom'))
+      path === '/auth/me'
+        ? Promise.resolve({ mode: 'admin', user: null })
+        : Promise.reject(new Error('boom'))
     )
     renderPage()
     expect(await screen.findByText('Données électricité indisponibles')).toBeTruthy()

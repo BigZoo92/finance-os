@@ -418,7 +418,16 @@ jobs:
     name: CI gate
     runs-on: ubuntu-latest
     if: always()
-    needs: [validate, integration, e2e-smoke, docker-build-smoke, ops-alerts-go, collector-go, chess-core]
+    needs:
+      [
+        validate,
+        integration,
+        e2e-smoke,
+        docker-build-smoke,
+        ops-alerts-go,
+        collector-go,
+        chess-core,
+      ]
     steps:
       - name: Every required job passed
         env:

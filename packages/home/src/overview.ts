@@ -31,7 +31,11 @@ import {
  * fixtures), so both render the same contract.
  */
 
-export type StoredDailyReading = { readonly day: IsoDay; readonly energyWh: number; readonly revision: number }
+export type StoredDailyReading = {
+  readonly day: IsoDay
+  readonly energyWh: number
+  readonly revision: number
+}
 
 export type OverviewInput = {
   readonly nowMs: number
@@ -56,7 +60,12 @@ const sum = (values: Iterable<number>) => {
 const changeBp = (current: number, previous: number) =>
   previous > 0 ? Math.round(((current - previous) * 10_000) / previous) : null
 
-type DayCurve = { wattMinutes: number; offPeakWattMinutes: number; minutes: number; complete: boolean }
+type DayCurve = {
+  wattMinutes: number
+  offPeakWattMinutes: number
+  minutes: number
+  complete: boolean
+}
 
 const curveByDay = (
   intervals: readonly NormalizedLoadCurveInterval[],
@@ -68,7 +77,12 @@ const curveByDay = (
     const offPeak =
       tariff?.option === 'hphc' &&
       isOffPeakMinute(parisMinuteOfDay(Date.parse(interval.startUtc)), tariff.offPeakWindows)
-    const entry = result.get(interval.day) ?? { wattMinutes: 0, offPeakWattMinutes: 0, minutes: 0, complete: false }
+    const entry = result.get(interval.day) ?? {
+      wattMinutes: 0,
+      offPeakWattMinutes: 0,
+      minutes: 0,
+      complete: false,
+    }
     const wattMinutes = interval.averagePowerW * interval.intervalMinutes
     entry.wattMinutes += wattMinutes
     if (offPeak) entry.offPeakWattMinutes += wattMinutes
@@ -152,7 +166,10 @@ export const buildHomeEnergyOverview = (input: OverviewInput): HomeEnergyOvervie
       {
         day,
         energyWh: reading.energyWh,
-        offPeakShare: curve?.complete && curve.wattMinutes > 0 ? { num: curve.offPeakWattMinutes, den: curve.wattMinutes } : null,
+        offPeakShare:
+          curve?.complete && curve.wattMinutes > 0
+            ? { num: curve.offPeakWattMinutes, den: curve.wattMinutes }
+            : null,
       },
       tariff
     )
@@ -174,7 +191,13 @@ export const buildHomeEnergyOverview = (input: OverviewInput): HomeEnergyOvervie
       }
     }
     const pending = latestDay === null || day > latestDay
-    return { day, energyWh: null, status: pending ? 'pending' : 'missing', revision: null, costMicroEur: null }
+    return {
+      day,
+      energyWh: null,
+      status: pending ? 'pending' : 'missing',
+      revision: null,
+      costMicroEur: null,
+    }
   })
 
   /* Freshness. */
@@ -182,23 +205,37 @@ export const buildHomeEnergyOverview = (input: OverviewInput): HomeEnergyOvervie
   const missingDaysLast90 =
     latestDay === null || earliestDay === null
       ? []
-      : enumerateDays(ninetyAgo > earliestDay ? ninetyAgo : earliestDay, addDays(latestDay, 1)).filter(
-          day => !readings.has(day)
-        )
-  const delayDays = latestDay === null ? null : Math.max(0, daysBetween(latestDay, expectedLatestDay))
+      : enumerateDays(
+          ninetyAgo > earliestDay ? ninetyAgo : earliestDay,
+          addDays(latestDay, 1)
+        ).filter(day => !readings.has(day))
+  const delayDays =
+    latestDay === null ? null : Math.max(0, daysBetween(latestDay, expectedLatestDay))
   const freshness: HomeFreshness = {
-    state: delayDays === null ? 'empty' : delayDays === 0 ? 'fresh' : delayDays <= 2 ? 'delayed' : 'stale',
+    state:
+      delayDays === null
+        ? 'empty'
+        : delayDays === 0
+          ? 'fresh'
+          : delayDays <= 2
+            ? 'delayed'
+            : 'stale',
     latestDay,
     expectedLatestDay,
     delayDays,
     missingDaysLast90,
-    correctedDaysLast90: [...readings.values()].filter(row => row.day >= ninetyAgo && row.revision > 1).length,
+    correctedDaysLast90: [...readings.values()].filter(
+      row => row.day >= ninetyAgo && row.revision > 1
+    ).length,
   }
 
   /* Months. */
   const months: HomeMonth[] = []
   if (earliestDay !== null) {
-    const byMonth = new Map<string, { energyWh: number; days: number; nano: number; priced: number }>()
+    const byMonth = new Map<
+      string,
+      { energyWh: number; days: number; nano: number; priced: number }
+    >()
     for (const [day, reading] of readings) {
       const key = monthOf(day)
       const entry = byMonth.get(key) ?? { energyWh: 0, days: 0, nano: 0, priced: 0 }
@@ -216,7 +253,8 @@ export const buildHomeEnergyOverview = (input: OverviewInput): HomeEnergyOvervie
       const previous = byMonth.get(previousMonth(month))
       const totalDays = daysInMonth(month)
       const average = entry && entry.days > 0 ? Math.round(entry.energyWh / entry.days) : null
-      const previousAverage = previous && previous.days > 0 ? previous.energyWh / previous.days : null
+      const previousAverage =
+        previous && previous.days > 0 ? previous.energyWh / previous.days : null
       months.push({
         month,
         energyWh: entry?.energyWh ?? 0,
@@ -224,7 +262,8 @@ export const buildHomeEnergyOverview = (input: OverviewInput): HomeEnergyOvervie
         daysInMonth: totalDays,
         complete: (entry?.days ?? 0) === totalDays,
         dailyAverageWh: average,
-        costMicroEur: entry && entry.priced === entry.days && entry.days > 0 ? nanoToMicro(entry.nano) : null,
+        costMicroEur:
+          entry && entry.priced === entry.days && entry.days > 0 ? nanoToMicro(entry.nano) : null,
         previousMonthEnergyWh: previous?.energyWh ?? null,
         momChangeBp:
           entry && entry.days > 0 && previousAverage !== null
@@ -246,16 +285,22 @@ export const buildHomeEnergyOverview = (input: OverviewInput): HomeEnergyOvervie
   const previous30 = windowSum(latestDay === null ? null : addDays(latestDay, -30), 30)
   const yearAgo30 = windowSum(latestDay === null ? null : addDays(latestDay, -364), 30)
   const trendChangeBp =
-    last30 && previous30 ? changeBp(last30.total / last30.count, previous30.total / previous30.count) : null
+    last30 && previous30
+      ? changeBp(last30.total / last30.count, previous30.total / previous30.count)
+      : null
 
   /* Cost summary. */
   const sumCost = (daysList: IsoDay[]) => {
-    const values = daysList.map(day => costNano.get(day)).filter((v): v is number => v !== undefined)
+    const values = daysList
+      .map(day => costNano.get(day))
+      .filter((v): v is number => v !== undefined)
     return values.length === 0 ? null : nanoToMicro(sum(values))
   }
   const currentMonthDays = [...readings.keys()].filter(day => monthOf(day) === monthOf(today))
   const last30Days =
-    latestDay === null ? [] : enumerateDays(addDays(latestDay, -29), addDays(latestDay, 1)).filter(d => readings.has(d))
+    latestDay === null
+      ? []
+      : enumerateDays(addDays(latestDay, -29), addDays(latestDay, 1)).filter(d => readings.has(d))
   for (const day of last30Days) {
     const tariff = tariffForDay(input.tariffs, day)
     const curve = curves.get(day)
@@ -285,13 +330,21 @@ export const buildHomeEnergyOverview = (input: OverviewInput): HomeEnergyOvervie
       energyWh: latestDay === null ? null : (readings.get(latestDay)?.energyWh ?? null),
       previousDay,
       previousEnergyWh: previousDay === null ? null : (readings.get(previousDay)?.energyWh ?? null),
-      weekAgoEnergyWh: latestDay === null ? null : (readings.get(addDays(latestDay, -7))?.energyWh ?? null),
+      weekAgoEnergyWh:
+        latestDay === null ? null : (readings.get(addDays(latestDay, -7))?.energyWh ?? null),
     },
     stats: {
       dailyAverage30Wh: last30 ? Math.round(last30.total / last30.count) : null,
       last30Wh: last30?.total ?? null,
       previous30Wh: previous30?.total ?? null,
-      trend: trendChangeBp === null ? null : trendChangeBp > 300 ? 'up' : trendChangeBp < -300 ? 'down' : 'flat',
+      trend:
+        trendChangeBp === null
+          ? null
+          : trendChangeBp > 300
+            ? 'up'
+            : trendChangeBp < -300
+              ? 'down'
+              : 'flat',
       trendChangeBp,
       yearAgo30Wh: yearAgo30?.total ?? null,
     },

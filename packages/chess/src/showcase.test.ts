@@ -18,7 +18,17 @@ import {
 import { loadShowcaseDataset } from './showcase/load'
 
 const dataset = loadShowcaseDataset()
-const FORBIDDEN_KEYS = ['journal', 'note', 'notes', 'settings', 'coach', 'username', 'token', 'email', 'privateNote']
+const FORBIDDEN_KEYS = [
+  'journal',
+  'note',
+  'notes',
+  'settings',
+  'coach',
+  'username',
+  'token',
+  'email',
+  'privateNote',
+]
 
 const keysOf = (value: unknown, found = new Set<string>()): Set<string> => {
   if (Array.isArray(value)) for (const item of value) keysOf(item, found)

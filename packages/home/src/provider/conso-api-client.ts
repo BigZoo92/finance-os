@@ -59,7 +59,9 @@ export type ConsoApiConfig = {
 export type FetchLike = (input: string, init: RequestInit) => Promise<Response>
 
 export interface ConsoApiClientShape {
-  readonly dailyConsumption: (range: DayRange) => Effect.Effect<DailyNormalization, HomeProviderError>
+  readonly dailyConsumption: (
+    range: DayRange
+  ) => Effect.Effect<DailyNormalization, HomeProviderError>
   readonly loadCurve: (range: DayRange) => Effect.Effect<LoadCurveNormalization, HomeProviderError>
 }
 
@@ -79,7 +81,9 @@ export const readTokenExpiry = (token: string): Date | null => {
     const json = JSON.parse(atob(normalized.padEnd(Math.ceil(normalized.length / 4) * 4, '='))) as {
       exp?: unknown
     }
-    return typeof json.exp === 'number' && Number.isFinite(json.exp) ? new Date(json.exp * 1000) : null
+    return typeof json.exp === 'number' && Number.isFinite(json.exp)
+      ? new Date(json.exp * 1000)
+      : null
   } catch {
     return null
   }
@@ -172,12 +176,18 @@ export const classifyConsoResponse = ({
       return new InvalidConfiguration({ message: `request rejected (${status})` })
     case 401:
       if (tokenExpiry && tokenExpiry.getTime() <= nowMs) {
-        return new ConsentExpired({ message: 'consent token expired', expiredAt: tokenExpiry.toISOString() })
+        return new ConsentExpired({
+          message: 'consent token expired',
+          expiredAt: tokenExpiry.toISOString(),
+        })
       }
       return new InvalidCredentials({ message: 'token rejected or not valid for this PRM' })
     case 403:
       if (body === null) {
-        return new RateLimited({ message: 'client blocked by the shared service', reason: 'ip_blocked' })
+        return new RateLimited({
+          message: 'client blocked by the shared service',
+          reason: 'ip_blocked',
+        })
       }
       return new ConsentRevoked({ message: 'Enedis refused access to the meter' })
     case 404: {
@@ -186,7 +196,10 @@ export const classifyConsoResponse = ({
       }
       if (detail.includes('no_data_found') || detail.includes('no measure')) {
         return range.end >= addDays(today, -2)
-          ? new NotYetPublished({ message: 'no data published yet for the range', firstMissingDay: range.start })
+          ? new NotYetPublished({
+              message: 'no data published yet for the range',
+              firstMissingDay: range.start,
+            })
           : new MissingHistory({ message: 'no data for the range' })
       }
       return new SchemaChanged({ message: 'unexpected 404' })
@@ -202,7 +215,12 @@ export const classifyConsoResponse = ({
 
 const fromOperationError = (error: ProviderOperationError): HomeProviderError =>
   new UpstreamUnavailable({
-    message: error.kind === 'timeout' ? 'request timed out' : error.kind === 'cancelled' ? 'request cancelled' : 'upstream unreachable',
+    message:
+      error.kind === 'timeout'
+        ? 'request timed out'
+        : error.kind === 'cancelled'
+          ? 'request cancelled'
+          : 'upstream unreachable',
     ...(error.status !== undefined ? { status: error.status } : {}),
   })
 
@@ -236,7 +254,11 @@ export const makeConsoApiClient = (
       const valid = validateConsoApiConfig(config)
       if (Either.isLeft(valid)) return yield* Effect.fail(valid.left)
 
-      const query = new URLSearchParams({ pointId: config.prm, dateDebut: range.start, dateFin: range.end })
+      const query = new URLSearchParams({
+        pointId: config.prm,
+        dateDebut: range.start,
+        dateFin: range.end,
+      })
       const url = `${base}/${type}?${query.toString()}`
 
       const outcome = yield* Effect.tryPromise({
@@ -270,7 +292,10 @@ export const makeConsoApiClient = (
         const cause = outcome.error.cause
         if (cause instanceof TransientHttpStatus) {
           return yield* Effect.fail(
-            new UpstreamUnavailable({ message: `upstream status ${cause.status}`, status: cause.status })
+            new UpstreamUnavailable({
+              message: `upstream status ${cause.status}`,
+              status: cause.status,
+            })
           )
         }
         return yield* Effect.fail(fromOperationError(outcome.error))
@@ -280,7 +305,14 @@ export const makeConsoApiClient = (
       const nowMs = yield* Clock.currentTimeMillis
       if (status < 200 || status >= 300) {
         return yield* Effect.fail(
-          classifyConsoResponse({ status, text, range, today: parisToday(nowMs), tokenExpiry, nowMs })
+          classifyConsoResponse({
+            status,
+            text,
+            range,
+            today: parisToday(nowMs),
+            tokenExpiry,
+            nowMs,
+          })
         )
       }
 
@@ -293,7 +325,10 @@ export const makeConsoApiClient = (
       const parsed = schema.safeParse(json)
       if (!parsed.success) {
         return yield* Effect.fail(
-          new SchemaChanged({ message: `${type} response does not match the contract`, issues: issuePaths(parsed.error) })
+          new SchemaChanged({
+            message: `${type} response does not match the contract`,
+            issues: issuePaths(parsed.error),
+          })
         )
       }
       return parsed.data

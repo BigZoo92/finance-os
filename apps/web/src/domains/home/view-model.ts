@@ -1,3 +1,4 @@
+import { isoWeekday } from '@finance-os/home'
 import type {
   HomeDailyPoint,
   HomeEnergyOverview,
@@ -5,7 +6,6 @@ import type {
   HomeIntegration,
   HomeIntegrationState,
 } from '@finance-os/home/contracts'
-import { isoWeekday } from '@finance-os/home'
 
 /**
  * Pure view model of the Maison page. Display conversions only (integer Wh
@@ -15,21 +15,33 @@ import { isoWeekday } from '@finance-os/home'
 
 export const UNAVAILABLE = 'Indisponible'
 
-const kwhFormat = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+const kwhFormat = new Intl.NumberFormat('fr-FR', {
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+})
 const kwhCompactFormat = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 })
 const euroFormat = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' })
-const percentFormat = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+const percentFormat = new Intl.NumberFormat('fr-FR', {
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+})
 const wattFormat = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 })
 
 export const formatKwh = (wh: number | null | undefined) =>
-  wh === null || wh === undefined ? UNAVAILABLE : `${kwhFormat.format(Math.round(wh / 100) / 10)} kWh`
+  wh === null || wh === undefined
+    ? UNAVAILABLE
+    : `${kwhFormat.format(Math.round(wh / 100) / 10)} kWh`
 
 /** Whole kWh for large totals (months). */
 export const formatKwhCompact = (wh: number | null | undefined) =>
-  wh === null || wh === undefined ? UNAVAILABLE : `${kwhCompactFormat.format(Math.round(wh / 1000))} kWh`
+  wh === null || wh === undefined
+    ? UNAVAILABLE
+    : `${kwhCompactFormat.format(Math.round(wh / 1000))} kWh`
 
 export const formatEuros = (micro: number | null | undefined) =>
-  micro === null || micro === undefined ? UNAVAILABLE : euroFormat.format(Math.round(micro / 10_000) / 100)
+  micro === null || micro === undefined
+    ? UNAVAILABLE
+    : euroFormat.format(Math.round(micro / 10_000) / 100)
 
 export const formatWatts = (watts: number) => `${wattFormat.format(watts)} W`
 
@@ -40,7 +52,11 @@ export const formatChangeBp = (bp: number | null | undefined) => {
   return `${sign}${percentFormat.format(Math.abs(bp) / 100)} %`
 }
 
-const dayShort = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', timeZone: 'UTC' })
+const dayShort = new Intl.DateTimeFormat('fr-FR', {
+  day: 'numeric',
+  month: 'short',
+  timeZone: 'UTC',
+})
 const dayLong = new Intl.DateTimeFormat('fr-FR', {
   weekday: 'long',
   day: 'numeric',
@@ -48,7 +64,11 @@ const dayLong = new Intl.DateTimeFormat('fr-FR', {
   year: 'numeric',
   timeZone: 'UTC',
 })
-const monthLong = new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+const monthLong = new Intl.DateTimeFormat('fr-FR', {
+  month: 'long',
+  year: 'numeric',
+  timeZone: 'UTC',
+})
 const monthShort = new Intl.DateTimeFormat('fr-FR', { month: 'short', timeZone: 'UTC' })
 const instantFormat = new Intl.DateTimeFormat('fr-FR', {
   day: 'numeric',
@@ -62,9 +82,12 @@ const dayDate = (day: string) => new Date(`${day}T00:00:00Z`)
 
 export const formatDayShort = (day: string) => dayShort.format(dayDate(day))
 export const formatDayLong = (day: string) => dayLong.format(dayDate(day))
-export const formatMonthLong = (month: string) => monthLong.format(new Date(`${month}-01T00:00:00Z`))
-export const formatMonthShort = (month: string) => monthShort.format(new Date(`${month}-01T00:00:00Z`))
-export const formatInstant = (iso: string | null) => (iso === null ? UNAVAILABLE : instantFormat.format(new Date(iso)))
+export const formatMonthLong = (month: string) =>
+  monthLong.format(new Date(`${month}-01T00:00:00Z`))
+export const formatMonthShort = (month: string) =>
+  monthShort.format(new Date(`${month}-01T00:00:00Z`))
+export const formatInstant = (iso: string | null) =>
+  iso === null ? UNAVAILABLE : instantFormat.format(new Date(iso))
 
 export type Tone = 'positive' | 'negative' | 'attention' | 'neutral'
 
@@ -89,7 +112,10 @@ export const freshnessCopy = (freshness: HomeFreshness): { label: string; tone: 
       return { label: 'À jour', tone: 'positive' }
     case 'delayed':
       return {
-        label: freshness.delayDays === 1 ? 'En retard de 1 jour' : `En retard de ${freshness.delayDays ?? 0} jours`,
+        label:
+          freshness.delayDays === 1
+            ? 'En retard de 1 jour'
+            : `En retard de ${freshness.delayDays ?? 0} jours`,
         tone: 'attention',
       }
     case 'stale':
@@ -105,7 +131,9 @@ export const refreshHint = (refresh: HomeIntegration['manualRefresh']): string |
     case 'pending':
       return 'Demande en attente du prochain passage'
     case 'cooldown':
-      return refresh.nextAllowedAt ? `Possible à partir du ${formatInstant(refresh.nextAllowedAt)}` : 'Patientez avant une nouvelle demande'
+      return refresh.nextAllowedAt
+        ? `Possible à partir du ${formatInstant(refresh.nextAllowedAt)}`
+        : 'Patientez avant une nouvelle demande'
     case 'demo':
       return 'Indisponible en démo'
     default:
@@ -131,7 +159,9 @@ export const heatThresholds = (points: readonly HomeDailyPoint[]) => {
     .filter((value): value is number => value !== null)
     .sort((a, b) => a - b)
   if (values.length === 0) return []
-  return [1, 2, 3, 4].map(q => values[Math.min(values.length - 1, Math.floor((values.length * q) / 5))] ?? 0)
+  return [1, 2, 3, 4].map(
+    q => values[Math.min(values.length - 1, Math.floor((values.length * q) / 5))] ?? 0
+  )
 }
 
 const levelOf = (value: number | null, thresholds: readonly number[]): HeatCell['level'] => {
@@ -179,11 +209,15 @@ export const buildHomeSummary = (overview: HomeEnergyOverview): HomeSummary => {
   const currentMonth = overview.months.at(-1) ?? null
   const yesterdayIsLatest = latest.day !== null && latest.day === freshness.expectedLatestDay
   const delta =
-    latest.energyWh !== null && latest.previousEnergyWh !== null ? latest.energyWh - latest.previousEnergyWh : null
+    latest.energyWh !== null && latest.previousEnergyWh !== null
+      ? latest.energyWh - latest.previousEnergyWh
+      : null
   const notes: string[] = []
   if (freshness.missingDaysLast90.length > 0) {
     const count = freshness.missingDaysLast90.length
-    notes.push(count === 1 ? '1 jour manquant sur 90 jours' : `${count} jours manquants sur 90 jours`)
+    notes.push(
+      count === 1 ? '1 jour manquant sur 90 jours' : `${count} jours manquants sur 90 jours`
+    )
   }
   if (freshness.correctedDaysLast90 > 0) {
     const count = freshness.correctedDaysLast90
@@ -192,22 +226,32 @@ export const buildHomeSummary = (overview: HomeEnergyOverview): HomeSummary => {
   if (cost.splitAssumed) notes.push('Répartition HP et HC supposée sans courbe de charge')
 
   return {
-    latestLabel: latest.day === null ? 'Dernier jour' : yesterdayIsLatest ? 'Hier' : formatDayShort(latest.day),
+    latestLabel:
+      latest.day === null
+        ? 'Dernier jour'
+        : yesterdayIsLatest
+          ? 'Hier'
+          : formatDayShort(latest.day),
     latestValue: formatKwh(latest.energyWh),
     latestHint:
-      delta === null
-        ? null
-        : `${delta >= 0 ? '+' : '−'}${formatKwh(Math.abs(delta))} vs la veille`,
+      delta === null ? null : `${delta >= 0 ? '+' : '−'}${formatKwh(Math.abs(delta))} vs la veille`,
     averageValue: formatKwh(stats.dailyAverage30Wh),
-    trendLabel: stats.trendChangeBp === null ? null : `${formatChangeBp(stats.trendChangeBp)} vs 30 jours précédents`,
+    trendLabel:
+      stats.trendChangeBp === null
+        ? null
+        : `${formatChangeBp(stats.trendChangeBp)} vs 30 jours précédents`,
     // More electricity is not "bad" in itself: the trend stays neutral, the sign carries it.
     trendTone: 'neutral',
     monthValue: currentMonth ? formatKwh(currentMonth.energyWh) : UNAVAILABLE,
     monthHint: currentMonth
       ? `${currentMonth.daysMeasured} jours mesurés sur ${currentMonth.daysInMonth}`
       : null,
-    costValue: cost.state === 'missing_tariff' ? 'Tarif manquant' : formatEuros(cost.monthToDateMicroEur),
-    costHint: cost.state === 'missing_tariff' ? 'Ajoutez un tarif pour estimer' : 'Estimation du mois en cours',
+    costValue:
+      cost.state === 'missing_tariff' ? 'Tarif manquant' : formatEuros(cost.monthToDateMicroEur),
+    costHint:
+      cost.state === 'missing_tariff'
+        ? 'Ajoutez un tarif pour estimer'
+        : 'Estimation du mois en cours',
     incompleteNotes: notes,
   }
 }

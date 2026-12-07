@@ -44,9 +44,14 @@ const memoryStore = () => {
           history.push({ day: c.day, energyWh: c.previousWh, revision: c.previousRevision })
           rows.set(c.day, { energyWh: c.energyWh, revision: c.previousRevision + 1 })
         }
-        return { inserted: diff.inserts.length, corrected: diff.corrections.length, unchanged: diff.unchanged }
+        return {
+          inserted: diff.inserts.length,
+          corrected: diff.corrections.length,
+          unchanged: diff.unchanged,
+        }
       }),
-    upsertLoadCurve: ({ intervals }) => Effect.succeed({ inserted: intervals.length, corrected: 0, unchanged: 0 }),
+    upsertLoadCurve: ({ intervals }) =>
+      Effect.succeed({ inserted: intervals.length, corrected: 0, unchanged: 0 }),
     recordRun: summary =>
       Effect.sync(() => {
         runs.push(summary)
@@ -56,21 +61,30 @@ const memoryStore = () => {
   return { store, rows, history, runs }
 }
 
-type DailyBehaviour = (range: DayRange) => Effect.Effect<
+type DailyBehaviour = (
+  range: DayRange
+) => Effect.Effect<
   { readings: NormalizedDailyReading[]; absentDays: string[]; anomalies: string[] },
   MissingHistory | NotYetPublished | RateLimited
 >
 
 /** Upstream that has data up to `lastPublished` (inclusive) and since `firstDay`. */
-const upstream = (values: (day: string) => number, lastPublished: string, firstDay = '2000-01-01') => {
+const upstream = (
+  values: (day: string) => number,
+  lastPublished: string,
+  firstDay = '2000-01-01'
+) => {
   const calls: DayRange[] = []
   const daily: DailyBehaviour = range =>
     Effect.gen(function* () {
       calls.push(range)
-      if (range.end <= firstDay) return yield* Effect.fail(new MissingHistory({ message: 'too old' }))
+      if (range.end <= firstDay)
+        return yield* Effect.fail(new MissingHistory({ message: 'too old' }))
       const days = enumerateDays(range.start, range.end)
       return {
-        readings: days.filter(d => d <= lastPublished && d >= firstDay).map(day => ({ day, energyWh: values(day) })),
+        readings: days
+          .filter(d => d <= lastPublished && d >= firstDay)
+          .map(day => ({ day, energyWh: values(day) })),
         absentDays: days.filter(d => d > lastPublished),
         anomalies: [],
       }
@@ -100,7 +114,9 @@ const run = (
       yield* TestClock.setTime(NOW)
       return yield* runHomeEnergySync({ trigger: 'daily', settings: { ...settings, ...overrides } })
     }).pipe(
-      Effect.provide(Layer.merge(clientLayer(daily, curveCalls), Layer.succeed(HomeEnergyStore, store))),
+      Effect.provide(
+        Layer.merge(clientLayer(daily, curveCalls), Layer.succeed(HomeEnergyStore, store))
+      ),
       Effect.provide(TestContext.TestContext)
     )
   )
@@ -124,7 +140,10 @@ describe('planning', () => {
       coverage: { latestDay: '2026-12-05', backfillCompleted: true },
       settings: DEFAULT_HOME_SYNC_SETTINGS,
     })
-    expect(recent).toEqual({ kind: 'incremental', ranges: [{ start: '2026-11-23', end: '2026-12-07' }] })
+    expect(recent).toEqual({
+      kind: 'incremental',
+      ranges: [{ start: '2026-11-23', end: '2026-12-07' }],
+    })
     const gap = planDailyRanges({
       today: '2026-12-07',
       coverage: { latestDay: '2026-09-01', backfillCompleted: true },
@@ -155,7 +174,9 @@ describe('planning', () => {
     )
     expect(diff.unchanged).toBe(1)
     expect(diff.inserts).toEqual([{ day: '2026-12-03', energyWh: 300 }])
-    expect(diff.corrections).toEqual([{ day: '2026-12-02', energyWh: 210, previousWh: 200, previousRevision: 2 }])
+    expect(diff.corrections).toEqual([
+      { day: '2026-12-02', energyWh: 210, previousWh: 200, previousRevision: 2 },
+    ])
   })
 })
 
@@ -181,7 +202,10 @@ describe('runHomeEnergySync', () => {
   it('records a late correction as a new revision and keeps the previous value', async () => {
     const memory = memoryStore()
     let corrected = false
-    const source = upstream(day => (corrected && day === '2026-12-01' ? 12_345 : 10_000), '2026-12-06')
+    const source = upstream(
+      day => (corrected && day === '2026-12-01' ? 12_345 : 10_000),
+      '2026-12-06'
+    )
     await run(source.daily, memory.store)
     corrected = true
     const summary = await run(source.daily, memory.store)
@@ -239,7 +263,10 @@ describe('runHomeEnergySync', () => {
       Effect.gen(function* () {
         yield* TestClock.setTime(NOW)
         const fiber = yield* Effect.fork(
-          runHomeEnergySync({ trigger: 'daily', settings: { ...settings, pauseBetweenCallsMs: 1_500 } })
+          runHomeEnergySync({
+            trigger: 'daily',
+            settings: { ...settings, pauseBetweenCallsMs: 1_500 },
+          })
         )
         yield* TestClock.adjust(Duration.millis(1_499))
         const callsBefore = source.calls.length
@@ -247,7 +274,9 @@ describe('runHomeEnergySync', () => {
         const summary = yield* Fiber.join(fiber)
         return { callsBefore, summary }
       }).pipe(
-        Effect.provide(Layer.merge(clientLayer(source.daily), Layer.succeed(HomeEnergyStore, memory.store))),
+        Effect.provide(
+          Layer.merge(clientLayer(source.daily), Layer.succeed(HomeEnergyStore, memory.store))
+        ),
         Effect.provide(TestContext.TestContext)
       )
     )
@@ -268,26 +297,38 @@ describe('schedule', () => {
 
   it('runs once in the morning slot, retries once in the afternoon when yesterday is missing', () => {
     const slotMinute = 45 // 06:45 Paris
-    expect(decideSyncDue({ nowMs: at('2026-12-07T05:30:00Z'), state: base, slotMinute }).due).toBe(false)
+    expect(decideSyncDue({ nowMs: at('2026-12-07T05:30:00Z'), state: base, slotMinute }).due).toBe(
+      false
+    )
     expect(decideSyncDue({ nowMs: at('2026-12-07T05:50:00Z'), state: base, slotMinute })).toEqual({
       due: true,
       trigger: 'daily',
     })
     const afterMorning = { ...base, lastAttemptAt: new Date(at('2026-12-07T05:50:00Z')) }
-    expect(decideSyncDue({ nowMs: at('2026-12-07T09:00:00Z'), state: afterMorning, slotMinute }).due).toBe(false)
-    expect(decideSyncDue({ nowMs: at('2026-12-07T13:50:00Z'), state: afterMorning, slotMinute })).toEqual({
+    expect(
+      decideSyncDue({ nowMs: at('2026-12-07T09:00:00Z'), state: afterMorning, slotMinute }).due
+    ).toBe(false)
+    expect(
+      decideSyncDue({ nowMs: at('2026-12-07T13:50:00Z'), state: afterMorning, slotMinute })
+    ).toEqual({
       due: true,
       trigger: 'retry',
     })
     const published = { ...afterMorning, latestDay: '2026-12-06' }
-    expect(decideSyncDue({ nowMs: at('2026-12-07T13:50:00Z'), state: published, slotMinute }).due).toBe(false)
+    expect(
+      decideSyncDue({ nowMs: at('2026-12-07T13:50:00Z'), state: published, slotMinute }).due
+    ).toBe(false)
   })
 
   it('serves a pending manual request first and waits for the owner on blocking errors', () => {
     const blocked = { ...base, blockingErrorCode: 'ConsentExpired' as const }
-    expect(decideSyncDue({ nowMs: at('2026-12-07T08:00:00Z'), state: blocked, slotMinute: 0 }).due).toBe(false)
+    expect(
+      decideSyncDue({ nowMs: at('2026-12-07T08:00:00Z'), state: blocked, slotMinute: 0 }).due
+    ).toBe(false)
     const manual = { ...blocked, manualRequestedAt: new Date(at('2026-12-07T07:00:00Z')) }
-    expect(decideSyncDue({ nowMs: at('2026-12-07T08:00:00Z'), state: manual, slotMinute: 0 })).toEqual({
+    expect(
+      decideSyncDue({ nowMs: at('2026-12-07T08:00:00Z'), state: manual, slotMinute: 0 })
+    ).toEqual({
       due: true,
       trigger: 'manual',
     })
@@ -295,7 +336,14 @@ describe('schedule', () => {
 
   it('throttles manual refresh with a pending state and a cooldown', () => {
     const now = at('2026-12-07T10:00:00Z')
-    expect(evaluateManualRefresh({ nowMs: now, lastManualRequestAt: null, lastAttemptAt: null, cooldownMs: 3_600_000 })).toEqual({ allowed: true })
+    expect(
+      evaluateManualRefresh({
+        nowMs: now,
+        lastManualRequestAt: null,
+        lastAttemptAt: null,
+        cooldownMs: 3_600_000,
+      })
+    ).toEqual({ allowed: true })
     expect(
       evaluateManualRefresh({
         nowMs: now,

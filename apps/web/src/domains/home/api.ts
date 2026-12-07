@@ -23,7 +23,8 @@ export const postHomeRefresh = async (): Promise<HomeRefreshResponse> => {
   const result = await apiRequest<HomeRefreshResponse>('/home/energy/refresh', { method: 'POST' })
   if (result.ok) return result.data
   if (result.error.status === 429) return { ok: false, status: 'cooldown', nextAllowedAt: null }
-  if (result.error.status === 409) return { ok: false, status: 'not_configured', nextAllowedAt: null }
+  if (result.error.status === 409)
+    return { ok: false, status: 'not_configured', nextAllowedAt: null }
   throw result.error
 }
 

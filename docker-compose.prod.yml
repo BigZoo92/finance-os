@@ -613,6 +613,12 @@ services:
       HOME_CONSO_API_TOKEN: ${HOME_CONSO_API_TOKEN:-}
       HOME_CONSO_API_PRM: ${HOME_CONSO_API_PRM:-}
       HOME_LOAD_CURVE_ENABLED: ${HOME_LOAD_CURVE_ENABLED:-false}
+      # RIFT//OS normalizer and CHESS LAB analysis (off by default). The worker image ships
+      # chess-core and Stockfish at these paths; analysis runs only with CHESS_ANALYSIS_ENABLED.
+      RIFT_NORMALIZER_ENABLED: ${RIFT_NORMALIZER_ENABLED:-false}
+      CHESS_ANALYSIS_ENABLED: ${CHESS_ANALYSIS_ENABLED:-false}
+      CHESS_CORE_BIN: ${CHESS_CORE_BIN:-/opt/chess/bin/chess-core}
+      CHESS_ENGINE_PATH: ${CHESS_ENGINE_PATH:-/opt/chess/stockfish/stockfish}
       REPAIR_KILL_SWITCH: ${REPAIR_KILL_SWITCH:-false}
       REPAIR_DISABLED_PROVIDERS: ${REPAIR_DISABLED_PROVIDERS:-}
       PRODUCTION_HEALTH_ALERTS_INTERVAL_MS: ${PRODUCTION_HEALTH_ALERTS_INTERVAL_MS:-3600000}

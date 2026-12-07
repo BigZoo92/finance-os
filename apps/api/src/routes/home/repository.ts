@@ -1,8 +1,8 @@
 import { type createDbClient, schema } from '@finance-os/db'
-import type { TariffInput, TariffVersion } from '@finance-os/home/contracts'
-import type { NormalizedLoadCurveInterval } from '@finance-os/home/provider'
 import type { HomeProviderStateRecord, StoredDailyReading } from '@finance-os/home'
 import { withEffectiveTo } from '@finance-os/home'
+import type { TariffInput, TariffVersion } from '@finance-os/home/contracts'
+import type { NormalizedLoadCurveInterval } from '@finance-os/home/provider'
 import { and, asc, eq, gte, isNull, max } from 'drizzle-orm'
 
 type Db = ReturnType<typeof createDbClient>['db']
@@ -26,7 +26,9 @@ export interface HomeApiRepository {
   readonly requestManualRefresh: (now: Date) => Promise<void>
 }
 
-const toTariffVersion = (row: typeof schema.homeTariffVersion.$inferSelect): Omit<TariffVersion, 'effectiveTo'> => ({
+const toTariffVersion = (
+  row: typeof schema.homeTariffVersion.$inferSelect
+): Omit<TariffVersion, 'effectiveTo'> => ({
   id: String(row.id),
   version: row.version,
   label: row.label,
@@ -68,7 +70,11 @@ export const createHomeApiRepository = (db: Db): HomeApiRepository => {
 
   /** Readings of the current meter only (a new PRM starts a new history). */
   const currentMeterKey = async () => {
-    const [row] = await db.select({ meterKey: state.meterKey }).from(state).where(eq(state.provider, PROVIDER)).limit(1)
+    const [row] = await db
+      .select({ meterKey: state.meterKey })
+      .from(state)
+      .where(eq(state.provider, PROVIDER))
+      .limit(1)
     return row?.meterKey ?? null
   }
 
@@ -80,7 +86,9 @@ export const createHomeApiRepository = (db: Db): HomeApiRepository => {
       return db
         .select({ day: daily.day, energyWh: daily.energyWh, revision: daily.revision })
         .from(daily)
-        .where(and(eq(daily.meterKey, meterKey), eq(daily.source, PROVIDER), gte(daily.day, sinceDay)))
+        .where(
+          and(eq(daily.meterKey, meterKey), eq(daily.source, PROVIDER), gte(daily.day, sinceDay))
+        )
         .orderBy(asc(daily.day))
     },
     readLoadCurve: async sinceDay => {
@@ -89,7 +97,13 @@ export const createHomeApiRepository = (db: Db): HomeApiRepository => {
       const rows = await db
         .select()
         .from(curve)
-        .where(and(eq(curve.meterKey, meterKey), eq(curve.source, PROVIDER), gte(curve.localDay, sinceDay)))
+        .where(
+          and(
+            eq(curve.meterKey, meterKey),
+            eq(curve.source, PROVIDER),
+            gte(curve.localDay, sinceDay)
+          )
+        )
         .orderBy(asc(curve.intervalStart))
       return rows.map(row => ({
         day: row.localDay,
@@ -100,7 +114,11 @@ export const createHomeApiRepository = (db: Db): HomeApiRepository => {
       }))
     },
     listTariffs: async () => {
-      const rows = await db.select().from(tariff).where(isNull(tariff.supersededAt)).orderBy(asc(tariff.effectiveFrom))
+      const rows = await db
+        .select()
+        .from(tariff)
+        .where(isNull(tariff.supersededAt))
+        .orderBy(asc(tariff.effectiveFrom))
       return withEffectiveTo(rows.map(toTariffVersion))
     },
     createTariffVersion: async (input, now) => {
@@ -142,7 +160,10 @@ export const createHomeApiRepository = (db: Db): HomeApiRepository => {
       await db
         .insert(state)
         .values({ provider: PROVIDER, manualRequestedAt: now, updatedAt: now })
-        .onConflictDoUpdate({ target: state.provider, set: { manualRequestedAt: now, updatedAt: now } })
+        .onConflictDoUpdate({
+          target: state.provider,
+          set: { manualRequestedAt: now, updatedAt: now },
+        })
     },
   }
 }

@@ -29,7 +29,14 @@ tasks:
     toolchains: ['system']
     options:
       runInCI: true
-    inputs: ['**/*.go', 'go.mod', 'go.sum', '/contracts/ingest-*.schema.json', '/contracts/fixtures/ingest-*/**/*']
+    inputs:
+      [
+        '**/*.go',
+        'go.mod',
+        'go.sum',
+        '/contracts/ingest-*.schema.json',
+        '/contracts/fixtures/ingest-*/**/*',
+      ]
   mod-check:
     # Verifies module checksums and fails on go.mod/go.sum drift without rewriting them.
     script: 'go mod verify && go mod tidy -diff'

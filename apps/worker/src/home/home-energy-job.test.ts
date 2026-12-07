@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'bun:test'
-import { diffDailyReadings, type HomeEnergyStoreShape, type SyncRunSummary } from '@finance-os/home/sync'
+import {
+  diffDailyReadings,
+  type HomeEnergyStoreShape,
+  type SyncRunSummary,
+} from '@finance-os/home/sync'
 import { Effect } from 'effect'
 import {
   createHomeEnergyJob,
@@ -57,11 +61,18 @@ const memoryRepository = () => {
       })),
     upsertDailyReadings: ({ readings }) =>
       Effect.sync(() => {
-        const existing = readings.flatMap(r => (rows.has(r.day) ? [{ day: r.day, ...rows.get(r.day)! }] : []))
+        const existing = readings.flatMap(r =>
+          rows.has(r.day) ? [{ day: r.day, ...rows.get(r.day)! }] : []
+        )
         const diff = diffDailyReadings(existing, readings)
         for (const r of diff.inserts) rows.set(r.day, { energyWh: r.energyWh, revision: 1 })
-        for (const c of diff.corrections) rows.set(c.day, { energyWh: c.energyWh, revision: c.previousRevision + 1 })
-        return { inserted: diff.inserts.length, corrected: diff.corrections.length, unchanged: diff.unchanged }
+        for (const c of diff.corrections)
+          rows.set(c.day, { energyWh: c.energyWh, revision: c.previousRevision + 1 })
+        return {
+          inserted: diff.inserts.length,
+          corrected: diff.corrections.length,
+          unchanged: diff.unchanged,
+        }
       }),
     upsertLoadCurve: () => Effect.succeed({ inserted: 0, corrected: 0, unchanged: 0 }),
     recordRun: summary =>
@@ -84,7 +95,11 @@ const memoryRepository = () => {
     readProviderState: async () => state,
     saveConfigState: async config => {
       configs.push(config)
-      state = { ...(state ?? baseState()), ...config, meterKey: config.meterKey ?? state?.meterKey ?? null }
+      state = {
+        ...(state ?? baseState()),
+        ...config,
+        meterKey: config.meterKey ?? state?.meterKey ?? null,
+      }
     },
   }
   return {
@@ -111,16 +126,25 @@ const dailyFetch = () => {
     const start = query.get('dateDebut') ?? ''
     const end = query.get('dateFin') ?? ''
     const points: Array<{ v: string; d: string }> = []
-    for (let day = new Date(`${start}T00:00:00Z`); day.toISOString().slice(0, 10) < end; day.setUTCDate(day.getUTCDate() + 1)) {
+    for (
+      let day = new Date(`${start}T00:00:00Z`);
+      day.toISOString().slice(0, 10) < end;
+      day.setUTCDate(day.getUTCDate() + 1)
+    ) {
       points.push({ v: '9000', d: day.toISOString().slice(0, 10) })
     }
-    return new Response(JSON.stringify({ grandeur: [{ grandeurMetier: 'CONS', unite: 'Wh', points }] }), { status: 200 })
+    return new Response(
+      JSON.stringify({ grandeur: [{ grandeurMetier: 'CONS', unite: 'Wh', points }] }),
+      { status: 200 }
+    )
   }
   return { calls, fetchImpl }
 }
 
 const logs: Array<Record<string, unknown>> = []
-const log = (event: Record<string, unknown> & { level: 'info' | 'warn' | 'error'; msg: string }) => {
+const log = (
+  event: Record<string, unknown> & { level: 'info' | 'warn' | 'error'; msg: string }
+) => {
   logs.push(event)
 }
 
@@ -197,6 +221,25 @@ describe('home energy job', () => {
     expect(calls).toHaveLength(1)
   })
 
+  it('hands each finished provider run to onRun, and only those', async () => {
+    const memory = memoryRepository()
+    const { fetchImpl } = dailyFetch()
+    const runs: string[] = []
+    const job = createHomeEnergyJob({
+      env: env(),
+      repository: memory.repository,
+      withLock: freeLock,
+      log,
+      fetchImpl,
+      now: () => Date.parse('2026-12-07T11:00:00Z'),
+      pauseBetweenCallsMs: 0,
+      onRun: summary => runs.push(`${summary.trigger}:${summary.status}`),
+    })
+    expect((await job.tick()).status).toBe('ran')
+    expect(await job.tick()).toEqual({ status: 'idle' })
+    expect(runs).toEqual(['backfill:succeeded'])
+  })
+
   it('skips when another worker holds the lock', async () => {
     const memory = memoryRepository()
     const { calls, fetchImpl } = dailyFetch()
@@ -220,7 +263,13 @@ describe('home energy job', () => {
         throw new Error(`connection refused for ${TOKEN}`)
       },
     }
-    const job = createHomeEnergyJob({ env: env(), repository: failing, withLock: freeLock, log, fetchImpl: dailyFetch().fetchImpl })
+    const job = createHomeEnergyJob({
+      env: env(),
+      repository: failing,
+      withLock: freeLock,
+      log,
+      fetchImpl: dailyFetch().fetchImpl,
+    })
     const outcome = await job.tick()
     expect(outcome.status).toBe('error')
     expect(JSON.stringify(logs)).not.toContain(TOKEN)
@@ -240,7 +289,13 @@ describe('home energy job', () => {
     const handlers: Array<() => void> = []
     const scheduler = startHomeEnergyScheduler({
       job: {
-        config: { enabled: true, configured: true, loadCurveEnabled: false, meterKey: 'k', consentExpiresAt: null },
+        config: {
+          enabled: true,
+          configured: true,
+          loadCurveEnabled: false,
+          meterKey: 'k',
+          consentExpiresAt: null,
+        },
         tick: () => {
           ticks += 1
           return new Promise(resolve => {

@@ -69,7 +69,14 @@ export const review = (card: CardState, grade: number, today: string): CardState
   const q = Math.max(0, Math.min(5, Math.round(grade)))
   const easiness = Math.max(1.3, card.easiness + (0.1 - (5 - q) * (0.08 + (5 - q) * 0.02)))
   const repetitions = q < 3 ? 0 : card.repetitions + 1
-  const intervalDays = q < 3 ? 1 : repetitions === 1 ? 1 : repetitions === 2 ? 6 : Math.round(card.intervalDays * easiness)
+  const intervalDays =
+    q < 3
+      ? 1
+      : repetitions === 1
+        ? 1
+        : repetitions === 2
+          ? 6
+          : Math.round(card.intervalDays * easiness)
   return {
     exerciseId: card.exerciseId,
     repetitions,
@@ -106,7 +113,11 @@ export const dueExercises = (
 
 export const mastery = (exercises: readonly Exercise[], cards: ReadonlyMap<string, CardState>) => {
   const mastered = exercises.filter(e => (cards.get(e.id)?.masteredOn ?? null) !== null).length
-  return { total: exercises.length, mastered, share: exercises.length === 0 ? null : mastered / exercises.length }
+  return {
+    total: exercises.length,
+    mastered,
+    share: exercises.length === 0 ? null : mastered / exercises.length,
+  }
 }
 
 /** Transfer: per motif, mistakes per game before vs after the first mastered exercise of that motif. */
@@ -129,10 +140,22 @@ export const transferEvidence = (
     const after = views.filter(v => v.date !== null && v.date >= pivot)
     const rate = (list: readonly ChessGameView[]) => {
       const ids = new Set(list.map(v => v.id))
-      return list.length === 0 ? null : pieces.filter(p => p.motif === motif && ids.has(p.gameId)).length / list.length
+      return list.length === 0
+        ? null
+        : pieces.filter(p => p.motif === motif && ids.has(p.gameId)).length / list.length
     }
-    return [{ motif, masteredOn: pivot, gamesBefore: before.length, gamesAfter: after.length, rateBefore: rate(before), rateAfter: rate(after) }]
+    return [
+      {
+        motif,
+        masteredOn: pivot,
+        gamesBefore: before.length,
+        gamesAfter: after.length,
+        rateBefore: rate(before),
+        rateAfter: rate(after),
+      },
+    ]
   })
 }
 
-export const averageDifficulty = (exercises: readonly Exercise[]) => mean(exercises.map(e => e.difficulty))
+export const averageDifficulty = (exercises: readonly Exercise[]) =>
+  mean(exercises.map(e => e.difficulty))

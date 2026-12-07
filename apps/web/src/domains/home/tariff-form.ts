@@ -39,7 +39,9 @@ export const emptyTariffDraft = (today: string): TariffDraft => ({
   taxes: [],
 })
 
-export type DraftResult = { ok: true; value: TariffInput } | { ok: false; errors: Record<string, string> }
+export type DraftResult =
+  | { ok: true; value: TariffInput }
+  | { ok: false; errors: Record<string, string> }
 
 const INTEGER = /^\d{1,5}$/
 const PERCENT = /^(\d{1,3})(?:[.,](\d{1,2}))?$/
@@ -61,12 +63,18 @@ export const buildTariffInput = (draft: TariffDraft): DraftResult => {
     return micro
   }
 
-  const kva = INTEGER.test(draft.subscribedPowerKva.trim()) ? Number(draft.subscribedPowerKva.trim()) : null
+  const kva = INTEGER.test(draft.subscribedPowerKva.trim())
+    ? Number(draft.subscribedPowerKva.trim())
+    : null
   if (kva === null) errors.subscribedPowerKva = 'Puissance invalide'
   const subscription = price('subscriptionEurPerMonth', draft.subscriptionEurPerMonth, true)
   const base = price('basePriceEurPerKwh', draft.basePriceEurPerKwh, draft.option === 'base')
   const peak = price('peakPriceEurPerKwh', draft.peakPriceEurPerKwh, draft.option === 'hphc')
-  const offPeak = price('offPeakPriceEurPerKwh', draft.offPeakPriceEurPerKwh, draft.option === 'hphc')
+  const offPeak = price(
+    'offPeakPriceEurPerKwh',
+    draft.offPeakPriceEurPerKwh,
+    draft.option === 'hphc'
+  )
   const shareBp = draft.option === 'hphc' ? percentToBp(draft.fallbackOffPeakSharePct) : 0
   if (shareBp === null) errors.fallbackOffPeakSharePct = 'Pourcentage invalide'
 
@@ -91,13 +99,15 @@ export const buildTariffInput = (draft: TariffDraft): DraftResult => {
     basePriceMicroEurPerKwh: base,
     peakPriceMicroEurPerKwh: peak,
     offPeakPriceMicroEurPerKwh: offPeak,
-    offPeakWindows: draft.option === 'hphc' ? [{ start: draft.offPeakStart, end: draft.offPeakEnd }] : [],
+    offPeakWindows:
+      draft.option === 'hphc' ? [{ start: draft.offPeakStart, end: draft.offPeakEnd }] : [],
     fallbackOffPeakShareBp: shareBp ?? 0,
     taxes,
   }
   const parsed = tariffInputSchema.safeParse(candidate)
   if (!parsed.success) {
-    for (const issue of parsed.error.issues) errors[issue.path.join('.') || 'form'] = 'Valeur invalide'
+    for (const issue of parsed.error.issues)
+      errors[issue.path.join('.') || 'form'] = 'Valeur invalide'
     return { ok: false, errors }
   }
   return { ok: true, value: parsed.data }

@@ -5,7 +5,11 @@ import {
   type FetchLike,
   readTokenExpiry,
 } from '@finance-os/home/provider'
-import { requiresOwnerAction, type HomeProviderErrorCode, HOME_PROVIDER_ERROR_CODES } from '@finance-os/home/provider'
+import {
+  requiresOwnerAction,
+  type HomeProviderErrorCode,
+  HOME_PROVIDER_ERROR_CODES,
+} from '@finance-os/home/provider'
 import {
   decideSyncDue,
   HomeEnergyStore,
@@ -41,7 +45,11 @@ export type HomeEnergyEnv = {
   HOME_SYNC_TICK_MS: number
 }
 
-type Log = (event: { level: 'info' | 'warn' | 'error'; msg: string; [key: string]: unknown }) => void
+type Log = (event: {
+  level: 'info' | 'warn' | 'error'
+  msg: string
+  [key: string]: unknown
+}) => void
 
 /** Runs `fn` under the distributed lock, or reports that another worker holds it. */
 export type LockRunner = <T>(
@@ -54,9 +62,12 @@ export type HomeTickOutcome =
   | { status: 'error'; message: string }
 
 /** Truncated SHA-256 of the PRM: stable meter identity without storing the PRM. */
-export const meterKeyFor = (prm: string) => createHash('sha256').update(`prm:${prm}`).digest('hex').slice(0, 24)
+export const meterKeyFor = (prm: string) =>
+  createHash('sha256').update(`prm:${prm}`).digest('hex').slice(0, 24)
 
-export const resolveHomeConfig = (env: HomeEnergyEnv): HomeConfigState & { client: ConsoApiConfig | null } => {
+export const resolveHomeConfig = (
+  env: HomeEnergyEnv
+): HomeConfigState & { client: ConsoApiConfig | null } => {
   const token = env.HOME_CONSO_API_TOKEN
   const prm = env.HOME_CONSO_API_PRM
   const configured = Boolean(token && prm)
@@ -88,6 +99,7 @@ export const createHomeEnergyJob = ({
   withLock,
   log,
   fetchImpl,
+  onRun,
   now = () => Date.now(),
   pauseBetweenCallsMs = 1_500,
 }: {
@@ -96,6 +108,8 @@ export const createHomeEnergyJob = ({
   withLock: LockRunner
   log: Log
   fetchImpl?: FetchLike
+  /** Called once per finished provider run (reliability reporting); never awaited. */
+  onRun?: (summary: SyncRunSummary) => void
   now?: () => number
   pauseBetweenCallsMs?: number
 }) => {
@@ -131,7 +145,8 @@ export const createHomeEnergyJob = ({
           latestDay: state?.latestDay ?? null,
           backfillCompleted: state?.backfillCompletedAt != null && state.meterKey === meterKey,
           manualRequestedAt: state?.manualRequestedAt ?? null,
-          blockingErrorCode: isErrorCode(lastErrorCode) && requiresOwnerAction(lastErrorCode) ? lastErrorCode : null,
+          blockingErrorCode:
+            isErrorCode(lastErrorCode) && requiresOwnerAction(lastErrorCode) ? lastErrorCode : null,
         },
       })
       if (!decision.due) return { status: 'idle' }
@@ -151,6 +166,7 @@ export const createHomeEnergyJob = ({
       if (outcome.status === 'skipped') return { status: 'locked' }
 
       const summary = outcome.value
+      onRun?.(summary)
       log({
         level: summary.status === 'failed' ? 'warn' : 'info',
         msg: 'home energy sync finished',

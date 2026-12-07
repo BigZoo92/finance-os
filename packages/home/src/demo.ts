@@ -1,4 +1,9 @@
-import type { HomeEnergyOverview, HomeIntegration, HomeTariffList, TariffVersion } from './contracts'
+import type {
+  HomeEnergyOverview,
+  HomeIntegration,
+  HomeTariffList,
+  TariffVersion,
+} from './contracts'
 import { buildHomeEnergyOverview, type StoredDailyReading } from './overview'
 import type { NormalizedLoadCurveInterval } from './provider/normalize'
 import { withEffectiveTo } from './tariff'
@@ -32,7 +37,9 @@ export const DEMO_TARIFF_CHANGE_DAY: IsoDay = '2026-02-01'
 export const DEMO_DST_CURVE_DAYS: readonly IsoDay[] = ['2026-03-29', '2026-10-25']
 
 /** Mean daily consumption per calendar month, Wh (electric heating profile). */
-const MONTHLY_MEAN_WH = [21_000, 19_000, 15_500, 11_500, 8_500, 7_000, 6_800, 6_500, 8_000, 11_500, 16_000, 19_500]
+const MONTHLY_MEAN_WH = [
+  21_000, 19_000, 15_500, 11_500, 8_500, 7_000, 6_800, 6_500, 8_000, 11_500, 16_000, 19_500,
+]
 
 const mulberry32 = (seed: number) => {
   let state = seed >>> 0
@@ -73,9 +80,7 @@ const DEMO_TARIFFS_INPUT: Omit<TariffVersion, 'effectiveTo'>[] = [
     basePriceMicroEurPerKwh: null,
     peakPriceMicroEurPerKwh: 228_000,
     offPeakPriceMicroEurPerKwh: 170_000,
-    offPeakWindows: [
-      { start: '22:00', end: '06:00' },
-    ],
+    offPeakWindows: [{ start: '22:00', end: '06:00' }],
     fallbackOffPeakShareBp: 3_500,
     taxes: [
       { label: 'Taxe fictive par kWh', kind: 'per_kwh', value: 21_000 },
@@ -96,9 +101,7 @@ const DEMO_TARIFFS_INPUT: Omit<TariffVersion, 'effectiveTo'>[] = [
     basePriceMicroEurPerKwh: null,
     peakPriceMicroEurPerKwh: 219_000,
     offPeakPriceMicroEurPerKwh: 165_000,
-    offPeakWindows: [
-      { start: '22:00', end: '06:00' },
-    ],
+    offPeakWindows: [{ start: '22:00', end: '06:00' }],
     fallbackOffPeakShareBp: 3_500,
     taxes: [
       { label: 'Taxe fictive par kWh', kind: 'per_kwh', value: 25_000 },
@@ -163,7 +166,10 @@ export const buildDemoHomeDataset = (): DemoHomeDataset => {
     )
   }
   const byDay = new Map(daily.map(row => [row.day, row.energyWh]))
-  const curveDays = [...DEMO_DST_CURVE_DAYS, ...enumerateDays(addDays(DEMO_LAST_DAY, -6), addDays(DEMO_LAST_DAY, 1))]
+  const curveDays = [
+    ...DEMO_DST_CURVE_DAYS,
+    ...enumerateDays(addDays(DEMO_LAST_DAY, -6), addDays(DEMO_LAST_DAY, 1)),
+  ]
   const intervals = curveDays.flatMap(day => {
     const energy = byDay.get(day)
     return energy === undefined ? [] : curveForDay(day, energy)

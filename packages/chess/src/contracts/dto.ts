@@ -19,8 +19,14 @@ export const chessFilterSchema = z
     color: z.enum(['white', 'black']).optional(),
     outcome: z.enum(['win', 'loss', 'draw', 'unknown']).optional(),
     openingFamily: z.string().max(60).optional(),
-    from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-    to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    from: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .optional(),
+    to: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .optional(),
   })
   .strict()
 
@@ -46,7 +52,10 @@ export const chessGameSummarySchema = z.object({
 })
 export type ChessGameSummaryDto = z.infer<typeof chessGameSummarySchema>
 
-const scoreSchema = z.union([z.object({ cp: z.number().int() }), z.object({ mate: z.number().int() })])
+const scoreSchema = z.union([
+  z.object({ cp: z.number().int() }),
+  z.object({ mate: z.number().int() }),
+])
 
 export const chessMoveDtoSchema = z.object({
   ply: z.number().int(),
@@ -72,7 +81,9 @@ export const chessGameDetailSchema = z.object({
   game: chessGameSummarySchema,
   initialFen: z.string(),
   moves: z.array(chessMoveDtoSchema),
-  critical: z.array(z.object({ ply: z.number().int(), san: z.string(), isPlayer: z.boolean(), swing: z.number() })),
+  critical: z.array(
+    z.object({ ply: z.number().int(), san: z.string(), isPlayer: z.boolean(), swing: z.number() })
+  ),
   multiverse: z.array(
     z.object({
       ply: z.number().int(),
@@ -124,10 +135,19 @@ export const chessOverviewSchema = z.object({
   }),
   comparisons: z.record(
     z.string(),
-    z.array(z.object({ key: z.string(), games: z.number().int(), score: nullableNumber, accuracy: nullableNumber }))
+    z.array(
+      z.object({
+        key: z.string(),
+        games: z.number().int(),
+        score: nullableNumber,
+        accuracy: nullableNumber,
+      })
+    )
   ),
   ratingSeries: z.array(z.object({ date: z.string(), rating: z.number(), timeClass: z.string() })),
-  accuracySeries: z.array(z.object({ gameId: z.string(), date: z.string().nullable(), accuracy: z.number() })),
+  accuracySeries: z.array(
+    z.object({ gameId: z.string(), date: z.string().nullable(), accuracy: z.number() })
+  ),
   openingFamilies: z.array(z.string()),
   recent: z.array(chessGameSummarySchema),
   notices: z.array(z.string()),

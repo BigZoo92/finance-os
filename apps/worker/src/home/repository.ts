@@ -1,4 +1,5 @@
 import { type createDbClient, schema } from '@finance-os/db'
+import type { NormalizedDailyReading, NormalizedLoadCurveInterval } from '@finance-os/home/provider'
 import {
   diffDailyReadings,
   HomeStoreError,
@@ -7,7 +8,6 @@ import {
   type SyncRunSummary,
   type UpsertCounts,
 } from '@finance-os/home/sync'
-import type { NormalizedDailyReading, NormalizedLoadCurveInterval } from '@finance-os/home/provider'
 import { and, eq, gte, inArray, lte, max, sql } from 'drizzle-orm'
 import { Effect } from 'effect'
 
@@ -42,7 +42,8 @@ const CHUNK = 500
 
 const chunks = <T>(items: readonly T[]) => {
   const result: T[][] = []
-  for (let index = 0; index < items.length; index += CHUNK) result.push(items.slice(index, index + CHUNK))
+  for (let index = 0; index < items.length; index += CHUNK)
+    result.push(items.slice(index, index + CHUNK))
   return result
 }
 
@@ -53,7 +54,11 @@ export const createHomeEnergyRepository = (db: Db): HomeEnergyRepository => {
   const state = schema.homeEnergyProviderState
 
   const readProviderState = async () => {
-    const [row] = await db.select().from(state).where(eq(state.provider, HOME_ENERGY_SOURCE)).limit(1)
+    const [row] = await db
+      .select()
+      .from(state)
+      .where(eq(state.provider, HOME_ENERGY_SOURCE))
+      .limit(1)
     return row ?? null
   }
 
@@ -72,7 +77,10 @@ export const createHomeEnergyRepository = (db: Db): HomeEnergyRepository => {
         }
       })
 
-    const upsertDailyBatch = async (readings: readonly NormalizedDailyReading[], fetchedAt: Date) => {
+    const upsertDailyBatch = async (
+      readings: readonly NormalizedDailyReading[],
+      fetchedAt: Date
+    ) => {
       const existing = await db
         .select({ day: daily.day, energyWh: daily.energyWh, revision: daily.revision })
         .from(daily)
@@ -158,7 +166,10 @@ export const createHomeEnergyRepository = (db: Db): HomeEnergyRepository => {
       return { inserted, corrected, unchanged: diff.unchanged }
     }
 
-    const upsertDailyReadings: HomeEnergyStoreShape['upsertDailyReadings'] = ({ readings, fetchedAt }) =>
+    const upsertDailyReadings: HomeEnergyStoreShape['upsertDailyReadings'] = ({
+      readings,
+      fetchedAt,
+    }) =>
       tryDb('home.upsertDailyReadings', async (): Promise<UpsertCounts> => {
         const totals = { inserted: 0, corrected: 0, unchanged: 0 }
         for (const batch of chunks(readings)) {
@@ -189,7 +200,9 @@ export const createHomeEnergyRepository = (db: Db): HomeEnergyRepository => {
               )
             )
           const known = new Map(existing.map(row => [row.start.toISOString(), row.power]))
-          const changed = batch.filter(interval => known.get(interval.startUtc) !== interval.averagePowerW)
+          const changed = batch.filter(
+            interval => known.get(interval.startUtc) !== interval.averagePowerW
+          )
           totals.unchanged += batch.length - changed.length
           if (changed.length === 0) continue
           await db
@@ -267,7 +280,9 @@ export const createHomeEnergyRepository = (db: Db): HomeEnergyRepository => {
                 lastErrorCode: summary.errorCode,
                 latestDay: summary.latestDay,
                 ...(summary.backfillCompleted
-                  ? { backfillCompletedAt: sql`coalesce(${state.backfillCompletedAt}, ${finishedAt.toISOString()}::timestamptz)` }
+                  ? {
+                      backfillCompletedAt: sql`coalesce(${state.backfillCompletedAt}, ${finishedAt.toISOString()}::timestamptz)`,
+                    }
                   : {}),
                 updatedAt: finishedAt,
               },
@@ -288,7 +303,11 @@ export const createHomeEnergyRepository = (db: Db): HomeEnergyRepository => {
     }
     await db
       .insert(state)
-      .values({ provider: HOME_ENERGY_SOURCE, ...values, ...(config.meterKey ? { meterKey: config.meterKey } : {}) })
+      .values({
+        provider: HOME_ENERGY_SOURCE,
+        ...values,
+        ...(config.meterKey ? { meterKey: config.meterKey } : {}),
+      })
       .onConflictDoUpdate({ target: state.provider, set: values })
   }
 

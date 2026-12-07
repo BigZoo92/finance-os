@@ -1,4 +1,4 @@
-import { sql } from "drizzle-orm"
+import { sql } from 'drizzle-orm'
 import {
   bigint,
   bigserial,
@@ -98,7 +98,9 @@ export const chessAnalysis = pgTable(
     record: jsonb('record').notNull(),
     analyzedAt: timestamp('analyzed_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  table => [uniqueIndex('chess_analysis_game_plan_uidx').on(table.gameId, table.engineName, table.planKey)]
+  table => [
+    uniqueIndex('chess_analysis_game_plan_uidx').on(table.gameId, table.engineName, table.planKey),
+  ]
 )
 
 /** Position-level engine cache, keyed exactly like chess-core `cache_key`. */
@@ -109,7 +111,13 @@ export const chessEngineCache = pgTable('chess_engine_cache', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 })
 
-export const chessJobStatus = pgEnum('chess_job_status', ['queued', 'running', 'done', 'failed', 'cancelled'])
+export const chessJobStatus = pgEnum('chess_job_status', [
+  'queued',
+  'running',
+  'done',
+  'failed',
+  'cancelled',
+])
 
 export const chessAnalysisJob = pgTable(
   'chess_analysis_job',

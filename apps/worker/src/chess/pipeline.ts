@@ -111,8 +111,8 @@ export const normalizeDocuments = (store: ChessWorkerStore, limit = 20) =>
     if (!username) return { documents: 0, games: 0, skipped: 0, failedDocuments: 0 }
     const documents = yield* Effect.promise(() => store.unprocessedDocuments(limit))
     let games = 0
-    let skipped = 0
     let failedDocuments = 0
+    let skipped = 0
     for (const document of documents) {
       const archive = extractArchiveGames(document.payload)
       skipped += archive.skipped
@@ -156,12 +156,18 @@ export const normalizeDocuments = (store: ChessWorkerStore, limit = 20) =>
     return { documents: documents.length, games, skipped, failedDocuments }
   })
 
-export const analyzeNext = (store: ChessWorkerStore, config: ChessWorkerConfig) =>
+/** One analysis attempt; a failure carries the stable code stored on the job. */
+export type AnalysisAttempt =
+  | { readonly status: 'idle' | 'cancelled' | 'done' }
+  | { readonly status: 'failed'; readonly code: string }
+
+const analyzeNextAttempt = (store: ChessWorkerStore, config: ChessWorkerConfig) =>
   Effect.gen(function* () {
     const runner = yield* ChessCoreRunner
     const job = yield* Effect.promise(() => store.claimNextJob())
-    if (!job) return 'idle' as const
-    if (yield* Effect.promise(() => store.isCancelled(job.id))) return 'cancelled' as const
+    if (!job) return { status: 'idle' } satisfies AnalysisAttempt
+    if (yield* Effect.promise(() => store.isCancelled(job.id)))
+      return { status: 'cancelled' } satisfies AnalysisAttempt
     const args = [
       'analyze',
       '--engine',
@@ -185,17 +191,16 @@ export const analyzeNext = (store: ChessWorkerStore, config: ChessWorkerConfig) 
       const permanent =
         outcome.left.reason === 'spawn' || outcome.left.reason === 'output_too_large'
       const retry = job.attempts + 1 < config.maxAttempts && !permanent
-      yield* Effect.promise(() =>
-        store.failJob(job.id, `CHESS_CORE_${outcome.left.reason.toUpperCase()}`, retry)
-      )
-      return 'failed' as const
+      const code = `CHESS_CORE_${outcome.left.reason.toUpperCase()}`
+      yield* Effect.promise(() => store.failJob(job.id, code, retry))
+      return { status: 'failed', code } satisfies AnalysisAttempt
     }
     const record = parseJsonLines<{ kind: string; engine: { name: string } }>(outcome.right).find(
       r => r.kind === 'analysis'
     )
     if (!record) {
       yield* Effect.promise(() => store.failJob(job.id, 'CHESS_CORE_EMPTY_OUTPUT', false))
-      return 'failed' as const
+      return { status: 'failed', code: 'CHESS_CORE_EMPTY_OUTPUT' } satisfies AnalysisAttempt
     }
     yield* Effect.promise(() =>
       store.completeJob(job.id, {
@@ -204,8 +209,11 @@ export const analyzeNext = (store: ChessWorkerStore, config: ChessWorkerConfig) 
         record,
       })
     )
-    return 'done' as const
+    return { status: 'done' } satisfies AnalysisAttempt
   })
+
+export const analyzeNext = (store: ChessWorkerStore, config: ChessWorkerConfig) =>
+  analyzeNextAttempt(store, config).pipe(Effect.map(attempt => attempt.status))
 
 /** One scheduler tick: normalize, then analyze jobs until the queue or the budget is exhausted. */
 export const chessTick = (
@@ -217,13 +225,17 @@ export const chessTick = (
     const normalized = yield* normalizeDocuments(store)
     const started = now()
     const results: string[] = []
+    const failures: string[] = []
     while (now() - started < config.tickBudgetMs) {
-      const result = yield* analyzeNext(store, config)
-      if (result === 'idle') break
-      results.push(result)
+      const attempt = yield* analyzeNextAttempt(store, config)
+      if (attempt.status === 'idle') break
+      results.push(attempt.status)
+      if (attempt.status === 'failed') failures.push(attempt.code)
     }
-    return { normalized, analyses: results }
+    return { normalized, analyses: results, failures }
   })
+
+export type ChessTickResult = Effect.Effect.Success<ReturnType<typeof chessTick>>
 
 /** Startup: jobs left `running` by a stopped worker go back to the queue. */
 export const resumeChessQueue = (store: ChessWorkerStore) =>

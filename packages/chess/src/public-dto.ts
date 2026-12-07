@@ -1,11 +1,31 @@
 import { chronoscope, criticalPoints, multiverse } from './analysis-views'
-import { applyFilter, assignSessions, type ChessFilter, compareGroups, sortByDate, summarize } from './collection'
-import type { ChessGameDetailDto, ChessGameSummaryDto, ChessOverviewDto, ChessProvenance } from './contracts/dto'
+import {
+  applyFilter,
+  assignSessions,
+  type ChessFilter,
+  compareGroups,
+  sortByDate,
+  summarize,
+} from './collection'
+import type {
+  ChessGameDetailDto,
+  ChessGameSummaryDto,
+  ChessOverviewDto,
+  ChessProvenance,
+} from './contracts/dto'
 import { computeDna, pickArchetype } from './dna'
 import { endgameLab } from './endgame'
 import { type ChessGameView, gameAccuracy } from './game-view'
 import { hallOfGlory } from './glory'
-import { circadianProfile, enduranceCurve, MIND_LAB_DISCLAIMER, resilience, riskBySituation, speedVsQuality, tiltIndicator } from './mind-lab'
+import {
+  circadianProfile,
+  enduranceCurve,
+  MIND_LAB_DISCLAIMER,
+  resilience,
+  riskBySituation,
+  speedVsQuality,
+  tiltIndicator,
+} from './mind-lab'
 import { motifTrend, museumPieces, recurringMistakeGraph } from './museum'
 import { buildOpeningUniverse, evaluationAtMove, repertoireGaps } from './opening-universe'
 import { evaluateFormModel } from './predict'
@@ -72,10 +92,17 @@ export const overviewDto = (dataset: ChessDataset, filter: ChessFilter = {}): Ch
   const views = sortByDate(applyFilter(dataset.views, filter))
   const summary = summarize(views)
   const comparison = (by: Parameters<typeof compareGroups>[1]) =>
-    compareGroups(views, by).map(row => ({ key: row.key, games: row.games, score: row.score, accuracy: row.accuracy }))
+    compareGroups(views, by).map(row => ({
+      key: row.key,
+      games: row.games,
+      score: row.score,
+      accuracy: row.accuracy,
+    }))
   const notices = [UNAFFILIATED_NOTICE, METHODOLOGY]
   if (dataset.provenance === 'showcase') {
-    notices.unshift('Parties synthétiques générées pour la démonstration (joueur fictif ivoire_lab), analysées par Stockfish.')
+    notices.unshift(
+      'Parties synthétiques générées pour la démonstration (joueur fictif ivoire_lab), analysées par Stockfish.'
+    )
   }
   return {
     provenance: dataset.provenance,
@@ -102,7 +129,9 @@ export const overviewDto = (dataset: ChessDataset, filter: ChessFilter = {}): Ch
       month: comparison('month'),
     },
     ratingSeries: views.flatMap(v =>
-      v.date !== null && v.playerRating !== null ? [{ date: v.date, rating: v.playerRating, timeClass: v.timeClass }] : []
+      v.date !== null && v.playerRating !== null
+        ? [{ date: v.date, rating: v.playerRating, timeClass: v.timeClass }]
+        : []
     ),
     accuracySeries: views.flatMap(v => {
       const accuracy = gameAccuracy(v)
@@ -114,7 +143,12 @@ export const overviewDto = (dataset: ChessDataset, filter: ChessFilter = {}): Ch
   }
 }
 
-export const gameListDto = (dataset: ChessDataset, filter: ChessFilter, limit: number, offset: number) => {
+export const gameListDto = (
+  dataset: ChessDataset,
+  filter: ChessFilter,
+  limit: number,
+  offset: number
+) => {
   const views = sortByDate(applyFilter(dataset.views, filter)).reverse()
   return {
     provenance: dataset.provenance,
@@ -149,13 +183,24 @@ export const gameDetailDto = (dataset: ChessDataset, gameId: string): ChessGameD
       missedMate: move.missedMate,
       missedTactic: move.missedTactic,
     })),
-    critical: criticalPoints(view).map(p => ({ ply: p.ply, san: p.san, isPlayer: p.isPlayer, swing: p.swing })),
+    critical: criticalPoints(view).map(p => ({
+      ply: p.ply,
+      san: p.san,
+      isPlayer: p.isPlayer,
+      swing: p.swing,
+    })),
     multiverse: multiverse(view).map(node => ({
       ply: node.ply,
       fen: node.fen,
       playedSan: node.playedSan,
       playedExpectedScore: node.playedExpectedScore,
-      branches: node.branches.map(b => ({ rank: b.rank, firstSan: b.firstSan, line: [...b.line], expectedScore: b.expectedScore, isPlayed: b.isPlayed })),
+      branches: node.branches.map(b => ({
+        rank: b.rank,
+        firstSan: b.firstSan,
+        line: [...b.line],
+        expectedScore: b.expectedScore,
+        isPlayed: b.isPlayed,
+      })),
     })),
     chronoscope: {
       hasClocks: chrono.hasClocks,
@@ -175,12 +220,35 @@ export const identityDto = (dataset: ChessDataset, filter: ChessFilter = {}) => 
   const dimensions = computeDna(views)
   return {
     provenance: dataset.provenance,
-    dimensions: dimensions.map(d => ({ id: d.id, label: d.label, value: d.value, formula: d.formula, n: d.n, limits: d.limits, evidenceGameIds: d.evidenceGameIds.slice(0, 12) })),
+    dimensions: dimensions.map(d => ({
+      id: d.id,
+      label: d.label,
+      value: d.value,
+      formula: d.formula,
+      n: d.n,
+      limits: d.limits,
+      evidenceGameIds: d.evidenceGameIds.slice(0, 12),
+    })),
     archetype: pickArchetype(dimensions),
     comparisons: {
-      color: compareGroups(views, 'color').map(r => ({ key: r.key, games: r.games, score: r.score, accuracy: r.accuracy })),
-      timeClass: compareGroups(views, 'timeClass').map(r => ({ key: r.key, games: r.games, score: r.score, accuracy: r.accuracy })),
-      outcome: compareGroups(views, 'outcome').map(r => ({ key: r.key, games: r.games, score: r.score, accuracy: r.accuracy })),
+      color: compareGroups(views, 'color').map(r => ({
+        key: r.key,
+        games: r.games,
+        score: r.score,
+        accuracy: r.accuracy,
+      })),
+      timeClass: compareGroups(views, 'timeClass').map(r => ({
+        key: r.key,
+        games: r.games,
+        score: r.score,
+        accuracy: r.accuracy,
+      })),
+      outcome: compareGroups(views, 'outcome').map(r => ({
+        key: r.key,
+        games: r.games,
+        score: r.score,
+        accuracy: r.accuracy,
+      })),
     },
   }
 }
@@ -192,11 +260,21 @@ export const mindLabDto = (dataset: ChessDataset, filter: ChessFilter = {}) => {
   return {
     provenance: dataset.provenance,
     disclaimer: MIND_LAB_DISCLAIMER,
-    tilt: { comparison: tilt.comparison, riskIndex: tilt.riskIndex, limits: tilt.limits, evidenceGameIds: tilt.afterLossGameIds.slice(0, 12) },
+    tilt: {
+      comparison: tilt.comparison,
+      riskIndex: tilt.riskIndex,
+      limits: tilt.limits,
+      evidenceGameIds: tilt.afterLossGameIds.slice(0, 12),
+    },
     endurance: enduranceCurve(views),
     speedVsQuality: speedVsQuality(views),
     risk: riskBySituation(views),
-    resilience: { afterBlunder: res.afterBlunder, baseline: res.baseline, n: res.n, limits: res.limits },
+    resilience: {
+      afterBlunder: res.afterBlunder,
+      baseline: res.baseline,
+      n: res.n,
+      limits: res.limits,
+    },
     circadian: circadianProfile(views),
   }
 }
@@ -209,28 +287,57 @@ export const openingsDto = (dataset: ChessDataset, filter: ChessFilter = {}) => 
   return {
     provenance: dataset.provenance,
     rootKey: universe.rootKey,
-    nodes: nodes.map(n => ({ key: n.key, depth: n.depth, games: n.games, playerScore: n.playerScore, expectedScore: n.expectedScore, isTransposition: n.isTransposition })),
-    edges: universe.edges.filter(e => keep.has(e.from) && keep.has(e.to)).map(e => ({ from: e.from, to: e.to, san: e.san, byPlayer: e.byPlayer, games: e.games })),
-    gaps: repertoireGaps(universe).map(g => ({ key: g.key, reason: g.reason, games: g.games, detail: g.detail, gameIds: g.gameIds.slice(0, 8) })),
+    nodes: nodes.map(n => ({
+      key: n.key,
+      depth: n.depth,
+      games: n.games,
+      playerScore: n.playerScore,
+      expectedScore: n.expectedScore,
+      isTransposition: n.isTransposition,
+    })),
+    edges: universe.edges
+      .filter(e => keep.has(e.from) && keep.has(e.to))
+      .map(e => ({ from: e.from, to: e.to, san: e.san, byPlayer: e.byPlayer, games: e.games })),
+    gaps: repertoireGaps(universe).map(g => ({
+      key: g.key,
+      reason: g.reason,
+      games: g.games,
+      detail: g.detail,
+      gameIds: g.gameIds.slice(0, 8),
+    })),
     evaluationAtMove20: evaluationAtMove(views, 20),
-    families: compareGroups(views, 'timeClass').length === 0 ? [] : [...new Set(views.map(v => v.opening.name))].map(name => {
-      const list = views.filter(v => v.opening.name === name)
-      const s = summarize(list)
-      return { name, games: list.length, score: s.score, accuracy: s.accuracy }
-    }).sort((a, b) => b.games - a.games),
+    families:
+      compareGroups(views, 'timeClass').length === 0
+        ? []
+        : [...new Set(views.map(v => v.opening.name))]
+            .map(name => {
+              const list = views.filter(v => v.opening.name === name)
+              const s = summarize(list)
+              return { name, games: list.length, score: s.score, accuracy: s.accuracy }
+            })
+            .sort((a, b) => b.games - a.games),
   }
 }
 
 export const spaceDto = (
   dataset: ChessDataset,
-  options: { piece?: 'p' | 'n' | 'b' | 'r' | 'q' | 'k'; orientation?: Orientation; side?: 'player' | 'opponent' },
+  options: {
+    piece?: 'p' | 'n' | 'b' | 'r' | 'q' | 'k'
+    orientation?: Orientation
+    side?: 'player' | 'opponent'
+  },
   filter: ChessFilter = {}
 ) => {
   const views = applyFilter(dataset.views, filter)
   const ghost = ghostBoard(views, options)
   return {
     provenance: dataset.provenance,
-    ghost: { heat: [...ghost.heat], trajectories: [...ghost.trajectories], flow: [...ghost.flow], moves: ghost.moves },
+    ghost: {
+      heat: [...ghost.heat],
+      trajectories: [...ghost.trajectories],
+      flow: [...ghost.flow],
+      moves: ghost.moves,
+    },
     atlas: pieceAtlas(views),
     terrain: tiltTerrain(views, assignSessions(views)),
   }
@@ -271,7 +378,15 @@ export const discoveriesDto = (dataset: ChessDataset, filter: ChessFilter = {}) 
 /** Public practice: positions from completed games only, precomputed. */
 export const trainingDto = (dataset: ChessDataset) => ({
   provenance: dataset.provenance,
-  exercises: buildExercises(dataset.views).map(e => ({ id: e.id, gameId: e.gameId, ply: e.ply, fen: e.fen, motif: e.motif, difficulty: e.difficulty, solutionSan: e.solutionSan })),
+  exercises: buildExercises(dataset.views).map(e => ({
+    id: e.id,
+    gameId: e.gameId,
+    ply: e.ply,
+    fen: e.fen,
+    motif: e.motif,
+    difficulty: e.difficulty,
+    solutionSan: e.solutionSan,
+  })),
 })
 
 export const journeyDto = (dataset: ChessDataset) => ({
@@ -289,7 +404,17 @@ export const galleryDto = (dataset: ChessDataset) => {
     museum: pieces
       .sort((a, b) => b.esLoss - a.esLoss)
       .slice(0, 40)
-      .map(p => ({ gameId: p.gameId, ply: p.ply, san: p.san, bestSan: p.bestSan, moveClass: p.moveClass, esLoss: p.esLoss, motif: p.motif, fen: p.fenBefore, date: p.date })),
+      .map(p => ({
+        gameId: p.gameId,
+        ply: p.ply,
+        san: p.san,
+        bestSan: p.bestSan,
+        moveClass: p.moveClass,
+        esLoss: p.esLoss,
+        motif: p.motif,
+        fen: p.fenBefore,
+        date: p.date,
+      })),
     graph: recurringMistakeGraph(pieces),
     trend: motifTrend(pieces, dataset.views),
   }

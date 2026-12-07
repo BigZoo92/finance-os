@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import type { ChessAnalysisRecord, ChessGameRecord } from './contracts/records'
-import { averageCpLoss, buildGameView, classifyLoss, gameAccuracy, moveAccuracy, timeClassOf } from './game-view'
+import {
+  averageCpLoss,
+  buildGameView,
+  classifyLoss,
+  gameAccuracy,
+  moveAccuracy,
+  timeClassOf,
+} from './game-view'
 import { cappedCp, expectedScore, formatScore, forSide } from './score'
 
 const contracts = new URL('../../../contracts/fixtures/', import.meta.url)
@@ -82,7 +89,9 @@ describe('buildGameView on the shared fixtures', () => {
   })
 
   it('keeps missing clocks and missing analysis as null', () => {
-    const noClock = games.find(g => g.tags.Event === 'Resignation without clocks') as ChessGameRecord
+    const noClock = games.find(
+      g => g.tags.Event === 'Resignation without clocks'
+    ) as ChessGameRecord
     const plain = buildGameView({ game: noClock, player: 'fixture_black' })
     expect(plain.moves.every(m => m.clockMs === null && m.spentMs === null)).toBe(true)
     expect(plain.moves.every(m => m.esLoss === null && m.accuracy === null)).toBe(true)

@@ -169,13 +169,22 @@ const walk = (roots, follow, stop = new Set()) => {
   return seen
 }
 
+const staticOnly = chunks => path => importsOf(chunks, path, STATIC_IMPORT)
+const staticAndDynamic = chunks => path => [
+  ...importsOf(chunks, path, STATIC_IMPORT),
+  ...importsOf(chunks, path, DYNAMIC_IMPORT),
+]
+
+/** Manifest route ids that are routes (not the root nor the `/_app` layout). */
+export const pageRouteIds = routes =>
+  Object.keys(routes).filter(routeId => routeId !== '__root__' && routeId !== '/_app')
+
 /**
- * Pure isolation check. `routes` is the TanStack Start manifest (route id to `{ preloads,
- * scripts? }`, paths like `/assets/x.js`); `chunks` maps those paths to their source.
- * Returns one finding per (scope, chunk, dependency).
+ * The shell: the client entry, the root and `/_app` preloads and everything they import
+ * statically. `routes` is the TanStack Start manifest (route id to `{ preloads, scripts? }`,
+ * paths like `/assets/x.js`); `chunks` maps those paths to their source.
  */
-export const findHeavyDependencyLeaks = ({ routes, chunks }) => {
-  const findings = []
+export const shellChunksOf = ({ routes, chunks }) => {
   const root = routes.__root__ ?? { preloads: [] }
   const entryScripts = (root.scripts ?? []).map(script => script.attrs?.src).filter(Boolean)
   const shellRoots = [
@@ -183,8 +192,26 @@ export const findHeavyDependencyLeaks = ({ routes, chunks }) => {
     ...(root.preloads ?? []),
     ...(routes['/_app']?.preloads ?? []),
   ]
-  const staticOnly = path => importsOf(chunks, path, STATIC_IMPORT)
-  const shell = walk(shellRoots, staticOnly)
+  return walk(shellRoots, staticOnly(chunks))
+}
+
+/**
+ * Chunks a route can load beyond the shell: its preloads and everything they import,
+ * statically or lazily. Shell chunks dynamically import every route, so they are never
+ * expanded here (and never returned).
+ */
+export const routeClosureOf = ({ routes, chunks, routeId, shell }) => {
+  const reachable = walk(routes[routeId]?.preloads ?? [], staticAndDynamic(chunks), shell)
+  return new Set([...reachable].filter(path => !shell.has(path)))
+}
+
+/**
+ * Pure isolation check over the manifest `routes` and the `chunks` sources.
+ * Returns one finding per (scope, chunk, dependency).
+ */
+export const findHeavyDependencyLeaks = ({ routes, chunks }) => {
+  const findings = []
+  const shell = shellChunksOf({ routes, chunks })
 
   for (const path of shell) {
     for (const dependency of heavyIn(chunks, path)) {
@@ -192,20 +219,11 @@ export const findHeavyDependencyLeaks = ({ routes, chunks }) => {
     }
   }
 
-  const allAndDynamic = path => [
-    ...importsOf(chunks, path, STATIC_IMPORT),
-    ...importsOf(chunks, path, DYNAMIC_IMPORT),
-  ]
-  for (const [routeId, route] of Object.entries(routes)) {
-    if (routeId === '__root__' || routeId === '/_app') continue
+  for (const routeId of pageRouteIds(routes)) {
     if (HEAVY_ALLOWED_ROUTE_PREFIXES.some(prefix => routeId.startsWith(prefix))) continue
-    const preloads = route.preloads ?? []
-    const statics = walk(preloads, staticOnly, shell)
-    // Shell chunks dynamically import every route: never expand them here.
-    const reachable = walk(preloads, allAndDynamic, shell)
+    const statics = walk(routes[routeId].preloads ?? [], staticOnly(chunks), shell)
     const legacyLazyThree = LEGACY_LAZY_THREE_ROUTES.includes(routeId)
-    for (const path of reachable) {
-      if (shell.has(path)) continue
+    for (const path of routeClosureOf({ routes, chunks, routeId, shell })) {
       for (const dependency of heavyIn(chunks, path)) {
         if (legacyLazyThree && dependency === 'three' && !statics.has(path)) continue
         findings.push({ scope: routeId, path, dependency })
@@ -229,7 +247,8 @@ const findStartManifest = outputDir => {
   throw new Error(`TanStack Start manifest not found under ${serverDir} (run pnpm web:build first)`)
 }
 
-export const checkHeavyDependencyIsolation = async (clientDir = DEFAULT_CLIENT_DIR) => {
+/** Loads the TanStack Start manifest routes and every client JavaScript chunk by URL path. */
+export const loadClientGraph = async (clientDir = DEFAULT_CLIENT_DIR) => {
   const manifestModule = await import(
     pathToFileURL(findStartManifest(resolve(clientDir, '..'))).href
   )
@@ -240,6 +259,11 @@ export const checkHeavyDependencyIsolation = async (clientDir = DEFAULT_CLIENT_D
       readFileSync(path, 'utf8'),
     ])
   )
+  return { routes, chunks }
+}
+
+export const checkHeavyDependencyIsolation = async (clientDir = DEFAULT_CLIENT_DIR) => {
+  const { routes, chunks } = await loadClientGraph(clientDir)
   return {
     routeCount: Object.keys(routes).length,
     findings: findHeavyDependencyLeaks({ routes, chunks }),

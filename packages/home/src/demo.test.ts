@@ -21,7 +21,9 @@ describe('demo dataset', () => {
     expect(span).toBeGreaterThanOrEqual(730)
     expect(dataset.daily).toHaveLength(span - 1)
     expect(dataset.daily.some(row => row.day === DEMO_MISSING_DAY)).toBe(false)
-    expect(dataset.daily.every(row => Number.isSafeInteger(row.energyWh) && row.energyWh > 0)).toBe(true)
+    expect(dataset.daily.every(row => Number.isSafeInteger(row.energyWh) && row.energyWh > 0)).toBe(
+      true
+    )
   })
 
   it('is deterministic down to the total', () => {
@@ -32,7 +34,9 @@ describe('demo dataset', () => {
 
   it('has seasonality: January uses far more than August', () => {
     const monthTotal = (prefix: string) =>
-      dataset.daily.filter(row => row.day.startsWith(prefix)).reduce((acc, row) => acc + row.energyWh, 0)
+      dataset.daily
+        .filter(row => row.day.startsWith(prefix))
+        .reduce((acc, row) => acc + row.energyWh, 0)
     expect(monthTotal('2026-01')).toBeGreaterThan(monthTotal('2025-08') * 3)
   })
 
@@ -43,7 +47,10 @@ describe('demo dataset', () => {
     expect(count('2026-03-29')).toBe(46)
     expect(count('2026-10-25')).toBe(50)
     expect(count(DEMO_LAST_DAY)).toBe(48)
-    expect(dataset.tariffs.map(t => t.effectiveFrom)).toEqual([DEMO_FIRST_DAY, DEMO_TARIFF_CHANGE_DAY])
+    expect(dataset.tariffs.map(t => t.effectiveFrom)).toEqual([
+      DEMO_FIRST_DAY,
+      DEMO_TARIFF_CHANGE_DAY,
+    ])
     expect(dataset.tariffs.every(t => t.fictional)).toBe(true)
   })
 })
@@ -121,9 +128,7 @@ describe('overview states', () => {
   })
 
   it('distinguishes a delayed publication from a fresh one by the 10:00 threshold', () => {
-    const daily = [
-      { day: '2026-12-05', energyWh: 1_000, revision: 1 },
-    ]
+    const daily = [{ day: '2026-12-05', energyWh: 1_000, revision: 1 }]
     const early = buildHomeEnergyOverview({
       nowMs: Date.parse('2026-12-07T07:00:00Z'), // 08:00 Paris
       provenance: 'private',

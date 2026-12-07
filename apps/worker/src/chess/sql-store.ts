@@ -10,7 +10,9 @@ export interface SqlExecutor {
 
 export const createChessWorkerSqlStore = (db: SqlExecutor): ChessWorkerStore => ({
   async playerUsername() {
-    const row = (await db.execute(sql`select chesscom_username from chess_settings where id = 1`))[0]
+    const row = (
+      await db.execute(sql`select chesscom_username from chess_settings where id = 1`)
+    )[0]
     return (row?.chesscom_username as string | null | undefined) ?? null
   },
   async unprocessedDocuments(limit) {
@@ -34,28 +36,37 @@ export const createChessWorkerSqlStore = (db: SqlExecutor): ChessWorkerStore => 
       returning id, (xmax = 0) as inserted`)
     const row = rows[0]
     if (!row) {
-      const existing = (await db.execute(sql`select id from chess_game where source = 'chesscom' and source_game_id = ${input.sourceGameId}`))[0]
+      const existing = (
+        await db.execute(
+          sql`select id from chess_game where source = 'chesscom' and source_game_id = ${input.sourceGameId}`
+        )
+      )[0]
       return { gameId: Number(existing?.id), changed: false }
     }
     const gameId = Number(row.id)
     await db.execute(sql`delete from chess_move where game_id = ${gameId}`)
     const record: ChessGameRecord = input.record
     for (const ply of record.plies) {
-      await db.execute(sql`insert into chess_position (position_key) values (${ply.positionKey}) on conflict do nothing`)
+      await db.execute(
+        sql`insert into chess_position (position_key) values (${ply.positionKey}) on conflict do nothing`
+      )
       await db.execute(sql`insert into chess_move (game_id, ply, san, uci, position_key, clock_ms)
         values (${gameId}, ${ply.ply}, ${ply.san}, ${ply.uci}, ${ply.positionKey}, ${ply.clockMs})`)
     }
     return { gameId, changed: true }
   },
   async markProcessed(documentId) {
-    await db.execute(sql`update ingest_raw_document set processed_at = now() where id = ${documentId}`)
+    await db.execute(
+      sql`update ingest_raw_document set processed_at = now() where id = ${documentId}`
+    )
   },
   async enqueue(gameId, depth, priority) {
     await db.execute(sql`insert into chess_analysis_job (game_id, depth, priority) values (${gameId}, ${depth}, ${priority})
       on conflict (game_id, depth) where status in ('queued', 'running') do nothing`)
   },
   async requeueRunning() {
-    const rows = await db.execute(sql`update chess_analysis_job set status = 'queued', started_at = null
+    const rows =
+      await db.execute(sql`update chess_analysis_job set status = 'queued', started_at = null
       where status = 'running' returning id`)
     return rows.length
   },
@@ -80,7 +91,9 @@ export const createChessWorkerSqlStore = (db: SqlExecutor): ChessWorkerStore => 
     return job
   },
   async isCancelled(jobId) {
-    const row = (await db.execute(sql`select status from chess_analysis_job where id = ${jobId}`))[0]
+    const row = (
+      await db.execute(sql`select status from chess_analysis_job where id = ${jobId}`)
+    )[0]
     return row?.status === 'cancelled'
   },
   async completeJob(jobId, analysis) {
@@ -89,7 +102,9 @@ export const createChessWorkerSqlStore = (db: SqlExecutor): ChessWorkerStore => 
       select game_id, ${analysis.engineName}, ${analysis.planKey}, ${JSON.stringify(analysis.record)}::jsonb
       from chess_analysis_job where id = ${jobId}
       on conflict (game_id, engine_name, plan_key) do update set record = excluded.record, analyzed_at = now()`)
-    await db.execute(sql`update chess_analysis_job set status = 'done', finished_at = now(), error_code = null where id = ${jobId}`)
+    await db.execute(
+      sql`update chess_analysis_job set status = 'done', finished_at = now(), error_code = null where id = ${jobId}`
+    )
   },
   async failJob(jobId, errorCode, retry) {
     await db.execute(sql`update chess_analysis_job set status = ${retry ? 'queued' : 'failed'},

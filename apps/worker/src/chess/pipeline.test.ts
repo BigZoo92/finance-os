@@ -207,6 +207,18 @@ describe('archive normalization failures', () => {
     expect(exit._tag).toBe('Failure')
     expect(memory.processed.has(1)).toBe(false)
   })
+
+  it('does not retry an oversized output: the same input would overflow again', async () => {
+    const memory = createMemoryStore()
+    await memory.store.enqueue(7, 'fast', 10)
+    await Effect.runPromise(
+      analyzeNext(memory.store, config).pipe(Effect.provide(runnerLayer('output_too_large')))
+    )
+    const job = memory.jobs[0]
+    expect(job?.status).toBe('failed')
+    expect(job?.attempts).toBe(1)
+    expect(job?.errorCode).toBe('CHESS_CORE_OUTPUT_TOO_LARGE')
+  })
 })
 
 describe('analysis queue', () => {
@@ -237,18 +249,6 @@ describe('analysis queue', () => {
     expect(job?.errorCode).toBe('CHESS_CORE_TIMEOUT')
   })
 
-  it('does not retry an oversized output: the same input would overflow again', async () => {
-    const memory = createMemoryStore()
-    await memory.store.enqueue(7, 'fast', 10)
-    await Effect.runPromise(
-      analyzeNext(memory.store, config).pipe(Effect.provide(runnerLayer('output_too_large')))
-    )
-    const job = memory.jobs[0]
-    expect(job?.status).toBe('failed')
-    expect(job?.attempts).toBe(1)
-    expect(job?.errorCode).toBe('CHESS_CORE_OUTPUT_TOO_LARGE')
-  })
-
   it('skips cancelled jobs and resumes running ones at startup', async () => {
     const memory = createMemoryStore()
     await memory.store.enqueue(8, 'fast', 10)
@@ -265,6 +265,20 @@ describe('analysis queue', () => {
     )
     expect(result.normalized.games).toBe(1)
     expect(result.analyses).toEqual(['done'])
+    expect(result.failures).toEqual([])
+  })
+
+  it('returns the failure code of every failed analysis in the tick', async () => {
+    const memory = createMemoryStore()
+    const result = await Effect.runPromise(
+      chessTick(memory.store, config).pipe(Effect.provide(runnerLayer('timeout')))
+    )
+    expect(result.analyses).toEqual(['failed', 'failed', 'failed'])
+    expect(result.failures).toEqual([
+      'CHESS_CORE_TIMEOUT',
+      'CHESS_CORE_TIMEOUT',
+      'CHESS_CORE_TIMEOUT',
+    ])
   })
 })
 

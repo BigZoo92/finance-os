@@ -16,7 +16,8 @@ export interface ChesscomArchiveGame {
   readonly black: string
 }
 
-const asString = (value: unknown): string | null => (typeof value === 'string' && value.length > 0 ? value : null)
+const asString = (value: unknown): string | null =>
+  typeof value === 'string' && value.length > 0 ? value : null
 
 export const extractArchiveGames = (
   payload: unknown

@@ -49,17 +49,33 @@ const FILES = 'abcdefgh'
 const toSquare = (file: number, rank: number): Square | null =>
   file < 0 || file > 7 || rank < 0 || rank > 7 ? null : (`${FILES[file]}${rank + 1}` as Square)
 
-const coords = (square: string) => ({ file: square.charCodeAt(0) - 97, rank: Number(square[1]) - 1 })
+const coords = (square: string) => ({
+  file: square.charCodeAt(0) - 97,
+  rank: Number(square[1]) - 1,
+})
 
 const valuablePieces = (chess: Chess, color: Color) =>
   chess
     .board()
     .flat()
-    .filter((cell): cell is NonNullable<typeof cell> => cell !== null && cell.color === color && VALUES[cell.type] >= 3)
+    .filter(
+      (cell): cell is NonNullable<typeof cell> =>
+        cell !== null && cell.color === color && VALUES[cell.type] >= 3
+    )
 
 const lineDirections = (type: PieceSymbol): readonly (readonly [number, number])[] => {
-  const diagonal = [[1, 1], [1, -1], [-1, 1], [-1, -1]] as const
-  const straight = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const
+  const diagonal = [
+    [1, 1],
+    [1, -1],
+    [-1, 1],
+    [-1, -1],
+  ] as const
+  const straight = [
+    [1, 0],
+    [-1, 0],
+    [0, 1],
+    [0, -1],
+  ] as const
   if (type === 'b') return diagonal
   if (type === 'r') return straight
   if (type === 'q') return [...diagonal, ...straight]
@@ -85,14 +101,20 @@ export const classifyMotif = (move: MoveView, reply: MoveView | undefined): Moti
     const king = chess.findPiece({ type: 'k', color: playerColor })[0]
     const firstRank = playerColor === 'w' ? '1' : '8'
     const lastSan = line.at(-1) ?? ''
-    if (king?.endsWith(firstRank) && lastSan.includes('#') && /^[RQ]/.test(lastSan)) return 'back_rank'
+    if (king?.endsWith(firstRank) && lastSan.includes('#') && /^[RQ]/.test(lastSan))
+      return 'back_rank'
     return 'mate_threat'
   }
   if (!replyUci) return 'other'
   const from = replyUci.slice(0, 2) as Square
   const to = replyUci.slice(2, 4) as Square
   const target = chess.get(to)
-  if (target && target.color === playerColor && !chess.isAttacked(to, playerColor) && VALUES[target.type] >= 1) {
+  if (
+    target &&
+    target.color === playerColor &&
+    !chess.isAttacked(to, playerColor) &&
+    VALUES[target.type] >= 1
+  ) {
     return 'hanging_piece'
   }
   const attackedBefore = new Set(
@@ -105,8 +127,15 @@ export const classifyMotif = (move: MoveView, reply: MoveView | undefined): Moti
   } catch {
     return 'other'
   }
-  const victims = [...valuablePieces(chess, playerColor), ...chess.findPiece({ type: 'k', color: playerColor }).map(square => ({ square, type: 'k' as PieceSymbol, color: playerColor }))]
-  const hitByReply = victims.filter(piece => chess.attackers(piece.square, opponentColor).includes(to))
+  const victims = [
+    ...valuablePieces(chess, playerColor),
+    ...chess
+      .findPiece({ type: 'k', color: playerColor })
+      .map(square => ({ square, type: 'k' as PieceSymbol, color: playerColor })),
+  ]
+  const hitByReply = victims.filter(piece =>
+    chess.attackers(piece.square, opponentColor).includes(to)
+  )
   if (hitByReply.length >= 2) return 'fork'
 
   const mover = chess.get(to)
@@ -152,7 +181,8 @@ export interface MuseumPiece {
 export const museumPieces = (views: readonly ChessGameView[]): MuseumPiece[] =>
   views.flatMap(view =>
     view.moves.flatMap((move, index) => {
-      if (!move.isPlayer || (move.moveClass !== 'mistake' && move.moveClass !== 'blunder')) return []
+      if (!move.isPlayer || (move.moveClass !== 'mistake' && move.moveClass !== 'blunder'))
+        return []
       return [
         {
           gameId: view.id,
@@ -188,7 +218,11 @@ export const recurringMistakeGraph = (pieces: readonly MuseumPiece[]) => {
     }
   }
   return {
-    nodes: [...counts.entries()].map(([motif, count]) => ({ motif, label: MOTIF_LABELS[motif], count })),
+    nodes: [...counts.entries()].map(([motif, count]) => ({
+      motif,
+      label: MOTIF_LABELS[motif],
+      count,
+    })),
     edges: [...edges.entries()].map(([key, games]) => {
       const [a, b] = key.split('|') as [Motif, Motif]
       return { a, b, games }
@@ -201,10 +235,17 @@ export const motifTrend = (pieces: readonly MuseumPiece[], views: readonly Chess
   const quarter = (date: string | null) =>
     date ? `${date.slice(0, 4)}-T${Math.floor((Number(date.slice(5, 7)) - 1) / 3) + 1}` : 'inconnu'
   const gamesPerQuarter = new Map<string, number>()
-  for (const view of views) gamesPerQuarter.set(quarter(view.date), (gamesPerQuarter.get(quarter(view.date)) ?? 0) + 1)
+  for (const view of views)
+    gamesPerQuarter.set(quarter(view.date), (gamesPerQuarter.get(quarter(view.date)) ?? 0) + 1)
   const rows = new Map<string, number>()
-  for (const piece of pieces) rows.set(quarter(piece.date), (rows.get(quarter(piece.date)) ?? 0) + 1)
+  for (const piece of pieces)
+    rows.set(quarter(piece.date), (rows.get(quarter(piece.date)) ?? 0) + 1)
   return [...gamesPerQuarter.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
-    .map(([period, games]) => ({ period, games, mistakes: rows.get(period) ?? 0, perGame: (rows.get(period) ?? 0) / games }))
+    .map(([period, games]) => ({
+      period,
+      games,
+      mistakes: rows.get(period) ?? 0,
+      perGame: (rows.get(period) ?? 0) / games,
+    }))
 }

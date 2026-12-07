@@ -4,7 +4,7 @@
  * before migrations 0056 (ingest) and 0057 (rift) are applied.
  */
 import type { createDbClient } from '@finance-os/db'
-import { startRiftNormalizerScheduler } from './normalizer'
+import { type RiftNormalizerPass, startRiftNormalizerScheduler } from './normalizer'
 
 type WorkerDb = ReturnType<typeof createDbClient>['db']
 
@@ -13,15 +13,17 @@ export const startRiftNormalizer = ({
   enabled,
   intervalMs = 60_000,
   log,
+  onPass,
 }: {
   db: WorkerDb
   enabled: boolean
   intervalMs?: number
   log: (event: { level: 'info' | 'warn' | 'error'; msg: string; [key: string]: unknown }) => void
+  onPass?: (pass: RiftNormalizerPass) => void
 }) => {
   if (!enabled) {
     log({ level: 'info', msg: 'rift normalizer disabled' })
     return null
   }
-  return startRiftNormalizerScheduler({ db, intervalMs, log })
+  return startRiftNormalizerScheduler({ db, intervalMs, log, ...(onPass ? { onPass } : {}) })
 }

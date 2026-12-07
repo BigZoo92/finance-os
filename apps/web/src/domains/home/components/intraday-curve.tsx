@@ -22,9 +22,30 @@ const offPeakBand = css({ fill: 'foreground/6' })
 const gridLine = css({ stroke: 'border/60', strokeWidth: '1' })
 const crosshair = css({ stroke: 'foreground/40', strokeWidth: '1' })
 const axisText = css({ fill: 'muted.foreground', fontFamily: 'mono', fontSize: '10px' })
-const readout = css({ minH: '5', mt: '2', fontSize: 'xs', color: 'muted.foreground', fontVariantNumeric: 'tabular-nums' })
-const legend = css({ display: 'flex', gap: '4', mt: '2', fontSize: 'xs', color: 'muted.foreground', alignItems: 'center' })
-const legendSwatch = css({ display: 'inline-block', w: '3', h: '2.5', bg: 'foreground/6', borderWidth: '1px', borderColor: 'border', mr: '1.5' })
+const readout = css({
+  minH: '5',
+  mt: '2',
+  fontSize: 'xs',
+  color: 'muted.foreground',
+  fontVariantNumeric: 'tabular-nums',
+})
+const legend = css({
+  display: 'flex',
+  gap: '4',
+  mt: '2',
+  fontSize: 'xs',
+  color: 'muted.foreground',
+  alignItems: 'center',
+})
+const legendSwatch = css({
+  display: 'inline-block',
+  w: '3',
+  h: '2.5',
+  bg: 'foreground/6',
+  borderWidth: '1px',
+  borderColor: 'border',
+  mr: '1.5',
+})
 
 export function IntradayCurve({ intraday }: { intraday: HomeIntraday }) {
   const containerRef = useRef<HTMLElement | null>(null)
@@ -42,7 +63,10 @@ export function IntradayCurve({ intraday }: { intraday: HomeIntraday }) {
     .nice(3)
     .range([HEIGHT - MARGIN.bottom, MARGIN.top])
   // Repeat the last value so the final step reaches the end of the day.
-  const stepped = [...points.map((point, index) => ({ index, value: point.averagePowerW })), { index: count, value: points.at(-1)?.averagePowerW ?? 0 }]
+  const stepped = [
+    ...points.map((point, index) => ({ index, value: point.averagePowerW })),
+    { index: count, value: points.at(-1)?.averagePowerW ?? 0 },
+  ]
   const areaPath = area<{ index: number; value: number }>()
     .x(d => x(d.index))
     .y0(HEIGHT - MARGIN.bottom)
@@ -88,7 +112,13 @@ export function IntradayCurve({ intraday }: { intraday: HomeIntraday }) {
         )}
         {y.ticks(3).map(tick => (
           <g key={tick}>
-            <line x1={MARGIN.left} x2={chartWidth - MARGIN.right} y1={y(tick)} y2={y(tick)} className={gridLine} />
+            <line
+              x1={MARGIN.left}
+              x2={chartWidth - MARGIN.right}
+              y1={y(tick)}
+              y2={y(tick)}
+              className={gridLine}
+            />
             <text x={MARGIN.left - 6} y={y(tick) + 3} textAnchor="end" className={axisText}>
               {tick >= 1000 ? `${tick / 1000} k` : tick}
             </text>
@@ -100,7 +130,13 @@ export function IntradayCurve({ intraday }: { intraday: HomeIntraday }) {
         {areaPath ? <path d={areaPath} className={areaFill} /> : null}
         {linePath ? <path d={linePath} className={lineStroke} /> : null}
         {hourTicks.map(tick => (
-          <text key={`${tick.index}-${tick.label}`} x={x(tick.index)} y={HEIGHT - 6} textAnchor="middle" className={axisText}>
+          <text
+            key={`${tick.index}-${tick.label}`}
+            x={x(tick.index)}
+            y={HEIGHT - 6}
+            textAnchor="middle"
+            className={axisText}
+          >
             {tick.label.slice(0, 2)}h
           </text>
         ))}
@@ -125,7 +161,9 @@ export function IntradayCurve({ intraday }: { intraday: HomeIntraday }) {
             <span className={legendSwatch} aria-hidden="true" />
             Heures creuses
           </span>
-          {intraday.offPeakEnergyWh !== null ? <span>{formatKwh(intraday.offPeakEnergyWh)} en heures creuses</span> : null}
+          {intraday.offPeakEnergyWh !== null ? (
+            <span>{formatKwh(intraday.offPeakEnergyWh)} en heures creuses</span>
+          ) : null}
         </div>
       ) : null}
     </figure>

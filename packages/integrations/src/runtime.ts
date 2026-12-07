@@ -438,7 +438,21 @@ export const createIntegrationReporter = (input: {
             )
           )
         )
-        .catch(() => null),
+        // A defect, an interruption or a disposed runtime: still observable, still never rejects.
+        .catch((error: unknown) => {
+          try {
+            input.log({
+              level: 'error',
+              msg: 'integration run not recorded',
+              provider: run.provider,
+              requestId: run.requestId,
+              errName: error instanceof Error ? error.name : typeof error,
+            })
+          } catch {
+            // The logger itself failed: nothing else can observe it, and recordRun must not reject.
+          }
+          return null
+        }),
     dispose: () => runtime.dispose(),
   }
 }

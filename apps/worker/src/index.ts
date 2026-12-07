@@ -6,6 +6,7 @@ import { createGraphProjector, createNeo4jHttpClient } from '@finance-os/db/grap
 import { createLedgerRepository } from '@finance-os/db/ledger'
 import { createProductionHealthRepository } from '@finance-os/db/ops'
 import { createGraphJournalRepository } from '@finance-os/db/research'
+import { pickReliabilityEnv } from '@finance-os/env'
 import {
   EXTERNAL_INVESTMENTS_JOB_QUEUE_KEY,
   parseExternalInvestmentsJob,
@@ -96,6 +97,14 @@ import {
 } from './raw-import'
 import { shouldRunReconnectRecoverySync } from './reconnect-recovery'
 import { createWorkerReliability } from './reliability/create-reliability-runtime'
+import {
+  chessTickRunReports,
+  type CollectorRunReport,
+  COLLECTOR_PROVIDERS,
+  createCollectorRunAdapter,
+  homeRunReport,
+  riftNormalizerRunReport,
+} from './reliability/domain-adapters'
 import { powensRunReport } from './reliability/finance-adapters'
 import { runReliabilityPass, startReliabilityLoop } from './reliability/reliability-loop'
 import { startRiftNormalizer } from './rift/register'
@@ -130,7 +139,7 @@ const ledgerWriter = createLedgerWriter({
   log: logWorkerEvent,
 })
 const decisionRepository = createDecisionRepository(dbClient.db)
-const reliabilityConfig = readReliabilityConfig(process.env)
+const reliabilityConfig = readReliabilityConfig(pickReliabilityEnv(env))
 const reliability = createWorkerReliability({
   db: dbClient.db,
   decision: decisionRepository,
@@ -140,6 +149,20 @@ const reliability = createWorkerReliability({
   environment: { ci: process.env.CI === 'true', container: true },
 })
 let reliabilityTimer: ReturnType<typeof setInterval> | null = null
+// Go collector runs (ingest_cursor 'run:last'), recorded once each by the reliability loop.
+const collectorRuns = createCollectorRunAdapter({
+  readLastRuns: async () => {
+    const rows = (await dbClient.db.execute(sql`
+      select provider, cursor from ingest_cursor
+      where scope_key = 'run:last' and provider in (${sql.join(
+        COLLECTOR_PROVIDERS.map(provider => sql`${provider}`),
+        sql`, `
+      )})`)) as unknown as ReadonlyArray<{ provider: string; cursor: CollectorRunReport | null }>
+    return rows.map(row => ({ provider: row.provider, report: row.cursor ?? {} }))
+  },
+  recordRun: run => reliability.reporter.recordRun(run),
+  log: logWorkerEvent,
+})
 
 const TRANSACTION_BATCH_SIZE = 800
 const POWENS_TRANSACTION_PAGE_LIMIT = 250
@@ -1775,8 +1798,9 @@ const startAttentionScheduler = () => {
     enabled: reliabilityConfig.enabled,
     intervalMs: reliabilityConfig.intervalMs,
     log: logWorkerEvent,
-    run: () =>
-      runReliabilityPass({
+    run: async () => {
+      await collectorRuns.poll()
+      return runReliabilityPass({
         layer: reliability.layer,
         repairEnabled: reliabilityConfig.repair.enabled,
         log: logWorkerEvent,
@@ -1788,7 +1812,8 @@ const startAttentionScheduler = () => {
             )
           },
         },
-      }),
+      })
+    },
   })
 
   notificationRelayTimer = startNotificationRelay({
@@ -1877,6 +1902,8 @@ const startHomeEnergySchedulerInstance = () => {
         fn
       ),
     log: logWorkerEvent,
+    // Reliability runtime (fire and forget: the reporter never rejects).
+    onRun: summary => void reliability.reporter.recordRun(homeRunReport(summary)),
   })
   homeEnergyScheduler = startHomeEnergyScheduler({
     job,
@@ -2153,12 +2180,23 @@ const start = async () => {
     db: dbClient.db,
     enabled: env.RIFT_NORMALIZER_ENABLED,
     log: logWorkerEvent,
+    onPass: pass => {
+      const run = riftNormalizerRunReport(pass, `wrk-rift-${randomUUID()}`)
+      if (run) void reliability.reporter.recordRun(run)
+    },
   })
   chessScheduler = startChessScheduler({
     db: dbClient.db,
+    enabled: env.CHESS_ANALYSIS_ENABLED,
     chessCoreBin: env.CHESS_CORE_BIN,
     enginePath: env.CHESS_ENGINE_PATH,
     log: logWorkerEvent,
+    onTick: outcome => {
+      const requestId = `wrk-chess-${randomUUID()}`
+      for (const run of chessTickRunReports(outcome, requestId)) {
+        void reliability.reporter.recordRun(run)
+      }
+    },
   })
   await startRegulatoryRegistersJob()
   await startForecastsJob()

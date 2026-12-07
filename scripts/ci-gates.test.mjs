@@ -127,3 +127,18 @@ test('a gate runs each package with its own runner and stops at the first failur
   assert.equal(spawned, 1)
   assert.throws(() => runGate({ id: 'nope', logger: silent }), /Unknown CI gate/)
 })
+
+test('GHCR cleanup prunes every image the release workflow publishes', () => {
+  const cleanup = load(readFileSync(resolve(ROOT, '.github/workflows/ghcr-cleanup.yml'), 'utf8'))
+  const pruned = new Set(cleanup.jobs.cleanup.strategy.matrix.package)
+  const published = Object.values(release.jobs).flatMap(job => {
+    const name = job.env?.IMAGE_NAME
+    if (typeof name !== 'string') return []
+    const suffix = name.replace(/^\$\{\{ needs\.prepare\.outputs\.image_base \}\}-/, '')
+    return suffix === '${{ matrix.target }}' ? job.strategy.matrix.target : [suffix]
+  })
+  assert.ok(published.includes('collector'))
+  for (const image of published) {
+    assert.ok(pruned.has(`finance-os-${image}`), `ghcr-cleanup misses finance-os-${image}`)
+  }
+})
