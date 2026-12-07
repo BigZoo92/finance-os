@@ -42,7 +42,7 @@ flowchart TD
 | Agent | Scope | Worktree branch | Status | Report |
 |---|---|---|---|---|
 | platform | shell, hub, rebrand, tokens | worktree-agent-ae7d…148977a | merged (7 commits) | P-01..09, P-13 verified; P-10 plan written |
-| home | Home domain and Enedis | | running | |
+| home | Home domain and Enedis | worktree-agent-ae33f…882f9 | merged (6 commits) + wired 1babcb7f | H-03 verified; H-01/02/04/07 awaiting credentials; H-06 awaiting data; H-08/09/10 fixture-verified; H-05 rejected with evidence |
 | reliability | incidents, Discord, repair | worktree-agent-a96ad…61c1694 | merged (5 commits) + wired 668b0470 | R-05..07, R-10..12 verified; R-01..04, R-08, R-09 fixture-verified; R-13 needs domain recordRun calls |
 | rift | RIFT//OS | | running | |
 | chess | CHESS LAB and chess-core (Rust) | | running | |
@@ -52,6 +52,7 @@ flowchart TD
 
 (Exact patches requested by agents for lead-owned files.)
 
+- home: `createHomeRoutes({ db, env })`, worker scheduler (Redis lock), compose env (token, PRM, sync and load-curve flags, refresh cooldown), lockfile regenerated, bundle denylist gains provider credential names (1babcb7f, 4965a717).
 - reliability: API mount `/ops/reliability` (no-store), worker runtime + loop + Powens run hook in `recordSyncRunEnded` (single hook instead of three), compose flags (668b0470). The `.github` repair workflow example stays in `infra/repair/` (inert).
 - collector: schema export, compose `collector` service (192M, 0.25 CPU, no ports, idle until `COLLECTOR_ENABLED`), required CI job `collector-go`, release image job, `ci-gates.test.mjs` (applied cebc5c7d).
 - platform: `VITE_APP_TITLE` fallback to BigZoo-OS in release.yml and docker-compose.prod.yml (applied f95e7a9a).
@@ -75,6 +76,9 @@ flowchart TD
 | GHCR cleanup job does not yet cover the `-collector` package | registry growth | add it next to ops-alerts |
 | Reliability env flags read `process.env`, not yet in `packages/env` schemas | env:check coverage | move to packages/env in integration pass |
 | Codex docs cited by a research subagent, not re-fetched | mode B/C conclusions | re-verify before enabling B or C |
+| Home sync does not yet report to the reliability runtime (`deriveHomeProviderHealth` exists) | R-13 for Enedis | wire in integration pass |
+| Home: `index_consommation` (HP/HC index) and load-curve day picker not built | H-02 partial | next Home iteration |
+| `docs/configuration.md` lacks Home, collector, reliability env names | config docs | integration pass |
 | `gh` unauthenticated, no push authorized | no PR | owner pushes |
 
 ## Cost log
