@@ -90,7 +90,7 @@ describe('domain navigation', () => {
       const paths = linksOf(domain).map(link => link.to)
       expect(new Set(paths).size).toBe(paths.length)
       expect([...paths].sort()).toEqual([...expected[domain]].sort())
-      for (const path of paths) expect(routePaths.has(path), path).toBe(true)
+      for (const path of paths) expect(routePaths).toContain(path)
       const nav = DOMAIN_NAV[domain]
       expect(nav.entries[0]?.kind === 'link' && nav.entries[0].link.to).toBe(
         DOMAINS[domain].basePath
