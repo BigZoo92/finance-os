@@ -19,10 +19,16 @@ export class RiftIngestError extends Data.TaggedError('RiftIngestError')<{
 
 export type RiftIngestSinkShape = {
   readonly fetchBatch: (limit: number) => Effect.Effect<RawDocument[], RiftIngestError>
-  readonly applyDocument: (document: RawDocument, writes: RiftWrite[]) => Effect.Effect<void, RiftIngestError>
+  readonly applyDocument: (
+    document: RawDocument,
+    writes: RiftWrite[]
+  ) => Effect.Effect<void, RiftIngestError>
 }
 
-export class RiftIngestSink extends Context.Tag('@finance-os/worker/RiftIngestSink')<RiftIngestSink, RiftIngestSinkShape>() {}
+export class RiftIngestSink extends Context.Tag('@finance-os/worker/RiftIngestSink')<
+  RiftIngestSink,
+  RiftIngestSinkShape
+>() {}
 
 export type RiftNormalizerSummary = {
   fetched: number
@@ -40,9 +46,17 @@ export const runRiftNormalizer = (options: { batchSize?: number } = {}) =>
   Effect.gen(function* () {
     const sink = yield* RiftIngestSink
     const documents = yield* sink.fetchBatch(options.batchSize ?? 100)
-    const summary: RiftNormalizerSummary = { fetched: documents.length, processed: 0, issues: 0, failed: 0, byKind: {} }
+    const summary: RiftNormalizerSummary = {
+      fetched: documents.length,
+      processed: 0,
+      issues: 0,
+      failed: 0,
+      byKind: {},
+    }
     // Matches before timelines within a batch keeps participant rows available early.
-    const ordered = [...documents].sort((left, right) => rank(left) - rank(right) || left.id - right.id)
+    const ordered = [...documents].sort(
+      (left, right) => rank(left) - rank(right) || left.id - right.id
+    )
     for (const document of ordered) {
       const writes = planDocument(document)
       const applied = yield* Effect.either(sink.applyDocument(document, writes))
@@ -62,7 +76,9 @@ export const runRiftNormalizer = (options: { batchSize?: number } = {}) =>
 const rank = (document: RawDocument) => (document.resourceKey.includes(':timeline:') ? 1 : 0)
 
 type Executor = { execute: (statement: ReturnType<typeof sql>) => Promise<unknown> }
-type TransactionalDb = Executor & { transaction: <T>(run: (tx: Executor) => Promise<T>) => Promise<T> }
+type TransactionalDb = Executor & {
+  transaction: <T>(run: (tx: Executor) => Promise<T>) => Promise<T>
+}
 
 const applyWrite = async (tx: Executor, document: RawDocument, write: RiftWrite) => {
   switch (write.kind) {
@@ -157,12 +173,13 @@ export const makePostgresRiftIngestSink = (db: TransactionalDb): RiftIngestSinkS
           from ingest_raw_document
           where provider in ('riot', 'ddragon') and processed_at is null
           order by id
-          limit ${limit}`)) as unknown as Record<string, unknown>[]
+          limit ${limit}`)) as Record<string, unknown>[]
         return rows.map(row => ({
           id: Number(row.id),
           provider: String(row.provider),
           resourceKey: String(row.resource_key),
-          fetchedAt: row.fetched_at instanceof Date ? row.fetched_at.toISOString() : String(row.fetched_at),
+          fetchedAt:
+            row.fetched_at instanceof Date ? row.fetched_at.toISOString() : String(row.fetched_at),
           httpStatus: Number(row.http_status),
           payload: row.payload,
         }))
@@ -174,15 +191,23 @@ export const makePostgresRiftIngestSink = (db: TransactionalDb): RiftIngestSinkS
       try: () =>
         db.transaction(async tx => {
           for (const write of writes) await applyWrite(tx, document, write)
-          await tx.execute(sql`update ingest_raw_document set processed_at = now() where id = ${document.id} and processed_at is null`)
+          await tx.execute(
+            sql`update ingest_raw_document set processed_at = now() where id = ${document.id} and processed_at is null`
+          )
         }),
-      catch: cause => new RiftIngestError({ operation: 'applyDocument', documentId: document.id, cause }),
+      catch: cause =>
+        new RiftIngestError({ operation: 'applyDocument', documentId: document.id, cause }),
     }),
 })
 
-export const RiftIngestSinkLive = (db: TransactionalDb) => Layer.succeed(RiftIngestSink, makePostgresRiftIngestSink(db))
+export const RiftIngestSinkLive = (db: TransactionalDb) =>
+  Layer.succeed(RiftIngestSink, makePostgresRiftIngestSink(db))
 
-type Log = (event: { level: 'info' | 'warn' | 'error'; msg: string; [key: string]: unknown }) => void
+type Log = (event: {
+  level: 'info' | 'warn' | 'error'
+  msg: string
+  [key: string]: unknown
+}) => void
 
 /** Periodic pass with an in-process re-entrancy guard (single worker instance). */
 export const startRiftNormalizerScheduler = ({
@@ -204,14 +229,23 @@ export const startRiftNormalizerScheduler = ({
     if (running) return
     running = true
     const startedAt = Date.now()
-    const result = await Effect.runPromise(Effect.either(runRiftNormalizer(batchSize === undefined ? {} : { batchSize }).pipe(Effect.provide(layer))))
+    const result = await Effect.runPromise(
+      Effect.either(
+        runRiftNormalizer(batchSize === undefined ? {} : { batchSize }).pipe(Effect.provide(layer))
+      )
+    )
     running = false
     if (result._tag === 'Left') {
       log({ level: 'warn', msg: 'rift normalizer pass failed', operation: result.left.operation })
       return
     }
     if (result.right.fetched > 0 || result.right.failed > 0) {
-      log({ level: result.right.failed > 0 ? 'warn' : 'info', msg: 'rift normalizer pass', ...result.right, durationMs: Date.now() - startedAt })
+      log({
+        level: result.right.failed > 0 ? 'warn' : 'info',
+        msg: 'rift normalizer pass',
+        ...result.right,
+        durationMs: Date.now() - startedAt,
+      })
     }
   }
   void tick()

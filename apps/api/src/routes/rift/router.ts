@@ -1,4 +1,4 @@
-import { COACH_QUESTIONS, type CoachQuestionId, type HeatmapKind, type NotebookQuery } from '@finance-os/rift/analytics'
+import { COACH_QUESTIONS, type HeatmapKind, type NotebookQuery } from '@finance-os/rift/analytics'
 import {
   riftDuoConsentInputSchema,
   riftNotebookInputSchema,
@@ -29,7 +29,8 @@ const PUBLIC_CACHE = 'public, max-age=60, stale-while-revalidate=300'
 const PRIVATE_CACHE = 'private, no-store'
 
 const unavailableStore = (): RiftStoreShape => {
-  const fail = (operation: string) => Effect.fail(new RiftStoreError({ operation, cause: 'not-configured' }))
+  const fail = (operation: string) =>
+    Effect.fail(new RiftStoreError({ operation, cause: 'not-configured' }))
   return {
     loadOwnerRecords: fail('owner.load'),
     getPublicationEnabled: fail('publication.read'),
@@ -54,10 +55,15 @@ const toInt = (value: unknown) => {
   return Number.isSafeInteger(parsed) ? parsed : undefined
 }
 const toRole = (value: unknown): Role | undefined =>
-  typeof value === 'string' && (ROLES as readonly string[]).includes(value) ? (value as Role) : undefined
+  typeof value === 'string' && (ROLES as readonly string[]).includes(value)
+    ? (value as Role)
+    : undefined
 const toTier = (value: unknown): RankTier | undefined =>
-  typeof value === 'string' && (RANK_TIERS as readonly string[]).includes(value) ? (value as RankTier) : undefined
-const toPatch = (value: unknown) => (typeof value === 'string' && /^\d+\.\d+$/.test(value) ? value : undefined)
+  typeof value === 'string' && (RANK_TIERS as readonly string[]).includes(value)
+    ? (value as RankTier)
+    : undefined
+const toPatch = (value: unknown) =>
+  typeof value === 'string' && /^\d+\.\d+$/.test(value) ? value : undefined
 const HEATMAP_KINDS: readonly HeatmapKind[] = ['presence', 'kills', 'deaths', 'objectives']
 
 const compact = <T extends Record<string, unknown>>(value: T) =>
@@ -69,7 +75,8 @@ export const createRiftRoutes = (deps: Deps = {}) => {
   const store = deps.store ?? (deps.db ? null : unavailableStore())
   const layer = store ? Layer.succeed(RiftStore, store) : RiftStoreLive(deps.db as ApiDb)
   const resolver = createRiftResolver()
-  const run = <A, E>(program: Effect.Effect<A, E, RiftStore>) => Effect.runPromise(Effect.either(program.pipe(Effect.provide(layer))))
+  const run = <A, E>(program: Effect.Effect<A, E, RiftStore>) =>
+    Effect.runPromise(Effect.either(program.pipe(Effect.provide(layer))))
 
   const errorBody = (context: object, code: string, message: string) => ({
     ok: false as const,
@@ -78,7 +85,8 @@ export const createRiftRoutes = (deps: Deps = {}) => {
     requestId: getRequestMeta(context).requestId,
   })
 
-  const modeOf = (context: object) => (getAuth(context).mode === 'admin' ? ('admin' as const) : ('demo' as const))
+  const modeOf = (context: object) =>
+    getAuth(context).mode === 'admin' ? ('admin' as const) : ('demo' as const)
 
   /** Resolve the source, set cache headers, and log a degraded resolution. */
   const read = async <T>(
@@ -92,9 +100,14 @@ export const createRiftRoutes = (deps: Deps = {}) => {
       return errorBody(context, 'UNAVAILABLE', 'RIFT//OS indisponible')
     }
     if (resolved.degraded) {
-      logApiEvent({ level: 'warn', msg: 'rift source degraded to showcase', requestId: getRequestMeta(context).requestId })
+      logApiEvent({
+        level: 'warn',
+        msg: 'rift source degraded to showcase',
+        requestId: getRequestMeta(context).requestId,
+      })
     }
-    context.set.headers['cache-control'] = resolved.provenance === 'private' ? PRIVATE_CACHE : PUBLIC_CACHE
+    context.set.headers['cache-control'] =
+      resolved.provenance === 'private' ? PRIVATE_CACHE : PUBLIC_CACHE
     context.set.headers.vary = 'cookie'
     const body = build(resolved)
     if (body === null) {
@@ -147,7 +160,10 @@ export const createRiftRoutes = (deps: Deps = {}) => {
               championId: toInt(context.query.championId),
               role: toRole(context.query.role),
               patch: toPatch(context.query.patch),
-              result: context.query.result === 'win' || context.query.result === 'loss' ? context.query.result : undefined,
+              result:
+                context.query.result === 'win' || context.query.result === 'loss'
+                  ? context.query.result
+                  : undefined,
               limit: toInt(context.query.limit),
               offset: toInt(context.query.offset),
             })
@@ -155,11 +171,17 @@ export const createRiftRoutes = (deps: Deps = {}) => {
         )
       )
       .get('/games/:matchId', context =>
-        read(context, ({ views }) => views.game(context.params.matchId, toInt(context.query.minute) ?? 10))
+        read(context, ({ views }) =>
+          views.game(context.params.matchId, toInt(context.query.minute) ?? 10)
+        )
       )
-      .get('/games/:matchId/similar', context => read(context, ({ views }) => views.similar(context.params.matchId)))
+      .get('/games/:matchId/similar', context =>
+        read(context, ({ views }) => views.similar(context.params.matchId))
+      )
       .get('/identity', context => read(context, ({ views }) => views.identity()))
-      .get('/champions', context => read(context, ({ views }) => views.champions(toRole(context.query.role))))
+      .get('/champions', context =>
+        read(context, ({ views }) => views.champions(toRole(context.query.role)))
+      )
       .get('/champions/:championId', context =>
         read(context, ({ views }) => {
           const championId = toInt(context.params.championId)
@@ -168,12 +190,24 @@ export const createRiftRoutes = (deps: Deps = {}) => {
       )
       .get('/meta', context =>
         read(context, ({ views }) =>
-          views.meta(compact({ patch: toPatch(context.query.patch), rankTier: toTier(context.query.tier), role: toRole(context.query.role) }))
+          views.meta(
+            compact({
+              patch: toPatch(context.query.patch),
+              rankTier: toTier(context.query.tier),
+              role: toRole(context.query.role),
+            })
+          )
         )
       )
       .get('/meta/builds', context =>
         read(context, ({ views }) =>
-          views.builds(compact({ championId: toInt(context.query.championId), role: toRole(context.query.role), patch: toPatch(context.query.patch) }))
+          views.builds(
+            compact({
+              championId: toInt(context.query.championId),
+              role: toRole(context.query.role),
+              patch: toPatch(context.query.patch),
+            })
+          )
         )
       )
       .get('/meta/patches', context => read(context, ({ views }) => views.patches()))
@@ -188,7 +222,7 @@ export const createRiftRoutes = (deps: Deps = {}) => {
       })
       .get('/coach', context =>
         read(context, ({ views }) => {
-          const question = COACH_QUESTIONS.find(item => item.id === context.query.question)?.id as CoachQuestionId | undefined
+          const question = COACH_QUESTIONS.find(item => item.id === context.query.question)?.id
           return question ? views.coach(question, toInt(context.query.championId)) : null
         })
       )
@@ -208,7 +242,11 @@ export const createRiftRoutes = (deps: Deps = {}) => {
           return invalid(context, ['left/right: JSON attendu'])
         }
         const query = riftNotebookInputSchema.safeParse(parsed)
-        if (!query.success) return invalid(context, query.error.issues.map(issue => issue.message))
+        if (!query.success)
+          return invalid(
+            context,
+            query.error.issues.map(issue => issue.message)
+          )
         return read(context, ({ views }) => views.notebook(query.data as NotebookQuery))
       })
       .get('/heatmap', context =>
@@ -221,25 +259,56 @@ export const createRiftRoutes = (deps: Deps = {}) => {
 
       // Owner routes (admin session only).
       .get('/owner/settings', context =>
-        owner(context, 'settings.read', Effect.flatMap(RiftStore, store => store.getSettings))
+        owner(
+          context,
+          'settings.read',
+          Effect.flatMap(RiftStore, store => store.getSettings)
+        )
       )
       .put('/owner/target', context => {
         requireAdmin(context)
         const input = riftTargetInputSchema.safeParse(context.body)
-        if (!input.success) return invalid(context, input.error.issues.map(issue => `${issue.path.join('.')}: ${issue.message}`))
-        logApiEvent({ level: 'info', msg: 'rift owner target updated', enabled: input.data.enabled, platform: input.data.platform, requestId: getRequestMeta(context).requestId })
-        return owner(context, 'target.write', Effect.flatMap(RiftStore, store => store.setTarget(input.data)).pipe(Effect.as({ ok: true as const })))
+        if (!input.success)
+          return invalid(
+            context,
+            input.error.issues.map(issue => `${issue.path.join('.')}: ${issue.message}`)
+          )
+        logApiEvent({
+          level: 'info',
+          msg: 'rift owner target updated',
+          enabled: input.data.enabled,
+          platform: input.data.platform,
+          requestId: getRequestMeta(context).requestId,
+        })
+        return owner(
+          context,
+          'target.write',
+          Effect.flatMap(RiftStore, store => store.setTarget(input.data)).pipe(
+            Effect.as({ ok: true as const })
+          )
+        )
       })
       .put('/owner/publication', context => {
         requireAdmin(context)
         const input = riftPublicationInputSchema.safeParse(context.body)
-        if (!input.success) return invalid(context, input.error.issues.map(issue => issue.message))
+        if (!input.success)
+          return invalid(
+            context,
+            input.error.issues.map(issue => issue.message)
+          )
         resolver.invalidate()
-        logApiEvent({ level: 'info', msg: 'rift publication changed', enabled: input.data.enabled, requestId: getRequestMeta(context).requestId })
+        logApiEvent({
+          level: 'info',
+          msg: 'rift publication changed',
+          enabled: input.data.enabled,
+          requestId: getRequestMeta(context).requestId,
+        })
         return owner(
           context,
           'publication.write',
-          Effect.flatMap(RiftStore, store => store.setPublication(input.data.enabled)).pipe(Effect.as({ ok: true as const, enabled: input.data.enabled }))
+          Effect.flatMap(RiftStore, store => store.setPublication(input.data.enabled)).pipe(
+            Effect.as({ ok: true as const, enabled: input.data.enabled })
+          )
         )
       })
       .get('/owner/publication/preview', async context => {
@@ -251,52 +320,116 @@ export const createRiftRoutes = (deps: Deps = {}) => {
       .put('/owner/preferences', context => {
         requireAdmin(context)
         const input = riftPreferencesInputSchema.safeParse(context.body)
-        if (!input.success) return invalid(context, input.error.issues.map(issue => issue.message))
-        return owner(context, 'preferences.write', Effect.flatMap(RiftStore, store => store.setPreferences(input.data)).pipe(Effect.as({ ok: true as const })))
+        if (!input.success)
+          return invalid(
+            context,
+            input.error.issues.map(issue => issue.message)
+          )
+        return owner(
+          context,
+          'preferences.write',
+          Effect.flatMap(RiftStore, store => store.setPreferences(input.data)).pipe(
+            Effect.as({ ok: true as const })
+          )
+        )
       })
       .get('/owner/notes', context =>
-        owner(context, 'notes.read', Effect.flatMap(RiftStore, store => store.listNotes).pipe(Effect.map(items => ({ items }))))
+        owner(
+          context,
+          'notes.read',
+          Effect.flatMap(RiftStore, store => store.listNotes).pipe(Effect.map(items => ({ items })))
+        )
       )
       .post('/owner/notes', context => {
         requireAdmin(context)
         const input = riftNoteInputSchema.safeParse(context.body)
-        if (!input.success) return invalid(context, input.error.issues.map(issue => issue.message))
-        return owner(context, 'notes.write', Effect.flatMap(RiftStore, store => store.addNote(input.data)))
+        if (!input.success)
+          return invalid(
+            context,
+            input.error.issues.map(issue => issue.message)
+          )
+        return owner(
+          context,
+          'notes.write',
+          Effect.flatMap(RiftStore, store => store.addNote(input.data))
+        )
       })
       .delete('/owner/notes/:id', context => {
         requireAdmin(context)
         const id = toInt(context.params.id)
         if (id === undefined) return invalid(context, ['id'])
-        return owner(context, 'notes.delete', Effect.flatMap(RiftStore, store => store.deleteNote(id)).pipe(Effect.map(deleted => ({ ok: true as const, deleted }))))
+        return owner(
+          context,
+          'notes.delete',
+          Effect.flatMap(RiftStore, store => store.deleteNote(id)).pipe(
+            Effect.map(deleted => ({ ok: true as const, deleted }))
+          )
+        )
       })
       .get('/owner/notebook', context =>
-        owner(context, 'notebook.read', Effect.flatMap(RiftStore, store => store.listNotebook).pipe(Effect.map(items => ({ items }))))
+        owner(
+          context,
+          'notebook.read',
+          Effect.flatMap(RiftStore, store => store.listNotebook).pipe(
+            Effect.map(items => ({ items }))
+          )
+        )
       )
       .post('/owner/notebook', context => {
         requireAdmin(context)
         const input = riftNotebookInputSchema.safeParse(context.body)
-        if (!input.success) return invalid(context, input.error.issues.map(issue => issue.message))
-        return owner(context, 'notebook.write', Effect.flatMap(RiftStore, store => store.addNotebook(input.data as NotebookQuery)))
+        if (!input.success)
+          return invalid(
+            context,
+            input.error.issues.map(issue => issue.message)
+          )
+        return owner(
+          context,
+          'notebook.write',
+          Effect.flatMap(RiftStore, store => store.addNotebook(input.data as NotebookQuery))
+        )
       })
       .delete('/owner/notebook/:id', context => {
         requireAdmin(context)
         const id = toInt(context.params.id)
         if (id === undefined) return invalid(context, ['id'])
-        return owner(context, 'notebook.delete', Effect.flatMap(RiftStore, store => store.deleteNotebook(id)).pipe(Effect.map(deleted => ({ ok: true as const, deleted }))))
+        return owner(
+          context,
+          'notebook.delete',
+          Effect.flatMap(RiftStore, store => store.deleteNotebook(id)).pipe(
+            Effect.map(deleted => ({ ok: true as const, deleted }))
+          )
+        )
       })
       .post('/owner/duo-consent', context => {
         requireAdmin(context)
         const input = riftDuoConsentInputSchema.safeParse(context.body)
-        if (!input.success) return invalid(context, input.error.issues.map(issue => issue.message))
+        if (!input.success)
+          return invalid(
+            context,
+            input.error.issues.map(issue => issue.message)
+          )
         resolver.invalidate()
-        return owner(context, 'duo.write', Effect.flatMap(RiftStore, store => store.addDuoConsent(input.data)).pipe(Effect.as({ ok: true as const })))
+        return owner(
+          context,
+          'duo.write',
+          Effect.flatMap(RiftStore, store => store.addDuoConsent(input.data)).pipe(
+            Effect.as({ ok: true as const })
+          )
+        )
       })
       .delete('/owner/duo-consent/:id', context => {
         requireAdmin(context)
         const id = toInt(context.params.id)
         if (id === undefined) return invalid(context, ['id'])
         resolver.invalidate()
-        return owner(context, 'duo.revoke', Effect.flatMap(RiftStore, store => store.revokeDuoConsent(id)).pipe(Effect.map(revoked => ({ ok: true as const, revoked }))))
+        return owner(
+          context,
+          'duo.revoke',
+          Effect.flatMap(RiftStore, store => store.revokeDuoConsent(id)).pipe(
+            Effect.map(revoked => ({ ok: true as const, revoked }))
+          )
+        )
       })
   )
 }

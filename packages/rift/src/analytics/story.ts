@@ -1,3 +1,4 @@
+import { mean } from '../core/stats'
 /**
  * Museum, Year in the Rift, Data Memories (real records only, computed from the
  * dataset) and the deterministic Storyteller: narratives built from facts with
@@ -5,7 +6,6 @@
  */
 import type { ParticipantGame, RiftMatch, RiftTimeline } from '../model'
 import { championName } from '../static/champions'
-import { mean } from '../core/stats'
 
 export type Evidence = { kind: 'match' | 'event' | 'frame' | 'stat'; id: string }
 
@@ -25,12 +25,17 @@ export type Record_ = {
 }
 
 const kdaOf = (game: ParticipantGame) => (game.kills + game.assists) / Math.max(1, game.deaths)
-const fmtMin = (minutes: number) => `${Math.floor(minutes)} min ${String(Math.round((minutes % 1) * 60)).padStart(2, '0')}`
+const fmtMin = (minutes: number) =>
+  `${Math.floor(minutes)} min ${String(Math.round((minutes % 1) * 60)).padStart(2, '0')}`
 
 /** Museum records. Each record points to the match that holds it. */
 export const museumRecords = (games: readonly ParticipantGame[]): Record_[] => {
   if (games.length === 0) return []
-  const best = <T>(pick: (game: ParticipantGame) => T, compare: (left: T, right: T) => boolean, filter: (game: ParticipantGame) => boolean = () => true) => {
+  const best = <T>(
+    pick: (game: ParticipantGame) => T,
+    compare: (left: T, right: T) => boolean,
+    filter: (game: ParticipantGame) => boolean = () => true
+  ) => {
     let winner: ParticipantGame | null = null
     for (const game of games) {
       if (!filter(game)) continue
@@ -38,21 +43,87 @@ export const museumRecords = (games: readonly ParticipantGame[]): Record_[] => {
     }
     return winner
   }
-  const record = (id: string, label: string, game: ParticipantGame | null, value: (game: ParticipantGame) => string): Record_[] =>
-    game ? [{ id, label, value: value(game), matchId: game.matchId, championId: game.championId, startedAt: game.startedAt }] : []
+  const record = (
+    id: string,
+    label: string,
+    game: ParticipantGame | null,
+    value: (game: ParticipantGame) => string
+  ): Record_[] =>
+    game
+      ? [
+          {
+            id,
+            label,
+            value: value(game),
+            matchId: game.matchId,
+            championId: game.championId,
+            startedAt: game.startedAt,
+          },
+        ]
+      : []
   return [
-    ...record('most-kills', 'Le plus de kills', best(game => game.kills, (a, b) => a > b), game => `${game.kills} kills`),
-    ...record('best-kda', 'Meilleur KDA', best(kdaOf, (a, b) => a > b), game => `${game.kills}/${game.deaths}/${game.assists}`),
-    ...record('longest', 'Partie la plus longue', best(game => game.durationMin, (a, b) => a > b), game => fmtMin(game.durationMin)),
-    ...record('fastest-win', 'Victoire la plus rapide', best(game => game.durationMin, (a, b) => a < b, game => game.win), game => fmtMin(game.durationMin)),
+    ...record(
+      'most-kills',
+      'Le plus de kills',
+      best(
+        game => game.kills,
+        (a, b) => a > b
+      ),
+      game => `${game.kills} kills`
+    ),
+    ...record(
+      'best-kda',
+      'Meilleur KDA',
+      best(kdaOf, (a, b) => a > b),
+      game => `${game.kills}/${game.deaths}/${game.assists}`
+    ),
+    ...record(
+      'longest',
+      'Partie la plus longue',
+      best(
+        game => game.durationMin,
+        (a, b) => a > b
+      ),
+      game => fmtMin(game.durationMin)
+    ),
+    ...record(
+      'fastest-win',
+      'Victoire la plus rapide',
+      best(
+        game => game.durationMin,
+        (a, b) => a < b,
+        game => game.win
+      ),
+      game => fmtMin(game.durationMin)
+    ),
     ...record(
       'comeback',
       'Plus grande remontée',
-      best(game => Math.min(0, ...game.teamGoldDiff), (a, b) => a < b, game => game.win && game.teamGoldDiff.length > 0),
+      best(
+        game => Math.min(0, ...game.teamGoldDiff),
+        (a, b) => a < b,
+        game => game.win && game.teamGoldDiff.length > 0
+      ),
       game => `${Math.round(Math.min(...game.teamGoldDiff)).toLocaleString('fr-FR')} or au plus bas`
     ),
-    ...record('farm', 'Meilleur farm', best(game => game.cs / game.durationMin, (a, b) => a > b), game => `${(game.cs / game.durationMin).toFixed(1)} cs/min`),
-    ...record('vision', 'Meilleure vision', best(game => game.visionScore, (a, b) => a > b), game => `${game.visionScore} de score de vision`),
+    ...record(
+      'farm',
+      'Meilleur farm',
+      best(
+        game => game.cs / game.durationMin,
+        (a, b) => a > b
+      ),
+      game => `${(game.cs / game.durationMin).toFixed(1)} cs/min`
+    ),
+    ...record(
+      'vision',
+      'Meilleure vision',
+      best(
+        game => game.visionScore,
+        (a, b) => a > b
+      ),
+      game => `${game.visionScore} de score de vision`
+    ),
   ]
 }
 
@@ -104,21 +175,43 @@ export const dataMemories = (games: readonly ParticipantGame[]) => {
   const sorted = [...games].sort((left, right) => left.startedAt.localeCompare(right.startedAt))
   const memories: { id: string; label: string; matchId: string; startedAt: string }[] = []
   const first = sorted[0]
-  if (first) memories.push({ id: 'first', label: `Première partie observée, ${championName(first.championId)}`, matchId: first.matchId, startedAt: first.startedAt })
+  if (first)
+    memories.push({
+      id: 'first',
+      label: `Première partie observée, ${championName(first.championId)}`,
+      matchId: first.matchId,
+      startedAt: first.startedAt,
+    })
   for (const milestone of [50, 100, 200, 300]) {
     const game = sorted[milestone - 1]
-    if (game) memories.push({ id: `game-${milestone}`, label: `${milestone}e partie`, matchId: game.matchId, startedAt: game.startedAt })
+    if (game)
+      memories.push({
+        id: `game-${milestone}`,
+        label: `${milestone}e partie`,
+        matchId: game.matchId,
+        startedAt: game.startedAt,
+      })
   }
   const firstWins = new Set<number>()
   for (const game of sorted) {
     if (!game.win || firstWins.has(game.championId)) continue
     firstWins.add(game.championId)
-    memories.push({ id: `first-win-${game.championId}`, label: `Première victoire avec ${championName(game.championId)}`, matchId: game.matchId, startedAt: game.startedAt })
+    memories.push({
+      id: `first-win-${game.championId}`,
+      label: `Première victoire avec ${championName(game.championId)}`,
+      matchId: game.matchId,
+      startedAt: game.startedAt,
+    })
   }
   let previousPatch: string | null = null
   for (const game of sorted) {
     if (previousPatch !== null && game.patch !== previousPatch) {
-      memories.push({ id: `patch-${game.patch}`, label: `Première partie du patch ${game.patch}`, matchId: game.matchId, startedAt: game.startedAt })
+      memories.push({
+        id: `patch-${game.patch}`,
+        label: `Première partie du patch ${game.patch}`,
+        matchId: game.matchId,
+        startedAt: game.startedAt,
+      })
     }
     previousPatch = game.patch
   }
@@ -151,9 +244,12 @@ export const narrateMatch = (match: RiftMatch, timeline: RiftTimeline, game: Par
 
   const firstKill = timeline.events.find(event => event.type === 'CHAMPION_KILL')
   if (firstKill && own) {
-    const involved = firstKill.killerId === own.participantId || firstKill.assistIds.includes(own.participantId)
+    const involved =
+      firstKill.killerId === own.participantId || firstKill.assistIds.includes(own.participantId)
     const victim = firstKill.victimId === own.participantId
-    const killer = match.participants.find(participant => participant.participantId === firstKill.killerId)
+    const killer = match.participants.find(
+      participant => participant.participantId === firstKill.killerId
+    )
     chapters.push({
       id: 'first-blood',
       title: 'Premier sang',
@@ -209,7 +305,10 @@ export const narrateMatch = (match: RiftMatch, timeline: RiftTimeline, game: Par
         {
           text: `Entre ${turningMinute - 1} et ${turningMinute} minutes, l’écart d’or d’équipe varie de ${turningSwing > 0 ? '+' : ''}${Math.round(turningSwing)} or, la plus forte variation de la partie.`,
           kind: 'computed',
-          evidence: [{ kind: 'frame', id: `${match.matchId}:f${turningMinute}` }, ...nearby.map(event => ({ kind: 'event' as const, id: event.id }))],
+          evidence: [
+            { kind: 'frame', id: `${match.matchId}:f${turningMinute}` },
+            ...nearby.map(event => ({ kind: 'event' as const, id: event.id })),
+          ],
         },
       ],
     })
@@ -232,7 +331,9 @@ export const narrateMatch = (match: RiftMatch, timeline: RiftTimeline, game: Par
 /** Personal documentary: one chapter per patch, facts only, evidence on each line. */
 export const seasonDocumentary = (games: readonly ParticipantGame[]) => {
   const byPatch = new Map<string, ParticipantGame[]>()
-  for (const game of [...games].sort((left, right) => left.startedAt.localeCompare(right.startedAt))) {
+  for (const game of [...games].sort((left, right) =>
+    left.startedAt.localeCompare(right.startedAt)
+  )) {
     const list = byPatch.get(game.patch) ?? []
     list.push(game)
     byPatch.set(game.patch, list)
@@ -241,7 +342,9 @@ export const seasonDocumentary = (games: readonly ParticipantGame[]) => {
     const wins = list.filter(game => game.win).length
     const counts = new Map<number, number>()
     for (const game of list) counts.set(game.championId, (counts.get(game.championId) ?? 0) + 1)
-    const [topChampion, topCount] = [...counts.entries()].sort((left, right) => right[1] - left[1])[0] ?? [0, 0]
+    const [topChampion, topCount] = [...counts.entries()].sort(
+      (left, right) => right[1] - left[1]
+    )[0] ?? [0, 0]
     const bestGame = [...list].sort((left, right) => kdaOf(right) - kdaOf(left))[0]
     const sentences: StorySentence[] = [
       {
@@ -252,7 +355,9 @@ export const seasonDocumentary = (games: readonly ParticipantGame[]) => {
       {
         text: `Champion le plus joué : ${championName(topChampion)} (${topCount} parties).`,
         kind: 'computed',
-        evidence: list.filter(game => game.championId === topChampion).map(game => ({ kind: 'match' as const, id: game.matchId })),
+        evidence: list
+          .filter(game => game.championId === topChampion)
+          .map(game => ({ kind: 'match' as const, id: game.matchId })),
       },
     ]
     if (bestGame) {

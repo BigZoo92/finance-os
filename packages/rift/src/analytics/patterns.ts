@@ -1,3 +1,9 @@
+import {
+  benjaminiHochberg,
+  compareProportions,
+  MIN_N,
+  type ProportionComparison,
+} from '../core/stats'
 /**
  * Pattern Detector. Each hypothesis splits the player's games into a group and
  * the rest, compares win rates (two-proportion test, Cohen's h, 95 % interval),
@@ -6,9 +12,15 @@
  */
 import type { ParticipantGame } from '../model'
 import { championName } from '../static/champions'
-import { benjaminiHochberg, compareProportions, MIN_N, type ProportionComparison } from '../core/stats'
 
-export type PatternFamily = 'session' | 'tilt' | 'duration' | 'matchup' | 'pool' | 'schedule' | 'role'
+export type PatternFamily =
+  | 'session'
+  | 'tilt'
+  | 'duration'
+  | 'matchup'
+  | 'pool'
+  | 'schedule'
+  | 'role'
 
 export type Pattern = {
   id: string
@@ -31,7 +43,11 @@ type Hypothesis = {
   inGroup: (game: ParticipantGame, context: GameContext) => boolean
 }
 
-type GameContext = { previous: ParticipantGame | null; championGameNumber: number; mainRole: string }
+type GameContext = {
+  previous: ParticipantGame | null
+  championGameNumber: number
+  mainRole: string
+}
 
 const hourUtc = (iso: string) => new Date(iso).getUTCHours()
 
@@ -44,7 +60,8 @@ export const detectPatterns = (
   const sorted = [...games].sort((left, right) => left.startedAt.localeCompare(right.startedAt))
   const roleCounts = new Map<string, number>()
   for (const game of sorted) roleCounts.set(game.role, (roleCounts.get(game.role) ?? 0) + 1)
-  const mainRole = [...roleCounts.entries()].sort((left, right) => right[1] - left[1])[0]?.[0] ?? 'MIDDLE'
+  const mainRole =
+    [...roleCounts.entries()].sort((left, right) => right[1] - left[1])[0]?.[0] ?? 'MIDDLE'
   const seen = new Map<number, number>()
   const contexts = sorted.map((game, index) => {
     const championGameNumber = (seen.get(game.championId) ?? 0) + 1
@@ -120,7 +137,11 @@ export const detectPatterns = (
   ]
   const opponentCounts = new Map<number, number>()
   for (const game of sorted) {
-    if (game.opponentChampionId !== null) opponentCounts.set(game.opponentChampionId, (opponentCounts.get(game.opponentChampionId) ?? 0) + 1)
+    if (game.opponentChampionId !== null)
+      opponentCounts.set(
+        game.opponentChampionId,
+        (opponentCounts.get(game.opponentChampionId) ?? 0) + 1
+      )
   }
   for (const [opponent, count] of opponentCounts) {
     if (count < 8) continue
@@ -135,7 +156,9 @@ export const detectPatterns = (
   }
 
   const drafts = hypotheses.map(hypothesis => {
-    const group = contexts.filter(({ game, context }) => hypothesis.inGroup(game, context)).map(({ game }) => game)
+    const group = contexts
+      .filter(({ game, context }) => hypothesis.inGroup(game, context))
+      .map(({ game }) => game)
     const groupIds = new Set(group.map(game => game.matchId))
     const rest = sorted.filter(game => !groupIds.has(game.matchId))
     const comparison = compareProportions(

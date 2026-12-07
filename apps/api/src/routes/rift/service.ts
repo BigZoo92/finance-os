@@ -5,12 +5,21 @@
  * - otherwise the synthetic showcase (`showcase`).
  * Fail soft: a store failure degrades to the showcase, never to an error page.
  */
-import { createRiftViews, datasetFromRecords, datasetFromShowcase, type RiftViews } from '@finance-os/rift/dto'
+import {
+  createRiftViews,
+  datasetFromRecords,
+  datasetFromShowcase,
+  type RiftViews,
+} from '@finance-os/rift/dto'
 import { getShowcaseDataset } from '@finance-os/rift/showcase'
 import { Effect } from 'effect'
 import { type OwnerRecords, RiftStore } from './store'
 
-export type ResolvedViews = { views: RiftViews; provenance: 'published' | 'showcase' | 'private'; degraded: boolean }
+export type ResolvedViews = {
+  views: RiftViews
+  provenance: 'published' | 'showcase' | 'private'
+  degraded: boolean
+}
 
 let showcaseViews: RiftViews | null = null
 
@@ -22,13 +31,21 @@ export const getShowcaseViews = () => {
 
 const OWNER_TTL_MS = 5 * 60_000
 
-type OwnerCache = { loadedAt: number; records: OwnerRecords | null; views: Map<'published' | 'private', RiftViews> }
+type OwnerCache = {
+  loadedAt: number
+  records: OwnerRecords | null
+  views: Map<'published' | 'private', RiftViews>
+}
 
 export const createRiftResolver = (options: { now?: () => number } = {}) => {
   const now = options.now ?? Date.now
   let cache: OwnerCache | null = null
 
-  const ownerViews = (records: OwnerRecords, provenance: 'published' | 'private', entry: OwnerCache) => {
+  const ownerViews = (
+    records: OwnerRecords,
+    provenance: 'published' | 'private',
+    entry: OwnerCache
+  ) => {
     const existing = entry.views.get(provenance)
     if (existing) return existing
     const views = createRiftViews(datasetFromRecords(records), provenance)
@@ -44,7 +61,11 @@ export const createRiftResolver = (options: { now?: () => number } = {}) => {
     return cache
   })
 
-  const showcase = (degraded: boolean): ResolvedViews => ({ views: getShowcaseViews(), provenance: 'showcase', degraded })
+  const showcase = (degraded: boolean): ResolvedViews => ({
+    views: getShowcaseViews(),
+    provenance: 'showcase',
+    degraded,
+  })
 
   const resolve = (mode: 'admin' | 'demo') =>
     Effect.gen(function* () {
@@ -52,7 +73,11 @@ export const createRiftResolver = (options: { now?: () => number } = {}) => {
       if (mode === 'admin') {
         const entry = yield* loadOwner
         if (entry.records && entry.records.matches.length > 0) {
-          return { views: ownerViews(entry.records, 'private', entry), provenance: 'private', degraded: false } satisfies ResolvedViews
+          return {
+            views: ownerViews(entry.records, 'private', entry),
+            provenance: 'private',
+            degraded: false,
+          } satisfies ResolvedViews
         }
         return showcase(false)
       }
@@ -60,7 +85,11 @@ export const createRiftResolver = (options: { now?: () => number } = {}) => {
       if (!published) return showcase(false)
       const entry = yield* loadOwner
       if (entry.records && entry.records.matches.length > 0) {
-        return { views: ownerViews(entry.records, 'published', entry), provenance: 'published', degraded: false } satisfies ResolvedViews
+        return {
+          views: ownerViews(entry.records, 'published', entry),
+          provenance: 'published',
+          degraded: false,
+        } satisfies ResolvedViews
       }
       return showcase(false)
     }).pipe(Effect.catchTag('RiftStoreError', () => Effect.succeed(showcase(true))))

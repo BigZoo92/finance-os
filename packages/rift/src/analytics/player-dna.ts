@@ -1,16 +1,3 @@
-/**
- * Player DNA: four dimensions (combat, economy, macro, adaptation) scored 0..100
- * against a reference population of the same role.
- *
- * Normalization (documented, baseline): for every game and every component, the
- * player's value is converted to its mid-rank percentile among population games
- * of the same role (direction flipped when lower is better). A component score is
- * the mean percentile over the window, its uncertainty the standard error of that
- * mean. A dimension score is the mean of its component scores. Adaptation
- * components are rates compared to the population rate (see `adaptationScore`).
- */
-import type { ParticipantGame } from '../model'
-import type { Role } from '../static/champions'
 import {
   type Confidence,
   clamp,
@@ -24,14 +11,33 @@ import {
   wilsonInterval,
   Z95,
 } from '../core/stats'
+/**
+ * Player DNA: four dimensions (combat, economy, macro, adaptation) scored 0..100
+ * against a reference population of the same role.
+ *
+ * Normalization (documented, baseline): for every game and every component, the
+ * player's value is converted to its mid-rank percentile among population games
+ * of the same role (direction flipped when lower is better). A component score is
+ * the mean percentile over the window, its uncertainty the standard error of that
+ * mean. A dimension score is the mean of its component scores. Adaptation
+ * components are rates compared to the population rate (see `adaptationScore`).
+ */
+import type { ParticipantGame } from '../model'
+import type { Role } from '../static/champions'
 import { createPercentile, METRICS, type MetricId } from './metrics'
 
 export type DnaDimensionId = 'combat' | 'economy' | 'macro' | 'adaptation'
 
 export const DNA_DIMENSIONS: Readonly<
-  Record<DnaDimensionId, { label: string; components: readonly (MetricId | AdaptationComponentId)[] }>
+  Record<
+    DnaDimensionId,
+    { label: string; components: readonly (MetricId | AdaptationComponentId)[] }
+  >
 > = {
-  combat: { label: 'Combat', components: ['kda', 'killParticipation', 'damageShare', 'deathsPer10'] },
+  combat: {
+    label: 'Combat',
+    components: ['kda', 'killParticipation', 'damageShare', 'deathsPer10'],
+  },
   economy: { label: 'Économie', components: ['csPerMin', 'goldPerMin', 'goldDiff10', 'csDiff10'] },
   macro: { label: 'Macro', components: ['visionPerMin', 'objectiveParticipation', 'goldDiff15'] },
   adaptation: { label: 'Adaptation', components: ['comebackRate', 'resilience', 'poolBreadth'] },
@@ -42,11 +48,13 @@ export type AdaptationComponentId = 'comebackRate' | 'resilience' | 'poolBreadth
 const ADAPTATION: Readonly<Record<AdaptationComponentId, { label: string; formula: string }>> = {
   comebackRate: {
     label: 'Remontées',
-    formula: 'victoires / parties avec un retard d’équipe de plus de 1 000 or à 15 min, comparé à la population',
+    formula:
+      'victoires / parties avec un retard d’équipe de plus de 1 000 or à 15 min, comparé à la population',
   },
   resilience: {
     label: 'Résilience',
-    formula: 'taux de victoire après une défaite dans la même session, comparé au taux global du joueur',
+    formula:
+      'taux de victoire après une défaite dans la même session, comparé au taux global du joueur',
   },
   poolBreadth: {
     label: 'Largeur du pool',
@@ -57,6 +65,7 @@ const ADAPTATION: Readonly<Record<AdaptationComponentId, { label: string; formul
 export type DnaComponent = {
   id: MetricId | AdaptationComponentId
   label: string
+  unit: string
   formula: string
   /** 0..100, null when not computable. */
   score: number | null
@@ -134,19 +143,34 @@ const metricComponent = (
   const n = percentiles.length
   const status = sampleStatus(n, MIN_N.personal)
   if (n === 0) {
-    return { id: metricId, label: metric.label, formula: metric.formula, score: null, value: null, populationMedian: null, n, interval: null, status }
+    return {
+      id: metricId,
+      label: metric.label,
+      unit: metric.unit,
+      formula: metric.formula,
+      score: null,
+      value: null,
+      populationMedian: null,
+      n,
+      interval: null,
+      status,
+    }
   }
   const average = mean(percentiles)
   const se = n > 1 ? standardDeviation(percentiles) / Math.sqrt(n) : 0.5
   return {
     id: metricId,
     label: metric.label,
+    unit: metric.unit,
     formula: metric.formula,
     score: Math.round(average * 100),
     value: mean(values),
     populationMedian: mean(medians),
     n,
-    interval: { low: clamp(average - Z95 * se, 0, 1) * 100, high: clamp(average + Z95 * se, 0, 1) * 100 },
+    interval: {
+      low: clamp(average - Z95 * se, 0, 1) * 100,
+      high: clamp(average + Z95 * se, 0, 1) * 100,
+    },
     status,
   }
 }
@@ -159,12 +183,15 @@ const adaptationComponents = (
   games: readonly ParticipantGame[],
   population: readonly ParticipantGame[]
 ): DnaComponent[] => {
-  const behind = (game: ParticipantGame) => (game.teamGoldDiff[15] ?? 0) < -1000 && game.teamGoldDiff.length > 15
+  const behind = (game: ParticipantGame) =>
+    (game.teamGoldDiff[15] ?? 0) < -1000 && game.teamGoldDiff.length > 15
   const behindGames = games.filter(behind)
   const behindWins = behindGames.filter(game => game.win).length
   const populationBehind = population.filter(behind)
   const populationRate =
-    populationBehind.length > 0 ? populationBehind.filter(game => game.win).length / populationBehind.length : 0.3
+    populationBehind.length > 0
+      ? populationBehind.filter(game => game.win).length / populationBehind.length
+      : 0.3
   const comebackInterval = wilsonInterval(behindWins, behindGames.length)
   const comebackRate = behindGames.length > 0 ? behindWins / behindGames.length : null
 
@@ -190,6 +217,7 @@ const adaptationComponents = (
     {
       id: 'comebackRate',
       label: ADAPTATION.comebackRate.label,
+      unit: '%',
       formula: ADAPTATION.comebackRate.formula,
       score: comebackRate === null ? null : adaptationScore(comebackRate, populationRate),
       value: comebackRate,
@@ -207,6 +235,7 @@ const adaptationComponents = (
     {
       id: 'resilience',
       label: ADAPTATION.resilience.label,
+      unit: '%',
       formula: ADAPTATION.resilience.formula,
       score: resilienceRate === null ? null : adaptationScore(resilienceRate, overallRate),
       value: resilienceRate,
@@ -224,6 +253,7 @@ const adaptationComponents = (
     {
       id: 'poolBreadth',
       label: ADAPTATION.poolBreadth.label,
+      unit: 'bits',
       formula: ADAPTATION.poolBreadth.formula,
       score: games.length > 0 ? Math.round(clamp(bits / 3, 0, 1) * 100) : null,
       value: bits,
@@ -246,9 +276,14 @@ export const computePlayerDna = (
     const components =
       id === 'adaptation'
         ? adaptation
-        : DNA_DIMENSIONS[id].components.map(component => metricComponent(sorted, component as MetricId, index))
-    const scored = components.filter(component => component.score !== null && component.status === 'ok')
-    const score = scored.length > 0 ? Math.round(mean(scored.map(component => component.score ?? 0))) : null
+        : DNA_DIMENSIONS[id].components.map(component =>
+            metricComponent(sorted, component as MetricId, index)
+          )
+    const scored = components.filter(
+      component => component.score !== null && component.status === 'ok'
+    )
+    const score =
+      scored.length > 0 ? Math.round(mean(scored.map(component => component.score ?? 0))) : null
     const widths = scored
       .filter(component => component.interval)
       .map(component => ((component.interval?.high ?? 0) - (component.interval?.low ?? 0)) / 100)
@@ -265,7 +300,10 @@ export const computePlayerDna = (
   })
   return {
     n: sorted.length,
-    window: { from: sorted[0]?.startedAt ?? null, to: sorted[sorted.length - 1]?.startedAt ?? null },
+    window: {
+      from: sorted[0]?.startedAt ?? null,
+      to: sorted[sorted.length - 1]?.startedAt ?? null,
+    },
     dimensions,
     method: DNA_METHOD,
   }
@@ -305,10 +343,9 @@ export const computeDnaEvolution = (
   }
   return windows.map(window => {
     const dna = computePlayerDna(window.games, population, index)
-    const scores = Object.fromEntries(dna.dimensions.map(dimension => [dimension.id, dimension.score])) as Record<
-      DnaDimensionId,
-      number | null
-    >
+    const scores = Object.fromEntries(
+      dna.dimensions.map(dimension => [dimension.id, dimension.score])
+    ) as Record<DnaDimensionId, number | null>
     return {
       label: window.label,
       from: dna.window.from,

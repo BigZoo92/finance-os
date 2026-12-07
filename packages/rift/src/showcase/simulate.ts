@@ -172,8 +172,14 @@ export type SimulateInput = {
   rng: Rng
 }
 
-export const simulateMatch = ({ matchId, startMs, patch, slots, bans, rng }: SimulateInput): SimMatch => {
-  const count = slots.length
+export const simulateMatch = ({
+  matchId,
+  startMs,
+  patch,
+  slots,
+  bans,
+  rng,
+}: SimulateInput): SimMatch => {
   const traits = slots.map(slot => championTraits(slot.championId))
   const champPower = slots.map(slot => patchPower(slot.championId, patch))
   const gold = slots.map(() => 500)
@@ -267,13 +273,26 @@ export const simulateMatch = ({ matchId, startMs, patch, slots, bans, rng }: Sim
           (jungle200 >= 0 ? power(jungle200, m) + traits[jungle200]!.objective : 0)
         const p100 = logistic(goldDiff / 3500 + jungleDiff * 0.6 + teamDiff * 0.15)
         const team: TeamId = rng.bool(p100) ? 100 : 200
-        const point = objectiveType === 'BARON_NASHOR' || objectiveType === 'RIFTHERALD' ? BARON_PIT : DRAGON_PIT
+        const point =
+          objectiveType === 'BARON_NASHOR' || objectiveType === 'RIFTHERALD'
+            ? BARON_PIT
+            : DRAGON_PIT
         objectivePoint = point
         const members = teamMembers(team)
         const present = members.filter(slot => {
           const index = indexOf(slot.participantId)
-          const base = slot.role === 'JUNGLE' ? 0.95 : m < 14 ? (slot.role === 'BOTTOM' || slot.role === 'UTILITY' ? 0.55 : 0.25) : 0.6
-          return deadUntil[index]! < m && rng.bool(Math.min(0.97, base + traits[index]!.objective * 0.15))
+          const base =
+            slot.role === 'JUNGLE'
+              ? 0.95
+              : m < 14
+                ? slot.role === 'BOTTOM' || slot.role === 'UTILITY'
+                  ? 0.55
+                  : 0.25
+                : 0.6
+          return (
+            deadUntil[index]! < m &&
+            rng.bool(Math.min(0.97, base + traits[index]!.objective * 0.15))
+          )
         })
         const jungler = members.find(slot => slot.role === 'JUNGLE')
         const killer = jungler && present.includes(jungler) ? jungler : (present[0] ?? members[0]!)
@@ -314,7 +333,13 @@ export const simulateMatch = ({ matchId, startMs, patch, slots, bans, rng }: Sim
           killers,
           killers.map(slot => {
             const index = indexOf(slot.participantId)
-            return Math.max(0.15, 1 + traits[index]!.damage + 0.4 * power(index, m) - (slot.role === 'UTILITY' ? 0.6 : 0))
+            return Math.max(
+              0.15,
+              1 +
+                traits[index]!.damage +
+                0.4 * power(index, m) -
+                (slot.role === 'UTILITY' ? 0.6 : 0)
+            )
           })
         )
         const laneOpponent = opponentOf(killer)
@@ -323,7 +348,9 @@ export const simulateMatch = ({ matchId, startMs, patch, slots, bans, rng }: Sim
             ? laneOpponent
             : rng.weighted(
                 victims,
-                victims.map(slot => Math.max(0.2, 1.3 - traits[indexOf(slot.participantId)]!.tank * 0.6))
+                victims.map(slot =>
+                  Math.max(0.2, 1.3 - traits[indexOf(slot.participantId)]!.tank * 0.6)
+                )
               )
         const assistIds = teamMembers(killerTeam)
           .filter(slot => slot !== killer && alive(slot) && rng.bool(m < 14 ? 0.3 : 0.62))
@@ -335,7 +362,8 @@ export const simulateMatch = ({ matchId, startMs, patch, slots, bans, rng }: Sim
         for (const id of assistIds) totals.assists[indexOf(id)]! += 1
         if (totals.firstBlood === null) totals.firstBlood = killer.participantId
         gold[killerIndex]! += 300
-        for (const id of assistIds) gold[indexOf(id)]! += Math.round(150 / Math.max(1, assistIds.length))
+        for (const id of assistIds)
+          gold[indexOf(id)]! += Math.round(150 / Math.max(1, assistIds.length))
         deadUntil[victimIndex] = m + (m < 15 ? 0 : 1)
         const where = positionFor(killer, m, lanePush, rng)
         minuteEvents.push({
@@ -352,16 +380,24 @@ export const simulateMatch = ({ matchId, startMs, patch, slots, bans, rng }: Sim
       // Towers
       if (m >= 10) {
         const leader: TeamId = goldDiff >= 0 ? 100 : 200
-        if (teams[leader].towers < 11 && rng.bool(Math.min(0.6, 0.12 + Math.abs(goldDiff) / 25000))) {
+        if (
+          teams[leader].towers < 11 &&
+          rng.bool(Math.min(0.6, 0.12 + Math.abs(goldDiff) / 25000))
+        ) {
           const killer = rng.pick(teamMembers(leader))
           teams[leader].towers += 1
           totals.turretKills[indexOf(killer.participantId)]! += 1
           for (const slot of teamMembers(leader)) {
             gold[indexOf(slot.participantId)]! += 50
-            totals.damageToBuildings[indexOf(slot.participantId)]! += Math.round(800 + rng.next() * 1200)
+            totals.damageToBuildings[indexOf(slot.participantId)]! += Math.round(
+              800 + rng.next() * 1200
+            )
           }
           const lane = rng.pick(['TOP', 'MIDDLE', 'BOTTOM'] as const)
-          const where = along(LANES[lane], leader === 100 ? 0.75 + teams[leader].towers * 0.02 : 0.25 - teams[leader].towers * 0.02)
+          const where = along(
+            LANES[lane],
+            leader === 100 ? 0.75 + teams[leader].towers * 0.02 : 0.25 - teams[leader].towers * 0.02
+          )
           minuteEvents.push({
             kind: 'building',
             timestampMs: intervalStart + rng.int(1_000, 59_000),
@@ -376,34 +412,72 @@ export const simulateMatch = ({ matchId, startMs, patch, slots, bans, rng }: Sim
       // Economy, wards and damage per participant
       slots.forEach((slot, index) => {
         const opponent = opponentOf(slot)
-        const laneAdvantage = opponent ? power(index, m) - power(indexOf(opponent.participantId), m) : 0
+        const laneAdvantage = opponent
+          ? power(index, m) - power(indexOf(opponent.participantId), m)
+          : 0
         const trait = traits[index]!
         const roleCs = slot.role === 'UTILITY' ? 0.9 : slot.role === 'JUNGLE' ? 4.6 : 7.1
         const csGain =
-          m < 2 ? 0 : Math.max(0, roleCs + 0.9 * slot.farmSkill + trait.farm * 0.6 + 0.55 * laneAdvantage + rng.normal(0, 0.7))
+          m < 2
+            ? 0
+            : Math.max(
+                0,
+                roleCs +
+                  0.9 * slot.farmSkill +
+                  trait.farm * 0.6 +
+                  0.55 * laneAdvantage +
+                  rng.normal(0, 0.7)
+              )
         cs[index]! += csGain
-        gold[index]! += Math.round(122 + csGain * 21 + laneAdvantage * 40 + (slot.role === 'UTILITY' ? 70 : 0))
-        xp[index]! += Math.round(Math.max(120, (slot.role === 'UTILITY' ? 300 : 410) + 40 * laneAdvantage + rng.normal(0, 30)))
+        gold[index]! += Math.round(
+          122 + csGain * 21 + laneAdvantage * 40 + (slot.role === 'UTILITY' ? 70 : 0)
+        )
+        xp[index]! += Math.round(
+          Math.max(
+            120,
+            (slot.role === 'UTILITY' ? 300 : 410) + 40 * laneAdvantage + rng.normal(0, 30)
+          )
+        )
         if (slot.role !== 'JUNGLE' && slot.role !== 'UTILITY') {
-          lanePush.set(slot.role, (lanePush.get(slot.role) ?? 0) + (slot.teamId === 100 ? 1 : -1) * laneAdvantage * 0.02)
+          lanePush.set(
+            slot.role,
+            (lanePush.get(slot.role) ?? 0) + (slot.teamId === 100 ? 1 : -1) * laneAdvantage * 0.02
+          )
         }
-        const wardCount = rng.poisson(Math.max(0.05, 0.28 + trait.vision * 0.35 + slot.visionSkill * 0.12))
+        const wardCount = rng.poisson(
+          Math.max(0.05, 0.28 + trait.vision * 0.35 + slot.visionSkill * 0.12)
+        )
         for (let ward = 0; ward < wardCount; ward += 1) {
           totals.wards[index]! += 1
-          minuteEvents.push({ kind: 'ward', timestampMs: intervalStart + rng.int(0, 59_000), participantId: slot.participantId })
+          minuteEvents.push({
+            kind: 'ward',
+            timestampMs: intervalStart + rng.int(0, 59_000),
+            participantId: slot.participantId,
+          })
         }
         if (m >= 5 && rng.bool(0.08 + trait.vision * 0.08)) totals.controlWards[index]! += 1
         totals.damageToChampions[index]! += Math.round(
-          Math.max(60, (260 + 420 * trait.damage + 22 * m * (1 + trait.damage)) * (1 + 0.12 * power(index, m)) + rng.normal(0, 60))
+          Math.max(
+            60,
+            (260 + 420 * trait.damage + 22 * m * (1 + trait.damage)) *
+              (1 + 0.12 * power(index, m)) +
+              rng.normal(0, 60)
+          )
         )
         totals.damageTaken[index]! += Math.round(
           Math.max(120, 520 + 380 * trait.tank + 26 * m + rng.normal(0, 90))
         )
         // Item purchases at gold thresholds.
         const thresholds = [1700, 4300, 7600, 10900]
-        while ((nextCore[index] ?? 0) < thresholds.length && gold[index]! >= thresholds[nextCore[index]!]!) {
+        while (
+          (nextCore[index] ?? 0) < thresholds.length &&
+          gold[index]! >= thresholds[nextCore[index]!]!
+        ) {
           const step = nextCore[index]!
-          const itemId = step === 0 ? (BOOTS[(slot.participantId + m) % BOOTS.length] ?? 3006) : slot.coreItems[step - 1]!
+          const itemId =
+            step === 0
+              ? (BOOTS[(slot.participantId + m) % BOOTS.length] ?? 3006)
+              : slot.coreItems[step - 1]!
           items[index]!.push(itemId)
           minuteEvents.push({
             kind: 'item',
@@ -431,8 +505,14 @@ export const simulateMatch = ({ matchId, startMs, patch, slots, bans, rng }: Sim
       const stomp = logistic((Math.abs(goldDiff) - 12_000) / 1500) * 0.4
       if (m >= targetEnd || rng.bool(stomp)) {
         const scalingDiff =
-          slots.reduce((sum, slot, index) => sum + (slot.teamId === 100 ? 1 : -1) * traits[index]!.scaling, 0) * (m / 35)
-        const p100 = logistic(goldDiff / 2600 + 0.35 * scalingDiff + 0.55 * (teamPower(100, m) - teamPower(200, m)))
+          slots.reduce(
+            (sum, slot, index) => sum + (slot.teamId === 100 ? 1 : -1) * traits[index]!.scaling,
+            0
+          ) *
+          (m / 35)
+        const p100 = logistic(
+          goldDiff / 2600 + 0.35 * scalingDiff + 0.55 * (teamPower(100, m) - teamPower(200, m))
+        )
         winner = rng.bool(p100) ? 100 : 200
         ended = true
       }
@@ -445,7 +525,9 @@ export const simulateMatch = ({ matchId, startMs, patch, slots, bans, rng }: Sim
   slots.forEach((slot, index) => {
     const trait = traits[index]!
     totals.visionScore[index] = Math.round(
-      totals.wards[index]! * 1.4 + totals.controlWards[index]! * 2 + durationS / 60 * (0.35 + Math.max(0, trait.vision) * 0.6)
+      totals.wards[index]! * 1.4 +
+        totals.controlWards[index]! * 2 +
+        (durationS / 60) * (0.35 + Math.max(0, trait.vision) * 0.6)
     )
     if (items[index]!.length < 6 && durationS > 1900) items[index]!.push(slot.coreItems[2])
   })
@@ -498,11 +580,18 @@ const positionsFrame = (
       point = BASE[slot.teamId]
     } else if (m >= 15 && !objectivePoint) {
       // Mid game grouping around the river or mid lane.
-      const anchor = rng.bool(0.5) ? along(LANES.MIDDLE, 0.5) : rng.bool(0.5) ? DRAGON_PIT : BARON_PIT
+      const anchor = rng.bool(0.5)
+        ? along(LANES.MIDDLE, 0.5)
+        : rng.bool(0.5)
+          ? DRAGON_PIT
+          : BARON_PIT
       point = { x: anchor.x + rng.normal(0, 1400), y: anchor.y + rng.normal(0, 1400) }
     } else {
       point = positionFor(slot, m, lanePush, rng)
-      if (objectivePoint && Math.hypot(point.x - objectivePoint.x, point.y - objectivePoint.y) < 3300) {
+      if (
+        objectivePoint &&
+        Math.hypot(point.x - objectivePoint.x, point.y - objectivePoint.y) < 3300
+      ) {
         // Absent from the fight: keep them outside the presence radius.
         point = BASE[slot.teamId]
       }

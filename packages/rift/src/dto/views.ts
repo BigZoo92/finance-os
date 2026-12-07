@@ -4,17 +4,61 @@
  * field (notes, preferences, settings) can reach these objects. Owner-private
  * data is added only by owner routes, outside these builders.
  */
-import { buildChampionSpace, championGalaxy, championSoulmates, matchupStats, poolLab, similarChampions, synergyStats } from '../analytics/champions'
+import {
+  buildChampionSpace,
+  championGalaxy,
+  championSoulmates,
+  matchupStats,
+  poolLab,
+  similarChampions,
+  synergyStats,
+} from '../analytics/champions'
 import { askCoach, COACH_QUESTIONS, type CoachQuestionId } from '../analytics/coach'
-import { applyInsightPreferences, DEFAULT_INSIGHT_PREFERENCES, duoStats, generateInsights, type InsightPreferences } from '../analytics/insights'
-import { ecosystemGraph, gameArchetypes, type NotebookQuery, runNotebookQuery, similarGames, trajectoryClusters } from '../analytics/lab'
-import { buildExplorer, metaAnomalies, metaGenome, metaTable, metaWeather, patchImpactAll, patchTimeMachine, personalPatchImpact } from '../analytics/meta'
+import {
+  applyInsightPreferences,
+  DEFAULT_INSIGHT_PREFERENCES,
+  duoStats,
+  generateInsights,
+  type InsightPreferences,
+} from '../analytics/insights'
+import {
+  ecosystemGraph,
+  gameArchetypes,
+  type NotebookQuery,
+  runNotebookQuery,
+  similarGames,
+  trajectoryClusters,
+} from '../analytics/lab'
+import {
+  buildExplorer,
+  metaAnomalies,
+  metaGenome,
+  metaTable,
+  metaWeather,
+  patchImpactAll,
+  patchTimeMachine,
+  personalPatchImpact,
+} from '../analytics/meta'
 import { METRICS } from '../analytics/metrics'
 import { detectPatterns } from '../analytics/patterns'
 import { computeDnaEvolution, computePlayerDna, indexPopulation } from '../analytics/player-dna'
 import { generateQuests, masteryTree } from '../analytics/progression'
-import { buildReplay, buildWinProbabilityTable, goldXpTerrain, type HeatmapKind, heatmap, matchDna, momentExplorer } from '../analytics/replay'
-import { dataMemories, museumRecords, narrateMatch, seasonDocumentary, yearInTheRift } from '../analytics/story'
+import {
+  buildReplay,
+  buildWinProbabilityTable,
+  goldXpTerrain,
+  type HeatmapKind,
+  heatmap,
+  matchDna,
+  momentExplorer,
+} from '../analytics/replay'
+import {
+  dataMemories,
+  museumRecords,
+  narrateMatch,
+  seasonDocumentary,
+  yearInTheRift,
+} from '../analytics/story'
 import { findTwins, multiverse } from '../analytics/twin'
 import { mean, wilsonInterval } from '../core/stats'
 import type { ParticipantGame } from '../model'
@@ -63,7 +107,8 @@ export const toPublicGame = (game: ParticipantGame) => ({
   goldDiff10: game.goldDiff.length > 10 ? (game.goldDiff[10] ?? null) : null,
   goldDiff15: game.goldDiff.length > 15 ? (game.goldDiff[15] ?? null) : null,
   sessionIndex: game.sessionIndex,
-  keystone: game.keystone === null ? null : { id: game.keystone, name: keystoneName(game.keystone) },
+  keystone:
+    game.keystone === null ? null : { id: game.keystone, name: keystoneName(game.keystone) },
   items: game.items.map(id => ({ id, name: itemName(id) })),
 })
 export type PublicGame = ReturnType<typeof toPublicGame>
@@ -78,7 +123,14 @@ const memoize = () => {
   }
 }
 
-export type GamesQuery = { championId?: number; role?: Role; patch?: string; result?: 'win' | 'loss'; limit?: number; offset?: number }
+export type GamesQuery = {
+  championId?: number
+  role?: Role
+  patch?: string
+  result?: 'win' | 'loss'
+  limit?: number
+  offset?: number
+}
 
 export const createRiftViews = (dataset: RiftDataset, provenance: RiftProvenance) => {
   const memo = memoize()
@@ -89,8 +141,12 @@ export const createRiftViews = (dataset: RiftDataset, provenance: RiftProvenance
   const winTable = () => memo('winTable', () => buildWinProbabilityTable(population))
   const patterns = () => memo('patterns', () => detectPatterns(games))
   const dna = () => memo('dna', () => computePlayerDna(games, population, popIndex()))
-  const insights = () => memo('insights', () => generateInsights(games, population, dataset.patches))
-  const quests = () => memo('quests', () => generateQuests(games, population, { startIndex: Math.max(0, games.length - 10) }))
+  const insights = () =>
+    memo('insights', () => generateInsights(games, population, dataset.patches))
+  const quests = () =>
+    memo('quests', () =>
+      generateQuests(games, population, { startIndex: Math.max(0, games.length - 10) })
+    )
   const tree = () => memo('tree', () => masteryTree(games, population))
   const gameById = new Map(games.map(game => [game.matchId, game]))
   const matchById = new Map(dataset.matches.map(match => [match.matchId, match]))
@@ -104,7 +160,10 @@ export const createRiftViews = (dataset: RiftDataset, provenance: RiftProvenance
     const sorted = [...games].sort((left, right) => left.startedAt.localeCompare(right.startedAt))
     return {
       kind: dataset.source === 'showcase' ? 'synthetic' : 'riot',
-      label: dataset.source === 'showcase' ? 'Vitrine synthétique, joueur fictif' : 'Parties collectées via l’API Riot',
+      label:
+        dataset.source === 'showcase'
+          ? 'Vitrine synthétique, joueur fictif'
+          : 'Parties collectées via l’API Riot',
       from: sorted[0]?.startedAt ?? null,
       to: sorted[sorted.length - 1]?.startedAt ?? null,
       games: games.length,
@@ -121,7 +180,8 @@ export const createRiftViews = (dataset: RiftDataset, provenance: RiftProvenance
 
   const championTable = (rows: readonly ParticipantGame[]) => {
     const groups = new Map<number, ParticipantGame[]>()
-    for (const game of rows) groups.set(game.championId, [...(groups.get(game.championId) ?? []), game])
+    for (const game of rows)
+      groups.set(game.championId, [...(groups.get(game.championId) ?? []), game])
     return [...groups.entries()]
       .map(([championId, list]) => {
         const wins = list.filter(game => game.win).length
@@ -145,14 +205,22 @@ export const createRiftViews = (dataset: RiftDataset, provenance: RiftProvenance
 
     overview: () =>
       memo('overview', () => {
-        const sorted = [...games].sort((left, right) => right.startedAt.localeCompare(left.startedAt))
+        const sorted = [...games].sort((left, right) =>
+          right.startedAt.localeCompare(left.startedAt)
+        )
         const wins = games.filter(game => game.win).length
         const solo = dataset.ranks.find(rank => rank.queueType === 'RANKED_SOLO_5x5') ?? null
         return envelope({
           profile: {
             displayName: `${dataset.account.gameName}#${dataset.account.tagLine}`,
             rank: solo
-              ? { tier: solo.tier, division: solo.division, leaguePoints: solo.leaguePoints, wins: solo.wins, losses: solo.losses }
+              ? {
+                  tier: solo.tier,
+                  division: solo.division,
+                  leaguePoints: solo.leaguePoints,
+                  wins: solo.wins,
+                  losses: solo.losses,
+                }
               : null,
             mainRole: mainRole(),
           },
@@ -161,10 +229,20 @@ export const createRiftViews = (dataset: RiftDataset, provenance: RiftProvenance
             wins,
             winRate: games.length > 0 ? r3(wins / games.length) : null,
             wilson: wilsonInterval(wins, games.length),
-            kda: games.length > 0 ? r1(mean(games.map(game => (game.kills + game.assists) / Math.max(1, game.deaths)))) : null,
-            csPerMin: games.length > 0 ? r1(mean(games.map(game => game.cs / Math.max(1, game.durationMin)))) : null,
+            kda:
+              games.length > 0
+                ? r1(
+                    mean(games.map(game => (game.kills + game.assists) / Math.max(1, game.deaths)))
+                  )
+                : null,
+            csPerMin:
+              games.length > 0
+                ? r1(mean(games.map(game => game.cs / Math.max(1, game.durationMin))))
+                : null,
           },
-          form: sorted.slice(0, 20).map(game => ({ matchId: game.matchId, win: game.win, championId: game.championId })),
+          form: sorted
+            .slice(0, 20)
+            .map(game => ({ matchId: game.matchId, win: game.win, championId: game.championId })),
           recent: sorted.slice(0, 12).map(toPublicGame),
           topChampions: championTable(games).slice(0, 5),
           dna: dna().dimensions.map(dimension => ({
@@ -176,7 +254,12 @@ export const createRiftViews = (dataset: RiftDataset, provenance: RiftProvenance
             status: dimension.status,
           })),
           insights: applyInsightPreferences(insights(), DEFAULT_INSIGHT_PREFERENCES).slice(0, 4),
-          quests: quests().quests.map(quest => ({ id: quest.id, title: quest.title, difficulty: quest.difficulty, progress: quest.progress })),
+          quests: quests().quests.map(quest => ({
+            id: quest.id,
+            title: quest.title,
+            difficulty: quest.difficulty,
+            progress: quest.progress,
+          })),
         })
       }),
 
@@ -200,7 +283,11 @@ export const createRiftViews = (dataset: RiftDataset, provenance: RiftProvenance
         facets: {
           patches: dataset.patches,
           roles: ROLES.filter(role => games.some(game => game.role === role)),
-          champions: championTable(games).map(row => ({ championId: row.championId, name: row.name, games: row.games })),
+          champions: championTable(games).map(row => ({
+            championId: row.championId,
+            name: row.name,
+            games: row.games,
+          })),
         },
       })
     },
@@ -239,7 +326,12 @@ export const createRiftViews = (dataset: RiftDataset, provenance: RiftProvenance
         })),
         replay,
         terrain: timeline ? goldXpTerrain(match, timeline) : null,
-        moments: replay && timeline ? momentExplorer(replay, match, timeline, winTable(), game.teamId).sort((left, right) => right.leverage - left.leverage).slice(0, 10) : [],
+        moments:
+          replay && timeline
+            ? momentExplorer(replay, match, timeline, winTable(), game.teamId)
+                .sort((left, right) => right.leverage - left.leverage)
+                .slice(0, 10)
+            : [],
         story: timeline ? narrateMatch(match, timeline, game) : null,
         matchDna: matchDna(game, games),
         similar: similarGames(game, games, 5).map(item => ({
@@ -251,7 +343,8 @@ export const createRiftViews = (dataset: RiftDataset, provenance: RiftProvenance
         })),
         twin: { ...findTwins(game, safeMinute, population), twinMatchIds: [] as string[] },
         multiverse: multiverse(game, safeMinute, population),
-        timelineNote: 'Une frame par minute et des événements horodatés. Ce n’est pas une vidéo : entre deux frames, les positions sont interpolées.',
+        timelineNote:
+          'Une frame par minute et des événements horodatés. Ce n’est pas une vidéo : entre deux frames, les positions sont interpolées.',
       })
     },
 
@@ -305,13 +398,27 @@ export const createRiftViews = (dataset: RiftDataset, provenance: RiftProvenance
           championId,
           name: championName(championId),
           tags: championById(championId)?.tags ?? [],
-          profile: profile ? { n: profile.n, winRate: r3(profile.winRate), raw: profile.raw, vector: profile.vector.map(r3) } : null,
+          profile: profile
+            ? {
+                n: profile.n,
+                winRate: r3(profile.winRate),
+                raw: profile.raw,
+                vector: profile.vector.map(r3),
+              }
+            : null,
           similar: similarChampions(space(), championId, 6),
           matchups: matchupStats(population, championId).slice(0, 12),
           personalMatchups: matchupStats(own, championId, 5).slice(0, 12),
-          synergies: role === 'BOTTOM' || role === 'UTILITY' ? synergyStats(population, championId).slice(0, 8) : [],
+          synergies:
+            role === 'BOTTOM' || role === 'UTILITY'
+              ? synergyStats(population, championId).slice(0, 8)
+              : [],
           builds: buildExplorer(population, { championId }).builds.slice(0, 8),
-          timeMachine: patchTimeMachine(population, dataset.patches, row => row.championId === championId),
+          timeMachine: patchTimeMachine(
+            population,
+            dataset.patches,
+            row => row.championId === championId
+          ),
           personalTimeMachine: patchTimeMachine(own, dataset.patches, () => true),
           personal: championTable(own)[0] ?? null,
         })
@@ -322,15 +429,24 @@ export const createRiftViews = (dataset: RiftDataset, provenance: RiftProvenance
         const patch = filter.patch ?? dataset.patches[dataset.patches.length - 1] ?? null
         const index = patch ? dataset.patches.indexOf(patch) : -1
         const previous = index > 0 ? (dataset.patches[index - 1] ?? null) : null
-        const scope = { ...(filter.rankTier ? { rankTier: filter.rankTier } : {}), ...(filter.role ? { role: filter.role } : {}) }
-        const tiers = [...new Set(population.map(row => row.rankTier).filter((tier): tier is RankTier => tier !== null))]
+        const scope = {
+          ...(filter.rankTier ? { rankTier: filter.rankTier } : {}),
+          ...(filter.role ? { role: filter.role } : {}),
+        }
+        const tiers = [
+          ...new Set(
+            population.map(row => row.rankTier).filter((tier): tier is RankTier => tier !== null)
+          ),
+        ]
         return envelope({
           patch,
           previousPatch: previous,
           filter: scope,
           patches: dataset.patches,
           tiers,
-          table: patch ? metaTable(population, { ...scope, patch }, dataset.populationBans).slice(0, 40) : [],
+          table: patch
+            ? metaTable(population, { ...scope, patch }, dataset.populationBans).slice(0, 40)
+            : [],
           weather: patch && previous ? metaWeather(population, previous, patch, scope) : null,
           genome: metaGenome(population, space(), dataset.patches, filter.role),
           anomalies: metaAnomalies(population, dataset.patches),
@@ -346,14 +462,18 @@ export const createRiftViews = (dataset: RiftDataset, provenance: RiftProvenance
 
     patches: () =>
       memo('patches', () => {
-        const boundaries = dataset.patches.slice(1).map((patch, index) => ({ pre: dataset.patches[index]!, post: patch }))
+        const boundaries = dataset.patches
+          .slice(1)
+          .map((patch, index) => ({ pre: dataset.patches[index]!, post: patch }))
         return envelope({
           patches: dataset.patches,
           shockwaves: boundaries.map(boundary => ({
             ...boundary,
             champions: patchImpactAll(population, boundary.pre, boundary.post).slice(0, 10),
           })),
-          personal: boundaries.map(boundary => personalPatchImpact(games, boundary.pre, boundary.post)),
+          personal: boundaries.map(boundary =>
+            personalPatchImpact(games, boundary.pre, boundary.post)
+          ),
           personalTimeMachine: {
             winRate: patchTimeMachine(games, dataset.patches, () => true),
             csPerMin: patchTimeMachine(games, dataset.patches, () => true, 'csPerMin'),
@@ -372,14 +492,25 @@ export const createRiftViews = (dataset: RiftDataset, provenance: RiftProvenance
       }),
 
     coach: (questionId: CoachQuestionId, championId?: number) =>
-      envelope({ answer: askCoach(questionId, games, population, championId === undefined ? {} : { championId }) }),
+      envelope({
+        answer: askCoach(
+          questionId,
+          games,
+          population,
+          championId === undefined ? {} : { championId }
+        ),
+      }),
 
     progression: () =>
       memo('progression', () =>
         envelope({
           quests: quests(),
           masteryTree: tree(),
-          questMetrics: Object.values(METRICS).map(metric => ({ id: metric.id, label: metric.label, unit: metric.unit })),
+          questMetrics: Object.values(METRICS).map(metric => ({
+            id: metric.id,
+            label: metric.label,
+            unit: metric.unit,
+          })),
         })
       ),
 
@@ -396,7 +527,9 @@ export const createRiftViews = (dataset: RiftDataset, provenance: RiftProvenance
 
     lab: () =>
       memo('lab', () => {
-        const sorted = [...games].sort((left, right) => left.startedAt.localeCompare(right.startedAt))
+        const sorted = [...games].sort((left, right) =>
+          left.startedAt.localeCompare(right.startedAt)
+        )
         return envelope({
           trajectories: trajectoryClusters(games),
           archetypes: gameArchetypes(games),
@@ -423,7 +556,10 @@ export const createRiftViews = (dataset: RiftDataset, provenance: RiftProvenance
             goldDiff15: game.goldDiff.length > 15 ? (game.goldDiff[15] ?? 0) : null,
           })),
           wormhole: computeDnaEvolution(games, population, { by: 'patch' }),
-          notebookPresets: NOTEBOOK_PRESETS.map(query => ({ query, result: runNotebookQuery(games, query) })),
+          notebookPresets: NOTEBOOK_PRESETS.map(query => ({
+            query,
+            result: runNotebookQuery(games, query),
+          })),
         })
       }),
 
@@ -446,20 +582,31 @@ export const createRiftViews = (dataset: RiftDataset, provenance: RiftProvenance
 
     heatmap: (kind: HeatmapKind, championId?: number) =>
       memo(`heatmap:${kind}:${championId ?? ''}`, () => {
-        const scoped = games.filter(game => championId === undefined || game.championId === championId).slice(-120)
+        const scoped = games
+          .filter(game => championId === undefined || game.championId === championId)
+          .slice(-120)
         const replays = scoped.flatMap(game => {
           const match = matchById.get(game.matchId)
           const timeline = dataset.timelines.get(game.matchId)
           return match && timeline ? [buildReplay(match, timeline, dataset.account.puuid)] : []
         })
-        return envelope({ championId: championId ?? null, games: replays.length, map: heatmap(replays, kind, { size: 32 }) })
+        return envelope({
+          championId: championId ?? null,
+          games: replays.length,
+          map: heatmap(replays, kind, { size: 32 }),
+        })
       }),
 
     duo: () =>
       memo('duo', () =>
         envelope({
           consentRequired: true,
-          partners: duoStats(dataset.matches, dataset.account.puuid, dataset.consentedDuoPuuids, dataset.duoLabels).map(stats => ({
+          partners: duoStats(
+            dataset.matches,
+            dataset.account.puuid,
+            dataset.consentedDuoPuuids,
+            dataset.duoLabels
+          ).map(stats => ({
             partnerLabel: stats.partnerLabel,
             games: stats.games,
             wins: stats.wins,
@@ -478,7 +625,22 @@ export const createRiftViews = (dataset: RiftDataset, provenance: RiftProvenance
 export type RiftViews = ReturnType<typeof createRiftViews>
 
 export const NOTEBOOK_PRESETS: readonly NotebookQuery[] = [
-  { title: 'Fin de session contre début de session', metric: 'winRate', left: { minSessionIndex: 3 }, right: { maxSessionIndex: 2 } },
-  { title: 'Farm en parties longues contre courtes', metric: 'csPerMin', left: { minDurationMin: 32 }, right: { maxDurationMin: 25 } },
-  { title: 'Écart d’or à 15 min, Mid contre Jungle', metric: 'goldDiff15', left: { role: 'MIDDLE' }, right: { role: 'JUNGLE' } },
+  {
+    title: 'Fin de session contre début de session',
+    metric: 'winRate',
+    left: { minSessionIndex: 3 },
+    right: { maxSessionIndex: 2 },
+  },
+  {
+    title: 'Farm en parties longues contre courtes',
+    metric: 'csPerMin',
+    left: { minDurationMin: 32 },
+    right: { maxDurationMin: 25 },
+  },
+  {
+    title: 'Écart d’or à 15 min, Mid contre Jungle',
+    metric: 'goldDiff15',
+    left: { role: 'MIDDLE' },
+    right: { role: 'JUNGLE' },
+  },
 ]

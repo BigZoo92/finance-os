@@ -1,3 +1,4 @@
+import { assignSessions, toParticipantGames } from '../analytics/participant-games'
 /**
  * SYNTHETIC SHOWCASE. One fictional player (`Showcase#BZOO`) with ~300 ranked games
  * over five patches, full Riot-shaped payloads and timelines, plus a labelled
@@ -24,7 +25,6 @@ import type {
   RiftTimeline,
   TeamId,
 } from '../model'
-import { assignSessions, toParticipantGames } from '../analytics/participant-games'
 import {
   normalizeAccount,
   normalizeLeagueEntries,
@@ -76,7 +76,13 @@ const TIER_SKILL: Partial<Record<RankTier, number>> = {
   EMERALD: 0.3,
   DIAMOND: 0.6,
 }
-export const POPULATION_TIERS: readonly RankTier[] = ['SILVER', 'GOLD', 'PLATINUM', 'EMERALD', 'DIAMOND']
+export const POPULATION_TIERS: readonly RankTier[] = [
+  'SILVER',
+  'GOLD',
+  'PLATINUM',
+  'EMERALD',
+  'DIAMOND',
+]
 const POPULATION_TIER_WEIGHTS = [0.2, 0.25, 0.25, 0.2, 0.1]
 
 const AHRI = 103
@@ -105,7 +111,13 @@ const PLAYER_ROLE_WEIGHTS: [Role, number][] = [
 const patchForDay = (day: number) =>
   SHOWCASE_PATCHES[Math.min(SHOWCASE_PATCHES.length - 1, Math.floor(day / SHOWCASE_PATCH_DAYS))]!
 
-const pickChampion = (rng: Rng, role: Role, patch: string, taken: Set<number>, popularityBoost: Record<number, number> = {}) => {
+const pickChampion = (
+  rng: Rng,
+  role: Role,
+  patch: string,
+  taken: Set<number>,
+  popularityBoost: Record<number, number> = {}
+) => {
   const candidates = championsForRole(role).filter(champion => !taken.has(champion.id))
   const weights = candidates.map(
     champion =>
@@ -167,7 +179,9 @@ const drawBans = (rng: Rng, patch: string, picked: Set<number>) => {
   while (bans.length < 10) {
     const champion = rng.weighted(
       pool,
-      pool.map(item => Math.exp(2 * patchPower(item.id, patch)) * championTraits(item.id).popularity)
+      pool.map(
+        item => Math.exp(2 * patchPower(item.id, patch)) * championTraits(item.id).popularity
+      )
     )
     if (!bans.includes(champion.id)) bans.push(champion.id)
   }
@@ -186,7 +200,11 @@ export const buildSchedule = (rng: Rng): ShowcaseSchedule[] => {
   const schedule: ShowcaseSchedule[] = []
   for (let day = 0; schedule.length < SHOWCASE_TARGET_GAMES; day += 1) {
     const sessions = rng.weighted([0, 1, 2], [0.15, 0.55, 0.3])
-    let cursor = SHOWCASE_START_MS + day * 86_400_000 + (17 + rng.int(0, 2)) * 3_600_000 + rng.int(0, 59) * 60_000
+    let cursor =
+      SHOWCASE_START_MS +
+      day * 86_400_000 +
+      (17 + rng.int(0, 2)) * 3_600_000 +
+      rng.int(0, 59) * 60_000
     for (let session = 0; session < sessions; session += 1) {
       const games = rng.weighted([1, 2, 3, 4, 5, 6], [0.15, 0.2, 0.2, 0.2, 0.15, 0.1])
       for (let game = 0; game < games && schedule.length < SHOWCASE_TARGET_GAMES; game += 1) {
@@ -227,18 +245,23 @@ export const buildShowcasePayloads = (seed = SHOWCASE_SEED): ShowcasePayloads =>
 
   schedule.forEach((entry, gameIndex) => {
     const progress = gameIndex / (schedule.length - 1)
-    const afterPoolChange = SHOWCASE_PATCHES.indexOf(entry.patch as (typeof SHOWCASE_PATCHES)[number]) >= 2
+    const afterPoolChange =
+      SHOWCASE_PATCHES.indexOf(entry.patch as (typeof SHOWCASE_PATCHES)[number]) >= 2
     const pool = PLAYER_POOL[afterPoolChange ? 'after' : 'before'][entry.role] ?? {}
     const poolIds = Object.keys(pool).map(Number)
-    const championId = matchRng.weighted(poolIds, poolIds.map(id => pool[id] ?? 1))
+    const championId = matchRng.weighted(
+      poolIds,
+      poolIds.map(id => pool[id] ?? 1)
+    )
     const taken = new Set<number>([championId])
     const playerTeam: TeamId = matchRng.bool(0.5) ? 100 : 200
     const slots: SimSlot[] = []
-    const duoPartner = entry.role === 'MIDDLE' && matchRng.bool(0.18)
-      ? SHOWCASE_DUO_CONSENTED
-      : entry.role === 'MIDDLE' && matchRng.bool(0.1)
-        ? SHOWCASE_DUO_NOT_CONSENTED
-        : null
+    const duoPartner =
+      entry.role === 'MIDDLE' && matchRng.bool(0.18)
+        ? SHOWCASE_DUO_CONSENTED
+        : entry.role === 'MIDDLE' && matchRng.bool(0.1)
+          ? SHOWCASE_DUO_NOT_CONSENTED
+          : null
 
     let participantId = 1
     for (const teamId of [100, 200] as const) {
@@ -247,15 +270,31 @@ export const buildShowcasePayloads = (seed = SHOWCASE_SEED): ShowcasePayloads =>
         const id = participantId
         participantId += 1
         if (isPlayer) {
-          slots.push({ ...anonymousSlot(matchRng, id, teamId, role, championId, 0, SHOWCASE_PLAYER.puuid) })
+          slots.push({
+            ...anonymousSlot(matchRng, id, teamId, role, championId, 0, SHOWCASE_PLAYER.puuid),
+          })
           continue
         }
-        const pick = pickChampion(matchRng, role, entry.patch, taken, role === 'MIDDLE' ? { [ZED]: 2.2 } : {})
+        const pick = pickChampion(
+          matchRng,
+          role,
+          entry.patch,
+          taken,
+          role === 'MIDDLE' ? { [ZED]: 2.2 } : {}
+        )
         const isDuo = duoPartner !== null && teamId === playerTeam && role === 'UTILITY'
         const puuid = isDuo
           ? duoPartner.puuid
           : `showcase-lobby-${hashString(`${gameIndex}:${id}`).toString(16).padStart(8, '0')}`
-        const slot = anonymousSlot(matchRng, id, teamId, role, pick, TIER_SKILL[PLAYER_TIER] ?? 0, puuid)
+        const slot = anonymousSlot(
+          matchRng,
+          id,
+          teamId,
+          role,
+          pick,
+          TIER_SKILL[PLAYER_TIER] ?? 0,
+          puuid
+        )
         slots.push({
           ...slot,
           gameName: isDuo ? duoPartner.gameName : `Joueur${(hashString(puuid) % 9000) + 1000}`,
@@ -302,13 +341,19 @@ export const buildShowcasePayloads = (seed = SHOWCASE_SEED): ShowcasePayloads =>
   const masteryCounts = new Map<number, number>()
   for (const payload of matches) {
     const match = payload as ReturnType<typeof toRiotMatchPayload>
-    const own = match.info.participants.find(participant => participant.puuid === SHOWCASE_PLAYER.puuid)
+    const own = match.info.participants.find(
+      participant => participant.puuid === SHOWCASE_PLAYER.puuid
+    )
     if (own) masteryCounts.set(own.championId, (masteryCounts.get(own.championId) ?? 0) + 1)
   }
   const endMs = SHOWCASE_START_MS + SHOWCASE_PATCHES.length * SHOWCASE_PATCH_DAYS * 86_400_000
 
   return {
-    account: { puuid: SHOWCASE_PLAYER.puuid, gameName: SHOWCASE_PLAYER.gameName, tagLine: SHOWCASE_PLAYER.tagLine },
+    account: {
+      puuid: SHOWCASE_PLAYER.puuid,
+      gameName: SHOWCASE_PLAYER.gameName,
+      tagLine: SHOWCASE_PLAYER.tagLine,
+    },
     leagueEntries: [
       {
         leagueId: 'showcase-league',
@@ -344,7 +389,12 @@ export const buildShowcasePayloads = (seed = SHOWCASE_SEED): ShowcasePayloads =>
 }
 
 /** SYNTHETIC population (no player identities at all), lean timelines. */
-export type PopulationBans = { matchId: string; patch: string; rankTier: RankTier; championIds: number[] }
+export type PopulationBans = {
+  matchId: string
+  patch: string
+  rankTier: RankTier
+  championIds: number[]
+}
 
 export const buildPopulation = (
   seed = SHOWCASE_SEED
@@ -363,7 +413,15 @@ export const buildPopulation = (
       for (const role of ROLES) {
         const championId = pickChampion(rng, role, patch, taken)
         slots.push(
-          anonymousSlot(rng, participantId, teamId, role, championId, TIER_SKILL[tier] ?? 0, `population-${index}-${participantId}`)
+          anonymousSlot(
+            rng,
+            participantId,
+            teamId,
+            role,
+            championId,
+            TIER_SKILL[tier] ?? 0,
+            `population-${index}-${participantId}`
+          )
         )
         participantId += 1
       }
@@ -371,13 +429,19 @@ export const buildPopulation = (
     const patchIndex = index % SHOWCASE_PATCHES.length
     const sim = simulateMatch({
       matchId: `SYN_${String(index).padStart(6, '0')}`,
-      startMs: populationStart + patchIndex * SHOWCASE_PATCH_DAYS * 86_400_000 + (index % 997) * 1_200_000,
+      startMs:
+        populationStart + patchIndex * SHOWCASE_PATCH_DAYS * 86_400_000 + (index % 997) * 1_200_000,
       patch,
       slots,
       bans: drawBans(rng, patch, taken),
       rng: rng.fork(`sim:${index}`),
     })
-    bans.push({ matchId: sim.matchId, patch, rankTier: tier, championIds: [...sim.bans[100], ...sim.bans[200]] })
+    bans.push({
+      matchId: sim.matchId,
+      patch,
+      rankTier: tier,
+      championIds: [...sim.bans[100], ...sim.bans[200]],
+    })
     const match = simToDomainMatch(sim)
     const timeline = simToDomainTimeline(sim, { lean: true })
     rows.push(...toParticipantGames(match, timeline, { rankTier: tier }))
@@ -420,7 +484,8 @@ export const buildShowcaseDataset = (seed = SHOWCASE_SEED): ShowcaseDataset => {
   const account = normalizeAccount(payloads.account)
   const ranks = normalizeLeagueEntries(payloads.leagueEntries)
   const masteries = normalizeMasteries(payloads.masteries)
-  if (!account.ok || !ranks.ok || !masteries.ok) throw new Error('Showcase profile payloads are invalid')
+  if (!account.ok || !ranks.ok || !masteries.ok)
+    throw new Error('Showcase profile payloads are invalid')
 
   const population = buildPopulation(seed)
   const playerGames = assignSessions(

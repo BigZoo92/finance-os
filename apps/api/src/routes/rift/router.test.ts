@@ -16,7 +16,9 @@ const ownerRecords: OwnerRecords = {
   matches: showcase.matches.slice(0, 60).map(match => ({
     ...match,
     participants: match.participants.map(participant =>
-      participant.puuid === showcase.account.puuid ? { ...participant, puuid: 'owner-puuid-private' } : participant
+      participant.puuid === showcase.account.puuid
+        ? { ...participant, puuid: 'owner-puuid-private' }
+        : participant
     ),
   })),
   timelines: new Map(showcase.timelines),
@@ -26,14 +28,22 @@ const ownerRecords: OwnerRecords = {
 
 type Calls = { setPublication: boolean[]; setTarget: unknown[] }
 
-const createStore = (options: { publication?: boolean; owner?: OwnerRecords | null; failing?: boolean } = {}) => {
+const createStore = (
+  options: { publication?: boolean; owner?: OwnerRecords | null; failing?: boolean } = {}
+) => {
   const calls: Calls = { setPublication: [], setTarget: [] }
   const fail = (operation: string) => Effect.fail(new RiftStoreError({ operation, cause: 'down' }))
   const ok = <T>(value: T) => (options.failing ? fail('x') : Effect.succeed(value))
   const store: RiftStoreShape = {
     loadOwnerRecords: ok(options.owner ?? null),
     getPublicationEnabled: ok(options.publication ?? false),
-    getSettings: ok({ publicationEnabled: options.publication ?? false, publishedAt: null, preferences: { mutedCategories: [], minStrength: 'medium' }, target: null, duoConsents: [] }),
+    getSettings: ok({
+      publicationEnabled: options.publication ?? false,
+      publishedAt: null,
+      preferences: { mutedCategories: [], minStrength: 'medium' },
+      target: null,
+      duoConsents: [],
+    }),
     setTarget: input => {
       calls.setTarget.push(input)
       return ok(undefined)
@@ -44,10 +54,18 @@ const createStore = (options: { publication?: boolean; owner?: OwnerRecords | nu
     },
     setPreferences: () => ok(undefined),
     listNotes: ok([]),
-    addNote: input => ok({ id: 1, matchId: input.matchId, body: input.body, createdAt: '2026-12-07T00:00:00.000Z', updatedAt: '2026-12-07T00:00:00.000Z' }),
+    addNote: input =>
+      ok({
+        id: 1,
+        matchId: input.matchId,
+        body: input.body,
+        createdAt: '2026-12-07T00:00:00.000Z',
+        updatedAt: '2026-12-07T00:00:00.000Z',
+      }),
     deleteNote: () => ok(true),
     listNotebook: ok([]),
-    addNotebook: query => ok({ id: 1, title: query.title, query, createdAt: '2026-12-07T00:00:00.000Z' }),
+    addNotebook: query =>
+      ok({ id: 1, title: query.title, query, createdAt: '2026-12-07T00:00:00.000Z' }),
     deleteNotebook: () => ok(true),
     addDuoConsent: () => ok(undefined),
     revokeDuoConsent: () => ok(true),
@@ -76,7 +94,13 @@ type LooseResponse = Omit<Response, 'json'> & { json: () => Promise<any> }
 const get = (app: ReturnType<typeof createApp>, path: string) =>
   app.handle(new Request(`http://finance-os.local${path}`)) as Promise<LooseResponse>
 const send = (app: ReturnType<typeof createApp>, method: string, path: string, body: unknown) =>
-  app.handle(new Request(`http://finance-os.local${path}`, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })) as Promise<LooseResponse>
+  app.handle(
+    new Request(`http://finance-os.local${path}`, {
+      method,
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+  ) as Promise<LooseResponse>
 
 const originalFetch = globalThis.fetch
 let fetchCalls = 0
@@ -102,22 +126,35 @@ describe('rift public reads', () => {
   })
 
   it('serve published owner data only when publication is enabled', async () => {
-    const off = await (await get(createApp('demo', createStore({ owner: ownerRecords }).store), '/rift/overview')).json()
+    const off = await (
+      await get(createApp('demo', createStore({ owner: ownerRecords }).store), '/rift/overview')
+    ).json()
     expect(off.provenance).toBe('showcase')
-    const on = await (await get(createApp('demo', createStore({ owner: ownerRecords, publication: true }).store), '/rift/overview')).json()
+    const on = await (
+      await get(
+        createApp('demo', createStore({ owner: ownerRecords, publication: true }).store),
+        '/rift/overview'
+      )
+    ).json()
     expect(on.provenance).toBe('published')
     expect(on.profile.displayName).toBe('Owner#REAL')
     expect(JSON.stringify(on)).not.toContain('owner-puuid-private')
   })
 
   it('serve the owner private view with no-store to the admin', async () => {
-    const response = await get(createApp('admin', createStore({ owner: ownerRecords }).store), '/rift/overview')
+    const response = await get(
+      createApp('admin', createStore({ owner: ownerRecords }).store),
+      '/rift/overview'
+    )
     expect(response.headers.get('cache-control')).toBe('private, no-store')
     expect((await response.json()).provenance).toBe('private')
   })
 
   it('fail soft to the showcase when the store is down', async () => {
-    const response = await get(createApp('demo', createStore({ failing: true }).store), '/rift/overview')
+    const response = await get(
+      createApp('demo', createStore({ failing: true }).store),
+      '/rift/overview'
+    )
     expect(response.status).toBe(200)
     expect((await response.json()).provenance).toBe('showcase')
   })
@@ -132,16 +169,23 @@ describe('rift public reads', () => {
   })
 
   it('answer coach questions deterministically', async () => {
-    const body = await (await get(createApp('demo', createStore().store), '/rift/coach?question=tilt')).json()
+    const body = await (
+      await get(createApp('demo', createStore().store), '/rift/coach?question=tilt')
+    ).json()
     expect(body.answer.status).toBe('ok')
-    expect((await get(createApp('demo', createStore().store), '/rift/coach?question=unknown')).status).toBe(404)
+    expect(
+      (await get(createApp('demo', createStore().store), '/rift/coach?question=unknown')).status
+    ).toBe(404)
   })
 
   it('validate notebook queries', async () => {
     const app = createApp('demo', createStore().store)
     const bad = await get(app, '/rift/lab/notebook?metric=winRate&left=notjson')
     expect(bad.status).toBe(400)
-    const good = await get(app, `/rift/lab/notebook?metric=winRate&left=${encodeURIComponent('{"minSessionIndex":3}')}&right=${encodeURIComponent('{"maxSessionIndex":2}')}`)
+    const good = await get(
+      app,
+      `/rift/lab/notebook?metric=winRate&left=${encodeURIComponent('{"minSessionIndex":3}')}&right=${encodeURIComponent('{"maxSessionIndex":2}')}`
+    )
     expect(good.status).toBe(200)
   })
 })
@@ -155,14 +199,27 @@ describe('rift owner routes', () => {
     expect((await response.json()).code).toBe('DEMO_MODE_FORBIDDEN')
     expect(calls.setPublication).toEqual([])
     expect((await get(app, '/rift/owner/settings')).status).toBe(403)
-    expect((await send(app, 'PUT', '/rift/owner/target', { gameName: 'Owner', tagLine: 'REAL', platform: 'EUW1', enabled: true })).status).toBe(403)
+    expect(
+      (
+        await send(app, 'PUT', '/rift/owner/target', {
+          gameName: 'Owner',
+          tagLine: 'REAL',
+          platform: 'EUW1',
+          enabled: true,
+        })
+      ).status
+    ).toBe(403)
     expect(calls.setTarget).toEqual([])
-    expect((await send(app, 'POST', '/rift/owner/notes', { matchId: 'EUW1_1', body: 'x' })).status).toBe(403)
+    expect(
+      (await send(app, 'POST', '/rift/owner/notes', { matchId: 'EUW1_1', body: 'x' })).status
+    ).toBe(403)
   })
 
   it('let the admin toggle publication with private headers', async () => {
     const { store, calls } = createStore()
-    const response = await send(createApp('admin', store), 'PUT', '/rift/owner/publication', { enabled: true })
+    const response = await send(createApp('admin', store), 'PUT', '/rift/owner/publication', {
+      enabled: true,
+    })
     expect(response.status).toBe(200)
     expect(response.headers.get('cache-control')).toBe('private, no-store')
     expect(calls.setPublication).toEqual([true])
@@ -171,20 +228,45 @@ describe('rift owner routes', () => {
   it('write the ingest target with public identifiers only', async () => {
     const { store, calls } = createStore()
     const app = createApp('admin', store)
-    expect((await send(app, 'PUT', '/rift/owner/target', { gameName: 'Ow', tagLine: 'R', platform: 'XX', enabled: true })).status).toBe(400)
-    const response = await send(app, 'PUT', '/rift/owner/target', { gameName: 'Owner', tagLine: 'REAL', platform: 'EUW1', enabled: true, apiKey: 'RGAPI-should-be-dropped' })
+    expect(
+      (
+        await send(app, 'PUT', '/rift/owner/target', {
+          gameName: 'Ow',
+          tagLine: 'R',
+          platform: 'XX',
+          enabled: true,
+        })
+      ).status
+    ).toBe(400)
+    const response = await send(app, 'PUT', '/rift/owner/target', {
+      gameName: 'Owner',
+      tagLine: 'REAL',
+      platform: 'EUW1',
+      enabled: true,
+      apiKey: 'RGAPI-should-be-dropped',
+    })
     expect(response.status).toBe(200)
-    expect(calls.setTarget).toEqual([{ gameName: 'Owner', tagLine: 'REAL', platform: 'EUW1', enabled: true }])
+    expect(calls.setTarget).toEqual([
+      { gameName: 'Owner', tagLine: 'REAL', platform: 'EUW1', enabled: true },
+    ])
   })
 
   it('report a missing store as NOT_CONFIGURED', async () => {
-    const response = await get(createApp('admin', createStore({ failing: true }).store), '/rift/owner/settings')
+    const response = await get(
+      createApp('admin', createStore({ failing: true }).store),
+      '/rift/owner/settings'
+    )
     expect(response.status).toBe(503)
     expect((await response.json()).code).toBe('NOT_CONFIGURED')
   })
 
   it('preview what visitors would see', async () => {
-    const body = await (await get(createApp('admin', createStore({ owner: ownerRecords }).store), '/rift/owner/publication/preview')).json()
+    const body = await (
+      await get(
+        createApp('admin', createStore({ owner: ownerRecords }).store),
+        '/rift/owner/publication/preview'
+      )
+    ).json()
     expect(body.available).toBe(true)
     expect(body.overview.provenance).toBe('published')
   })

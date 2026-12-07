@@ -20,10 +20,13 @@ const CHAMPIONS: [number, string][] = [
   [89, 'Leona'],
 ]
 
-export const FIXTURE_FOCUS_PUUID = 'fixture-puuid-ahri-0000000000000000000000000000000000000000000000000000000000'
+export const FIXTURE_FOCUS_PUUID =
+  'fixture-puuid-ahri-0000000000000000000000000000000000000000000000000000000000'
 
 const puuidOf = (index: number) =>
-  index === 2 ? FIXTURE_FOCUS_PUUID : `fixture-puuid-${String(index).padStart(2, '0')}-${'0'.repeat(60)}`
+  index === 2
+    ? FIXTURE_FOCUS_PUUID
+    : `fixture-puuid-${String(index).padStart(2, '0')}-${'0'.repeat(60)}`
 
 const participant = (index: number) => {
   const [championId, championName] = CHAMPIONS[index]!
@@ -41,7 +44,11 @@ const participant = (index: number) => {
     championId,
     championName,
     championTransform: 0,
-    challenges: { killParticipation: isFocus ? 0.64 : 0.3, soloKills: isFocus ? 2 : 0, teamDamagePercentage: 0.31 },
+    challenges: {
+      killParticipation: isFocus ? 0.64 : 0.3,
+      soloKills: isFocus ? 2 : 0,
+      teamDamagePercentage: 0.31,
+    },
     damageDealtToBuildings: 2_400,
     damageDealtToObjectives: 5_100,
     damageSelfMitigated: 9_000,
@@ -71,8 +78,16 @@ const participant = (index: number) => {
     perks: {
       statPerks: { defense: 5001, flex: 5008, offense: 5005 },
       styles: [
-        { description: 'primaryStyle', selections: [{ perk: isFocus ? 8112 : 8010, var1: 1, var2: 0, var3: 0 }], style: isFocus ? 8100 : 8000 },
-        { description: 'subStyle', selections: [{ perk: 8226, var1: 250, var2: 0, var3: 0 }], style: 8200 },
+        {
+          description: 'primaryStyle',
+          selections: [{ perk: isFocus ? 8112 : 8010, var1: 1, var2: 0, var3: 0 }],
+          style: isFocus ? 8100 : 8000,
+        },
+        {
+          description: 'subStyle',
+          selections: [{ perk: 8226, var1: 250, var2: 0, var3: 0 }],
+          style: 8200,
+        },
       ],
     },
     profileIcon: 29,
@@ -121,7 +136,10 @@ export const fixtureMatch = {
     queueId: 420,
     teams: [
       {
-        bans: [{ championId: 157, pickTurn: 1 }, { championId: -1, pickTurn: 2 }],
+        bans: [
+          { championId: 157, pickTurn: 1 },
+          { championId: -1, pickTurn: 2 },
+        ],
         objectives: {
           atakhan: { first: false, kills: 0 },
           baron: { first: true, kills: 1 },
@@ -234,7 +252,10 @@ export const fixtureTimeline = {
       ]),
     ],
     gameId: 7_000_000_001,
-    participants: CHAMPIONS.map((_, index) => ({ participantId: index + 1, puuid: puuidOf(index) })),
+    participants: CHAMPIONS.map((_, index) => ({
+      participantId: index + 1,
+      puuid: puuidOf(index),
+    })),
   },
 }
 

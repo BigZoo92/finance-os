@@ -185,7 +185,9 @@ export const normalizeTimeline = (payload: unknown): NormalizeResult<RiftTimelin
 
 export const normalizeAccount = (payload: unknown): NormalizeResult<RiftAccount> => {
   const parsed = riotAccountSchema.safeParse(payload)
-  return parsed.success ? { ok: true, value: parsed.data } : { ok: false, issues: toIssues(parsed.error) }
+  return parsed.success
+    ? { ok: true, value: parsed.data }
+    : { ok: false, issues: toIssues(parsed.error) }
 }
 
 /** Official rank only (League-V4). Returns the ranked solo entry when present. */

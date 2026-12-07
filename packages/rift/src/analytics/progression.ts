@@ -1,16 +1,20 @@
+import { MIN_N, mean, quantile, type SampleStatus, sampleStatus } from '../core/stats'
 /**
  * Progression: adaptive quests and the personal Mastery Tree (unofficial, personal,
  * never a Riot rank or MMR). Quest targets adapt to the player's own recent
  * distribution: target = 65th percentile of the last 30 games (easy 55th, hard 75th).
  */
 import type { ParticipantGame } from '../model'
-import { MIN_N, mean, quantile, type SampleStatus, sampleStatus } from '../core/stats'
 import { METRICS, type MetricId, metricValues } from './metrics'
 import { componentPercentiles, indexPopulation } from './player-dna'
 
 export type QuestDifficulty = 'easy' | 'medium' | 'hard'
 
-const DIFFICULTY_QUANTILE: Record<QuestDifficulty, number> = { easy: 0.55, medium: 0.65, hard: 0.75 }
+const DIFFICULTY_QUANTILE: Record<QuestDifficulty, number> = {
+  easy: 0.55,
+  medium: 0.65,
+  hard: 0.75,
+}
 
 export type Quest = {
   id: string
@@ -23,7 +27,12 @@ export type Quest = {
   higherIsBetter: boolean
   windowGames: number
   startedAfter: string
-  progress: { played: number; met: number; required: number; status: 'active' | 'completed' | 'failed' }
+  progress: {
+    played: number
+    met: number
+    required: number
+    status: 'active' | 'completed' | 'failed'
+  }
   evidenceMatchIds: string[]
 }
 
@@ -50,7 +59,12 @@ const formatTarget = (metricId: MetricId, value: number) => {
 export const generateQuests = (
   games: readonly ParticipantGame[],
   population: readonly ParticipantGame[],
-  options: { startIndex?: number; count?: number; windowGames?: number; difficulty?: QuestDifficulty } = {}
+  options: {
+    startIndex?: number
+    count?: number
+    windowGames?: number
+    difficulty?: QuestDifficulty
+  } = {}
 ): { status: SampleStatus; quests: Quest[] } => {
   const sorted = [...games].sort((left, right) => left.startedAt.localeCompare(right.startedAt))
   const startIndex = options.startIndex ?? Math.max(0, sorted.length - 20)
@@ -82,7 +96,11 @@ export const generateQuests = (
     const required = Math.ceil(windowGames * 0.6)
     const remaining = windowGames - window.length
     const progressStatus: Quest['progress']['status'] =
-      metGames.length >= required ? 'completed' : metGames.length + remaining < required ? 'failed' : 'active'
+      metGames.length >= required
+        ? 'completed'
+        : metGames.length + remaining < required
+          ? 'failed'
+          : 'active'
     return {
       id: `quest-${metricId}-${baselineGames[baselineGames.length - 1]?.matchId ?? 'start'}`,
       metricId,
@@ -119,28 +137,45 @@ const TREE: readonly { id: string; label: string; metricId: MetricId; requires: 
   { id: 'vision', label: 'Vision', metricId: 'visionPerMin', requires: ['survival'] },
   { id: 'teamfight', label: 'Combats', metricId: 'killParticipation', requires: ['survival'] },
   { id: 'damage', label: 'Impact', metricId: 'damageShare', requires: ['lane'] },
-  { id: 'objectives', label: 'Objectifs', metricId: 'objectiveParticipation', requires: ['vision', 'teamfight'] },
+  {
+    id: 'objectives',
+    label: 'Objectifs',
+    metricId: 'objectiveParticipation',
+    requires: ['vision', 'teamfight'],
+  },
   { id: 'tempo', label: 'Tempo', metricId: 'goldDiff15', requires: ['lane', 'objectives'] },
 ]
 
 /** Level thresholds on the mean population percentile: 20, 40, 60, 75, 90 → levels 1..5. */
 export const MASTERY_THRESHOLDS = [0.2, 0.4, 0.6, 0.75, 0.9] as const
 
-export const masteryTree = (games: readonly ParticipantGame[], population: readonly ParticipantGame[]) => {
+export const masteryTree = (
+  games: readonly ParticipantGame[],
+  population: readonly ParticipantGame[]
+) => {
   const index = indexPopulation(population)
-  const recent = [...games].sort((left, right) => left.startedAt.localeCompare(right.startedAt)).slice(-50)
+  const recent = [...games]
+    .sort((left, right) => left.startedAt.localeCompare(right.startedAt))
+    .slice(-50)
   const nodes: MasteryNode[] = TREE.map(node => {
     const percentiles = componentPercentiles(recent, index, node.metricId)
     const percentile = percentiles.length >= MIN_N.personal ? mean(percentiles) : null
-    const level = percentile === null ? 0 : MASTERY_THRESHOLDS.filter(threshold => percentile >= threshold).length
+    const level =
+      percentile === null
+        ? 0
+        : MASTERY_THRESHOLDS.filter(threshold => percentile >= threshold).length
     return { ...node, level, percentile, n: percentiles.length, unlocked: false }
   })
   for (const node of nodes) {
-    node.unlocked = node.requires.every(id => (nodes.find(other => other.id === id)?.level ?? 0) >= 2)
+    node.unlocked = node.requires.every(
+      id => (nodes.find(other => other.id === id)?.level ?? 0) >= 2
+    )
   }
   return {
     nodes,
-    method: 'Niveau 1 à 5 selon le percentile moyen des 50 dernières parties face à la population du même rôle. Une branche s’ouvre quand ses prérequis atteignent le niveau 2.',
-    disclaimer: 'Arbre personnel et non officiel. Ce n’est ni un rang Riot ni une estimation de MMR.',
+    method:
+      'Niveau 1 à 5 selon le percentile moyen des 50 dernières parties face à la population du même rôle. Une branche s’ouvre quand ses prérequis atteignent le niveau 2.',
+    disclaimer:
+      'Arbre personnel et non officiel. Ce n’est ni un rang Riot ni une estimation de MMR.',
   }
 }

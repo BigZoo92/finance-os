@@ -1,3 +1,4 @@
+import { MIN_N, quantile, type SampleStatus, sampleStatus, wilsonInterval } from '../core/stats'
 /**
  * Statistical Twin and Multiverse (observational, non-causal).
  *
@@ -10,7 +11,6 @@
  */
 import type { ParticipantGame } from '../model'
 import { championById } from '../static/champions'
-import { MIN_N, quantile, type SampleStatus, sampleStatus, wilsonInterval } from '../core/stats'
 
 export type TwinState = {
   minute: number
@@ -39,7 +39,14 @@ export const twinDistance = (left: TwinState, right: TwinState) =>
       ((left.teamGoldDiff - right.teamGoldDiff) / 3000) ** 2
   )
 
-export type TwinBand = { minute: number; p10: number; p25: number; p50: number; p75: number; p90: number }
+export type TwinBand = {
+  minute: number
+  p10: number
+  p25: number
+  p50: number
+  p75: number
+  p90: number
+}
 
 export type TwinResult = {
   status: SampleStatus
@@ -65,10 +72,17 @@ export type TwinResult = {
   limits: string[]
 }
 
-const bands = (games: readonly ParticipantGame[], from: number, horizon: number, pick: (g: ParticipantGame) => number[]) => {
+const bands = (
+  games: readonly ParticipantGame[],
+  from: number,
+  horizon: number,
+  pick: (g: ParticipantGame) => number[]
+) => {
   const result: TwinBand[] = []
   for (let minute = from; minute <= from + horizon; minute += 1) {
-    const values = games.filter(game => pick(game).length > minute).map(game => pick(game)[minute] ?? 0)
+    const values = games
+      .filter(game => pick(game).length > minute)
+      .map(game => pick(game)[minute] ?? 0)
     if (values.length < 5) break
     result.push({
       minute,
@@ -104,7 +118,12 @@ export const findTwins = (
     goldBands: [],
     teamGoldBands: [],
     actualGold: [],
-    context: { twinPatches: {}, twinTiers: {}, targetPatch: target.patch, targetTier: target.rankTier },
+    context: {
+      twinPatches: {},
+      twinTiers: {},
+      targetPatch: target.patch,
+      targetTier: target.rankTier,
+    },
     twinMatchIds: [],
     method: TWIN_METHOD,
     limits: TWIN_LIMITS,
@@ -123,12 +142,15 @@ export const findTwins = (
     status: sampleStatus(twins.length, MIN_N.distribution),
     matchLevel: level,
     n: twins.length,
-    meanDistance: ranked.length > 0 ? ranked.reduce((sum, item) => sum + item.distance, 0) / ranked.length : 0,
+    meanDistance:
+      ranked.length > 0 ? ranked.reduce((sum, item) => sum + item.distance, 0) / ranked.length : 0,
     winRate: twins.length > 0 ? wins / twins.length : null,
     wilson: wilsonInterval(wins, twins.length),
     goldBands: bands(twins, minute, horizon, game => game.goldDiff),
     teamGoldBands: bands(twins, minute, horizon, game => game.teamGoldDiff),
-    actualGold: target.goldDiff.slice(minute, minute + horizon + 1).map((value, offset) => ({ minute: minute + offset, value })),
+    actualGold: target.goldDiff
+      .slice(minute, minute + horizon + 1)
+      .map((value, offset) => ({ minute: minute + offset, value })),
     context: {
       twinPatches: count(twins.map(twin => twin.patch)),
       twinTiers: count(twins.map(twin => twin.rankTier)),
@@ -147,12 +169,16 @@ const rankTwins = (
   k: number
 ) => {
   const eligible = population.filter(
-    row => row.role === target.role && row.matchId !== target.matchId && row.goldDiff.length > minute
+    row =>
+      row.role === target.role && row.matchId !== target.matchId && row.goldDiff.length > minute
   )
   const primaryTag = championById(target.championId)?.tags[0]
   const levels: { level: TwinResult['matchLevel']; rows: ParticipantGame[] }[] = [
     { level: 'champion', rows: eligible.filter(row => row.championId === target.championId) },
-    { level: 'class', rows: eligible.filter(row => championById(row.championId)?.tags[0] === primaryTag) },
+    {
+      level: 'class',
+      rows: eligible.filter(row => championById(row.championId)?.tags[0] === primaryTag),
+    },
     { level: 'role', rows: eligible },
   ]
   const chosen = levels.find(candidate => candidate.rows.length >= k) ?? levels[levels.length - 1]!
@@ -205,7 +231,12 @@ export const multiverse = (
         .filter(row => row.goldDiff.length > minute + window)
     : []
   const end = minute + window
-  const branch = (id: string, label: string, rows: ParticipantGame[], children: MultiverseBranch[] = []): MultiverseBranch => {
+  const branch = (
+    id: string,
+    label: string,
+    rows: ParticipantGame[],
+    children: MultiverseBranch[] = []
+  ): MultiverseBranch => {
     const wins = rows.filter(row => row.win).length
     return {
       id,
@@ -218,12 +249,26 @@ export const multiverse = (
       exampleMatchIds: rows.slice(0, 5).map(row => row.matchId),
     }
   }
-  const deathsIn = (row: ParticipantGame) => (row.deathsSeries[end] ?? 0) - (row.deathsSeries[minute] ?? 0)
-  const swing = (row: ParticipantGame) => (row.teamGoldDiff[end] ?? 0) - (row.teamGoldDiff[minute] ?? 0)
+  const deathsIn = (row: ParticipantGame) =>
+    (row.deathsSeries[end] ?? 0) - (row.deathsSeries[minute] ?? 0)
+  const swing = (row: ParticipantGame) =>
+    (row.teamGoldDiff[end] ?? 0) - (row.teamGoldDiff[minute] ?? 0)
   const swingBranches = (prefix: string, rows: ParticipantGame[]) => [
-    branch(`${prefix}-up`, 'L’équipe gagne plus de 1 000 or d’avance', rows.filter(row => swing(row) > 1000)),
-    branch(`${prefix}-flat`, 'Écart d’équipe stable', rows.filter(row => Math.abs(swing(row)) <= 1000)),
-    branch(`${prefix}-down`, 'L’équipe perd plus de 1 000 or d’avance', rows.filter(row => swing(row) < -1000)),
+    branch(
+      `${prefix}-up`,
+      'L’équipe gagne plus de 1 000 or d’avance',
+      rows.filter(row => swing(row) > 1000)
+    ),
+    branch(
+      `${prefix}-flat`,
+      'Écart d’équipe stable',
+      rows.filter(row => Math.abs(swing(row)) <= 1000)
+    ),
+    branch(
+      `${prefix}-down`,
+      'L’équipe perd plus de 1 000 or d’avance',
+      rows.filter(row => swing(row) < -1000)
+    ),
   ]
   const alive = twins.filter(row => deathsIn(row) === 0)
   const died = twins.filter(row => deathsIn(row) > 0)
@@ -232,8 +277,18 @@ export const multiverse = (
     window,
     twinsN: twins.length,
     root: branch('root', `Jumeaux à ${minute} min`, twins, [
-      branch('alive', `Aucune mort entre ${minute} et ${end} min`, alive, swingBranches('alive', alive)),
-      branch('died', `Au moins une mort entre ${minute} et ${end} min`, died, swingBranches('died', died)),
+      branch(
+        'alive',
+        `Aucune mort entre ${minute} et ${end} min`,
+        alive,
+        swingBranches('alive', alive)
+      ),
+      branch(
+        'died',
+        `Au moins une mort entre ${minute} et ${end} min`,
+        died,
+        swingBranches('died', died)
+      ),
     ]),
     disclaimer:
       'Distributions conditionnelles observées. Une branche n’est pas un effet causal : les parties qui la suivent diffèrent aussi par d’autres facteurs.',

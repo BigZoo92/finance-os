@@ -37,7 +37,8 @@ export const toRiotMatchPayload = (sim: SimMatch, platformId = 'EUW1') => {
         const lastFrame = sim.frames[sim.frames.length - 1]
         const champion = championById(slot.championId)
         const teamKills = sim.slots.reduce(
-          (sum, other, otherIndex) => sum + (other.teamId === slot.teamId ? (totals.kills[otherIndex] ?? 0) : 0),
+          (sum, other, otherIndex) =>
+            sum + (other.teamId === slot.teamId ? (totals.kills[otherIndex] ?? 0) : 0),
           0
         )
         return {
@@ -101,14 +102,19 @@ export const toRiotMatchPayload = (sim: SimMatch, platformId = 'EUW1') => {
           win: slot.teamId === sim.winner,
           challenges: {
             killParticipation:
-              teamKills > 0 ? ((totals.kills[index] ?? 0) + (totals.assists[index] ?? 0)) / teamKills : 0,
+              teamKills > 0
+                ? ((totals.kills[index] ?? 0) + (totals.assists[index] ?? 0)) / teamKills
+                : 0,
           },
         }
       }),
       teams: ([100, 200] as const).map(teamId => ({
         teamId,
         win: teamId === sim.winner,
-        bans: sim.bans[teamId].map((championId, pickTurn) => ({ championId, pickTurn: pickTurn + 1 })),
+        bans: sim.bans[teamId].map((championId, pickTurn) => ({
+          championId,
+          pickTurn: pickTurn + 1,
+        })),
         objectives: {
           baron: { first: false, kills: sim.teams[teamId].barons },
           champion: {
@@ -172,10 +178,20 @@ export const toRiotTimelinePayload = (sim: SimMatch) => {
         })
         break
       case 'item':
-        list.push({ itemId: event.itemId, participantId: event.participantId, timestamp: event.timestampMs, type: 'ITEM_PURCHASED' })
+        list.push({
+          itemId: event.itemId,
+          participantId: event.participantId,
+          timestamp: event.timestampMs,
+          type: 'ITEM_PURCHASED',
+        })
         break
       case 'ward':
-        list.push({ creatorId: event.participantId, timestamp: event.timestampMs, type: 'WARD_PLACED', wardType: 'YELLOW_TRINKET' })
+        list.push({
+          creatorId: event.participantId,
+          timestamp: event.timestampMs,
+          type: 'WARD_PLACED',
+          wardType: 'YELLOW_TRINKET',
+        })
         break
     }
     eventsByFrame.set(frame, list)
@@ -217,10 +233,15 @@ export const toRiotTimelinePayload = (sim: SimMatch) => {
       frameInterval: 60_000,
       frames,
       gameId: Number(sim.matchId.split('_')[1] ?? 0),
-      participants: sim.slots.map(slot => ({ participantId: slot.participantId, puuid: slot.puuid })),
+      participants: sim.slots.map(slot => ({
+        participantId: slot.participantId,
+        puuid: slot.puuid,
+      })),
     },
   }
 }
 
 const stripUndefined = (value: unknown) =>
-  Object.fromEntries(Object.entries(value as Record<string, unknown>).filter(([, item]) => item !== undefined))
+  Object.fromEntries(
+    Object.entries(value as Record<string, unknown>).filter(([, item]) => item !== undefined)
+  )

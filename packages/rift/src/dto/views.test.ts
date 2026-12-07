@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'bun:test'
-import { getShowcaseDataset, SHOWCASE_DUO_NOT_CONSENTED, SHOWCASE_PLAYER } from '../showcase/dataset'
+import {
+  getShowcaseDataset,
+  SHOWCASE_DUO_NOT_CONSENTED,
+  SHOWCASE_PLAYER,
+} from '../showcase/dataset'
 import { datasetFromRecords, datasetFromShowcase } from './dataset'
 import { createRiftViews } from './views'
 
@@ -52,7 +56,14 @@ describe('public allowlist projections', () => {
 
   it('never contain owner-private fields', () => {
     for (const text of serialized) {
-      for (const field of ['"notes":', '"privateNote', 'notebookEntries', 'publicationEnabled', 'ingestTarget', 'consentedDuoPuuids']) {
+      for (const field of [
+        '"notes":',
+        '"privateNote',
+        'notebookEntries',
+        'publicationEnabled',
+        'ingestTarget',
+        'consentedDuoPuuids',
+      ]) {
         expect(text).not.toContain(field)
       }
     }
@@ -93,6 +104,8 @@ describe('owner dataset from records', () => {
     })
     const ownerViews = createRiftViews(owner, 'private')
     expect(ownerViews.coach('improvement-axes').answer.status).toBe('insufficient-data')
-    expect(ownerViews.overview().dna.every(dimension => dimension.status === 'insufficient-sample')).toBe(true)
+    expect(
+      ownerViews.overview().dna.every(dimension => dimension.status === 'insufficient-sample')
+    ).toBe(true)
   })
 })

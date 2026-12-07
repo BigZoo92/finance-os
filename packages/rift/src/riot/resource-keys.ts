@@ -12,9 +12,20 @@
  *
  * Unknown keys fall back to shape detection, then to `unsupported`.
  */
-export type RiftResourceKind = 'account' | 'league' | 'mastery' | 'match' | 'timeline' | 'ddragon-champion' | 'unsupported'
+export type RiftResourceKind =
+  | 'account'
+  | 'league'
+  | 'mastery'
+  | 'match'
+  | 'timeline'
+  | 'ddragon-champion'
+  | 'unsupported'
 
-export const classifyResource = (provider: string, resourceKey: string, payload: unknown): RiftResourceKind => {
+export const classifyResource = (
+  provider: string,
+  resourceKey: string,
+  payload: unknown
+): RiftResourceKind => {
   const [, kind] = resourceKey.split(':')
   if (provider === 'ddragon') return kind === 'champion' ? 'ddragon-champion' : 'unsupported'
   if (provider !== 'riot') return 'unsupported'

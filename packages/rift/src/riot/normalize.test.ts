@@ -45,7 +45,14 @@ describe('normalizeMatch on a Riot-shaped MatchDto', () => {
   })
 
   it('drops empty bans and keeps objectives', () => {
-    expect(match.teams[0]).toMatchObject({ teamId: 100, win: true, bans: [157], dragons: 3, barons: 1, towers: 8 })
+    expect(match.teams[0]).toMatchObject({
+      teamId: 100,
+      win: true,
+      bans: [157],
+      dragons: 3,
+      barons: 1,
+      towers: 8,
+    })
   })
 
   it('strips fields RIFT//OS does not use', () => {
@@ -56,7 +63,10 @@ describe('normalizeMatch on a Riot-shaped MatchDto', () => {
   })
 
   it('rejects malformed payloads without throwing', () => {
-    const broken = normalizeMatch({ metadata: fixtureMatch.metadata, info: { ...fixtureMatch.info, participants: [] } })
+    const broken = normalizeMatch({
+      metadata: fixtureMatch.metadata,
+      info: { ...fixtureMatch.info, participants: [] },
+    })
     expect(broken.ok).toBe(false)
     if (!broken.ok) expect(broken.issues.length).toBeGreaterThan(0)
     expect(normalizeMatch(null).ok).toBe(false)
@@ -70,7 +80,12 @@ describe('normalizeTimeline on a Riot-shaped MatchTimelineDto', () => {
 
   it('keeps one frame per minute with positions', () => {
     expect(timeline.frames.map(frame => frame.minute)).toEqual([0, 1, 2, 3])
-    expect(timeline.frames[2]?.participants[2]).toMatchObject({ participantId: 3, x: 3200, y: 2400, totalGold: 1540 })
+    expect(timeline.frames[2]?.participants[2]).toMatchObject({
+      participantId: 3,
+      x: 3200,
+      y: 2400,
+      totalGold: 1540,
+    })
   })
 
   it('keeps only supported events with stable evidence ids', () => {
@@ -81,7 +96,12 @@ describe('normalizeTimeline on a Riot-shaped MatchTimelineDto', () => {
       'ELITE_MONSTER_KILL',
       'BUILDING_KILL',
     ])
-    expect(timeline.events[2]).toMatchObject({ id: 'EUW1_7000000001:e2', killerId: 3, victimId: 8, assistIds: [2] })
+    expect(timeline.events[2]).toMatchObject({
+      id: 'EUW1_7000000001:e2',
+      killerId: 3,
+      victimId: 8,
+      assistIds: [2],
+    })
   })
 
   it('credits building kills to the destroying team', () => {
@@ -109,7 +129,11 @@ describe('profile normalizers', () => {
   it('accepts Account-V1, League-V4 and Champion-Mastery-V4 shapes', () => {
     expect(normalizeAccount(fixtureAccount)).toEqual({ ok: true, value: fixtureAccount })
     const league = normalizeLeagueEntries(fixtureLeagueEntries)
-    expect(league.ok && league.value[0]).toMatchObject({ tier: 'EMERALD', division: 'II', leaguePoints: 47 })
+    expect(league.ok && league.value[0]).toMatchObject({
+      tier: 'EMERALD',
+      division: 'II',
+      leaguePoints: 47,
+    })
     const mastery = normalizeMasteries(fixtureMasteries)
     expect(mastery.ok && mastery.value[0]).toMatchObject({ championId: 103, championLevel: 12 })
   })

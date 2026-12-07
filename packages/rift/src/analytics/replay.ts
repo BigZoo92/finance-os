@@ -1,3 +1,4 @@
+import { mean, percentileRank, standardDeviation } from '../core/stats'
 /**
  * Replay Lab data: per-minute observed positions from Match-V5 timeline frames,
  * linear interpolation between frames (always flagged `interpolated`), heatmaps,
@@ -6,9 +7,8 @@
  * positions between frames are estimates.
  */
 import type { ParticipantGame, RiftMatch, RiftTimeline, TeamId } from '../model'
-import { RIFT_MAP } from '../static/index'
 import { championName } from '../static/champions'
-import { mean, percentileRank, standardDeviation } from '../core/stats'
+import { RIFT_MAP } from '../static/index'
 
 export type ReplayParticipant = {
   participantId: number
@@ -50,7 +50,11 @@ const MONSTER_LABEL: Record<string, string> = {
   RIFTHERALD: 'Héraut',
 }
 
-export const buildReplay = (match: RiftMatch, timeline: RiftTimeline, focusPuuid: string | null): ReplayData => {
+export const buildReplay = (
+  match: RiftMatch,
+  timeline: RiftTimeline,
+  focusPuuid: string | null
+): ReplayData => {
   const focus = match.participants.find(participant => participant.puuid === focusPuuid) ?? null
   const ids = match.participants.map(participant => participant.participantId)
   const nameOf = (id: number | null) => {
@@ -77,16 +81,27 @@ export const buildReplay = (match: RiftMatch, timeline: RiftTimeline, focusPuuid
     ),
     frameTimestamps: timeline.frames.map(frame => frame.timestampMs),
     events: timeline.events
-      .filter(event => event.type === 'CHAMPION_KILL' || event.type === 'ELITE_MONSTER_KILL' || event.type === 'BUILDING_KILL')
+      .filter(
+        event =>
+          event.type === 'CHAMPION_KILL' ||
+          event.type === 'ELITE_MONSTER_KILL' ||
+          event.type === 'BUILDING_KILL'
+      )
       .map(event => ({
         id: event.id,
-        type: event.type === 'CHAMPION_KILL' ? 'kill' : event.type === 'ELITE_MONSTER_KILL' ? 'objective' : 'building',
+        type:
+          event.type === 'CHAMPION_KILL'
+            ? 'kill'
+            : event.type === 'ELITE_MONSTER_KILL'
+              ? 'objective'
+              : 'building',
         timestampMs: event.timestampMs,
         x: event.x,
         y: event.y,
         teamId:
           event.type === 'CHAMPION_KILL'
-            ? (match.participants.find(participant => participant.participantId === event.killerId)?.teamId ?? null)
+            ? (match.participants.find(participant => participant.participantId === event.killerId)
+                ?.teamId ?? null)
             : event.teamId,
         killerId: event.killerId,
         victimId: event.victimId,
@@ -141,14 +156,22 @@ export const heatmap = (
   const cells = Array.from({ length: size * size }, () => 0)
   const add = (x: number | null, y: number | null) => {
     if (x === null || y === null) return
-    const column = Math.min(size - 1, Math.max(0, Math.floor(((x - RIFT_MAP.minX) / (RIFT_MAP.maxX - RIFT_MAP.minX)) * size)))
-    const row = Math.min(size - 1, Math.max(0, Math.floor(((y - RIFT_MAP.minY) / (RIFT_MAP.maxY - RIFT_MAP.minY)) * size)))
+    const column = Math.min(
+      size - 1,
+      Math.max(0, Math.floor(((x - RIFT_MAP.minX) / (RIFT_MAP.maxX - RIFT_MAP.minX)) * size))
+    )
+    const row = Math.min(
+      size - 1,
+      Math.max(0, Math.floor(((y - RIFT_MAP.minY) / (RIFT_MAP.maxY - RIFT_MAP.minY)) * size))
+    )
     cells[row * size + column] = (cells[row * size + column] ?? 0) + 1
   }
   let samples = 0
   for (const replay of replays) {
     const focus = options.participantId ? options.participantId(replay) : replay.focusParticipantId
-    const focusIndex = replay.participants.findIndex(participant => participant.participantId === focus)
+    const focusIndex = replay.participants.findIndex(
+      participant => participant.participantId === focus
+    )
     if (kind === 'presence') {
       for (const frame of replay.frames.slice(1)) {
         const position = focusIndex >= 0 ? frame[focusIndex] : undefined
@@ -161,8 +184,12 @@ export const heatmap = (
     }
     for (const event of replay.events) {
       const relevant =
-        (kind === 'kills' && event.type === 'kill' && (focus === null || event.killerId === focus)) ||
-        (kind === 'deaths' && event.type === 'kill' && (focus === null || event.victimId === focus)) ||
+        (kind === 'kills' &&
+          event.type === 'kill' &&
+          (focus === null || event.killerId === focus)) ||
+        (kind === 'deaths' &&
+          event.type === 'kill' &&
+          (focus === null || event.victimId === focus)) ||
         (kind === 'objectives' && event.type === 'objective')
       if (relevant) {
         add(event.x, event.y)
@@ -176,7 +203,9 @@ export const heatmap = (
 /** Gold & XP Terrain: minute × participant matrices plus team gold difference. */
 export const goldXpTerrain = (match: RiftMatch, timeline: RiftTimeline) => {
   const ids = match.participants.map(participant => participant.participantId)
-  const teamOf = new Map(match.participants.map(participant => [participant.participantId, participant.teamId]))
+  const teamOf = new Map(
+    match.participants.map(participant => [participant.participantId, participant.teamId])
+  )
   return {
     participants: match.participants.map(participant => ({
       participantId: participant.participantId,
@@ -185,10 +214,18 @@ export const goldXpTerrain = (match: RiftMatch, timeline: RiftTimeline) => {
       role: participant.role,
     })),
     minutes: timeline.frames.map(frame => frame.minute),
-    gold: timeline.frames.map(frame => ids.map(id => frame.participants.find(item => item.participantId === id)?.totalGold ?? 0)),
-    xp: timeline.frames.map(frame => ids.map(id => frame.participants.find(item => item.participantId === id)?.xp ?? 0)),
+    gold: timeline.frames.map(frame =>
+      ids.map(id => frame.participants.find(item => item.participantId === id)?.totalGold ?? 0)
+    ),
+    xp: timeline.frames.map(frame =>
+      ids.map(id => frame.participants.find(item => item.participantId === id)?.xp ?? 0)
+    ),
     teamGoldDiff: timeline.frames.map(frame =>
-      frame.participants.reduce((sum, item) => sum + (teamOf.get(item.participantId) === 100 ? item.totalGold : -item.totalGold), 0)
+      frame.participants.reduce(
+        (sum, item) =>
+          sum + (teamOf.get(item.participantId) === 100 ? item.totalGold : -item.totalGold),
+        0
+      )
     ),
   }
 }
@@ -203,7 +240,9 @@ export type WinProbabilityTable = {
  * Empirical P(win | minute, team gold difference) from the population: buckets of
  * 5 minutes × 1 000 gold. An observed frequency, labelled as an estimate in the UI.
  */
-export const buildWinProbabilityTable = (population: readonly ParticipantGame[]): WinProbabilityTable => {
+export const buildWinProbabilityTable = (
+  population: readonly ParticipantGame[]
+): WinProbabilityTable => {
   const cells = new Map<string, { n: number; wins: number }>()
   for (const row of population) {
     if (row.role !== 'MIDDLE') continue // one row per team per match is enough
@@ -218,7 +257,11 @@ export const buildWinProbabilityTable = (population: readonly ParticipantGame[])
   return { minuteBucket: 5, goldBucket: 1000, cells }
 }
 
-export const winProbability = (table: WinProbabilityTable, minute: number, teamGoldDiff: number) => {
+export const winProbability = (
+  table: WinProbabilityTable,
+  minute: number,
+  teamGoldDiff: number
+) => {
   const minuteKey = Math.floor(minute / table.minuteBucket)
   let gold = Math.round(teamGoldDiff / table.goldBucket)
   // Shrink toward 0 until a cell has at least 20 observations.
@@ -262,17 +305,29 @@ export const momentExplorer = (
   for (const event of replay.events) {
     const last = groups[groups.length - 1]
     const lastEvent = last?.events[last.events.length - 1]
-    if (event.type === 'kill' && last?.kind === 'fight' && lastEvent && event.timestampMs - lastEvent.timestampMs <= 20_000) {
+    if (
+      event.type === 'kill' &&
+      last?.kind === 'fight' &&
+      lastEvent &&
+      event.timestampMs - lastEvent.timestampMs <= 20_000
+    ) {
       last.events.push(event)
     } else {
-      groups.push({ kind: event.type === 'kill' ? 'fight' : event.type === 'objective' ? 'objective' : 'building', events: [event] })
+      groups.push({
+        kind:
+          event.type === 'kill' ? 'fight' : event.type === 'objective' ? 'objective' : 'building',
+        events: [event],
+      })
     }
   }
   const moments: Moment[] = groups.map((group, index) => {
     const startMs = group.events[0]?.timestampMs ?? 0
     const endMs = group.events[group.events.length - 1]?.timestampMs ?? startMs
     const before = Math.max(0, Math.floor(startMs / timeline.frameIntervalMs))
-    const after = Math.min(terrain.teamGoldDiff.length - 1, Math.floor(endMs / timeline.frameIntervalMs) + 2)
+    const after = Math.min(
+      terrain.teamGoldDiff.length - 1,
+      Math.floor(endMs / timeline.frameIntervalMs) + 2
+    )
     const goldBefore = (terrain.teamGoldDiff[before] ?? 0) * sign
     const goldAfter = (terrain.teamGoldDiff[after] ?? 0) * sign
     const pBefore = table ? winProbability(table, before, goldBefore).probability : null
@@ -294,7 +349,10 @@ export const momentExplorer = (
       teamGoldSwing: goldAfter - goldBefore,
       winProbabilityBefore: pBefore,
       winProbabilityAfter: pAfter,
-      leverage: pBefore !== null && pAfter !== null ? Math.abs(pAfter - pBefore) : Math.abs(goldAfter - goldBefore) / 10_000,
+      leverage:
+        pBefore !== null && pAfter !== null
+          ? Math.abs(pAfter - pBefore)
+          : Math.abs(goldAfter - goldBefore) / 10_000,
     }
   })
   return moments
@@ -306,11 +364,21 @@ export type MatchDna = {
 }
 
 const matchTraits = (game: ParticipantGame) => {
-  const swings = game.teamGoldDiff.slice(1).map((value, index) => value - (game.teamGoldDiff[index] ?? 0))
+  const swings = game.teamGoldDiff
+    .slice(1)
+    .map((value, index) => value - (game.teamGoldDiff[index] ?? 0))
   return [
-    { id: 'pace', label: 'Rythme', value: (game.kills + game.deaths + game.assists) / Math.max(1, game.durationMin) },
+    {
+      id: 'pace',
+      label: 'Rythme',
+      value: (game.kills + game.deaths + game.assists) / Math.max(1, game.durationMin),
+    },
     { id: 'early', label: 'Avance à 10 min', value: game.teamGoldDiff[10] ?? 0 },
-    { id: 'volatility', label: 'Volatilité', value: swings.length > 1 ? standardDeviation(swings) : 0 },
+    {
+      id: 'volatility',
+      label: 'Volatilité',
+      value: swings.length > 1 ? standardDeviation(swings) : 0,
+    },
     { id: 'comeback', label: 'Creux maximal', value: Math.min(0, ...game.teamGoldDiff) },
     { id: 'length', label: 'Durée', value: game.durationMin },
     { id: 'carry', label: 'Part des dégâts', value: game.damageShare },
@@ -318,19 +386,31 @@ const matchTraits = (game: ParticipantGame) => {
 }
 
 /** Match DNA: a fingerprint of one game, each trait ranked among the player's games. */
-export const matchDna = (game: ParticipantGame, reference: readonly ParticipantGame[]): MatchDna => {
+export const matchDna = (
+  game: ParticipantGame,
+  reference: readonly ParticipantGame[]
+): MatchDna => {
   const referenceTraits = reference.map(matchTraits)
   return {
     matchId: game.matchId,
     traits: matchTraits(game).map((trait, index) => {
       const values = referenceTraits.map(traits => traits[index]?.value ?? 0)
-      return { ...trait, percentile: values.length > 0 ? percentileRank(values, trait.value) : null }
+      return {
+        ...trait,
+        percentile: values.length > 0 ? percentileRank(values, trait.value) : null,
+      }
     }),
   }
 }
 
-export const averageCurve = (games: readonly ParticipantGame[], pick: (game: ParticipantGame) => number[], length = 26) =>
+export const averageCurve = (
+  games: readonly ParticipantGame[],
+  pick: (game: ParticipantGame) => number[],
+  length = 26
+) =>
   Array.from({ length }, (_, minute) => {
-    const values = games.filter(game => pick(game).length > minute).map(game => pick(game)[minute] ?? 0)
+    const values = games
+      .filter(game => pick(game).length > minute)
+      .map(game => pick(game)[minute] ?? 0)
     return values.length > 0 ? mean(values) : null
   })

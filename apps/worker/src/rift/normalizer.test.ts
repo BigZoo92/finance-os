@@ -8,10 +8,21 @@ import {
   fixtureTimeline,
 } from '@finance-os/rift/fixtures'
 import { Effect, Layer } from 'effect'
-import { RiftIngestError, RiftIngestSink, type RiftIngestSinkShape, runRiftNormalizer } from './normalizer'
+import {
+  RiftIngestError,
+  RiftIngestSink,
+  type RiftIngestSinkShape,
+  runRiftNormalizer,
+} from './normalizer'
 import { planDocument, type RawDocument, type RiftWrite } from './plan'
 
-const doc = (id: number, provider: string, resourceKey: string, payload: unknown, httpStatus = 200): RawDocument => ({
+const doc = (
+  id: number,
+  provider: string,
+  resourceKey: string,
+  payload: unknown,
+  httpStatus = 200
+): RawDocument => ({
   id,
   provider,
   resourceKey,
@@ -30,7 +41,9 @@ const DOCUMENTS: RawDocument[] = [
   doc(7, 'ddragon', 'ddragon:champion:16.23.1', {
     type: 'champion',
     version: '16.23.1',
-    data: { Ahri: { id: 'Ahri', key: '103', name: 'Ahri', tags: ['Mage', 'Assassin'], blurb: '...' } },
+    data: {
+      Ahri: { id: 'Ahri', key: '103', name: 'Ahri', tags: ['Mage', 'Assassin'], blurb: '...' },
+    },
   }),
   doc(8, 'riot', 'riot:match:EUW1_429', {}, 429),
 ]
@@ -57,7 +70,8 @@ const createMemorySink = (options: { failOn?: number } = {}) => {
         for (const rank of write.ranks) state.ranks.set(`${write.puuid}:${rank.queueType}`, rank)
         return
       case 'masteries':
-        for (const mastery of write.masteries) state.masteries.set(`${write.puuid}:${mastery.championId}`, mastery)
+        for (const mastery of write.masteries)
+          state.masteries.set(`${write.puuid}:${mastery.championId}`, mastery)
         return
       case 'match':
         state.matches.set(write.match.matchId, write.match)
@@ -66,7 +80,8 @@ const createMemorySink = (options: { failOn?: number } = {}) => {
         state.timelines.set(write.timeline.matchId, write.timeline)
         return
       case 'ddragon-champions':
-        for (const champion of write.champions) state.champions.set(`${write.version}:${champion.championId}`, champion)
+        for (const champion of write.champions)
+          state.champions.set(`${write.version}:${champion.championId}`, champion)
         return
       case 'issue':
         state.issues.push({ documentId: document.id, issues: write.issues })
@@ -77,7 +92,13 @@ const createMemorySink = (options: { failOn?: number } = {}) => {
     fetchBatch: limit => Effect.succeed([...state.pending.values()].slice(0, limit)),
     applyDocument: (document, writes) => {
       if (document.id === options.failOn) {
-        return Effect.fail(new RiftIngestError({ operation: 'applyDocument', documentId: document.id, cause: 'db down' }))
+        return Effect.fail(
+          new RiftIngestError({
+            operation: 'applyDocument',
+            documentId: document.id,
+            cause: 'db down',
+          })
+        )
       }
       state.order.push(document.id)
       for (const write of writes) apply(document, write)
@@ -89,25 +110,38 @@ const createMemorySink = (options: { failOn?: number } = {}) => {
 }
 
 const run = (sink: RiftIngestSinkShape) =>
-  Effect.runPromise(runRiftNormalizer({ batchSize: 50 }).pipe(Effect.provide(Layer.succeed(RiftIngestSink, sink))))
+  Effect.runPromise(
+    runRiftNormalizer({ batchSize: 50 }).pipe(Effect.provide(Layer.succeed(RiftIngestSink, sink)))
+  )
 
 describe('planDocument', () => {
   it('maps every Riot resource kind to typed writes', () => {
     expect(planDocument(DOCUMENTS[1]!)[0]?.kind).toBe('match')
     expect(planDocument(DOCUMENTS[0]!)[0]?.kind).toBe('timeline')
     expect(planDocument(DOCUMENTS[2]!)[0]).toEqual({ kind: 'account', account: fixtureAccount })
-    expect(planDocument(DOCUMENTS[3]!)[0]).toMatchObject({ kind: 'ranks', puuid: FIXTURE_FOCUS_PUUID })
-    expect(planDocument(DOCUMENTS[6]!)[0]).toMatchObject({ kind: 'ddragon-champions', version: '16.23.1', champions: [{ championId: 103, key: 'Ahri' }] })
+    expect(planDocument(DOCUMENTS[3]!)[0]).toMatchObject({
+      kind: 'ranks',
+      puuid: FIXTURE_FOCUS_PUUID,
+    })
+    expect(planDocument(DOCUMENTS[6]!)[0]).toMatchObject({
+      kind: 'ddragon-champions',
+      version: '16.23.1',
+      champions: [{ championId: 103, key: 'Ahri' }],
+    })
   })
 
   it('turns invalid or failed responses into issues instead of throwing', () => {
     expect(planDocument(DOCUMENTS[5]!)[0]?.kind).toBe('issue')
-    expect(planDocument(DOCUMENTS[7]!)).toEqual([{ kind: 'issue', issues: ['http status 429: nothing to normalize'] }])
+    expect(planDocument(DOCUMENTS[7]!)).toEqual([
+      { kind: 'issue', issues: ['http status 429: nothing to normalize'] },
+    ])
     expect(planDocument(doc(9, 'riot', 'riot:league:', []))[0]?.kind).toBe('issue')
   })
 
   it('never copies a secret-looking field into writes', () => {
-    const writes = planDocument(doc(10, 'riot', 'riot:account:x', { ...fixtureAccount, apiKey: 'RGAPI-xxx' }))
+    const writes = planDocument(
+      doc(10, 'riot', 'riot:account:x', { ...fixtureAccount, apiKey: 'RGAPI-xxx' })
+    )
     expect(JSON.stringify(writes)).not.toContain('RGAPI')
   })
 })

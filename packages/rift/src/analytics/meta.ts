@@ -1,12 +1,3 @@
-/**
- * Meta analytics computed only from the lawfully collected (or synthetic) population:
- * meta table, Meta Weather, Meta Genome, Build Explorer, Patch Impact, Personal Patch
- * Impact, Patch Time Machine and meta anomalies. Never scraped third-party stats.
- */
-import type { ParticipantGame } from '../model'
-import type { RankTier } from '../static/index'
-import { championName, type Role } from '../static/champions'
-import { BOOTS, itemName, keystoneName } from '../static/items'
 import {
   benjaminiHochberg,
   betaPosterior,
@@ -22,12 +13,26 @@ import {
   standardDeviation,
   wilsonInterval,
 } from '../core/stats'
+/**
+ * Meta analytics computed only from the lawfully collected (or synthetic) population:
+ * meta table, Meta Weather, Meta Genome, Build Explorer, Patch Impact, Personal Patch
+ * Impact, Patch Time Machine and meta anomalies. Never scraped third-party stats.
+ */
+import type { ParticipantGame } from '../model'
+import { championName, type Role } from '../static/champions'
+import type { RankTier } from '../static/index'
+import { BOOTS, itemName, keystoneName } from '../static/items'
 import { CHAMPION_FEATURES, type ChampionSpace } from './champions'
 import { METRICS, type MetricId, metricValues } from './metrics'
 
 export type MetaFilter = { patch?: string; rankTier?: RankTier; role?: Role }
 
-export type BanRecord = { matchId: string; patch: string; rankTier: RankTier; championIds: number[] }
+export type BanRecord = {
+  matchId: string
+  patch: string
+  rankTier: RankTier
+  championIds: number[]
+}
 
 export const filterRows = (rows: readonly ParticipantGame[], filter: MetaFilter) =>
   rows.filter(
@@ -62,10 +67,13 @@ export const metaTable = (
   const scoped = filterRows(rows, filter)
   const matches = new Set(scoped.map(row => row.matchId)).size || 1
   const banScope = bans.filter(
-    ban => (filter.patch === undefined || ban.patch === filter.patch) && (filter.rankTier === undefined || ban.rankTier === filter.rankTier)
+    ban =>
+      (filter.patch === undefined || ban.patch === filter.patch) &&
+      (filter.rankTier === undefined || ban.rankTier === filter.rankTier)
   )
   const banCounts = new Map<number, number>()
-  for (const ban of banScope) for (const id of ban.championIds) banCounts.set(id, (banCounts.get(id) ?? 0) + 1)
+  for (const ban of banScope)
+    for (const id of ban.championIds) banCounts.set(id, (banCounts.get(id) ?? 0) + 1)
   const groups = new Map<string, ParticipantGame[]>()
   for (const row of scoped) {
     const key = `${row.championId}:${row.role}`
@@ -83,7 +91,8 @@ export const metaTable = (
         role: first.role,
         games: games.length,
         pickRate: games.length / matches,
-        banRate: banScope.length > 0 ? (banCounts.get(first.championId) ?? 0) / banScope.length : null,
+        banRate:
+          banScope.length > 0 ? (banCounts.get(first.championId) ?? 0) / banScope.length : null,
         winRate: wins / games.length,
         wilson: wilsonInterval(wins, games.length),
         averageDurationMin: mean(games.map(game => game.durationMin)),
@@ -118,7 +127,12 @@ export const metaWeather = (
   filter: Omit<MetaFilter, 'patch'> = {},
   fdr = 0.1
 ) => {
-  const previous = new Map(metaTable(rows, { ...filter, patch: previousPatch }).map(row => [`${row.championId}:${row.role}`, row]))
+  const previous = new Map(
+    metaTable(rows, { ...filter, patch: previousPatch }).map(row => [
+      `${row.championId}:${row.role}`,
+      row,
+    ])
+  )
   const current = metaTable(rows, { ...filter, patch: currentPatch })
   const draft = current
     .map(row => {
@@ -157,16 +171,28 @@ export const metaWeather = (
           championId: item.row.championId,
           name: item.row.name,
           role: item.row.role,
-          previous: { games: item.before.games, winRate: item.before.winRate, pickRate: item.before.pickRate },
-          current: { games: item.row.games, winRate: item.row.winRate, pickRate: item.row.pickRate },
+          previous: {
+            games: item.before.games,
+            winRate: item.before.winRate,
+            pickRate: item.before.pickRate,
+          },
+          current: {
+            games: item.row.games,
+            winRate: item.row.winRate,
+            pickRate: item.row.pickRate,
+          },
           winRateChange: item.comparison,
           pickRateChange: item.row.pickRate - item.before.pickRate,
           qValue,
           label,
         }
       })
-      .sort((left, right) => Math.abs(right.winRateChange.difference) - Math.abs(left.winRateChange.difference)),
-    method: 'Test de deux proportions par champion, correction de Benjamini-Hochberg (FDR 10 %), au moins 15 parties par patch.',
+      .sort(
+        (left, right) =>
+          Math.abs(right.winRateChange.difference) - Math.abs(left.winRateChange.difference)
+      ),
+    method:
+      'Test de deux proportions par champion, correction de Benjamini-Hochberg (FDR 10 %), au moins 15 parties par patch.',
   }
 }
 
@@ -190,7 +216,12 @@ const climateOf = (rows: readonly ParticipantGame[]) => {
  * Shows which profile dimensions the meta over-represents. Dimensions overlap
  * (a champion contributes to every dimension), hence "genome" rather than shares.
  */
-export const metaGenome = (rows: readonly ParticipantGame[], space: ChampionSpace, patches: readonly string[], role?: Role) => {
+export const metaGenome = (
+  rows: readonly ParticipantGame[],
+  space: ChampionSpace,
+  patches: readonly string[],
+  role?: Role
+) => {
   const vectors = new Map(space.profiles.map(profile => [profile.championId, profile.vector]))
   return {
     features: CHAMPION_FEATURES.map(feature => feature.label),
@@ -208,7 +239,11 @@ export const metaGenome = (rows: readonly ParticipantGame[], space: ChampionSpac
           sumVector[index] = (sumVector[index] ?? 0) + value * weight
         })
       }
-      return { patch, n: scoped.length, vector: sumVector.map(value => (total > 0 ? value / total : 0)) }
+      return {
+        patch,
+        n: scoped.length,
+        vector: sumVector.map(value => (total > 0 ? value / total : 0)),
+      }
     }),
   }
 }
@@ -225,10 +260,19 @@ export type BuildRow = {
 }
 
 /** Build Explorer: core build = first three non-boot items in purchase order. */
-export const buildExplorer = (rows: readonly ParticipantGame[], filter: MetaFilter & { championId?: number }, minN: number = MIN_N.rate) => {
-  const scoped = filterRows(rows, filter).filter(row => filter.championId === undefined || row.championId === filter.championId)
+export const buildExplorer = (
+  rows: readonly ParticipantGame[],
+  filter: MetaFilter & { championId?: number },
+  minN: number = MIN_N.rate
+) => {
+  const scoped = filterRows(rows, filter).filter(
+    row => filter.championId === undefined || row.championId === filter.championId
+  )
   const base = scoped.length > 0 ? scoped.filter(row => row.win).length / scoped.length : 0.5
-  const groups = new Map<string, { items: number[]; keystone: number | null; n: number; wins: number }>()
+  const groups = new Map<
+    string,
+    { items: number[]; keystone: number | null; n: number; wins: number }
+  >()
   for (const row of scoped) {
     const core = row.items.filter(item => !BOOTS.includes(item)).slice(0, 3)
     if (core.length < 3) continue
@@ -244,7 +288,10 @@ export const buildExplorer = (rows: readonly ParticipantGame[], filter: MetaFilt
       .map(([key, group]): BuildRow => ({
         key,
         items: group.items.map(id => ({ id, name: itemName(id) })),
-        keystone: group.keystone === null ? null : { id: group.keystone, name: keystoneName(group.keystone) },
+        keystone:
+          group.keystone === null
+            ? null
+            : { id: group.keystone, name: keystoneName(group.keystone) },
         n: group.n,
         winRate: group.wins / group.n,
         wilson: wilsonInterval(group.wins, group.n),
@@ -252,12 +299,19 @@ export const buildExplorer = (rows: readonly ParticipantGame[], filter: MetaFilt
         status: sampleStatus(group.n, minN),
       }))
       .sort((left, right) => right.n - left.n),
-    method: 'Build principal : trois premiers objets hors bottes, avec la rune clé. Taux réduit vers la moyenne du champion (a priori 20).',
+    method:
+      'Build principal : trois premiers objets hors bottes, avec la rune clé. Taux réduit vers la moyenne du champion (a priori 20).',
   }
 }
 
 /** Patch Impact for one champion: win rate post vs pre, plus pick rate change. */
-export const patchImpact = (rows: readonly ParticipantGame[], championId: number, prePatch: string, postPatch: string, role?: Role) => {
+export const patchImpact = (
+  rows: readonly ParticipantGame[],
+  championId: number,
+  prePatch: string,
+  postPatch: string,
+  role?: Role
+) => {
   const pre = filterRows(rows, role ? { patch: prePatch, role } : { patch: prePatch })
   const post = filterRows(rows, role ? { patch: postPatch, role } : { patch: postPatch })
   const preChampion = pre.filter(row => row.championId === championId)
@@ -280,7 +334,11 @@ export const patchImpact = (rows: readonly ParticipantGame[], championId: number
 }
 
 /** Patch Impact for all champions, ranked by significance after BH correction. */
-export const patchImpactAll = (rows: readonly ParticipantGame[], prePatch: string, postPatch: string) => {
+export const patchImpactAll = (
+  rows: readonly ParticipantGame[],
+  prePatch: string,
+  postPatch: string
+) => {
   const champions = [...new Set(rows.map(row => row.championId))]
   const impacts = champions.map(championId => patchImpact(rows, championId, prePatch, postPatch))
   const qValues = benjaminiHochberg(impacts.map(impact => impact.winRate.pValue))
@@ -310,7 +368,12 @@ export const personalPatchImpact = (
   return {
     prePatch,
     postPatch,
-    winRate: compareProportions(post.filter(game => game.win).length, post.length, pre.filter(game => game.win).length, pre.length),
+    winRate: compareProportions(
+      post.filter(game => game.win).length,
+      post.length,
+      pre.filter(game => game.win).length,
+      pre.length
+    ),
     metrics: metrics.map(id => ({
       id,
       label: METRICS[id].label,
@@ -335,7 +398,13 @@ export const patchTimeMachine = (
     if (metric === 'winRate') {
       const wins = scoped.filter(row => row.win).length
       const interval = wilsonInterval(wins, scoped.length)
-      return { patch, n: scoped.length, value: scoped.length > 0 ? wins / scoped.length : null, interval, status: sampleStatus(scoped.length, MIN_N.rate) }
+      return {
+        patch,
+        n: scoped.length,
+        value: scoped.length > 0 ? wins / scoped.length : null,
+        interval,
+        status: sampleStatus(scoped.length, MIN_N.rate),
+      }
     }
     const values = metricValues(scoped, metric)
     const average = values.length > 0 ? mean(values) : null
@@ -344,7 +413,10 @@ export const patchTimeMachine = (
       patch,
       n: values.length,
       value: average,
-      interval: average === null ? { low: 0, high: 0 } : { low: average - 1.96 * se, high: average + 1.96 * se },
+      interval:
+        average === null
+          ? { low: 0, high: 0 }
+          : { low: average - 1.96 * se, high: average + 1.96 * se },
       status: sampleStatus(values.length, MIN_N.rate),
     }
   })
@@ -385,7 +457,15 @@ export const metaAnomalies = (
       const se = Math.sqrt((baseline * (1 - baseline)) / current.length)
       const zScore = se > 0 ? (winRate - baseline) / se : 0
       if (Math.abs(zScore) >= zThreshold) {
-        anomalies.push({ championId, name: championName(championId), patch, n: current.length, winRate, baseline, zScore })
+        anomalies.push({
+          championId,
+          name: championName(championId),
+          patch,
+          n: current.length,
+          winRate,
+          baseline,
+          zScore,
+        })
       }
     }
   }

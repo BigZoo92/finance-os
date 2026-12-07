@@ -29,7 +29,11 @@ export type RiftWrite =
   | { kind: 'masteries'; puuid: string; masteries: RiftMastery[]; fetchedAt: string }
   | { kind: 'match'; match: RiftMatch }
   | { kind: 'timeline'; timeline: RiftTimeline }
-  | { kind: 'ddragon-champions'; version: string; champions: { championId: number; key: string; name: string; tags: string[] }[] }
+  | {
+      kind: 'ddragon-champions'
+      version: string
+      champions: { championId: number; key: string; name: string; tags: string[] }[]
+    }
   | { kind: 'issue'; issues: string[] }
 
 const keyTail = (resourceKey: string) => resourceKey.split(':').slice(2).join(':')
@@ -50,13 +54,17 @@ export const planDocument = (document: RawDocument): RiftWrite[] => {
       const puuid = keyTail(document.resourceKey)
       if (!puuid) return issue(['resource key without puuid'])
       const result = normalizeLeagueEntries(document.payload)
-      return result.ok ? [{ kind: 'ranks', puuid, ranks: result.value, fetchedAt: document.fetchedAt }] : issue(result.issues)
+      return result.ok
+        ? [{ kind: 'ranks', puuid, ranks: result.value, fetchedAt: document.fetchedAt }]
+        : issue(result.issues)
     }
     case 'mastery': {
       const puuid = keyTail(document.resourceKey)
       if (!puuid) return issue(['resource key without puuid'])
       const result = normalizeMasteries(document.payload)
-      return result.ok ? [{ kind: 'masteries', puuid, masteries: result.value, fetchedAt: document.fetchedAt }] : issue(result.issues)
+      return result.ok
+        ? [{ kind: 'masteries', puuid, masteries: result.value, fetchedAt: document.fetchedAt }]
+        : issue(result.issues)
     }
     case 'match': {
       const result = normalizeMatch(document.payload)
@@ -68,18 +76,28 @@ export const planDocument = (document: RawDocument): RiftWrite[] => {
     }
     case 'ddragon-champion': {
       const parsed = ddragonChampionListSchema.safeParse(document.payload)
-      if (!parsed.success) return issue(parsed.error.issues.slice(0, 10).map(item => `${item.path.join('.')}: ${item.message}`))
+      if (!parsed.success)
+        return issue(
+          parsed.error.issues.slice(0, 10).map(item => `${item.path.join('.')}: ${item.message}`)
+        )
       return [
         {
           kind: 'ddragon-champions',
           version: parsed.data.version,
           champions: Object.values(parsed.data.data)
-            .map(champion => ({ championId: Number(champion.key), key: champion.id, name: champion.name, tags: champion.tags }))
+            .map(champion => ({
+              championId: Number(champion.key),
+              key: champion.id,
+              name: champion.name,
+              tags: champion.tags,
+            }))
             .filter(champion => Number.isSafeInteger(champion.championId)),
         },
       ]
     }
     case 'unsupported':
-      return issue([`unsupported resource ${document.provider}:${document.resourceKey.split(':')[1] ?? ''}`])
+      return issue([
+        `unsupported resource ${document.provider}:${document.resourceKey.split(':')[1] ?? ''}`,
+      ])
   }
 }

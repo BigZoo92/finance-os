@@ -4,15 +4,13 @@
  * fetches Riot, the worker normalizes). Raw SQL keeps the API independent of the
  * schema index export; table definitions live in packages/db/src/schema/rift.ts.
  */
-import type {
-  RiftAccount,
-  RiftMastery,
-  RiftMatch,
-  RiftRank,
-  RiftTimeline,
-} from '@finance-os/rift'
-import { pendingTargetKey, type RiftTargetInput, toIngestTargetConfig } from '@finance-os/rift/contracts'
+import type { RiftAccount, RiftMastery, RiftMatch, RiftRank, RiftTimeline } from '@finance-os/rift'
 import type { InsightPreferences, NotebookQuery } from '@finance-os/rift/analytics'
+import {
+  pendingTargetKey,
+  type RiftTargetInput,
+  toIngestTargetConfig,
+} from '@finance-os/rift/contracts'
 import { sql } from 'drizzle-orm'
 import { Context, Data, Effect, Layer } from 'effect'
 import type { ApiDb } from '../dashboard/types'
@@ -48,10 +46,23 @@ export type OwnerSettings = {
   publishedAt: string | null
   preferences: InsightPreferences
   target: OwnerTarget | null
-  duoConsents: { id: number; label: string; gameName: string; tagLine: string; resolved: boolean; consentRecordedAt: string }[]
+  duoConsents: {
+    id: number
+    label: string
+    gameName: string
+    tagLine: string
+    resolved: boolean
+    consentRecordedAt: string
+  }[]
 }
 
-export type PrivateNote = { id: number; matchId: string; body: string; createdAt: string; updatedAt: string }
+export type PrivateNote = {
+  id: number
+  matchId: string
+  body: string
+  createdAt: string
+  updatedAt: string
+}
 export type NotebookEntry = { id: number; title: string; query: NotebookQuery; createdAt: string }
 
 export type RiftStoreShape = {
@@ -62,20 +73,38 @@ export type RiftStoreShape = {
   readonly setPublication: (enabled: boolean) => Effect.Effect<void, RiftStoreError>
   readonly setPreferences: (preferences: InsightPreferences) => Effect.Effect<void, RiftStoreError>
   readonly listNotes: Effect.Effect<PrivateNote[], RiftStoreError>
-  readonly addNote: (input: { matchId: string; body: string }) => Effect.Effect<PrivateNote, RiftStoreError>
+  readonly addNote: (input: {
+    matchId: string
+    body: string
+  }) => Effect.Effect<PrivateNote, RiftStoreError>
   readonly deleteNote: (id: number) => Effect.Effect<boolean, RiftStoreError>
   readonly listNotebook: Effect.Effect<NotebookEntry[], RiftStoreError>
   readonly addNotebook: (query: NotebookQuery) => Effect.Effect<NotebookEntry, RiftStoreError>
   readonly deleteNotebook: (id: number) => Effect.Effect<boolean, RiftStoreError>
-  readonly addDuoConsent: (input: { gameName: string; tagLine: string; label: string; consentRecordedAt: string }) => Effect.Effect<void, RiftStoreError>
+  readonly addDuoConsent: (input: {
+    gameName: string
+    tagLine: string
+    label: string
+    consentRecordedAt: string
+  }) => Effect.Effect<void, RiftStoreError>
   readonly revokeDuoConsent: (id: number) => Effect.Effect<boolean, RiftStoreError>
 }
 
-export class RiftStore extends Context.Tag('@finance-os/api/RiftStore')<RiftStore, RiftStoreShape>() {}
+export class RiftStore extends Context.Tag('@finance-os/api/RiftStore')<
+  RiftStore,
+  RiftStoreShape
+>() {}
 
 type Row = Record<string, unknown>
 
-const iso = (value: unknown) => (value instanceof Date ? value.toISOString() : String(value ?? ''))
+const str = (value: unknown) =>
+  typeof value === 'string'
+    ? value
+    : typeof value === 'number' || typeof value === 'bigint' || typeof value === 'boolean'
+      ? String(value)
+      : ''
+
+const iso = (value: unknown) => (value instanceof Date ? value.toISOString() : str(value))
 
 const DEFAULT_PREFERENCES: InsightPreferences = { mutedCategories: [], minStrength: 'medium' }
 
@@ -87,7 +116,10 @@ export const makeRiftStore = (db: ApiDb): RiftStoreShape => {
     })
 
   const getSettings = Effect.gen(function* () {
-    const settingsRows = yield* query('settings.read', sql`select publication_enabled, published_at, insight_preferences from rift_owner_settings where id = 1`)
+    const settingsRows = yield* query(
+      'settings.read',
+      sql`select publication_enabled, published_at, insight_preferences from rift_owner_settings where id = 1`
+    )
     const targetRows = yield* query(
       'target.read',
       sql`select target_key, config, enabled, updated_at from ingest_target where provider = 'riot' order by updated_at desc limit 1`
@@ -102,14 +134,15 @@ export const makeRiftStore = (db: ApiDb): RiftStoreShape => {
     return {
       publicationEnabled: settings?.publication_enabled === true,
       publishedAt: settings?.published_at ? iso(settings.published_at) : null,
-      preferences: (settings?.insight_preferences as InsightPreferences | undefined) ?? DEFAULT_PREFERENCES,
+      preferences:
+        (settings?.insight_preferences as InsightPreferences | undefined) ?? DEFAULT_PREFERENCES,
       target: target
         ? {
             targetKey: String(target.target_key),
-            gameName: String(config.gameName ?? ''),
-            tagLine: String(config.tagLine ?? ''),
-            platform: String(config.platform ?? ''),
-            region: String(config.region ?? ''),
+            gameName: str(config.gameName),
+            tagLine: str(config.tagLine),
+            platform: str(config.platform),
+            region: str(config.region),
             enabled: target.enabled === true,
             resolved: !String(target.target_key).startsWith('riotid:'),
             updatedAt: iso(target.updated_at),
@@ -137,8 +170,14 @@ export const makeRiftStore = (db: ApiDb): RiftStoreShape => {
       const puuid = String(account.puuid)
       const [ranks, masteries, matches, consents] = yield* Effect.all(
         [
-          query('owner.ranks', sql`select queue_type, tier, division, league_points, wins, losses from rift_rank where puuid = ${puuid}`),
-          query('owner.masteries', sql`select champion_id, champion_level, champion_points, last_play_time from rift_mastery where puuid = ${puuid} order by champion_points desc`),
+          query(
+            'owner.ranks',
+            sql`select queue_type, tier, division, league_points, wins, losses from rift_rank where puuid = ${puuid}`
+          ),
+          query(
+            'owner.masteries',
+            sql`select champion_id, champion_level, champion_points, last_play_time from rift_mastery where puuid = ${puuid} order by champion_points desc`
+          ),
           query(
             'owner.matches',
             sql`select m.payload as match, t.payload as timeline from rift_match m
@@ -146,7 +185,10 @@ export const makeRiftStore = (db: ApiDb): RiftStoreShape => {
                 left join rift_timeline t on t.match_id = m.match_id
                 order by m.started_at desc limit 1000`
           ),
-          query('owner.duo', sql`select puuid, label from rift_duo_consent where revoked_at is null and puuid is not null`),
+          query(
+            'owner.duo',
+            sql`select puuid, label from rift_duo_consent where revoked_at is null and puuid is not null`
+          ),
         ],
         { concurrency: 2 }
       )
@@ -182,9 +224,10 @@ export const makeRiftStore = (db: ApiDb): RiftStoreShape => {
       } satisfies OwnerRecords
     }),
 
-    getPublicationEnabled: query('publication.read', sql`select publication_enabled from rift_owner_settings where id = 1`).pipe(
-      Effect.map(rows => rows[0]?.publication_enabled === true)
-    ),
+    getPublicationEnabled: query(
+      'publication.read',
+      sql`select publication_enabled from rift_owner_settings where id = 1`
+    ).pipe(Effect.map(rows => rows[0]?.publication_enabled === true)),
 
     getSettings,
 
@@ -229,7 +272,10 @@ export const makeRiftStore = (db: ApiDb): RiftStoreShape => {
             on conflict (id) do update set insight_preferences = excluded.insight_preferences, updated_at = now()`
       ).pipe(Effect.asVoid),
 
-    listNotes: query('notes.read', sql`select id, match_id, body, created_at, updated_at from rift_private_note order by updated_at desc limit 500`).pipe(
+    listNotes: query(
+      'notes.read',
+      sql`select id, match_id, body, created_at, updated_at from rift_private_note order by updated_at desc limit 500`
+    ).pipe(
       Effect.map(rows =>
         rows.map(row => ({
           id: Number(row.id),
@@ -257,11 +303,21 @@ export const makeRiftStore = (db: ApiDb): RiftStoreShape => {
       ),
 
     deleteNote: id =>
-      query('notes.delete', sql`delete from rift_private_note where id = ${id} returning id`).pipe(Effect.map(rows => rows.length > 0)),
+      query('notes.delete', sql`delete from rift_private_note where id = ${id} returning id`).pipe(
+        Effect.map(rows => rows.length > 0)
+      ),
 
-    listNotebook: query('notebook.read', sql`select id, title, query, created_at from rift_notebook_entry order by created_at desc limit 200`).pipe(
+    listNotebook: query(
+      'notebook.read',
+      sql`select id, title, query, created_at from rift_notebook_entry order by created_at desc limit 200`
+    ).pipe(
       Effect.map(rows =>
-        rows.map(row => ({ id: Number(row.id), title: String(row.title), query: row.query as NotebookQuery, createdAt: iso(row.created_at) }))
+        rows.map(row => ({
+          id: Number(row.id),
+          title: String(row.title),
+          query: row.query as NotebookQuery,
+          createdAt: iso(row.created_at),
+        }))
       )
     ),
 
@@ -271,11 +327,19 @@ export const makeRiftStore = (db: ApiDb): RiftStoreShape => {
         sql`insert into rift_notebook_entry (title, query) values (${notebookQuery.title}, ${JSON.stringify(notebookQuery)}::jsonb)
             returning id, title, query, created_at`
       ).pipe(
-        Effect.map(([row]) => ({ id: Number(row?.id), title: String(row?.title), query: row?.query as NotebookQuery, createdAt: iso(row?.created_at) }))
+        Effect.map(([row]) => ({
+          id: Number(row?.id),
+          title: String(row?.title),
+          query: row?.query as NotebookQuery,
+          createdAt: iso(row?.created_at),
+        }))
       ),
 
     deleteNotebook: id =>
-      query('notebook.delete', sql`delete from rift_notebook_entry where id = ${id} returning id`).pipe(Effect.map(rows => rows.length > 0)),
+      query(
+        'notebook.delete',
+        sql`delete from rift_notebook_entry where id = ${id} returning id`
+      ).pipe(Effect.map(rows => rows.length > 0)),
 
     addDuoConsent: input =>
       query(
@@ -285,9 +349,10 @@ export const makeRiftStore = (db: ApiDb): RiftStoreShape => {
       ).pipe(Effect.asVoid),
 
     revokeDuoConsent: id =>
-      query('duo.revoke', sql`update rift_duo_consent set revoked_at = now() where id = ${id} and revoked_at is null returning id`).pipe(
-        Effect.map(rows => rows.length > 0)
-      ),
+      query(
+        'duo.revoke',
+        sql`update rift_duo_consent set revoked_at = now() where id = ${id} and revoked_at is null returning id`
+      ).pipe(Effect.map(rows => rows.length > 0)),
   }
 }
 

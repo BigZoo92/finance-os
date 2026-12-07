@@ -6,26 +6,34 @@ import { toRiotMatchPayload, toRiotTimelinePayload } from './riot-payloads'
 import { type SimSlot, simulateMatch } from './simulate'
 import { simToDomainMatch, simToDomainTimeline } from './to-domain'
 
-const slots: SimSlot[] = (['TOP', 'JUNGLE', 'MIDDLE', 'BOTTOM', 'UTILITY'] as const).flatMap((role, roleIndex) =>
-  ([100, 200] as const).map((teamId, teamIndex) => ({
-    participantId: teamIndex * 5 + roleIndex + 1,
-    teamId,
-    role,
-    puuid: `p-${teamId}-${role}`,
-    gameName: null,
-    tagLine: null,
-    championId: [[266, 122], [64, 234], [103, 238], [222, 51], [412, 89]][roleIndex]![teamIndex]!,
-    skill: 0,
-    farmSkill: 0,
-    visionSkill: 0,
-    earlyBonus: 0,
-    lateBonus: 0,
-    keystone: 8010,
-    primaryStyle: 8000,
-    subStyle: 8400,
-    coreItems: [3071, 6333, 3053] as const,
-  }))
-).sort((left, right) => left.participantId - right.participantId)
+const slots: SimSlot[] = (['TOP', 'JUNGLE', 'MIDDLE', 'BOTTOM', 'UTILITY'] as const)
+  .flatMap((role, roleIndex) =>
+    ([100, 200] as const).map((teamId, teamIndex) => ({
+      participantId: teamIndex * 5 + roleIndex + 1,
+      teamId,
+      role,
+      puuid: `p-${teamId}-${role}`,
+      gameName: null,
+      tagLine: null,
+      championId: [
+        [266, 122],
+        [64, 234],
+        [103, 238],
+        [222, 51],
+        [412, 89],
+      ][roleIndex]![teamIndex]!,
+      skill: 0,
+      farmSkill: 0,
+      visionSkill: 0,
+      earlyBonus: 0,
+      lateBonus: 0,
+      keystone: 8010,
+      primaryStyle: 8000,
+      subStyle: 8400,
+      coreItems: [3071, 6333, 3053] as const,
+    }))
+  )
+  .sort((left, right) => left.participantId - right.participantId)
 
 const sim = simulateMatch({
   matchId: 'EUW1_7999999999',
@@ -48,6 +56,8 @@ describe('synthetic serialization', () => {
   it('is deterministic for a seed', () => {
     const first = buildShowcasePayloads(5)
     const second = buildShowcasePayloads(5)
-    expect(JSON.stringify(first.matches.slice(0, 3))).toBe(JSON.stringify(second.matches.slice(0, 3)))
+    expect(JSON.stringify(first.matches.slice(0, 3))).toBe(
+      JSON.stringify(second.matches.slice(0, 3))
+    )
   })
 })

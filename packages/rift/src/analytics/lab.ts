@@ -1,9 +1,3 @@
-/**
- * Experimental Lab (exploratory, labelled as such in the UI): trajectory clustering,
- * archetypes, visual similarity search over gold difference curves, ecosystem graph
- * and the research notebook query engine.
- */
-import type { ParticipantGame } from '../model'
 import { createRng } from '../core/rng'
 import {
   compareMeans,
@@ -14,6 +8,12 @@ import {
   standardDeviation,
   wilsonInterval,
 } from '../core/stats'
+/**
+ * Experimental Lab (exploratory, labelled as such in the UI): trajectory clustering,
+ * archetypes, visual similarity search over gold difference curves, ecosystem graph
+ * and the research notebook query engine.
+ */
+import type { ParticipantGame } from '../model'
 import { championName, type Role } from '../static/champions'
 import { METRICS, type MetricId, metricValues } from './metrics'
 
@@ -23,7 +23,8 @@ export const resampleCurve = (series: readonly number[], length = 26) =>
 
 const squaredDistance = (left: readonly number[], right: readonly number[]) => {
   let total = 0
-  for (let index = 0; index < left.length; index += 1) total += ((left[index] ?? 0) - (right[index] ?? 0)) ** 2
+  for (let index = 0; index < left.length; index += 1)
+    total += ((left[index] ?? 0) - (right[index] ?? 0)) ** 2
   return total
 }
 
@@ -33,7 +34,9 @@ export const kMeans = (vectors: readonly number[][], k: number, seed = 7, iterat
   const rng = createRng(seed)
   const centroids: number[][] = [vectors[Math.floor(rng.next() * vectors.length)]!.slice()]
   while (centroids.length < Math.min(k, vectors.length)) {
-    const distances = vectors.map(vector => Math.min(...centroids.map(centroid => squaredDistance(vector, centroid))))
+    const distances = vectors.map(vector =>
+      Math.min(...centroids.map(centroid => squaredDistance(vector, centroid)))
+    )
     centroids.push(rng.weighted(vectors, distances).slice())
   }
   let assignments = vectors.map(() => 0)
@@ -96,8 +99,10 @@ export const trajectoryClusters = (games: readonly ParticipantGame[], k = 4) => 
         }
       })
       .sort((left, right) => right.n - left.n),
-    method: 'K-moyennes (k = 4, initialisation k-means++ à graine fixe) sur les courbes d’écart d’or de lane, minute 0 à 25.',
-    disclaimer: 'Analyse exploratoire : les groupes décrivent des formes de parties, pas des causes.',
+    method:
+      'K-moyennes (k = 4, initialisation k-means++ à graine fixe) sur les courbes d’écart d’or de lane, minute 0 à 25.',
+    disclaimer:
+      'Analyse exploratoire : les groupes décrivent des formes de parties, pas des causes.',
   }
 }
 
@@ -112,21 +117,26 @@ const ARCHETYPE_FEATURES: readonly MetricId[] = [
 
 /** Game archetypes: k-means over z-scored per-game features. */
 export const gameArchetypes = (games: readonly ParticipantGame[], k = 4) => {
-  const usable = games.filter(game => ARCHETYPE_FEATURES.every(id => METRICS[id].value(game) !== null))
+  const usable = games.filter(game =>
+    ARCHETYPE_FEATURES.every(id => METRICS[id].value(game) !== null)
+  )
   const columns = ARCHETYPE_FEATURES.map(id => usable.map(game => METRICS[id].value(game) ?? 0))
   const means = columns.map(column => mean(column))
   const sds = columns.map(column => standardDeviation(column) || 1)
   const vectors = usable.map(game =>
-    ARCHETYPE_FEATURES.map((id, index) => ((METRICS[id].value(game) ?? 0) - (means[index] ?? 0)) / (sds[index] ?? 1))
+    ARCHETYPE_FEATURES.map(
+      (id, index) => ((METRICS[id].value(game) ?? 0) - (means[index] ?? 0)) / (sds[index] ?? 1)
+    )
   )
   const { centroids, assignments } = kMeans(vectors, k, 11)
   return {
     n: usable.length,
     archetypes: centroids.map((centroid, index) => {
       const members = usable.filter((_, memberIndex) => assignments[memberIndex] === index)
-      const ranked = ARCHETYPE_FEATURES.map((id, featureIndex) => ({ label: METRICS[id].label, z: centroid[featureIndex] ?? 0 })).sort(
-        (left, right) => Math.abs(right.z) - Math.abs(left.z)
-      )
+      const ranked = ARCHETYPE_FEATURES.map((id, featureIndex) => ({
+        label: METRICS[id].label,
+        z: centroid[featureIndex] ?? 0,
+      })).sort((left, right) => Math.abs(right.z) - Math.abs(left.z))
       const wins = members.filter(member => member.win).length
       return {
         id: `archetype-${index}`,
@@ -150,10 +160,14 @@ export const similarGames = (target: ParticipantGame, games: readonly Participan
       matchId: game.matchId,
       championId: game.championId,
       win: game.win,
-      distance: Math.sqrt(squaredDistance(reference, resampleCurve(game.goldDiff)) / reference.length),
+      distance: Math.sqrt(
+        squaredDistance(reference, resampleCurve(game.goldDiff)) / reference.length
+      ),
       curve: resampleCurve(game.goldDiff),
     }))
-    .sort((left, right) => left.distance - right.distance || left.matchId.localeCompare(right.matchId))
+    .sort(
+      (left, right) => left.distance - right.distance || left.matchId.localeCompare(right.matchId)
+    )
     .slice(0, k)
 }
 
@@ -183,18 +197,33 @@ export const ecosystemGraph = (population: readonly ParticipantGame[], minN = 25
     const node = nodeCounts.get(id)
     return node && node.n > 0 ? node.wins / node.n : 0.5
   }
-  const pairs = new Map<string, { source: number; target: number; kind: EcosystemEdge['kind']; n: number; wins: number }>()
+  const pairs = new Map<
+    string,
+    { source: number; target: number; kind: EcosystemEdge['kind']; n: number; wins: number }
+  >()
   for (const row of population) {
     if (row.role === 'BOTTOM' && row.partnerChampionId !== null) {
       const key = `s:${row.championId}:${row.partnerChampionId}`
-      const pair = pairs.get(key) ?? { source: row.championId, target: row.partnerChampionId, kind: 'synergy' as const, n: 0, wins: 0 }
+      const pair = pairs.get(key) ?? {
+        source: row.championId,
+        target: row.partnerChampionId,
+        kind: 'synergy' as const,
+        n: 0,
+        wins: 0,
+      }
       pair.n += 1
       if (row.win) pair.wins += 1
       pairs.set(key, pair)
     }
     if (row.opponentChampionId !== null) {
       const key = `c:${row.championId}:${row.opponentChampionId}`
-      const pair = pairs.get(key) ?? { source: row.championId, target: row.opponentChampionId, kind: 'counter' as const, n: 0, wins: 0 }
+      const pair = pairs.get(key) ?? {
+        source: row.championId,
+        target: row.opponentChampionId,
+        kind: 'counter' as const,
+        n: 0,
+        wins: 0,
+      }
       pair.n += 1
       if (row.win) pair.wins += 1
       pairs.set(key, pair)
@@ -219,7 +248,8 @@ export const ecosystemGraph = (population: readonly ParticipantGame[], minN = 25
       winRate: node.wins / node.n,
     })),
     edges: edges.sort((left, right) => right.lift - left.lift),
-    method: 'Synergies : paires ADC et support au taux de victoire supérieur d’au moins 4 points à la moyenne attendue. Contres : intervalle de Wilson au-dessus de 50 %. Au moins 25 parties.',
+    method:
+      'Synergies : paires ADC et support au taux de victoire supérieur d’au moins 4 points à la moyenne attendue. Contres : intervalle de Wilson au-dessus de 50 %. Au moins 25 parties.',
   }
 }
 
@@ -247,9 +277,12 @@ export const applyNotebookFilter = (games: readonly ParticipantGame[], filter: N
       (filter.championId === undefined || game.championId === filter.championId) &&
       (filter.role === undefined || game.role === filter.role) &&
       (filter.patch === undefined || game.patch === filter.patch) &&
-      (filter.opponentChampionId === undefined || game.opponentChampionId === filter.opponentChampionId) &&
-      (filter.minSessionIndex === undefined || (game.sessionIndex ?? 1) >= filter.minSessionIndex) &&
-      (filter.maxSessionIndex === undefined || (game.sessionIndex ?? 1) <= filter.maxSessionIndex) &&
+      (filter.opponentChampionId === undefined ||
+        game.opponentChampionId === filter.opponentChampionId) &&
+      (filter.minSessionIndex === undefined ||
+        (game.sessionIndex ?? 1) >= filter.minSessionIndex) &&
+      (filter.maxSessionIndex === undefined ||
+        (game.sessionIndex ?? 1) <= filter.maxSessionIndex) &&
       (filter.minDurationMin === undefined || game.durationMin >= filter.minDurationMin) &&
       (filter.maxDurationMin === undefined || game.durationMin <= filter.maxDurationMin)
   )
@@ -265,9 +298,19 @@ export const runNotebookQuery = (games: readonly ParticipantGame[], query: Noteb
       right.filter(game => game.win).length,
       right.length
     )
-    return { title: query.title, metric: query.metric, kind: 'proportion' as const, comparison, leftMatchIds: left.map(game => game.matchId), rightMatchIds: right.map(game => game.matchId) }
+    return {
+      title: query.title,
+      metric: query.metric,
+      kind: 'proportion' as const,
+      comparison,
+      leftMatchIds: left.map(game => game.matchId),
+      rightMatchIds: right.map(game => game.matchId),
+    }
   }
-  const comparison = compareMeans(metricValues(left, query.metric), metricValues(right, query.metric))
+  const comparison = compareMeans(
+    metricValues(left, query.metric),
+    metricValues(right, query.metric)
+  )
   return {
     title: query.title,
     metric: query.metric,

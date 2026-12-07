@@ -65,7 +65,10 @@ export const simToDomainMatch = (sim: SimMatch, platformId = 'EUW1'): RiftMatch 
 }
 
 /** Timeline restricted to what the population analytics need (frames, kills, objectives). */
-export const simToDomainTimeline = (sim: SimMatch, options: { lean?: boolean } = {}): RiftTimeline => {
+export const simToDomainTimeline = (
+  sim: SimMatch,
+  options: { lean?: boolean } = {}
+): RiftTimeline => {
   const events: RiftEvent[] = []
   sim.events.forEach(event => {
     const base = {
@@ -84,27 +87,63 @@ export const simToDomainTimeline = (sim: SimMatch, options: { lean?: boolean } =
     }
     switch (event.kind) {
       case 'kill':
-        events.push({ ...base, type: 'CHAMPION_KILL', killerId: event.killerId, victimId: event.victimId, assistIds: event.assistIds, x: event.x, y: event.y })
+        events.push({
+          ...base,
+          type: 'CHAMPION_KILL',
+          killerId: event.killerId,
+          victimId: event.victimId,
+          assistIds: event.assistIds,
+          x: event.x,
+          y: event.y,
+        })
         break
       case 'monster':
-        events.push({ ...base, type: 'ELITE_MONSTER_KILL', killerId: event.killerId, teamId: event.teamId, monsterType: event.monsterType, x: event.x, y: event.y })
+        events.push({
+          ...base,
+          type: 'ELITE_MONSTER_KILL',
+          killerId: event.killerId,
+          teamId: event.teamId,
+          monsterType: event.monsterType,
+          x: event.x,
+          y: event.y,
+        })
         break
       case 'building':
-        events.push({ ...base, type: 'BUILDING_KILL', killerId: event.killerId, teamId: event.teamId, buildingType: 'TOWER_BUILDING', x: event.x, y: event.y })
+        events.push({
+          ...base,
+          type: 'BUILDING_KILL',
+          killerId: event.killerId,
+          teamId: event.teamId,
+          buildingType: 'TOWER_BUILDING',
+          x: event.x,
+          y: event.y,
+        })
         break
       case 'item':
-        if (!options.lean) events.push({ ...base, type: 'ITEM_PURCHASED', participantId: event.participantId, itemId: event.itemId })
+        if (!options.lean)
+          events.push({
+            ...base,
+            type: 'ITEM_PURCHASED',
+            participantId: event.participantId,
+            itemId: event.itemId,
+          })
         break
       case 'ward':
-        if (!options.lean) events.push({ ...base, type: 'WARD_PLACED', participantId: event.participantId })
+        if (!options.lean)
+          events.push({ ...base, type: 'WARD_PLACED', participantId: event.participantId })
         break
     }
   })
   // Same ordering as the Riot serialization: grouped by frame, then by time.
-  const frameOf = (timestampMs: number) => Math.min(Math.floor(timestampMs / 60_000) + 1, sim.frames.length - 1)
+  const frameOf = (timestampMs: number) =>
+    Math.min(Math.floor(timestampMs / 60_000) + 1, sim.frames.length - 1)
   const ordered = events
     .map((event, order) => ({ event, order }))
-    .sort((left, right) => frameOf(left.event.timestampMs) - frameOf(right.event.timestampMs) || left.order - right.order)
+    .sort(
+      (left, right) =>
+        frameOf(left.event.timestampMs) - frameOf(right.event.timestampMs) ||
+        left.order - right.order
+    )
     .map(({ event }, index) => ({ ...event, id: `${sim.matchId}:e${index}` }))
   return {
     matchId: sim.matchId,

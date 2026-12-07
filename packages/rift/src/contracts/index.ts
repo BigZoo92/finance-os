@@ -6,11 +6,30 @@ import { z } from 'zod'
 
 export const riftProvenanceSchema = z.enum(['published', 'showcase', 'private'])
 
-export const RIOT_PLATFORMS = ['EUW1', 'EUN1', 'NA1', 'KR', 'JP1', 'BR1', 'LA1', 'LA2', 'OC1', 'TR1', 'RU', 'ME1', 'SG2', 'TW2', 'VN2'] as const
+export const RIOT_PLATFORMS = [
+  'EUW1',
+  'EUN1',
+  'NA1',
+  'KR',
+  'JP1',
+  'BR1',
+  'LA1',
+  'LA2',
+  'OC1',
+  'TR1',
+  'RU',
+  'ME1',
+  'SG2',
+  'TW2',
+  'VN2',
+] as const
 export const RIOT_REGIONS = ['europe', 'americas', 'asia', 'sea'] as const
 
 /** Platform to regional routing value (Account-V1 and Match-V5 use the region). */
-export const PLATFORM_REGION: Record<(typeof RIOT_PLATFORMS)[number], (typeof RIOT_REGIONS)[number]> = {
+export const PLATFORM_REGION: Record<
+  (typeof RIOT_PLATFORMS)[number],
+  (typeof RIOT_REGIONS)[number]
+> = {
   EUW1: 'europe',
   EUN1: 'europe',
   TR1: 'europe',
@@ -69,7 +88,10 @@ export const riftNoteInputSchema = z.object({
 const notebookFilterSchema = z.object({
   championId: z.number().int().positive().optional(),
   role: z.enum(['TOP', 'JUNGLE', 'MIDDLE', 'BOTTOM', 'UTILITY']).optional(),
-  patch: z.string().regex(/^\d+\.\d+$/).optional(),
+  patch: z
+    .string()
+    .regex(/^\d+\.\d+$/)
+    .optional(),
   opponentChampionId: z.number().int().positive().optional(),
   minSessionIndex: z.number().int().min(1).max(20).optional(),
   maxSessionIndex: z.number().int().min(1).max(20).optional(),
@@ -109,4 +131,10 @@ export const riftDuoConsentInputSchema = z.object({
   consentRecordedAt: z.string().datetime(),
 })
 
-export const RIFT_ERROR_CODES = ['DEMO_MODE_FORBIDDEN', 'NOT_FOUND', 'INVALID_INPUT', 'NOT_CONFIGURED', 'UNAVAILABLE'] as const
+export const RIFT_ERROR_CODES = [
+  'DEMO_MODE_FORBIDDEN',
+  'NOT_FOUND',
+  'INVALID_INPUT',
+  'NOT_CONFIGURED',
+  'UNAVAILABLE',
+] as const

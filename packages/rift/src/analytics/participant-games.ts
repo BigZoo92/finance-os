@@ -2,12 +2,7 @@
  * Reduce normalized matches and timelines to `ParticipantGame` analysis units,
  * and group a player's games into sessions.
  */
-import type {
-  ParticipantGame,
-  RiftMatch,
-  RiftParticipant,
-  RiftTimeline,
-} from '../model'
+import type { ParticipantGame, RiftMatch, RiftParticipant, RiftTimeline } from '../model'
 import type { RankTier } from '../static/index'
 
 const PARTNER_ROLE: Partial<Record<string, string>> = { BOTTOM: 'UTILITY', UTILITY: 'BOTTOM' }
@@ -36,8 +31,11 @@ export const toParticipantGames = (
   }
 
   return participants
-    .filter((participant): participant is RiftParticipant & { role: NonNullable<RiftParticipant['role']> } =>
-      participant.role !== null
+    .filter(
+      (
+        participant
+      ): participant is RiftParticipant & { role: NonNullable<RiftParticipant['role']> } =>
+        participant.role !== null
     )
     .map(participant => {
       const opponent = match.participants.find(

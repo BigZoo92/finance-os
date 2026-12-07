@@ -199,9 +199,7 @@ export const compareMeans = (
   const v2 = variance(sample2)
   const se = Math.sqrt(v1 / Math.max(n1, 1) + v2 / Math.max(n2, 1))
   const difference = mean1 - mean2
-  const pooledSd = Math.sqrt(
-    ((n1 - 1) * v1 + (n2 - 1) * v2) / Math.max(n1 + n2 - 2, 1)
-  )
+  const pooledSd = Math.sqrt(((n1 - 1) * v1 + (n2 - 1) * v2) / Math.max(n1 + n2 - 2, 1))
   return {
     difference,
     interval: { low: difference - Z95 * se, high: difference + Z95 * se },
@@ -222,7 +220,7 @@ export const compareMeans = (
 export const benjaminiHochberg = (pValues: readonly number[]): number[] => {
   const m = pValues.length
   const order = pValues.map((p, index) => ({ p, index })).sort((left, right) => left.p - right.p)
-  const adjusted = new Array<number>(m).fill(1)
+  const adjusted = Array.from({ length: m }, () => 1)
   let running = 1
   for (let rank = m; rank >= 1; rank -= 1) {
     const entry = order[rank - 1]

@@ -75,7 +75,10 @@ export const riftMatch = pgTable(
     sourceDocumentId: bigint('source_document_id', { mode: 'number' }),
     ingestedAt: timestamp('ingested_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  table => [index('rift_match_started_at_idx').on(table.startedAt), index('rift_match_patch_idx').on(table.patch)]
+  table => [
+    index('rift_match_started_at_idx').on(table.startedAt),
+    index('rift_match_patch_idx').on(table.patch),
+  ]
 )
 
 /** Owner's participation per match: cheap filters without reading payloads. */
@@ -90,7 +93,10 @@ export const riftMatchParticipant = pgTable(
     role: text('role'),
     win: boolean('win').notNull(),
   },
-  table => [primaryKey({ columns: [table.matchId, table.puuid] }), index('rift_match_participant_puuid_idx').on(table.puuid)]
+  table => [
+    primaryKey({ columns: [table.matchId, table.puuid] }),
+    index('rift_match_participant_puuid_idx').on(table.puuid),
+  ]
 )
 
 export const riftTimeline = pgTable('rift_timeline', {
@@ -109,7 +115,10 @@ export const riftDdragonChampion = pgTable(
     championId: integer('champion_id').notNull(),
     key: text('key').notNull(),
     name: text('name').notNull(),
-    tags: jsonb('tags').$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+    tags: jsonb('tags')
+      .$type<string[]>()
+      .notNull()
+      .default(sql`'[]'::jsonb`),
   },
   table => [primaryKey({ columns: [table.version, table.championId] })]
 )

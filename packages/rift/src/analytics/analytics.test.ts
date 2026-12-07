@@ -4,18 +4,42 @@
  * not flag the null controls.
  */
 import { describe, expect, it } from 'bun:test'
-import { getShowcaseDataset, SHOWCASE_DUO_CONSENTED, SHOWCASE_DUO_NOT_CONSENTED, SHOWCASE_PLAYER } from '../showcase/dataset'
+import {
+  getShowcaseDataset,
+  SHOWCASE_DUO_CONSENTED,
+  SHOWCASE_DUO_NOT_CONSENTED,
+  SHOWCASE_PLAYER,
+} from '../showcase/dataset'
 import { championById } from '../static/champions'
 import { SHOWCASE_PATCHES } from '../static/index'
-import { buildChampionSpace, championGalaxy, championSoulmates, poolLab, similarChampions } from './champions'
+import {
+  buildChampionSpace,
+  championGalaxy,
+  championSoulmates,
+  poolLab,
+  similarChampions,
+} from './champions'
 import { askCoach } from './coach'
 import { applyInsightPreferences, duoStats, generateInsights } from './insights'
 import { ecosystemGraph, runNotebookQuery, similarGames, trajectoryClusters } from './lab'
-import { buildExplorer, metaAnomalies, metaTable, metaWeather, patchImpact, personalPatchImpact } from './meta'
+import {
+  buildExplorer,
+  metaAnomalies,
+  metaTable,
+  metaWeather,
+  patchImpact,
+  personalPatchImpact,
+} from './meta'
 import { detectPatterns } from './patterns'
 import { computeDnaEvolution, computePlayerDna } from './player-dna'
 import { generateQuests, masteryTree } from './progression'
-import { buildReplay, buildWinProbabilityTable, heatmap, momentExplorer, positionsAt } from './replay'
+import {
+  buildReplay,
+  buildWinProbabilityTable,
+  heatmap,
+  momentExplorer,
+  positionsAt,
+} from './replay'
 import { dataMemories, museumRecords, narrateMatch, seasonDocumentary } from './story'
 import { findTwins, multiverse } from './twin'
 
@@ -63,14 +87,20 @@ describe('Pattern Detector', () => {
   })
 
   it('corrects for multiple comparisons', () => {
-    for (const pattern of result.patterns) expect(pattern.qValue).toBeGreaterThanOrEqual(pattern.comparison.pValue - 1e-12)
+    for (const pattern of result.patterns)
+      expect(pattern.qValue).toBeGreaterThanOrEqual(pattern.comparison.pValue - 1e-12)
   })
 })
 
 describe('Player DNA', () => {
   it('scores four dimensions with n, interval and method', () => {
     const dna = computePlayerDna(games, population)
-    expect(dna.dimensions.map(dimension => dimension.id)).toEqual(['combat', 'economy', 'macro', 'adaptation'])
+    expect(dna.dimensions.map(dimension => dimension.id)).toEqual([
+      'combat',
+      'economy',
+      'macro',
+      'adaptation',
+    ])
     for (const dimension of dna.dimensions) {
       expect(dimension.n).toBeGreaterThan(0)
       if (dimension.score !== null) expect(dimension.score).toBeGreaterThanOrEqual(0)
@@ -124,7 +154,9 @@ describe('Champion DNA, Soulmate and Pool Lab', () => {
     const lab = poolLab(population, games, 'MIDDLE', space)
     expect(lab.coverage).toBeGreaterThanOrEqual(0)
     expect(lab.coverage).toBeLessThanOrEqual(1)
-    const total = lab.covered.reduce((sum, item) => sum + item.pickRate, 0) + lab.gaps.reduce((sum, item) => sum + item.pickRate, 0)
+    const total =
+      lab.covered.reduce((sum, item) => sum + item.pickRate, 0) +
+      lab.gaps.reduce((sum, item) => sum + item.pickRate, 0)
     expect(total).toBeLessThanOrEqual(1.0001)
     expect(lab.pool.length).toBeGreaterThan(1)
   })
@@ -152,7 +184,9 @@ describe('Meta, builds and patches', () => {
     const { builds } = buildExplorer(population, { role: 'BOTTOM' }, 20)
     const kraken = builds.filter(build => build.items[0]?.id === 6672 && build.n >= 20)
     const others = builds.filter(build => build.items[0]?.id !== 6672 && build.n >= 20)
-    const rate = (rows: typeof builds) => rows.reduce((sum, row) => sum + row.winRate * row.n, 0) / rows.reduce((sum, row) => sum + row.n, 0)
+    const rate = (rows: typeof builds) =>
+      rows.reduce((sum, row) => sum + row.winRate * row.n, 0) /
+      rows.reduce((sum, row) => sum + row.n, 0)
     expect(rate(kraken)).toBeGreaterThan(rate(others))
   })
 
@@ -168,11 +202,23 @@ describe('Meta, builds and patches', () => {
 })
 
 describe('Statistical Twin and Multiverse', () => {
-  const ahead = population.find(row => row.role === 'MIDDLE' && (row.goldDiff[10] ?? 0) > 1500 && (row.teamGoldDiff[10] ?? 0) > 3000)!
-  const behind = population.find(row => row.role === 'MIDDLE' && (row.goldDiff[10] ?? 0) < -1500 && (row.teamGoldDiff[10] ?? 0) < -3000)!
+  const ahead = population.find(
+    row =>
+      row.role === 'MIDDLE' && (row.goldDiff[10] ?? 0) > 1500 && (row.teamGoldDiff[10] ?? 0) > 3000
+  )!
+  const behind = population.find(
+    row =>
+      row.role === 'MIDDLE' &&
+      (row.goldDiff[10] ?? 0) < -1500 &&
+      (row.teamGoldDiff[10] ?? 0) < -3000
+  )!
 
   it('returns n, distribution bands and context', () => {
-    const twins = findTwins(games.find(game => game.role === 'MIDDLE')!, 10, population)
+    const twins = findTwins(
+      games.find(game => game.role === 'MIDDLE')!,
+      10,
+      population
+    )
     expect(twins.status).toBe('ok')
     expect(twins.n).toBe(60)
     expect(twins.goldBands.length).toBeGreaterThan(5)
@@ -180,7 +226,9 @@ describe('Statistical Twin and Multiverse', () => {
   })
 
   it('twins of a leading state win more than twins of a trailing state', () => {
-    expect(findTwins(ahead, 10, population).winRate!).toBeGreaterThan(findTwins(behind, 10, population).winRate!)
+    expect(findTwins(ahead, 10, population).winRate!).toBeGreaterThan(
+      findTwins(behind, 10, population).winRate!
+    )
   })
 
   it('splits twins into exhaustive observational branches', () => {
@@ -201,7 +249,9 @@ describe('Coach', () => {
   })
 
   it('says data is insufficient instead of guessing', () => {
-    const answer = askCoach('why-losing-champion', games.slice(0, 5), population, { championId: 103 })
+    const answer = askCoach('why-losing-champion', games.slice(0, 5), population, {
+      championId: 103,
+    })
     expect(answer.status).toBe('insufficient-data')
     expect(answer.summary).toContain('insuffisantes')
   })
@@ -223,7 +273,9 @@ describe('Quests and Mastery Tree', () => {
   })
 
   it('refuses quests without a baseline', () => {
-    expect(generateQuests(games.slice(0, 10), population, { startIndex: 5 }).status).toBe('insufficient-sample')
+    expect(generateQuests(games.slice(0, 10), population, { startIndex: 5 }).status).toBe(
+      'insufficient-sample'
+    )
   })
 
   it('levels the tree from 0 to 5 and states it is unofficial', () => {
@@ -237,7 +289,9 @@ describe('Lab', () => {
   it('clusters trajectories deterministically', () => {
     const first = trajectoryClusters(games)
     const second = trajectoryClusters(games)
-    expect(first.clusters.map(cluster => cluster.n)).toEqual(second.clusters.map(cluster => cluster.n))
+    expect(first.clusters.map(cluster => cluster.n)).toEqual(
+      second.clusters.map(cluster => cluster.n)
+    )
     expect(first.clusters.reduce((sum, cluster) => sum + cluster.n, 0)).toBe(first.n)
   })
 
@@ -283,7 +337,13 @@ describe('Replay, heatmaps and moments', () => {
   })
 
   it('ranks moments with evidence ids', () => {
-    const moments = momentExplorer(replay, match, timeline, buildWinProbabilityTable(population), 100)
+    const moments = momentExplorer(
+      replay,
+      match,
+      timeline,
+      buildWinProbabilityTable(population),
+      100
+    )
     expect(moments.length).toBeGreaterThan(0)
     expect(moments.every(moment => moment.eventIds.length > 0)).toBe(true)
   })
@@ -302,8 +362,10 @@ describe('Museum and Storyteller', () => {
     const match = data.matches.find(item => item.matchId === game.matchId)!
     const story = narrateMatch(match, data.timelines.get(match.matchId)!, game)
     expect(story.generator).toBe('deterministic')
-    for (const chapter of story.chapters) for (const sentence of chapter.sentences) expect(sentence.evidence.length).toBeGreaterThan(0)
-    for (const chapter of seasonDocumentary(games)) for (const sentence of chapter.sentences) expect(sentence.evidence.length).toBeGreaterThan(0)
+    for (const chapter of story.chapters)
+      for (const sentence of chapter.sentences) expect(sentence.evidence.length).toBeGreaterThan(0)
+    for (const chapter of seasonDocumentary(games))
+      for (const sentence of chapter.sentences) expect(sentence.evidence.length).toBeGreaterThan(0)
   })
 })
 
@@ -311,7 +373,10 @@ describe('Insights and duo consent', () => {
   it('generates insights with continuity links and honours preferences', () => {
     const insights = generateInsights(games, population, SHOWCASE_PATCHES)
     expect(insights.some(insight => insight.id === 'pattern:session-late')).toBe(true)
-    const muted = applyInsightPreferences(insights, { mutedCategories: ['pattern'], minStrength: 'low' })
+    const muted = applyInsightPreferences(insights, {
+      mutedCategories: ['pattern'],
+      minStrength: 'low',
+    })
     expect(muted.some(insight => insight.category === 'pattern')).toBe(false)
   })
 

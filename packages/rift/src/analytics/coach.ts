@@ -1,3 +1,11 @@
+import {
+  compareMeans,
+  compareProportions,
+  MIN_N,
+  mean,
+  type Interval,
+  wilsonInterval,
+} from '../core/stats'
 /**
  * Evidence-first Coach. Deterministic answers to a fixed set of questions: every
  * claim carries its kind (observed, computed, estimate, hypothesis), n, interval
@@ -6,7 +14,6 @@
  */
 import type { ParticipantGame } from '../model'
 import { championName } from '../static/champions'
-import { compareMeans, compareProportions, MIN_N, mean, type Interval, wilsonInterval } from '../core/stats'
 import { durationProfile } from './meta'
 import { METRICS, type MetricId, metricValues } from './metrics'
 import { detectPatterns } from './patterns'
@@ -14,9 +21,17 @@ import { componentPercentiles, indexPopulation } from './player-dna'
 
 export const COACH_QUESTIONS = [
   { id: 'why-losing-champion', label: 'Pourquoi je perds avec ce champion ?', needsChampion: true },
-  { id: 'early-vs-late', label: 'Suis-je meilleur en début ou en fin de partie ?', needsChampion: false },
+  {
+    id: 'early-vs-late',
+    label: 'Suis-je meilleur en début ou en fin de partie ?',
+    needsChampion: false,
+  },
   { id: 'improvement-axes', label: 'Quels sont mes axes d’amélioration ?', needsChampion: false },
-  { id: 'best-champions', label: 'Sur quels champions suis-je le plus solide ?', needsChampion: false },
+  {
+    id: 'best-champions',
+    label: 'Sur quels champions suis-je le plus solide ?',
+    needsChampion: false,
+  },
   { id: 'tilt', label: 'Est-ce que je joue moins bien en fin de session ?', needsChampion: false },
 ] as const
 
@@ -44,7 +59,12 @@ export type CoachAnswer = {
 const pct = (value: number) => `${Math.round(value * 100)} %`
 const INSUFFICIENT = 'Données insuffisantes pour répondre avec rigueur.'
 
-const insufficient = (questionId: CoachQuestionId, question: string, n: number, needed: number): CoachAnswer => ({
+const insufficient = (
+  questionId: CoachQuestionId,
+  question: string,
+  n: number,
+  needed: number
+): CoachAnswer => ({
   questionId,
   question,
   status: 'insufficient-data',
@@ -88,9 +108,11 @@ const whyLosingWithChampion = (
   population: readonly ParticipantGame[],
   championId: number | undefined
 ): CoachAnswer => {
-  if (championId === undefined) return insufficient('why-losing-champion', question, 0, MIN_N.comparison)
+  if (championId === undefined)
+    return insufficient('why-losing-champion', question, 0, MIN_N.comparison)
   const own = games.filter(game => game.championId === championId)
-  if (own.length < MIN_N.comparison) return insufficient('why-losing-champion', question, own.length, MIN_N.comparison)
+  if (own.length < MIN_N.comparison)
+    return insufficient('why-losing-champion', question, own.length, MIN_N.comparison)
   const name = championName(championId)
   const others = games.filter(game => game.championId !== championId)
   const reference = population.filter(row => row.championId === championId)
@@ -107,10 +129,18 @@ const whyLosingWithChampion = (
   ]
   const axes: { id: MetricId; comparison: ReturnType<typeof compareMeans> }[] = (
     ['goldDiff10', 'deathsPer10', 'csPerMin', 'killParticipation'] as MetricId[]
-  ).map(id => ({ id, comparison: compareMeans(metricValues(own, id), metricValues(reference, id)) }))
+  ).map(id => ({
+    id,
+    comparison: compareMeans(metricValues(own, id), metricValues(reference, id)),
+  }))
   const worst = axes
     .filter(axis => axis.comparison.status === 'ok')
-    .map(axis => ({ ...axis, signed: METRICS[axis.id].higherIsBetter ? axis.comparison.effectSize : -axis.comparison.effectSize }))
+    .map(axis => ({
+      ...axis,
+      signed: METRICS[axis.id].higherIsBetter
+        ? axis.comparison.effectSize
+        : -axis.comparison.effectSize,
+    }))
     .sort((left, right) => left.signed - right.signed)
   for (const axis of worst.slice(0, 2)) {
     const metric = METRICS[axis.id]
@@ -160,7 +190,11 @@ const whyLosingWithChampion = (
   }
   const hardest = [...opponents.entries()]
     .filter(([, list]) => list.length >= 5)
-    .map(([opponent, list]) => ({ opponent, list, rate: list.filter(game => game.win).length / list.length }))
+    .map(([opponent, list]) => ({
+      opponent,
+      list,
+      rate: list.filter(game => game.win).length / list.length,
+    }))
     .sort((left, right) => left.rate - right.rate)[0]
   if (hardest) {
     claims.push({
@@ -172,7 +206,8 @@ const whyLosingWithChampion = (
       evidenceIds: hardest.list.map(game => game.matchId),
     })
   }
-  const otherRate = others.length > 0 ? others.filter(game => game.win).length / others.length : null
+  const otherRate =
+    others.length > 0 ? others.filter(game => game.win).length / others.length : null
   return {
     questionId: 'why-losing-champion',
     question,
@@ -191,10 +226,13 @@ const whyLosingWithChampion = (
 }
 
 const earlyVsLate = (question: string, games: readonly ParticipantGame[]): CoachAnswer => {
-  if (games.length < MIN_N.distribution) return insufficient('early-vs-late', question, games.length, MIN_N.distribution)
+  if (games.length < MIN_N.distribution)
+    return insufficient('early-vs-late', question, games.length, MIN_N.distribution)
   const profile = durationProfile(games)
   const ahead = games.filter(game => (game.teamGoldDiff[15] ?? 0) > 1000)
-  const behind = games.filter(game => game.teamGoldDiff.length > 15 && (game.teamGoldDiff[15] ?? 0) < -1000)
+  const behind = games.filter(
+    game => game.teamGoldDiff.length > 15 && (game.teamGoldDiff[15] ?? 0) < -1000
+  )
   const claims: CoachClaim[] = profile.map(bucket => ({
     text: `${bucket.label} : ${bucket.winRate === null ? 'aucune partie' : `${pct(bucket.winRate)} de victoires`} (${bucket.n} parties).`,
     kind: 'observed' as const,
@@ -220,7 +258,14 @@ const earlyVsLate = (question: string, games: readonly ParticipantGame[]): Coach
   const short = profile[0]
   const long = profile[2]
   const comparison =
-    short && long ? compareProportions(Math.round((long.winRate ?? 0) * long.n), long.n, Math.round((short.winRate ?? 0) * short.n), short.n) : null
+    short && long
+      ? compareProportions(
+          Math.round((long.winRate ?? 0) * long.n),
+          long.n,
+          Math.round((short.winRate ?? 0) * short.n),
+          short.n
+        )
+      : null
   const summary =
     comparison && comparison.status === 'ok' && comparison.pValue < 0.05
       ? comparison.difference > 0
@@ -238,15 +283,34 @@ const earlyVsLate = (question: string, games: readonly ParticipantGame[]): Coach
   }
 }
 
-const improvementAxes = (question: string, games: readonly ParticipantGame[], population: readonly ParticipantGame[]): CoachAnswer => {
-  if (games.length < MIN_N.distribution) return insufficient('improvement-axes', question, games.length, MIN_N.distribution)
-  const recent = [...games].sort((left, right) => left.startedAt.localeCompare(right.startedAt)).slice(-50)
+const improvementAxes = (
+  question: string,
+  games: readonly ParticipantGame[],
+  population: readonly ParticipantGame[]
+): CoachAnswer => {
+  if (games.length < MIN_N.distribution)
+    return insufficient('improvement-axes', question, games.length, MIN_N.distribution)
+  const recent = [...games]
+    .sort((left, right) => left.startedAt.localeCompare(right.startedAt))
+    .slice(-50)
   const index = indexPopulation(population)
-  const ids: MetricId[] = ['csPerMin', 'deathsPer10', 'visionPerMin', 'goldDiff10', 'killParticipation', 'objectiveParticipation', 'damageShare']
+  const ids: MetricId[] = [
+    'csPerMin',
+    'deathsPer10',
+    'visionPerMin',
+    'goldDiff10',
+    'killParticipation',
+    'objectiveParticipation',
+    'damageShare',
+  ]
   const ranked = ids
     .map(id => {
       const percentiles = componentPercentiles(recent, index, id)
-      return { id, percentile: percentiles.length > 0 ? mean(percentiles) : Number.NaN, n: percentiles.length }
+      return {
+        id,
+        percentile: percentiles.length > 0 ? mean(percentiles) : Number.NaN,
+        n: percentiles.length,
+      }
     })
     .filter(item => Number.isFinite(item.percentile))
     .sort((left, right) => left.percentile - right.percentile)
@@ -273,14 +337,17 @@ const improvementAxes = (question: string, games: readonly ParticipantGame[], po
     status: 'ok',
     summary: `Priorité : ${ranked[0] ? METRICS[ranked[0].id].label.toLowerCase() : 'aucune'}.`,
     claims,
-    limits: ['Percentiles calculés sur vos 50 dernières parties face à la population de référence.'],
+    limits: [
+      'Percentiles calculés sur vos 50 dernières parties face à la population de référence.',
+    ],
     suggestedQuestMetric: ranked[0]?.id ?? null,
   }
 }
 
 const bestChampions = (question: string, games: readonly ParticipantGame[]): CoachAnswer => {
   const groups = new Map<number, ParticipantGame[]>()
-  for (const game of games) groups.set(game.championId, [...(groups.get(game.championId) ?? []), game])
+  for (const game of games)
+    groups.set(game.championId, [...(groups.get(game.championId) ?? []), game])
   const eligible = [...groups.entries()].filter(([, list]) => list.length >= 10)
   if (eligible.length === 0) return insufficient('best-champions', question, games.length, 10)
   const ranked = eligible
@@ -308,15 +375,21 @@ const bestChampions = (question: string, games: readonly ParticipantGame[]): Coa
 }
 
 const tilt = (question: string, games: readonly ParticipantGame[]): CoachAnswer => {
-  if (games.length < MIN_N.distribution) return insufficient('tilt', question, games.length, MIN_N.distribution)
+  if (games.length < MIN_N.distribution)
+    return insufficient('tilt', question, games.length, MIN_N.distribution)
   const result = detectPatterns(games)
-  const relevant = result.patterns.filter(pattern => pattern.family === 'session' || pattern.family === 'tilt')
+  const relevant = result.patterns.filter(
+    pattern => pattern.family === 'session' || pattern.family === 'tilt'
+  )
   const detected = relevant.filter(pattern => pattern.detected)
   return {
     questionId: 'tilt',
     question,
     status: 'ok',
-    summary: detected.length > 0 ? `Oui : ${detected.map(pattern => pattern.label.toLowerCase()).join(', ')}.` : 'Aucun effet de session détecté.',
+    summary:
+      detected.length > 0
+        ? `Oui : ${detected.map(pattern => pattern.label.toLowerCase()).join(', ')}.`
+        : 'Aucun effet de session détecté.',
     claims: relevant.map(pattern => ({
       text: `${pattern.groupLabel} : ${pct(pattern.comparison.p1)} contre ${pct(pattern.comparison.p2)} (${pattern.restLabel.toLowerCase()}), q = ${pattern.qValue.toFixed(3)}.`,
       kind: 'computed' as const,
@@ -325,7 +398,10 @@ const tilt = (question: string, games: readonly ParticipantGame[]): CoachAnswer 
       interval: pattern.comparison.interval,
       evidenceIds: pattern.groupMatchIds.slice(0, 30),
     })),
-    limits: [`${result.tests} hypothèses testées, correction de Benjamini-Hochberg.`, 'Corrélation, pas causalité.'],
+    limits: [
+      `${result.tests} hypothèses testées, correction de Benjamini-Hochberg.`,
+      'Corrélation, pas causalité.',
+    ],
     suggestedQuestMetric: null,
   }
 }

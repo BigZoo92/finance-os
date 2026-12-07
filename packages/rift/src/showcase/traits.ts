@@ -25,7 +25,15 @@ const TAG_TRAITS: Record<string, Partial<ChampionTraits>> = {
   Fighter: { early: 0.25, scaling: 0, damage: 0.3, tank: 0.2, farm: 0.1, objective: 0.2 },
   Mage: { early: 0, scaling: 0.3, damage: 0.55, tank: -0.3, farm: 0.3, vision: 0 },
   Marksman: { early: -0.3, scaling: 0.6, damage: 0.6, tank: -0.5, farm: 0.6, objective: 0.3 },
-  Support: { early: 0.1, scaling: 0, damage: -0.4, tank: -0.1, utility: 0.8, vision: 0.9, farm: -0.9 },
+  Support: {
+    early: 0.1,
+    scaling: 0,
+    damage: -0.4,
+    tank: -0.1,
+    utility: 0.8,
+    vision: 0.9,
+    farm: -0.9,
+  },
   Tank: { early: -0.1, scaling: 0.15, damage: -0.3, tank: 0.9, utility: 0.4, objective: 0.2 },
 }
 
@@ -77,14 +85,19 @@ export const championTraits = (championId: number): ChampionTraits => {
  * Planted patch changes (known truth for Patch Impact tests). Keys are champion ids,
  * values the power delta applied from the given patch onward.
  */
-export const PLANTED_PATCH_CHANGES: readonly { championId: number; fromPatch: string; delta: number }[] = [
+export const PLANTED_PATCH_CHANGES: readonly {
+  championId: number
+  fromPatch: string
+  delta: number
+}[] = [
   { championId: 103, fromPatch: '16.21', delta: -0.45 }, // Ahri nerf
   { championId: 112, fromPatch: '16.21', delta: 0.35 }, // Viktor buff
   { championId: 222, fromPatch: '16.22', delta: 0.4 }, // Jinx buff
   { championId: 238, fromPatch: '16.23', delta: -0.35 }, // Zed nerf
 ]
 
-const patchIndex = (patch: string) => SHOWCASE_PATCHES.indexOf(patch as (typeof SHOWCASE_PATCHES)[number])
+const patchIndex = (patch: string) =>
+  SHOWCASE_PATCHES.indexOf(patch as (typeof SHOWCASE_PATCHES)[number])
 
 const DRIFT = new Map<string, number>()
 
@@ -98,7 +111,8 @@ export const patchPower = (championId: number, patch: string) => {
   const index = patchIndex(patch)
   for (let step = 0; step <= index; step += 1) power += rng.normal(0, 0.04)
   for (const change of PLANTED_PATCH_CHANGES) {
-    if (change.championId === championId && index >= patchIndex(change.fromPatch)) power += change.delta
+    if (change.championId === championId && index >= patchIndex(change.fromPatch))
+      power += change.delta
   }
   DRIFT.set(key, power)
   return power
