@@ -1,0 +1,66 @@
+% Shared chess-core fixture: one game per rule. Expected output: rules.jsonl.
+[Event "Checkmate with clocks"]
+[White "fixture_white"]
+[Black "fixture_black"]
+[Result "1-0"]
+[TimeControl "180+2"]
+
+1. e4 {[%clk 0:03:01.5]} e5 {[%clk 0:03:00.9]} 2. Bc4 {[%clk 0:02:59]} Nc6 {[%clk 0:02:58.2]}
+3. Qh5 {[%clk 0:02:57]} Nf6?? {[%clk 0:02:40]} 4. Qxf7# {[%clk 0:02:55.1]} 1-0
+
+[Event "Castling, en passant and promotion"]
+[White "fixture_white"]
+[Black "fixture_black"]
+[Result "*"]
+[TimeControl "600"]
+
+1. e4 d5 2. e5 f5 3. exf6 e.p. Nc6 4. fxg7 Bf5 5. gxh8=Q Qd6 6. Nf3 O-O-O 7. Be2 e5 8. 0-0 *
+
+[Event "Stalemate from position"]
+[SetUp "1"]
+[FEN "k7/8/2K5/8/8/8/8/1Q6 w - - 0 1"]
+[Result "1/2-1/2"]
+
+1. Qb6 1/2-1/2
+
+[Event "Threefold repetition"]
+[Result "1/2-1/2"]
+[TimeControl "1/86400"]
+
+1. Nf3 Nf6 2. Ng1 Ng8 (2... Nh5 3. Nf3) 3. Nf3 Nf6 4. Ng1 Ng8 1/2-1/2
+
+[Event "Fifty-move rule"]
+[SetUp "1"]
+[FEN "8/8/8/4k3/8/8/8/R3K3 w - - 99 80"]
+[Result "1/2-1/2"]
+
+80. Ra2 1/2-1/2
+
+[Event "Insufficient material"]
+[SetUp "1"]
+[FEN "8/8/8/4k3/8/8/3q4/4K3 w - - 0 1"]
+[Result "1/2-1/2"]
+
+1. Kxd2 1/2-1/2
+
+[Event "Resignation without clocks"]
+[Result "0-1"]
+[Termination "fixture_black won by resignation"]
+
+1. d4 d5 2. c4 $1 { Queen's Gambit } 0-1
+
+[Event "Unsupported variant"]
+[Variant "Chess960"]
+[Result "*"]
+
+1. e4 *
+
+[Event "Illegal move"]
+[Result "*"]
+
+1. e4 e5 2. Ke3 *
+
+[Event "Malformed comment"]
+[Result "*"]
+
+1. e4 { never closed
