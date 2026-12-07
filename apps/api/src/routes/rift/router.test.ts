@@ -465,6 +465,48 @@ describe('published data is limited to records collected under the production ke
   })
 })
 
+describe('published payloads do not pin a match in time (no re-identification)', () => {
+  const paths = [
+    '/rift/overview',
+    '/rift/games?limit=100',
+    '/rift/identity',
+    '/rift/champions',
+    '/rift/progression',
+    '/rift/museum',
+    '/rift/lab',
+    '/rift/meta',
+    '/rift/discoveries',
+  ]
+
+  it('coarsen every visitor timestamp to the UTC day and durations to whole minutes', async () => {
+    const app = createApp('demo', createStore({ owner: ownerRecords, publication: true }).store)
+    const games = await (await get(app, '/rift/games?limit=100')).json()
+    expect(games.provenance).toBe('published')
+    const detail = await (await get(app, `/rift/games/${games.items[0].matchId}?minute=10`)).json()
+    for (const body of [
+      detail,
+      ...(await Promise.all(paths.map(async path => (await get(app, path)).json()))),
+    ]) {
+      expect(JSON.stringify(body)).not.toMatch(/\d{4}-\d{2}-\d{2}T\d{2}/)
+    }
+    expect(
+      games.items.every((game: { durationMin: number }) => Number.isInteger(game.durationMin))
+    ).toBe(true)
+    expect(detail.replay.durationS % 60).toBe(0)
+  })
+
+  it('keep exact times in the owner private view', async () => {
+    const games = await (
+      await get(
+        createApp('admin', createStore({ owner: ownerRecords }).store),
+        '/rift/games?limit=100'
+      )
+    ).json()
+    const exact = new Set(ownerRecords.matches.map(match => match.startedAt))
+    expect(games.items.every((game: { startedAt: string }) => exact.has(game.startedAt))).toBe(true)
+  })
+})
+
 describe('duo consent revocation is never undone by a concurrent load', () => {
   const duoPuuid = showcase.consentedDuoPuuids[0]!
   const gate = () => {

@@ -66,6 +66,7 @@ import { championById, championName, type Role, ROLES } from '../static/champion
 import { type RankTier, RIOT_LEGAL_NOTICE_EN } from '../static/index'
 import { itemName, keystoneName } from '../static/items'
 import type { RiftDataset } from './dataset'
+import { coarsenForPublication } from './pseudonymize'
 
 /** What a response carries: public scope (published or showcase) or the owner's private scope. */
 export type RiftProvenance = 'published' | 'showcase' | 'private'
@@ -132,7 +133,13 @@ export type GamesQuery = {
   offset?: number
 }
 
-export const createRiftViews = (dataset: RiftDataset, provenance: RiftProvenance) => {
+/** Ascending by start then reversed: same-day ties of published games keep exact order. */
+const newestFirst = (rows: readonly ParticipantGame[]) =>
+  [...rows].sort((left, right) => left.startedAt.localeCompare(right.startedAt)).reverse()
+
+export const createRiftViews = (input: RiftDataset, provenance: RiftProvenance) => {
+  // Published projections never pin a match in time (see `coarsenForPublication`).
+  const dataset = provenance === 'published' ? coarsenForPublication(input) : input
   const memo = memoize()
   const games = dataset.playerGames
   const population = dataset.population
@@ -205,9 +212,7 @@ export const createRiftViews = (dataset: RiftDataset, provenance: RiftProvenance
 
     overview: () =>
       memo('overview', () => {
-        const sorted = [...games].sort((left, right) =>
-          right.startedAt.localeCompare(left.startedAt)
-        )
+        const sorted = newestFirst(games)
         const wins = games.filter(game => game.win).length
         const solo = dataset.ranks.find(rank => rank.queueType === 'RANKED_SOLO_5x5') ?? null
         return envelope({
@@ -264,15 +269,15 @@ export const createRiftViews = (dataset: RiftDataset, provenance: RiftProvenance
       }),
 
     games: (query: GamesQuery) => {
-      const filtered = [...games]
-        .filter(
+      const filtered = newestFirst(
+        games.filter(
           game =>
             (query.championId === undefined || game.championId === query.championId) &&
             (query.role === undefined || game.role === query.role) &&
             (query.patch === undefined || game.patch === query.patch) &&
             (query.result === undefined || game.win === (query.result === 'win'))
         )
-        .sort((left, right) => right.startedAt.localeCompare(left.startedAt))
+      )
       const offset = query.offset ?? 0
       const limit = Math.min(query.limit ?? 50, 100)
       return envelope({
