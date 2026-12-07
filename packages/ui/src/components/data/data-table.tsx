@@ -28,11 +28,8 @@ const dataTableHead = cva({
     px: '4',
     py: '3',
     textAlign: 'left',
-    fontFamily: 'mono',
-    fontSize: '10px',
+    textStyle: 'microLabel',
     fontWeight: 'medium',
-    textTransform: 'uppercase',
-    letterSpacing: '0.14em',
     color: 'muted.foreground',
   },
   variants: {
@@ -43,7 +40,14 @@ const dataTableHead = cva({
 // Financial figures as longhands (see `@finance-os/ui/lib/typography`): a
 // caller's `textStyle="xs"` must not erase the mono treatment.
 const dataTableCell = cva({
-  base: { px: '4', py: '3', verticalAlign: 'middle', color: 'foreground' },
+  base: {
+    px: '4',
+    py: '3',
+    verticalAlign: 'middle',
+    color: 'foreground',
+    // Opt-in density for long scanned lists: <DataTable data-density="compact">.
+    'table[data-density=compact] &': { py: '2' },
+  },
   variants: {
     numeric: {
       true: {

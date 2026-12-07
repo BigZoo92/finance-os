@@ -27,7 +27,7 @@ const mobileRow = css({
     columnGap: '4',
     borderBottomWidth: '1px',
     borderColor: 'border',
-    py: '3',
+    py: '2.5',
   },
 })
 
@@ -53,7 +53,7 @@ export function TransactionsTable({
 }) {
   return (
     <div className={tableFrame}>
-      <DataTable mdDown={{ display: 'block' }}>
+      <DataTable data-density="compact" mdDown={{ display: 'block' }}>
         <DataTableHeader mdDown={{ srOnly: true }}>
           <DataTableRow>
             <DataTableHead>Date</DataTableHead>
@@ -84,10 +84,18 @@ export function TransactionsTable({
                 {formatDate(transaction.bookingDate)}
               </DataTableCell>
               <DataTableCell mdDown={{ order: '1', p: '0' }}>
-                <styled.p fontWeight="medium">{transaction.label}</styled.p>
-                <styled.p mt="1" textStyle="xs" color="muted.foreground">
-                  {transaction.accountName ?? transaction.powensAccountId}
-                </styled.p>
+                {/* Desktop: the account sits on the label line (one line per transaction). */}
+                <styled.div md={{ display: 'flex', alignItems: 'baseline', gap: '2', minW: '0' }}>
+                  <styled.span fontWeight="medium">{transaction.label}</styled.span>
+                  <styled.span
+                    textStyle="xs"
+                    color="muted.foreground"
+                    truncate
+                    mdDown={{ display: 'block', mt: '1' }}
+                  >
+                    {transaction.accountName ?? transaction.powensAccountId}
+                  </styled.span>
+                </styled.div>
               </DataTableCell>
               <DataTableCell mdDown={{ order: '3', py: '2', pl: '0' }}>
                 <styled.span textStyle="xs" color="muted.foreground">
