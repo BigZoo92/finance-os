@@ -15,7 +15,7 @@ test.describe('Login desktop', () => {
   test('renders the canonical dark composition and usable form states', async ({ page }) => {
     await page.goto('/login?reason=powens_admin_required', { waitUntil: 'networkidle' })
 
-    await expect(page.getByRole('heading', { level: 1, name: /Finance OS/i })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: /BigZoo\s*OS/i })).toBeVisible()
     await expect(page.getByText(/Connexion admin requise/i).first()).toBeVisible()
     await expect(page.getByLabel('Email')).toHaveAttribute('autocomplete', 'email')
     await expect(page.locator('#password')).toHaveAttribute('autocomplete', 'current-password')
@@ -118,7 +118,7 @@ test.describe('Login light and responsive', () => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.goto('/login', { waitUntil: 'networkidle' })
-    await expect(page.getByRole('heading', { name: /Finance OS/i })).toBeVisible()
+    await expect(page.getByRole('heading', { name: /BigZoo\s*OS/i })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Se connecter' })).toBeEnabled()
   })
 })

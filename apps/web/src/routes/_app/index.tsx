@@ -8,7 +8,7 @@ import { cva } from '@finance-os/styled-system/css'
 import { styled } from '@finance-os/styled-system/jsx'
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { documentTitle, PRODUCT_NAME } from '@/components/brand/brand'
+import { documentTitle } from '@/components/brand/brand'
 import { BrandMark } from '@/components/brand/brand-mark'
 import { DOMAIN_LIST, type DomainDefinition } from '@/domains/registry'
 import { DomainGlyph } from '@/domains/shared/domain-glyph'
@@ -32,24 +32,37 @@ const territory = cva({
     columnGap: '4',
     rowGap: '1',
     alignContent: 'start',
+    isolation: 'isolate',
     bg: 'card',
     px: '4',
     py: '4',
     outlineStyle: 'none',
-    transitionProperty: 'background-color',
-    transitionDuration: 'normal',
-    transitionTimingFunction: 'outQuart',
-    _hover: { bg: 'color-mix(in srgb, {colors.domain.accentMuted} 45%, {colors.card})' },
-    _focusVisible: { boxShadow: 'inset 0 0 0 2px {colors.ring}' },
+    // Territory wash: the domain's muted accent rises from the far corner, stronger on hover.
+    _before: {
+      content: '""',
+      position: 'absolute',
+      inset: '0',
+      zIndex: '-1',
+      bgImage:
+        'radial-gradient(110% 95% at 100% 0%, color-mix(in srgb, {colors.domain.accentMuted} 85%, transparent), transparent 62%)',
+      opacity: '0.55',
+      pointerEvents: 'none',
+      transitionProperty: 'opacity',
+      transitionDuration: 'normal',
+      transitionTimingFunction: 'outQuart',
+    },
+    _hover: { _before: { opacity: '1' } },
+    _focusVisible: { boxShadow: 'inset 0 0 0 2px {colors.ring}', _before: { opacity: '1' } },
     '&:hover [data-open-cue], &:focus-visible [data-open-cue]': {
       color: 'foreground',
       transform: 'translateX(2px)',
     },
     md: {
-      minH: '64',
-      gridTemplateColumns: 'minmax(0, 1fr)',
-      gridTemplateRows: 'auto auto 1fr auto',
-      gridTemplateAreas: '"meta" "glyph" "body" "foot"',
+      minH: '60',
+      gridTemplateColumns: 'minmax(0, 1fr) auto',
+      gridTemplateRows: 'auto 1fr auto',
+      gridTemplateAreas: '"meta meta" "body glyph" "foot glyph"',
+      columnGap: '6',
       rowGap: '5',
       p: '6',
     },
@@ -106,7 +119,7 @@ function HubPage() {
       >
         <styled.div display="grid" gap="2">
           <styled.p textStyle="eyebrow" color="muted.foreground">
-            {PRODUCT_NAME}
+            Atlas
           </styled.p>
           <styled.h1
             textStyle="2xl"
@@ -155,11 +168,9 @@ function HubPage() {
             top: '50%',
             translate: '-50% -50%',
             placeItems: 'center',
-            p: '1.5',
             rounded: 'dropdown',
             bg: 'background',
-            borderWidth: '1px',
-            borderColor: 'border',
+            shadow: 'raised',
           }}
         >
           <BrandMark size="lg" />
@@ -212,12 +223,12 @@ function Territory({
         <span className={scopeChip({ owner: isOwner })}>{scope}</span>
       </styled.span>
 
-      <styled.span gridArea="glyph" alignSelf="start" pt="0.5" md={{ pt: '0' }}>
+      <styled.span gridArea="glyph" alignSelf="start" pt="0.5" md={{ pt: '0', alignSelf: 'end' }}>
         <styled.span display="inline-flex" md={{ display: 'none' }}>
           <DomainGlyph domain={domain.id} size="sm" />
         </styled.span>
         <styled.span display="none" md={{ display: 'inline-flex' }}>
-          <DomainGlyph domain={domain.id} />
+          <DomainGlyph domain={domain.id} size="lg" />
         </styled.span>
       </styled.span>
 
@@ -282,24 +293,15 @@ const loginLink = cva({
   },
 })
 
-/** The visitor reaches the login from here without a wall; the owner sees the session. */
+/**
+ * The visitor reaches the login from here without a wall. The session itself is already
+ * stated by the navbar badge (Visiteur or ADMIN), so the owner gets nothing here.
+ */
 function SessionStatus({ authViewState }: { authViewState: AuthViewState }) {
-  if (authViewState === 'pending') return <styled.span h="11" aria-hidden="true" />
-  if (authViewState === 'admin') {
-    return (
-      <styled.p textStyle="microLabel" color="muted.foreground">
-        Session propriétaire
-      </styled.p>
-    )
-  }
+  if (authViewState !== 'demo') return null
   return (
-    <styled.div display="flex" alignItems="center" gap="3">
-      <styled.span textStyle="microLabel" color="muted.foreground">
-        Visiteur
-      </styled.span>
-      <Link to="/login" search={{ reason: undefined }} className={loginLink()}>
-        Se connecter
-      </Link>
-    </styled.div>
+    <Link to="/login" search={{ reason: undefined }} className={loginLink()}>
+      Se connecter
+    </Link>
   )
 }

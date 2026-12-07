@@ -23,6 +23,7 @@ const grid = cva({
     size: {
       sm: { gap: '1px', w: '27px', h: '27px' },
       md: { gap: '2px', w: '54px', h: '54px' },
+      lg: { gap: '3px', w: '102px', h: '102px' },
     },
   },
 })
@@ -37,12 +38,18 @@ const pixel = cva({
   variants: {
     lit: {
       true: { bg: 'domain.accent' },
-      false: { bg: 'foreground/6' },
+      false: { bg: 'foreground/7' },
     },
   },
 })
 
-export function DomainGlyph({ domain, size = 'md' }: { domain: DomainId; size?: 'sm' | 'md' }) {
+export function DomainGlyph({
+  domain,
+  size = 'md',
+}: {
+  domain: DomainId
+  size?: 'sm' | 'md' | 'lg'
+}) {
   const rows = GLYPHS[domain]
   return (
     <styled.span aria-hidden="true" className={grid({ size })} data-glyph={domain}>
