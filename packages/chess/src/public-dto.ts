@@ -1,4 +1,5 @@
 import { chronoscope, criticalPoints, multiverse } from './analysis-views'
+import { positionAfter } from './branches'
 import {
   applyFilter,
   assignSessions,
@@ -13,7 +14,7 @@ import type {
   ChessOverviewDto,
   ChessProvenance,
 } from './contracts/dto'
-import { computeDna, pickArchetype } from './dna'
+import { computeDna, dnaPeriods, pickArchetype } from './dna'
 import { endgameLab } from './endgame'
 import { type ChessGameView, gameAccuracy } from './game-view'
 import { hallOfGlory } from './glory'
@@ -31,9 +32,10 @@ import { buildOpeningUniverse, evaluationAtMove, repertoireGaps } from './openin
 import { evaluateFormModel } from './predict'
 import { runResearch } from './research'
 import { expectedScore } from './score'
-import { ghostBoard, type Orientation, pieceAtlas, tiltTerrain } from './space'
+import { ghostBoard, type Orientation, pieceAtlas, sessionLandscape, tiltTerrain } from './space'
 import { milestones, plateaus, retrospectives } from './time-machine'
 import { buildExercises } from './training'
+import { TWIN_FEATURES, twinCases, twinEvaluation } from './twin'
 import {
   advantageFlow,
   chaosIndex,
@@ -200,6 +202,7 @@ export const gameDetailDto = (dataset: ChessDataset, gameId: string): ChessGameD
         line: [...b.line],
         expectedScore: b.expectedScore,
         isPlayed: b.isPlayed,
+        fenAfter: positionAfter(node.fen, b.line.slice(0, 1)),
       })),
     })),
     chronoscope: {
@@ -230,6 +233,7 @@ export const identityDto = (dataset: ChessDataset, filter: ChessFilter = {}) => 
       evidenceGameIds: d.evidenceGameIds.slice(0, 12),
     })),
     archetype: pickArchetype(dimensions),
+    periods: dnaPeriods(views),
     comparisons: {
       color: compareGroups(views, 'color').map(r => ({
         key: r.key,
@@ -294,6 +298,10 @@ export const openingsDto = (dataset: ChessDataset, filter: ChessFilter = {}) => 
       playerScore: n.playerScore,
       expectedScore: n.expectedScore,
       isTransposition: n.isTransposition,
+      family: n.family,
+      opening: n.opening,
+      line: n.line.join(' '),
+      gameIds: [...n.gameIds],
     })),
     edges: universe.edges
       .filter(e => keep.has(e.from) && keep.has(e.to))
@@ -330,6 +338,7 @@ export const spaceDto = (
 ) => {
   const views = applyFilter(dataset.views, filter)
   const ghost = ghostBoard(views, options)
+  const sessions = assignSessions(views)
   return {
     provenance: dataset.provenance,
     ghost: {
@@ -339,7 +348,8 @@ export const spaceDto = (
       moves: ghost.moves,
     },
     atlas: pieceAtlas(views),
-    terrain: tiltTerrain(views, assignSessions(views)),
+    terrain: tiltTerrain(views, sessions),
+    landscape: sessionLandscape(views, sessions),
   }
 }
 
@@ -352,6 +362,24 @@ export const endgamesDto = (dataset: ChessDataset, filter: ChessFilter = {}) => 
     syzygy:
       'Tables Syzygy non installées : 3 à 5 pièces pèsent environ 1 Go, 6 pièces environ 150 Go. Option propriétaire, sans effet sur les contrats.',
   }
+}
+
+/**
+ * Chess Twin study on the whole dataset (filters do not apply: a held-out split needs
+ * every game). Memoized per dataset because the evaluation is O(test x train).
+ */
+const twinMemo = new WeakMap<readonly ChessGameView[], ReturnType<typeof buildTwinStudy>>()
+const buildTwinStudy = (views: readonly ChessGameView[]) => ({
+  features: [...TWIN_FEATURES],
+  evaluation: twinEvaluation(views),
+  cases: twinCases(views),
+})
+const twinStudy = (views: readonly ChessGameView[]) => {
+  const cached = twinMemo.get(views)
+  if (cached) return cached
+  const study = buildTwinStudy(views)
+  twinMemo.set(views, study)
+  return study
 }
 
 export const discoveriesDto = (dataset: ChessDataset, filter: ChessFilter = {}) => {
@@ -372,6 +400,7 @@ export const discoveriesDto = (dataset: ChessDataset, filter: ChessFilter = {}) 
       pawnSkeletons: pawnSkeletons(views).map(s => ({ skeleton: s.skeleton, games: s.games })),
       chaos: views.map(v => ({ gameId: v.id, chaos: chaosIndex(v) })),
     },
+    twin: twinStudy(dataset.views),
   }
 }
 

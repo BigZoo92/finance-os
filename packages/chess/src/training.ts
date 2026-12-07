@@ -157,5 +157,56 @@ export const transferEvidence = (
   })
 }
 
+/** Minimum games on each side of the mastery date before a transfer is read. */
+export const TRANSFER_MIN_GAMES = 5
+
+/**
+ * Transfer to real games with a control: per mastered motif, the change in its rate
+ * per game after mastery, minus the change of every other motif over the same split
+ * (difference in differences). A negative `effect` means fewer of these mistakes
+ * than the general trend predicts; it is an association, not a proof of causality.
+ */
+export const transferReport = (
+  views: readonly ChessGameView[],
+  exercises: readonly Exercise[],
+  cards: ReadonlyMap<string, CardState>
+) => {
+  const pieces = museumPieces(views)
+  return transferEvidence(views, exercises, cards).map(row => {
+    const ids = (after: boolean) =>
+      new Set(
+        views
+          .filter(
+            v => v.date !== null && (after ? v.date >= row.masteredOn : v.date < row.masteredOn)
+          )
+          .map(v => v.id)
+      )
+    const before = ids(false)
+    const after = ids(true)
+    const controlRate = (set: ReadonlySet<string>) =>
+      set.size === 0
+        ? null
+        : pieces.filter(p => p.motif !== row.motif && set.has(p.gameId)).length / set.size
+    const controlBefore = controlRate(before)
+    const controlAfter = controlRate(after)
+    const enough = row.gamesBefore >= TRANSFER_MIN_GAMES && row.gamesAfter >= TRANSFER_MIN_GAMES
+    const effect =
+      !enough ||
+      row.rateBefore === null ||
+      row.rateAfter === null ||
+      controlBefore === null ||
+      controlAfter === null
+        ? null
+        : row.rateAfter - row.rateBefore - (controlAfter - controlBefore)
+    return {
+      ...row,
+      controlBefore,
+      controlAfter,
+      effect,
+      status: enough ? ('measured' as const) : ('insufficient' as const),
+    }
+  })
+}
+
 export const averageDifficulty = (exercises: readonly Exercise[]) =>
   mean(exercises.map(e => e.difficulty))

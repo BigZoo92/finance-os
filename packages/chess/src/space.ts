@@ -1,6 +1,6 @@
 import type { PieceChar } from './contracts/records'
-import type { ChessGameView } from './game-view'
-import { mean } from './stats'
+import { type ChessGameView, gameAccuracy } from './game-view'
+import { mean, stdDev } from './stats'
 
 /**
  * Ghost Board, Piece Atlas and Tilt Landscape data. Squares are indexed 0..63 from
@@ -149,3 +149,114 @@ export const tiltTerrain = (
   }
   return cells
 }
+
+/** Smallest accuracy drop (CHESS LAB points) ever drawn as a fault line. */
+export const FAULT_DROP_FLOOR = 3
+
+export interface LandscapePoint {
+  readonly gameId: string
+  readonly sessionId: string
+  /** Chronological rank of the session (0 = oldest). */
+  readonly sessionIndex: number
+  readonly indexInSession: number
+  readonly date: string | null
+  readonly outcome: ChessGameView['outcome']
+  /** Decision quality: CHESS LAB game accuracy, null without analysis. */
+  readonly accuracy: number | null
+  /** Rating-adjusted performance: points scored minus the Elo expected score, in [-1, 1]. */
+  readonly performance: number | null
+  /** Accuracy lost against the previous game of the same session when it reaches `faultDrop`. */
+  readonly drop: number | null
+}
+
+export interface SessionLandscape {
+  readonly sessions: readonly {
+    readonly id: string
+    readonly index: number
+    readonly date: string | null
+    readonly games: number
+  }[]
+  readonly points: readonly LandscapePoint[]
+  readonly faultDrop: number
+}
+
+const POINTS = { win: 1, draw: 0.5, loss: 0 } as const
+
+/** Elo expectation of the player against the opponent (logistic, 400 points per factor 10). */
+export const eloExpected = (player: number, opponent: number) =>
+  1 / (1 + 10 ** ((opponent - player) / 400))
+
+/**
+ * Tilt Landscape terrain: one point per game placed at (session, rank in session).
+ * Elevation is the rating-adjusted performance, colour the decision quality, and a
+ * fault line marks a big accuracy drop from the previous game of the session.
+ * Unknown values stay null (a hole, never flat ground).
+ */
+export const sessionLandscape = (
+  views: readonly ChessGameView[],
+  sessions: ReadonlyMap<string, { readonly sessionId: string; readonly indexInSession: number }>
+): SessionLandscape => {
+  const order = new Map<string, number>()
+  const sessionRows: { id: string; index: number; date: string | null; games: number }[] = []
+  const placed = [...views]
+    .filter(view => sessions.has(view.id))
+    .sort((a, b) => (a.playedAt ?? '').localeCompare(b.playedAt ?? '') || a.id.localeCompare(b.id))
+  for (const view of placed) {
+    const info = sessions.get(view.id)
+    if (!info) continue
+    let index = order.get(info.sessionId)
+    if (index === undefined) {
+      index = sessionRows.length
+      order.set(info.sessionId, index)
+      sessionRows.push({ id: info.sessionId, index, date: view.date, games: 0 })
+    }
+    const row = sessionRows[index]
+    if (row) row.games += 1
+  }
+  const previousAccuracy = new Map<string, number | null>()
+  const points = placed.flatMap(view => {
+    const info = sessions.get(view.id)
+    const sessionIndex = info ? order.get(info.sessionId) : undefined
+    if (!info || sessionIndex === undefined) return []
+    const accuracy = gameAccuracy(view)
+    const before = previousAccuracy.get(info.sessionId) ?? null
+    previousAccuracy.set(info.sessionId, accuracy)
+    const scored = view.outcome === 'unknown' ? null : POINTS[view.outcome]
+    const performance =
+      scored === null || view.playerRating === null || view.opponentRating === null
+        ? null
+        : scored - eloExpected(view.playerRating, view.opponentRating)
+    const loss = before === null || accuracy === null ? null : before - accuracy
+    return [
+      {
+        gameId: view.id,
+        sessionId: info.sessionId,
+        sessionIndex,
+        indexInSession: info.indexInSession,
+        date: view.date,
+        outcome: view.outcome,
+        accuracy,
+        performance,
+        loss,
+      },
+    ]
+  })
+  const faultDrop = faultThreshold(
+    points.flatMap(point => (point.loss === null ? [] : [point.loss]))
+  )
+  return {
+    sessions: sessionRows,
+    faultDrop,
+    points: points.map(({ loss, ...point }) => ({
+      ...point,
+      drop: loss !== null && loss >= faultDrop ? loss : null,
+    })),
+  }
+}
+
+/**
+ * Fault threshold relative to the player: 1.5 standard deviations of the
+ * game-to-game accuracy changes inside sessions, never below FAULT_DROP_FLOOR.
+ */
+export const faultThreshold = (changes: readonly number[]) =>
+  Math.max(FAULT_DROP_FLOOR, 1.5 * (stdDev(changes) ?? 0))

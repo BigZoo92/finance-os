@@ -3,11 +3,12 @@ import { Button } from '@finance-os/ui/components'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 import { useState } from 'react'
-import { prefetchPanelQuery } from '@/features/route-prefetch'
 import { chessMutations, chessQueries } from '@/domains/chess/api'
 import { Board, EmptyState, LabSection } from '@/domains/chess/components'
 import { ChessFrame } from '@/domains/chess/frame'
+import { TransferSection } from '@/domains/chess/transfer'
 import { Section, useIsOwner } from '@/domains/chess/use-section'
+import { prefetchPanelQuery } from '@/features/route-prefetch'
 
 export const Route = createFileRoute('/_app/chess/entrainement')({
   staticData: { domain: 'chess' },
@@ -33,20 +34,33 @@ function TrainingPage() {
   const isOwner = useIsOwner()
   const [index, setIndex] = useState(0)
   const [revealed, setRevealed] = useState(false)
-  const review = useMutation({ mutationFn: ({ id, grade }: { id: string; grade: number }) => chessMutations.reviewExercise(id, grade) })
+  const review = useMutation({
+    mutationFn: ({ id, grade }: { id: string; grade: number }) =>
+      chessMutations.reviewExercise(id, grade),
+  })
   return (
     <ChessFrame heading="Entraînement" provenance={training.data?.provenance ?? null}>
       <Section options={chessQueries.training()}>
         {data => {
           const exercise = data.exercises[index % Math.max(1, data.exercises.length)]
-          if (!exercise) return <EmptyState>Pas encore d’exercice : il faut des erreurs analysées.</EmptyState>
+          if (!exercise)
+            return <EmptyState>Pas encore d’exercice : il faut des erreurs analysées.</EmptyState>
           const next = () => {
             setIndex(value => value + 1)
             setRevealed(false)
           }
           return (
-            <LabSection title={`Exercice ${(index % data.exercises.length) + 1} sur ${data.exercises.length}`} note="Positions tirées de parties terminées uniquement, calculées à l’avance. Aucune analyse en direct.">
-              <div className={css({ display: 'grid', gridTemplateColumns: { base: '1fr', md: '22rem 1fr' }, gap: '8' })}>
+            <LabSection
+              title={`Exercice ${(index % data.exercises.length) + 1} sur ${data.exercises.length}`}
+              note="Positions tirées de parties terminées uniquement, calculées à l’avance. Aucune analyse en direct."
+            >
+              <div
+                className={css({
+                  display: 'grid',
+                  gridTemplateColumns: { base: '1fr', md: '22rem 1fr' },
+                  gap: '8',
+                })}
+              >
                 <Board fen={exercise.fen} flipped={exercise.fen.split(' ')[1] === 'b'} />
                 <div className={css({ display: 'grid', gap: '3', alignContent: 'start' })}>
                   <p className={css({ textStyle: 'sm', color: 'muted.foreground' })}>
@@ -54,10 +68,18 @@ function TrainingPage() {
                   </p>
                   {revealed ? (
                     <>
-                      <p className={css({ fontSize: '2xl', fontFamily: 'mono' })}>{exercise.solutionSan}</p>
-                      <p className={css({ textStyle: 'sm' })}>Motif : {MOTIF_LABELS[exercise.motif] ?? exercise.motif}</p>
+                      <p className={css({ fontSize: '2xl', fontFamily: 'mono' })}>
+                        {exercise.solutionSan}
+                      </p>
+                      <p className={css({ textStyle: 'sm' })}>
+                        Motif : {MOTIF_LABELS[exercise.motif] ?? exercise.motif}
+                      </p>
                       {isOwner ? (
-                        <div className={css({ display: 'flex', gap: '2', flexWrap: 'wrap' })} role="group" aria-label="Auto-évaluation">
+                        <div
+                          className={css({ display: 'flex', gap: '2', flexWrap: 'wrap' })}
+                          role="group"
+                          aria-label="Auto-évaluation"
+                        >
                           {[
                             { grade: 1, label: 'Raté' },
                             { grade: 3, label: 'Difficile' },
@@ -95,6 +117,7 @@ function TrainingPage() {
           )
         }}
       </Section>
+      <TransferSection isOwner={isOwner} motifLabels={MOTIF_LABELS} />
     </ChessFrame>
   )
 }

@@ -19,6 +19,11 @@ export interface UniverseNode {
   readonly parents: number
   readonly isTransposition: boolean
   readonly gameIds: readonly string[]
+  /** SAN moves from the start position, as reached by the first game through this node. */
+  readonly line: readonly string[]
+  /** Most frequent opening family and name among the games through this node. */
+  readonly family: string | null
+  readonly opening: string | null
 }
 
 export interface UniverseEdge {
@@ -38,6 +43,10 @@ export interface OpeningUniverse {
 const points = (outcome: ChessGameView['outcome']) =>
   outcome === 'win' ? 1 : outcome === 'draw' ? 0.5 : outcome === 'loss' ? 0 : null
 
+/** Most frequent key, ties broken alphabetically so the result is deterministic. */
+const mostFrequent = (counts: ReadonlyMap<string, number>): string | null =>
+  [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0] ?? null
+
 export const buildOpeningUniverse = (
   views: readonly ChessGameView[],
   depth = UNIVERSE_DEPTH
@@ -48,18 +57,35 @@ export const buildOpeningUniverse = (
     scores: number[]
     es: number[]
     parents: Set<string>
+    line: readonly string[]
+    families: Map<string, number>
+    openings: Map<string, number>
   }
   const nodes = new Map<string, Acc>()
   const edges = new Map<
     string,
     { from: string; to: string; san: string; byPlayer: boolean; games: Set<string> }
   >()
-  const touch = (key: string, d: number) => {
+  const touch = (key: string, d: number, line: readonly string[]) => {
     const existing = nodes.get(key)
     if (existing) return existing
-    const created: Acc = { depth: d, gameIds: new Set(), scores: [], es: [], parents: new Set() }
+    const created: Acc = {
+      depth: d,
+      gameIds: new Set(),
+      scores: [],
+      es: [],
+      parents: new Set(),
+      line,
+      families: new Map(),
+      openings: new Map(),
+    }
     nodes.set(key, created)
     return created
+  }
+  const count = (acc: Acc, view: ChessGameView) => {
+    acc.gameIds.add(view.id)
+    acc.families.set(view.opening.family, (acc.families.get(view.opening.family) ?? 0) + 1)
+    acc.openings.set(view.opening.name, (acc.openings.get(view.opening.name) ?? 0) + 1)
   }
   let rootKey: string | null = null
   for (const view of views) {
@@ -67,14 +93,16 @@ export const buildOpeningUniverse = (
     if (!first) continue
     const rootPosition = first.fenBefore.split(' ').slice(0, 4).join(' ')
     rootKey ??= rootPosition
-    const root = touch(rootPosition, 0)
-    root.gameIds.add(view.id)
+    const root = touch(rootPosition, 0, [])
+    if (!root.gameIds.has(view.id)) count(root, view)
     let parentKey = rootPosition
+    const line: string[] = []
     for (const move of view.moves.slice(0, depth)) {
-      const node = touch(move.positionKey, move.ply)
+      line.push(move.san)
+      const node = touch(move.positionKey, move.ply, [...line])
       node.depth = Math.min(node.depth, move.ply)
       if (!node.gameIds.has(view.id)) {
-        node.gameIds.add(view.id)
+        count(node, view)
         const p = points(view.outcome)
         if (p !== null) node.scores.push(p)
         if (move.esAfter !== null) node.es.push(move.isPlayer ? move.esAfter : 1 - move.esAfter)
@@ -104,6 +132,9 @@ export const buildOpeningUniverse = (
       parents: acc.parents.size,
       isTransposition: acc.parents.size > 1,
       gameIds: [...acc.gameIds],
+      line: acc.line,
+      family: mostFrequent(acc.families),
+      opening: mostFrequent(acc.openings),
     })),
     edges: [...edges.values()].map(edge => ({
       from: edge.from,
