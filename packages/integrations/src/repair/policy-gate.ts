@@ -74,7 +74,13 @@ const addPath = (file: MutableFile, path: string) => {
  * line that looks like a header stays an added line. Anything that does not
  * fit marks the diff malformed.
  */
-export const parseDiff = (diff: string): ParsedDiff => {
+export /** Relative, slash-separated, no empty, `.` or `..` segment, no backslash. */
+const isCanonicalRepoPath = (path: string) =>
+  path.length > 0 &&
+  !path.includes('\\') &&
+  path.split('/').every(segment => segment !== '' && segment !== '.' && segment !== '..')
+
+const parseDiff = (diff: string): ParsedDiff => {
   const files: MutableFile[] = []
   let current: MutableFile | null = null
   let malformed = false
@@ -162,6 +168,9 @@ export const parseDiff = (diff: string): ParsedDiff => {
 
   for (const file of files) {
     if (file.deleted && file.paths[0]) file.path = file.paths[0]
+    // Prefix rules only mean something on canonical repository paths: `packages/home/../../apps`
+    // would match the adapter prefix while targeting another tree.
+    if (!file.paths.every(isCanonicalRepoPath) || !isCanonicalRepoPath(file.path)) malformed = true
   }
   return { files, malformed }
 }

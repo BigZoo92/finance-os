@@ -50,6 +50,21 @@ describe('repair policy gate: strict diff parsing', () => {
     expect(verdict.reasons).toContain('content_removed:guard')
   })
 
+  it('rejects non-canonical paths that escape the adapter prefix', () => {
+    for (const path of [
+      'packages/home/src/../../../apps/api/src/index.ts',
+      'packages/home/./src/conso-parse.ts',
+      'packages/home//src/conso-parse.ts',
+      'packages/home/src\\..\\x.ts',
+    ]) {
+      const verdict = evaluateRepairDiff({
+        diff: change(path, 'const v = raw.v', 'const v = raw.value') + TESTS_AND_FIXTURE,
+        policy: enedis,
+      })
+      expect(verdict.risk).toBe('high')
+    }
+  })
+
   it('checks the a/ path too (rename out of a guarded area is high risk)', () => {
     const rename =
       'diff --git a/apps/api/src/auth/session.ts b/packages/home/src/s.ts\n' +
