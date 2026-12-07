@@ -34,6 +34,7 @@ const unavailableStore = (): RiftStoreShape => {
   return {
     loadOwnerRecords: fail('owner.load'),
     getPublicationState: fail('publication.read'),
+    ensurePublicIdSalt: fail('publication.salt'),
     getSettings: fail('settings.read'),
     setTarget: () => fail('target.write'),
     setPublication: () => fail('publication.write'),
@@ -343,7 +344,12 @@ export const createRiftRoutes = (deps: Deps = {}) => {
         return owner(
           context,
           'publication.write',
-          Effect.flatMap(RiftStore, store => store.setPublication(input.data.enabled)).pipe(
+          // The installation salt of the opaque public match ids exists before anything is published.
+          Effect.flatMap(RiftStore, store =>
+            input.data.enabled
+              ? Effect.zipRight(store.ensurePublicIdSalt, store.setPublication(true))
+              : store.setPublication(false)
+          ).pipe(
             invalidateAfterWrite,
             Effect.as({ ok: true as const, enabled: input.data.enabled })
           )

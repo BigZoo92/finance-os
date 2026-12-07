@@ -1,3 +1,4 @@
+import { createHmac, randomBytes } from 'node:crypto'
 /**
  * Source resolution for RIFT//OS read routes (contract §2):
  * - admin with collected data: the owner's private view (`private`, no-store);
@@ -10,6 +11,7 @@ import {
   createRiftViews,
   datasetFromRecords,
   datasetFromShowcase,
+  pseudonymizeMatchIds,
   type RiftViews,
 } from '@finance-os/rift/dto'
 import { getShowcaseDataset } from '@finance-os/rift/showcase'
@@ -35,7 +37,8 @@ const PUBLICATION_TTL_MS = 30_000
 
 type OwnerCache = {
   records: OwnerRecords | null
-  views: Map<'published' | 'private', RiftViews>
+  /** Keyed by `private` or `published:<salt fingerprint>`. */
+  views: Map<string, RiftViews>
 }
 
 /**
@@ -89,8 +92,21 @@ export const createSingleFlightMemo = <A, E, R>(
 /** Riot key type that may power a public feature (contract §9). */
 export const PUBLIC_RIOT_KEY_TYPE = 'production'
 
-export const isPublishable = (state: PublicationState) =>
-  state.enabled && state.riotKeyType === PUBLIC_RIOT_KEY_TYPE
+/**
+ * Opaque public match id: keyed hash of the Riot match id with the installation salt
+ * (server-only). Stable for a given salt and not reversible without it; routes resolve
+ * it against the pseudonymized dataset (contract §9, no re-identification by match id).
+ */
+export const publicMatchId = (salt: string, matchId: string) =>
+  `m${createHmac('sha256', salt).update(matchId).digest('base64url').slice(0, 22)}`
+
+// Owner preview only, while the installation salt does not exist yet (never published).
+const PREVIEW_SALT = randomBytes(32).toString('base64url')
+
+export const isPublishable = (
+  state: PublicationState
+): state is PublicationState & { publicIdSalt: string } =>
+  state.enabled && state.riotKeyType === PUBLIC_RIOT_KEY_TYPE && state.publicIdSalt !== null
 
 export const createRiftResolver = (options: { now?: () => number } = {}) => {
   const now = options.now ?? Date.now
@@ -108,15 +124,22 @@ export const createRiftResolver = (options: { now?: () => number } = {}) => {
     now
   )
 
-  const ownerViews = (
-    records: OwnerRecords,
-    provenance: 'published' | 'private',
-    entry: OwnerCache
-  ) => {
-    const existing = entry.views.get(provenance)
+  const privateViews = (records: OwnerRecords, entry: OwnerCache) => {
+    const existing = entry.views.get('private')
     if (existing) return existing
-    const views = createRiftViews(datasetFromRecords(records), provenance)
-    entry.views.set(provenance, views)
+    const views = createRiftViews(datasetFromRecords(records), 'private')
+    entry.views.set('private', views)
+    return views
+  }
+
+  /** Published views never carry a real Riot match id (see `publicMatchId`). */
+  const publishedViews = (records: OwnerRecords, entry: OwnerCache, salt: string) => {
+    const key = `published:${publicMatchId(salt, 'views-cache-key')}`
+    const existing = entry.views.get(key)
+    if (existing) return existing
+    const pseudonymized = pseudonymizeMatchIds(records, matchId => publicMatchId(salt, matchId))
+    const views = createRiftViews(datasetFromRecords(pseudonymized), 'published')
+    entry.views.set(key, views)
     return views
   }
 
@@ -134,7 +157,7 @@ export const createRiftResolver = (options: { now?: () => number } = {}) => {
         const entry = yield* loadOwner
         if (entry.records && entry.records.matches.length > 0) {
           return {
-            views: ownerViews(entry.records, 'private', entry),
+            views: privateViews(entry.records, entry),
             provenance: 'private',
             degraded: false,
           } satisfies ResolvedViews
@@ -148,7 +171,7 @@ export const createRiftResolver = (options: { now?: () => number } = {}) => {
       const entry = yield* loadOwner
       if (entry.records && entry.records.matches.length > 0) {
         return {
-          views: ownerViews(entry.records, 'published', entry),
+          views: publishedViews(entry.records, entry, state.publicIdSalt),
           provenance: 'published',
           degraded: false,
         } satisfies ResolvedViews
@@ -160,7 +183,8 @@ export const createRiftResolver = (options: { now?: () => number } = {}) => {
   const preview = Effect.gen(function* () {
     const entry = yield* loadOwner
     if (!entry.records || entry.records.matches.length === 0) return null
-    return ownerViews(entry.records, 'published', entry)
+    const state = yield* publication.get
+    return publishedViews(entry.records, entry, state.publicIdSalt ?? PREVIEW_SALT)
   })
 
   return {

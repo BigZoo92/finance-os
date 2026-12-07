@@ -26,7 +26,7 @@ const ownerRecords: OwnerRecords = {
   duoLabels: {},
 }
 
-type Calls = { setPublication: boolean[]; setTarget: unknown[] }
+type Calls = { setPublication: boolean[]; setTarget: unknown[]; ensureSalt: number }
 
 const createStore = (
   options: {
@@ -34,9 +34,10 @@ const createStore = (
     owner?: OwnerRecords | null
     failing?: boolean
     keyType?: string | null
+    salt?: string | null
   } = {}
 ) => {
-  const calls: Calls = { setPublication: [], setTarget: [] }
+  const calls: Calls = { setPublication: [], setTarget: [], ensureSalt: 0 }
   const fail = (operation: string) => Effect.fail(new RiftStoreError({ operation, cause: 'down' }))
   const ok = <T>(value: T) => (options.failing ? fail('x') : Effect.succeed(value))
   const store: RiftStoreShape = {
@@ -44,6 +45,11 @@ const createStore = (
     getPublicationState: ok({
       enabled: options.publication ?? false,
       riotKeyType: options.keyType === undefined ? 'production' : options.keyType,
+      publicIdSalt: options.salt === undefined ? 'installation-salt' : options.salt,
+    }),
+    ensurePublicIdSalt: Effect.suspend(() => {
+      calls.ensureSalt += 1
+      return ok(options.salt ?? 'installation-salt')
     }),
     getSettings: ok({
       publicationEnabled: options.publication ?? false,
@@ -390,6 +396,63 @@ describe('duo consent revocation is never undone by a concurrent load', () => {
     slow.open()
     expect(await stale).toContain('Duo privé')
     expect(await partners(app)).toEqual([])
+  })
+})
+
+describe('published match ids are opaque (no re-identification)', () => {
+  const realIds = new Set(ownerRecords.matches.map(match => match.matchId))
+  const publishedApp = (salt?: string | null) =>
+    createApp(
+      'demo',
+      createStore({
+        owner: ownerRecords,
+        publication: true,
+        ...(salt === undefined ? {} : { salt }),
+      }).store
+    )
+  const gameIds = async (app: ReturnType<typeof createApp>) =>
+    ((await (await get(app, '/rift/games?limit=100')).json()).items as { matchId: string }[]).map(
+      item => item.matchId
+    )
+
+  it('never exposes a real Riot match id to visitors and resolves the opaque id server-side', async () => {
+    const app = publishedApp()
+    const ids = await gameIds(app)
+    expect(ids.length).toBeGreaterThan(10)
+    for (const id of ids) expect(realIds.has(id)).toBe(false)
+    for (const path of ['/rift/overview', '/rift/progression', '/rift/museum', '/rift/duo']) {
+      const text = JSON.stringify(await (await get(app, path)).json())
+      for (const id of realIds) expect(text).not.toContain(id)
+    }
+    const detail = await get(app, `/rift/games/${ids[0]}?minute=10`)
+    expect(detail.status).toBe(200)
+    expect(JSON.stringify(await detail.json())).not.toContain([...realIds][0]!)
+    expect((await get(app, `/rift/games/${ownerRecords.matches[0]!.matchId}`)).status).toBe(404)
+  })
+
+  it('keeps opaque ids stable per installation salt and different across salts', async () => {
+    expect(await gameIds(publishedApp('salt-a'))).toEqual(await gameIds(publishedApp('salt-a')))
+    expect(await gameIds(publishedApp('salt-a'))).not.toEqual(await gameIds(publishedApp('salt-b')))
+  })
+
+  it('serves the showcase while no salt exists, and enabling publication creates it first', async () => {
+    expect((await (await get(publishedApp(null), '/rift/overview')).json()).provenance).toBe(
+      'showcase'
+    )
+    const { store, calls } = createStore({ owner: ownerRecords })
+    const response = await send(createApp('admin', store), 'PUT', '/rift/owner/publication', {
+      enabled: true,
+    })
+    expect(response.status).toBe(200)
+    expect(calls.ensureSalt).toBe(1)
+    expect(calls.setPublication).toEqual([true])
+  })
+
+  it('keeps real ids in the owner private view', async () => {
+    const body = await (
+      await get(createApp('admin', createStore({ owner: ownerRecords }).store), '/rift/games')
+    ).json()
+    expect(realIds.has(body.items[0].matchId)).toBe(true)
   })
 })
 
