@@ -100,14 +100,15 @@ export const chessTickRunReports = (
 ): RecordRunInput[] => {
   const base = { provider: 'chesscom', durationMs: outcome.durationMs, requestId }
   if (outcome.status === 'error') {
-    // chessTick only fails when chess-core cannot parse an archive batch.
-    return [
-      { ...base, operation: 'normalize', outcome: 'failure', errorClass: 'application_regression' },
-    ]
+    // chessTick only fails when the chess-core binary cannot start: a configuration problem.
+    return [{ ...base, operation: 'normalize', outcome: 'failure', errorClass: 'invalid_config' }]
   }
   const reports: RecordRunInput[] = []
   const { normalized, analyses, failures } = outcome.result
-  if (normalized.documents > 0) {
+  if (normalized.failedDocuments > 0) {
+    // An archive chess-core could not parse was set aside: a parser defect or a format change.
+    reports.push({ ...base, operation: 'normalize', outcome: 'failure', errorClass: 'parsing_bug' })
+  } else if (normalized.documents > 0) {
     reports.push({
       ...base,
       operation: 'normalize',

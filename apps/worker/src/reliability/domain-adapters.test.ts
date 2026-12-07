@@ -134,13 +134,23 @@ describe('riftNormalizerRunReport (riot)', () => {
 })
 
 describe('chessTickRunReports (chesscom)', () => {
-  const tick = (result: { documents?: number; analyses?: string[]; failures?: string[] }) =>
+  const tick = (result: {
+    documents?: number
+    failedDocuments?: number
+    analyses?: string[]
+    failures?: string[]
+  }) =>
     chessTickRunReports(
       {
         status: 'ok',
         durationMs: 900,
         result: {
-          normalized: { documents: result.documents ?? 0, games: 2, skipped: 0 },
+          normalized: {
+            documents: result.documents ?? 0,
+            games: 2,
+            skipped: 0,
+            failedDocuments: result.failedDocuments ?? 0,
+          },
           analyses: result.analyses ?? [],
           failures: result.failures ?? [],
         },
@@ -183,7 +193,20 @@ describe('chessTickRunReports (chesscom)', () => {
     expect(analysis('CHESS_CORE_UNKNOWN')?.errorClass).toBe('application_regression')
   })
 
-  it('reports a failed tick as a normalization failure', () => {
+  it('reports a set-aside archive as a parsing failure', () => {
+    expect(tick({ documents: 2, failedDocuments: 1 })).toEqual([
+      {
+        provider: 'chesscom',
+        durationMs: 900,
+        requestId: 'wrk-chess-1',
+        operation: 'normalize',
+        outcome: 'failure',
+        errorClass: 'parsing_bug',
+      },
+    ])
+  })
+
+  it('reports a failed tick (chess-core cannot start) as a configuration failure', () => {
     expect(chessTickRunReports({ status: 'error', durationMs: 3 }, 'wrk-chess-2')).toEqual([
       {
         provider: 'chesscom',
@@ -191,7 +214,7 @@ describe('chessTickRunReports (chesscom)', () => {
         requestId: 'wrk-chess-2',
         operation: 'normalize',
         outcome: 'failure',
-        errorClass: 'application_regression',
+        errorClass: 'invalid_config',
       },
     ])
   })
