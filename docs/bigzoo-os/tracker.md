@@ -43,7 +43,7 @@ flowchart TD
 |---|---|---|---|---|
 | platform | shell, hub, rebrand, tokens | worktree-agent-ae7d…148977a | merged (7 commits) | P-01..09, P-13 verified; P-10 plan written |
 | home | Home domain and Enedis | | running | |
-| reliability | incidents, Discord, repair | | running | |
+| reliability | incidents, Discord, repair | worktree-agent-a96ad…61c1694 | merged (5 commits) + wired 668b0470 | R-05..07, R-10..12 verified; R-01..04, R-08, R-09 fixture-verified; R-13 needs domain recordRun calls |
 | rift | RIFT//OS | | running | |
 | chess | CHESS LAB and chess-core (Rust) | | running | |
 | collector | Go collector | worktree-agent-aa8ff…3fc229df71 | merged (4 commits) | C-02, L-02, Q-02 fixture-verified; gates rerun by lead (gofmt, vet, race tests ok) |
@@ -52,6 +52,7 @@ flowchart TD
 
 (Exact patches requested by agents for lead-owned files.)
 
+- reliability: API mount `/ops/reliability` (no-store), worker runtime + loop + Powens run hook in `recordSyncRunEnded` (single hook instead of three), compose flags (668b0470). The `.github` repair workflow example stays in `infra/repair/` (inert).
 - collector: schema export, compose `collector` service (192M, 0.25 CPU, no ports, idle until `COLLECTOR_ENABLED`), required CI job `collector-go`, release image job, `ci-gates.test.mjs` (applied cebc5c7d).
 - platform: `VITE_APP_TITLE` fallback to BigZoo-OS in release.yml and docker-compose.prod.yml (applied f95e7a9a).
 
@@ -72,6 +73,8 @@ flowchart TD
 | `.env.example` not updated for collector, home, rift, chess env names (reading it was denied in this session) | env documentation | owner or next session adds the names listed in `apps/collector/README.md` |
 | Riot endpoint paths and me1/oc1 routing written from memory (reference page is JS-rendered) | first live run | check against developer.riotgames.com/apis before enabling |
 | GHCR cleanup job does not yet cover the `-collector` package | registry growth | add it next to ops-alerts |
+| Reliability env flags read `process.env`, not yet in `packages/env` schemas | env:check coverage | move to packages/env in integration pass |
+| Codex docs cited by a research subagent, not re-fetched | mode B/C conclusions | re-verify before enabling B or C |
 | `gh` unauthenticated, no push authorized | no PR | owner pushes |
 
 ## Cost log
