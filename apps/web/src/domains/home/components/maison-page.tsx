@@ -9,7 +9,7 @@ import { PageHeader } from '@/components/surfaces/page-header'
 import { Panel } from '@/components/surfaces/panel'
 import { UnavailableState } from '@/components/surfaces/unavailable-state'
 import type { AuthMode } from '@/features/auth-types'
-import { DemoModeBadge, NotConfiguredState, ProvenanceBadge } from '../../shared/provenance'
+import { NotConfiguredState, ProvenanceBadge } from '../../shared/provenance'
 import { postHomeRefresh } from '../api'
 import { homeOverviewQueryOptions, homeQueryKeys, homeTariffsQueryOptions } from '../query-options'
 import {
@@ -297,7 +297,6 @@ export function MaisonPage({ mode }: { mode: AuthMode | undefined }) {
         title="Maison"
         status={
           <styled.div display="flex" gap="2" flexWrap="wrap" alignItems="center">
-            {mode === 'demo' ? <DemoModeBadge /> : null}
             {mode ? <ProvenanceBadge provenance={mode === 'demo' ? 'demo' : 'private'} /> : null}
             {integration && mode === 'admin' ? <Status tone={integration.tone} label={integration.label} /> : null}
           </styled.div>
