@@ -8,25 +8,54 @@ import { type OwnerRecords, RiftStoreError, type RiftStoreShape } from './store'
 
 const showcase = getShowcaseDataset()
 
+/** Start of the first collector run made with a production Riot key (stored on enable). */
+const PRODUCTION_KEY_SINCE = '2026-10-01T08:00:00.000Z'
+const PRODUCTION_ERA = '2026-11-01T09:00:00.000Z'
+const DEVELOPMENT_ERA = '2026-09-01T09:00:00.000Z'
+
+// Reuse showcase matches re-keyed to the owner puuid to simulate collected data.
+const ownerMatches = showcase.matches.slice(0, 60).map(match => ({
+  ...match,
+  participants: match.participants.map(participant =>
+    participant.puuid === showcase.account.puuid
+      ? { ...participant, puuid: 'owner-puuid-private' }
+      : participant
+  ),
+}))
+
+const fetchedAt = (eraOf: (matchId: string) => string | null): OwnerRecords['sourceFetchedAt'] => {
+  const byMatch = (ids: Iterable<string>) =>
+    new Map(
+      [...ids].flatMap(id => {
+        const at = eraOf(id)
+        return at === null ? [] : [[id, at] as const]
+      })
+    )
+  return {
+    matches: byMatch(ownerMatches.map(match => match.matchId)),
+    timelines: byMatch(showcase.timelines.keys()),
+    ranks: new Map(showcase.ranks.map(rank => [rank.queueType, PRODUCTION_ERA])),
+    masteries: new Map(showcase.masteries.map(mastery => [mastery.championId, PRODUCTION_ERA])),
+  }
+}
+
 const ownerRecords: OwnerRecords = {
   account: { puuid: 'owner-puuid-private', gameName: 'Owner', tagLine: 'REAL' },
   ranks: showcase.ranks,
   masteries: showcase.masteries,
-  // Reuse showcase matches re-keyed to the owner puuid to simulate collected data.
-  matches: showcase.matches.slice(0, 60).map(match => ({
-    ...match,
-    participants: match.participants.map(participant =>
-      participant.puuid === showcase.account.puuid
-        ? { ...participant, puuid: 'owner-puuid-private' }
-        : participant
-    ),
-  })),
+  matches: ownerMatches,
   timelines: new Map(showcase.timelines),
   consentedDuoPuuids: [],
   duoLabels: {},
+  sourceFetchedAt: fetchedAt(() => PRODUCTION_ERA),
 }
 
-type Calls = { setPublication: boolean[]; setTarget: unknown[]; ensureSalt: number }
+type Calls = {
+  setPublication: boolean[]
+  productionKeySince: (string | undefined)[]
+  setTarget: unknown[]
+  ensureSalt: number
+}
 
 const createStore = (
   options: {
@@ -35,9 +64,11 @@ const createStore = (
     failing?: boolean
     keyType?: string | null
     salt?: string | null
+    runStartedAt?: string | null
+    productionKeySince?: string | null
   } = {}
 ) => {
-  const calls: Calls = { setPublication: [], setTarget: [], ensureSalt: 0 }
+  const calls: Calls = { setPublication: [], productionKeySince: [], setTarget: [], ensureSalt: 0 }
   const fail = (operation: string) => Effect.fail(new RiftStoreError({ operation, cause: 'down' }))
   const ok = <T>(value: T) => (options.failing ? fail('x') : Effect.succeed(value))
   const store: RiftStoreShape = {
@@ -46,6 +77,12 @@ const createStore = (
       enabled: options.publication ?? false,
       riotKeyType: options.keyType === undefined ? 'production' : options.keyType,
       publicIdSalt: options.salt === undefined ? 'installation-salt' : options.salt,
+      riotRunStartedAt:
+        options.runStartedAt === undefined ? PRODUCTION_KEY_SINCE : options.runStartedAt,
+      productionKeySince:
+        options.productionKeySince === undefined
+          ? PRODUCTION_KEY_SINCE
+          : options.productionKeySince,
     }),
     ensurePublicIdSalt: Effect.suspend(() => {
       calls.ensureSalt += 1
@@ -62,8 +99,9 @@ const createStore = (
       calls.setTarget.push(input)
       return ok(undefined)
     },
-    setPublication: enabled => {
-      calls.setPublication.push(enabled)
+    setPublication: change => {
+      calls.setPublication.push(change.enabled)
+      calls.productionKeySince.push(change.enabled ? change.productionKeySince : undefined)
       return ok(undefined)
     },
     setPreferences: () => ok(undefined),
@@ -326,6 +364,104 @@ describe('publication requires a Riot production key (contract §9)', () => {
     expect(calls.setPublication).toEqual([false])
     const preview = await (await get(app, '/rift/owner/publication/preview')).json()
     expect(preview.available).toBe(true)
+  })
+})
+
+describe('published data is limited to records collected under the production key', () => {
+  // First 30 matches collected with a development key, then 25 with the production key;
+  // the last 5 have no source document (owner-only, fail closed).
+  const era = new Map(
+    ownerMatches.map((match, index) => [
+      match.matchId,
+      index < 30 ? DEVELOPMENT_ERA : index < 55 ? PRODUCTION_ERA : null,
+    ])
+  )
+  const mixed: OwnerRecords = {
+    ...ownerRecords,
+    sourceFetchedAt: fetchedAt(id => era.get(id) ?? null),
+  }
+  const productionMatches = ownerMatches.filter(match => era.get(match.matchId) === PRODUCTION_ERA)
+  const ownerWins = productionMatches.filter(
+    match => match.participants.find(item => item.puuid === 'owner-puuid-private')?.win
+  ).length
+  const visitorApp = (options: Parameters<typeof createStore>[0] = {}) =>
+    createApp('demo', createStore({ owner: mixed, publication: true, ...options }).store)
+
+  it('excludes history collected before the production key and matches without a source document', async () => {
+    const games = await (await get(visitorApp(), '/rift/games?limit=100')).json()
+    expect(games.provenance).toBe('published')
+    expect(games.total).toBe(25)
+    expect(games.source.games).toBe(25)
+  })
+
+  it('computes visitor aggregates from the same filtered set', async () => {
+    const app = visitorApp()
+    const overview = await (await get(app, '/rift/overview')).json()
+    expect(overview.summary.games).toBe(25)
+    expect(overview.summary.wins).toBe(ownerWins)
+    expect(overview.dna.every((dimension: { n: number }) => dimension.n <= 25)).toBe(true)
+    const meta = await (await get(app, '/rift/meta')).json()
+    expect(meta.populationN).toBe(25 * 9)
+    const champions = await (await get(app, '/rift/champions')).json()
+    expect(
+      champions.personal.reduce((sum: number, row: { games: number }) => sum + row.games, 0)
+    ).toBe(25)
+    for (const path of ['/rift/museum', '/rift/identity', '/rift/lab', '/rift/discoveries']) {
+      expect((await (await get(app, path)).json()).source.games).toBe(25)
+    }
+  })
+
+  it('serves the showcase when every collected match predates the production key', async () => {
+    const body = await (
+      await get(visitorApp({ productionKeySince: '2026-12-01T00:00:00.000Z' }), '/rift/overview')
+    ).json()
+    expect(body.provenance).toBe('showcase')
+    expect(JSON.stringify(body)).not.toContain('Owner#REAL')
+  })
+
+  it('serves the showcase while the production-key start is unknown (column missing or never enabled)', async () => {
+    const body = await (
+      await get(visitorApp({ productionKeySince: null }), '/rift/overview')
+    ).json()
+    expect(body.provenance).toBe('showcase')
+  })
+
+  it('serves the showcase when no Riot run report exists', async () => {
+    const body = await (
+      await get(visitorApp({ keyType: null, runStartedAt: null }), '/rift/overview')
+    ).json()
+    expect(body.provenance).toBe('showcase')
+  })
+
+  it('leaves the owner private view unaffected', async () => {
+    const games = await (
+      await get(createApp('admin', createStore({ owner: mixed }).store), '/rift/games?limit=100')
+    ).json()
+    expect(games.provenance).toBe('private')
+    expect(games.total).toBe(60)
+  })
+
+  it('records the production run start time when the owner enables publication', async () => {
+    const { store, calls } = createStore({
+      owner: mixed,
+      runStartedAt: '2026-10-05T07:30:00.000Z',
+      productionKeySince: null,
+    })
+    const app = createApp('admin', store)
+    expect((await send(app, 'PUT', '/rift/owner/publication', { enabled: true })).status).toBe(200)
+    expect((await send(app, 'PUT', '/rift/owner/publication', { enabled: false })).status).toBe(200)
+    expect(calls.setPublication).toEqual([true, false])
+    expect(calls.productionKeySince).toEqual(['2026-10-05T07:30:00.000Z', undefined])
+  })
+
+  it('refuses to enable publication when the production run has no start time', async () => {
+    const { store, calls } = createStore({ owner: mixed, runStartedAt: null })
+    const response = await send(createApp('admin', store), 'PUT', '/rift/owner/publication', {
+      enabled: true,
+    })
+    expect(response.status).toBe(409)
+    expect((await response.json()).code).toBe('RIFT_PRODUCTION_KEY_REQUIRED')
+    expect(calls.setPublication).toEqual([])
   })
 })
 

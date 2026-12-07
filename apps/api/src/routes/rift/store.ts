@@ -29,6 +29,18 @@ export type OwnerRecords = {
   timelines: Map<string, RiftTimeline>
   consentedDuoPuuids: string[]
   duoLabels: Record<string, string>
+  /**
+   * `fetched_at` (ISO) of the raw document behind each record: matches and timelines via
+   * `source_document_id` → `ingest_raw_document`, ranks (by queue) and masteries (by
+   * champion) from their own `fetched_at`. A missing entry means no source document.
+   * Publication keeps only records fetched under the production key (contract §9).
+   */
+  sourceFetchedAt: {
+    matches: ReadonlyMap<string, string>
+    timelines: ReadonlyMap<string, string>
+    ranks: ReadonlyMap<string, string>
+    masteries: ReadonlyMap<number, string>
+  }
 }
 
 export type OwnerTarget = {
@@ -61,9 +73,22 @@ export type OwnerSettings = {
 export type PublicationState = {
   enabled: boolean
   riotKeyType: string | null
+  /** Start time (ISO) of the last Riot collector run (`run:last` report `startedAt`), null when unknown. */
+  riotRunStartedAt: string | null
   /** Per-installation secret keying the opaque public match ids; server-only, never serialized. */
   publicIdSalt: string | null
+  /**
+   * Start (ISO) of the production-key run seen when publication was first enabled
+   * (`rift_owner_settings.production_key_since`). Null before migration 0060 or before
+   * that enable: visitors then get the showcase.
+   */
+  productionKeySince: string | null
 }
+
+/** Enabling records the production-key start (kept if already set); disabling clears nothing. */
+export type PublicationChange =
+  | { readonly enabled: true; readonly productionKeySince: string }
+  | { readonly enabled: false }
 
 export type PrivateNote = {
   id: number
@@ -82,7 +107,7 @@ export type RiftStoreShape = {
   readonly ensurePublicIdSalt: Effect.Effect<string, RiftStoreError>
   readonly getSettings: Effect.Effect<OwnerSettings, RiftStoreError>
   readonly setTarget: (input: RiftTargetInput) => Effect.Effect<void, RiftStoreError>
-  readonly setPublication: (enabled: boolean) => Effect.Effect<void, RiftStoreError>
+  readonly setPublication: (change: PublicationChange) => Effect.Effect<void, RiftStoreError>
   readonly setPreferences: (preferences: InsightPreferences) => Effect.Effect<void, RiftStoreError>
   readonly listNotes: Effect.Effect<PrivateNote[], RiftStoreError>
   readonly addNote: (input: {
@@ -117,6 +142,25 @@ const str = (value: unknown) =>
       : ''
 
 const iso = (value: unknown) => (value instanceof Date ? value.toISOString() : str(value))
+
+/** Normalized ISO instant, or null for a missing or unparsable value (fail closed). */
+const instant = (value: unknown) => {
+  const time =
+    value instanceof Date
+      ? value.getTime()
+      : typeof value === 'string'
+        ? Date.parse(value)
+        : Number.NaN
+  return Number.isNaN(time) ? null : new Date(time).toISOString()
+}
+
+const fetchedEntries = <K>(rows: readonly Row[], key: (row: Row) => K) =>
+  new Map(
+    rows.flatMap(row => {
+      const at = instant(row.fetched_at)
+      return at === null ? [] : [[key(row), at] as const]
+    })
+  )
 
 const DEFAULT_PREFERENCES: InsightPreferences = { mutedCategories: [], minStrength: 'medium' }
 
@@ -184,17 +228,21 @@ export const makeRiftStore = (db: ApiDb): RiftStoreShape => {
         [
           query(
             'owner.ranks',
-            sql`select queue_type, tier, division, league_points, wins, losses from rift_rank where puuid = ${puuid}`
+            sql`select queue_type, tier, division, league_points, wins, losses, fetched_at from rift_rank where puuid = ${puuid}`
           ),
           query(
             'owner.masteries',
-            sql`select champion_id, champion_level, champion_points, last_play_time from rift_mastery where puuid = ${puuid} order by champion_points desc`
+            sql`select champion_id, champion_level, champion_points, last_play_time, fetched_at from rift_mastery where puuid = ${puuid} order by champion_points desc`
           ),
           query(
             'owner.matches',
-            sql`select m.payload as match, t.payload as timeline from rift_match m
+            sql`select m.payload as match, t.payload as timeline,
+                  md.fetched_at as match_fetched_at, td.fetched_at as timeline_fetched_at
+                from rift_match m
                 join rift_match_participant p on p.match_id = m.match_id and p.puuid = ${puuid}
                 left join rift_timeline t on t.match_id = m.match_id
+                left join ingest_raw_document md on md.id = m.source_document_id
+                left join ingest_raw_document td on td.id = t.source_document_id
                 order by m.started_at desc limit 1000`
           ),
           query(
@@ -206,12 +254,19 @@ export const makeRiftStore = (db: ApiDb): RiftStoreShape => {
       )
       const timelines = new Map<string, RiftTimeline>()
       const matchList: RiftMatch[] = []
+      const matchFetchedAt = new Map<string, string>()
+      const timelineFetchedAt = new Map<string, string>()
       for (const row of matches) {
         const match = row.match as RiftMatch | null
         if (!match?.matchId) continue
         matchList.push(match)
+        const matchAt = instant(row.match_fetched_at)
+        if (matchAt !== null) matchFetchedAt.set(match.matchId, matchAt)
         const timeline = row.timeline as RiftTimeline | null
-        if (timeline?.matchId) timelines.set(timeline.matchId, timeline)
+        if (!timeline?.matchId) continue
+        timelines.set(timeline.matchId, timeline)
+        const timelineAt = instant(row.timeline_fetched_at)
+        if (timelineAt !== null) timelineFetchedAt.set(timeline.matchId, timelineAt)
       }
       return {
         account: { puuid, gameName: String(account.game_name), tagLine: String(account.tag_line) },
@@ -233,6 +288,12 @@ export const makeRiftStore = (db: ApiDb): RiftStoreShape => {
         timelines,
         consentedDuoPuuids: consents.map(row => String(row.puuid)),
         duoLabels: Object.fromEntries(consents.map(row => [String(row.puuid), String(row.label)])),
+        sourceFetchedAt: {
+          matches: matchFetchedAt,
+          timelines: timelineFetchedAt,
+          ranks: fetchedEntries(ranks, row => String(row.queue_type)),
+          masteries: fetchedEntries(masteries, row => Number(row.champion_id)),
+        },
       } satisfies OwnerRecords
     }),
 
@@ -240,13 +301,18 @@ export const makeRiftStore = (db: ApiDb): RiftStoreShape => {
       'publication.read',
       sql`select
             (select publication_enabled from rift_owner_settings where id = 1) as publication_enabled,
-            -- to_jsonb keeps this read valid before the public_id_salt column migration.
+            -- to_jsonb keeps this read valid before the public_id_salt and production_key_since
+            -- column migrations: a missing column reads as null (visitors get the showcase).
             (select to_jsonb(s) ->> 'public_id_salt' from rift_owner_settings s where id = 1) as public_id_salt,
-            (select cursor->>'keyType' from ingest_cursor where provider = 'riot' and scope_key = 'run:last') as key_type`
+            (select to_jsonb(s) ->> 'production_key_since' from rift_owner_settings s where id = 1) as production_key_since,
+            (select cursor->>'keyType' from ingest_cursor where provider = 'riot' and scope_key = 'run:last') as key_type,
+            (select cursor->>'startedAt' from ingest_cursor where provider = 'riot' and scope_key = 'run:last') as run_started_at`
     ).pipe(
       Effect.map(([row]) => ({
         enabled: row?.publication_enabled === true,
         riotKeyType: typeof row?.key_type === 'string' ? row.key_type : null,
+        riotRunStartedAt: instant(row?.run_started_at),
+        productionKeySince: instant(row?.production_key_since),
         publicIdSalt:
           typeof row?.public_id_salt === 'string' && row.public_id_salt.length >= 32
             ? row.public_id_salt
@@ -298,13 +364,19 @@ export const makeRiftStore = (db: ApiDb): RiftStoreShape => {
         )
       }),
 
-    setPublication: enabled =>
+    // Enabling keeps an existing production_key_since (never moves it); disabling leaves it.
+    setPublication: change =>
       query(
         'publication.write',
-        sql`insert into rift_owner_settings (id, publication_enabled, published_at, updated_at)
-            values (1, ${enabled}, ${enabled ? sql`now()` : sql`null`}, now())
-            on conflict (id) do update set publication_enabled = excluded.publication_enabled,
-              published_at = excluded.published_at, updated_at = now()`
+        change.enabled
+          ? sql`insert into rift_owner_settings (id, publication_enabled, published_at, production_key_since, updated_at)
+              values (1, true, now(), ${change.productionKeySince}::timestamptz, now())
+              on conflict (id) do update set publication_enabled = true, published_at = now(),
+                production_key_since = coalesce(rift_owner_settings.production_key_since, excluded.production_key_since),
+                updated_at = now()`
+          : sql`insert into rift_owner_settings (id, publication_enabled, published_at, updated_at)
+              values (1, false, null, now())
+              on conflict (id) do update set publication_enabled = false, published_at = null, updated_at = now()`
       ).pipe(Effect.asVoid),
 
     setPreferences: preferences =>
