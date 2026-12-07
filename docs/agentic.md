@@ -22,7 +22,7 @@ pnpm agent:skills:check   fail on missing, drifted, or extra entries
 
 The synchronizer owns the complete `.claude/skills` and `.agents/skills` roots. It validates all canonical skills before writing, requires YAML frontmatter at byte zero, rejects links in the source and linked destination roots, refuses any target outside the two allowlisted paths, unlinks extras without following them, and does not use a manifest.
 
-There are no Qwen/root projections, overlays, renames, exclusions, generated domain clusters, context packs, model router, skill vendor lock, or community collections.
+There are no Qwen/root projections, overlays, renames, exclusions, generated domain clusters, context packs, or model router. Community skills are the one external source: `npx skills add` installs them in `.agents/skills`, links them into `.claude/skills`, and records source and commit in `skills-lock.json`; sync and check leave them untouched.
 
 ## Adding or removing a skill
 
@@ -37,6 +37,34 @@ Do not install collections "just in case." Native coding, research, and review a
 ## Instructions
 
 `AGENTS.md` contains only permanent global invariants and points to nearest local guides. `CLAUDE.md` delegates shared rules to `AGENTS.md` and contains only Claude-specific bootstrap behavior. Task-specific detail belongs in a matching skill or one of the maintained docs.
+
+## Routing
+
+The skill listing is the most expensive part of the session prefix, so specialist skills are listed by name only through `skillOverrides` in `.claude/settings.json` (`name-only`, or `user-invocable-only` for stacks this repository does not use). Finance-OS skills keep full descriptions and act as entry points that name their specialists. This table is the routing registry; `scripts/agent-routing.test.mjs` fails when it names a skill that does not exist.
+
+| Task or paths | Entry skills | Specialists (invoke by name) |
+|---|---|---|
+| Auth, routes, env, logging, external calls | `finance-os-core`, `finance-os-web-auth` | `finance-os-security-review` |
+| `apps/web` routes, loaders, queries | `finance-os-web-stack` | `finance-os-engineering-optimization` |
+| UI layout, tokens, styling (`apps/web`, `packages/ui`, `packages/styled-system`) | `finance-os-command-pixel`, `panda-css` | `ui-sdk`, `impeccable`, `finance-os-icon-system` |
+| Motion | `finance-os-ui-motion` | `animate`, `choreograph`, `gestures`, `animation-performance`, `fix-layout-shift`, `improve-animations`, `find-animation-opportunities`, `remove-animations`, `animation-vocabulary`, `apple-design` |
+| UI review and browser QA | `finance-os-ui-review`, `finance-os-browser-qa` | `emil-design-eng`, `make-interfaces-feel-better`, `break-ui`, `mobile-native` |
+| Showroom or creative lab (isolated, never the cockpit) | `finance-os-command-pixel` | `design-taste-frontend`, `stageshow`, `papercraft` |
+| `packages/db`, migrations | `finance-os-data` | |
+| `apps/worker`, queues, schedules | `finance-os-worker-ingestion` | `finance-os-observability-ops` |
+| Powens | `finance-os-powens` | `finance-os-security-review` |
+| IBKR, Binance | `finance-os-external-investments` | `finance-os-security-review` |
+| Advisor, LLM, knowledge graph | `finance-os-advisor-knowledge` | |
+| CI, Docker, Dokploy | `finance-os-deploy` | |
+| TypeScript, React, Bun, Effect quality | `finance-os-engineering-optimization` | |
+| Unfamiliar flow, impact, rename | `gitnexus-workflow` | |
+| Final verification, review | `finance-os-change-verification` | |
+
+User-only skills (the model cannot call them; run them yourself): `/ask-emil`, `/learn-taste`, `/pick-ui-library`, `/prototype`, `/review-animations`, `/write-swift`, `/animate-expo`, `/ask-sonner`.
+
+## Context budget
+
+`node scripts/agent-context-budget.mjs` estimates the static prefix (root `CLAUDE.md` with imports plus the skill listing); `--overrides=<file>` measures a `skillOverrides` change before applying it. Use `/context` in a session for exact numbers. `CLAUDE.md` imports `AGENTS.md` so the shared invariants are part of the cached prefix instead of a tool read in every session; nested `AGENTS.md` files load only when work reaches their directory.
 
 ## GitNexus
 
