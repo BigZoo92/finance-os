@@ -2,6 +2,7 @@
 name = "hypercube"
 version = "0.1.0"
 edition = "2021"
+rust-version = "1.96"
 publish = false
 description = "EXPERIMENTAL Scenario Hypercube (AlphaFabric AF-09): CPU reference oracle, Rayon parallel port and exact i128-cent safety checks. The TypeScript evaluator in packages/finance-engine stays the production reference."
 

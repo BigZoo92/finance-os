@@ -8,6 +8,8 @@
 //! the parallel output is bit-identical to the reference. Errors are written
 //! to stderr as `{"error": "..."}` with exit code 2.
 
+#![forbid(unsafe_code)]
+
 use std::io::{Read, Write};
 use std::process::ExitCode;
 use std::time::Instant;

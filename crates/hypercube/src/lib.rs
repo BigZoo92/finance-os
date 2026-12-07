@@ -12,6 +12,8 @@
 //!   because each candidate is reduced sequentially by the same kernel;
 //! - [`safety`]: exact hard checks in i128 cents, integers only.
 
+#![forbid(unsafe_code)]
+
 pub mod model;
 pub mod parallel;
 pub mod reference;
