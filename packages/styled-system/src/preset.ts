@@ -232,6 +232,11 @@ export const financeOsPreset = definePreset({
         },
         // Overlay motion (former tw-animate-css classes).
         fadeIn: { from: { opacity: '0' }, to: { opacity: '1' } },
+        // Cockpit headline: a changed digit rises into its slot.
+        digitRoll: {
+          from: { opacity: '0', transform: 'translateY(0.45em)' },
+          to: { opacity: '1', transform: 'translateY(0)' },
+        },
         fadeOut: { from: { opacity: '1' }, to: { opacity: '0' } },
         scaleIn: {
           from: { opacity: '0', transform: 'scale(0.95)' },

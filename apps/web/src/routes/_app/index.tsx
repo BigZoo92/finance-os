@@ -13,6 +13,7 @@ import {
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { z } from 'zod'
+import { RollingAmount } from '@/components/cockpit/rolling-amount'
 import { PageHeader } from '@/components/surfaces/page-header'
 import { Panel } from '@/components/surfaces/panel'
 import { UnavailableState } from '@/components/surfaces/unavailable-state'
@@ -225,10 +226,9 @@ function CockpitPage() {
             />
             Argent disponible
           </p>
-          <Amount
+          <RollingAmount
             value={available?.value}
             mt="3"
-            display="block"
             fontSize="clamp(2.25rem, 7vw, 3.5rem)"
             fontWeight="medium"
             color="foreground"
