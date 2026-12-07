@@ -13,8 +13,20 @@ describe('command palette sections', () => {
       '/rift',
       '/chess',
     ])
-    // RIFT//OS has only its entry page so far, already in Univers: Finance follows.
-    expect(sections[1]?.id.startsWith('finance:')).toBe(true)
+    // The current domain's sections come next, then Finance.
+    const domains = sections.slice(1).map(section => section.id.split(':')[0])
+    expect(domains.slice(0, 3)).toEqual(['rift', 'rift', 'rift'])
+    expect(domains[domains.findIndex(domain => domain !== 'rift')]).toBe('finance')
+  })
+
+  it('lists RIFT//OS and CHESS LAB sections, CHESS LAB settings for the owner only', () => {
+    const demoLinks = buildPaletteSections(null, 'demo').flatMap(section => section.links)
+    const adminLinks = buildPaletteSections(null, 'admin').flatMap(section => section.links)
+    for (const path of ['/rift/parties', '/rift/infini', '/chess/ouvertures', '/chess/galerie']) {
+      expect(demoLinks.some(link => link.to === path)).toBe(true)
+    }
+    expect(demoLinks.some(link => link.to === '/chess/reglages')).toBe(false)
+    expect(adminLinks.some(link => link.to === '/chess/reglages')).toBe(true)
   })
 
   it('keeps Finance pages reachable from anywhere and hides owner pages from visitors', () => {
@@ -26,8 +38,10 @@ describe('command palette sections', () => {
   })
 
   it('never lists a destination twice', () => {
-    const links = buildPaletteSections('finance', 'admin').flatMap(section => section.links)
-    expect(new Set(links.map(link => link.to)).size).toBe(links.length)
+    for (const current of ['finance', 'rift', 'chess', null] as const) {
+      const links = buildPaletteSections(current, 'admin').flatMap(section => section.links)
+      expect(new Set(links.map(link => link.to)).size).toBe(links.length)
+    }
   })
 })
 

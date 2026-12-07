@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { MOBILE_TABS, NAV_ENTRIES } from '@/components/shell/nav-items'
 import { DOMAIN_LINKS, DOMAIN_NAV, getDomainNav, HUB_NAV, UNIVERSE_LINKS } from './nav'
@@ -32,16 +33,78 @@ describe('domain navigation', () => {
     expect(MOBILE_TABS[0]?.to).toBe('/finance')
   })
 
-  it('starts Maison, RIFT//OS and CHESS LAB with their base link only', () => {
-    for (const domain of ['home', 'rift', 'chess'] as const) {
+  it('keeps Maison on its base page only', () => {
+    const nav = DOMAIN_NAV.home
+    expect(nav.entries).toHaveLength(1)
+    expect(nav.entries[0]?.kind === 'link' && nav.entries[0].link.to).toBe('/maison')
+    expect(nav.mobileTabs.map(tab => tab.to)).toEqual(['/maison'])
+    expect(nav.drawerSections).toEqual([])
+  })
+
+  const routePaths = (() => {
+    const tree = readFileSync(new URL('../routeTree.gen.ts', import.meta.url), 'utf8')
+    const block = tree.slice(tree.indexOf('interface FileRoutesByTo'))
+    return new Set([...block.slice(0, block.indexOf('}')).matchAll(/'([^']+)':/g)].map(m => m[1]))
+  })()
+  const linksOf = (domain: 'rift' | 'chess') => {
+    const nav = DOMAIN_NAV[domain]
+    return [
+      ...nav.entries.flatMap(entry => (entry.kind === 'link' ? [entry.link] : entry.items)),
+      ...nav.secondary,
+    ]
+  }
+
+  it('lists every RIFT//OS and CHESS LAB section once, each a real route of its domain', () => {
+    const expected = {
+      rift: [
+        '/rift',
+        '/rift/identite',
+        '/rift/champions',
+        '/rift/parties',
+        '/rift/progression',
+        '/rift/multivers',
+        '/rift/meta',
+        '/rift/decouvertes',
+        '/rift/lab',
+        '/rift/musee',
+        '/rift/infini',
+        '/rift/reglages',
+        '/rift/legal',
+      ],
+      chess: [
+        '/chess',
+        '/chess/identite',
+        '/chess/mind-lab',
+        '/chess/parcours',
+        '/chess/parties',
+        '/chess/ouvertures',
+        '/chess/finales',
+        '/chess/entrainement',
+        '/chess/espace',
+        '/chess/decouvertes',
+        '/chess/galerie',
+        '/chess/reglages',
+      ],
+    }
+    for (const domain of ['rift', 'chess'] as const) {
+      const paths = linksOf(domain).map(link => link.to)
+      expect(new Set(paths).size).toBe(paths.length)
+      expect([...paths].sort()).toEqual([...expected[domain]].sort())
+      for (const path of paths) expect(routePaths.has(path), path).toBe(true)
       const nav = DOMAIN_NAV[domain]
-      expect(nav.entries).toHaveLength(1)
       expect(nav.entries[0]?.kind === 'link' && nav.entries[0].link.to).toBe(
         DOMAINS[domain].basePath
       )
-      expect(nav.mobileTabs.map(tab => tab.to)).toEqual([DOMAINS[domain].basePath])
-      expect(nav.drawerSections).toEqual([])
+      expect(nav.mobileTabs.length).toBeLessThanOrEqual(4)
+      expect(nav.mobileTabs[0]?.to).toBe(DOMAINS[domain].basePath)
+      expect(nav.drawerSections.flatMap(section => section.items).length).toBeGreaterThan(0)
     }
+  })
+
+  it('shows CHESS LAB settings to the owner only', () => {
+    const owner = linksOf('chess').filter(link => link.adminOnly)
+    expect(owner.map(link => link.to)).toEqual(['/chess/reglages'])
+    expect(linksOf('rift').some(link => link.adminOnly)).toBe(false)
   })
 
   it('gives the hub the four domains as tabs and no sub-navigation', () => {
