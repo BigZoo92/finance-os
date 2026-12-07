@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import { Duration, Effect, Fiber, Layer, TestClock, TestContext } from 'effect'
 import { ConsoApiClient, type ConsoApiClientShape } from './provider/conso-api-client'
-import { MissingHistory, NotYetPublished, RateLimited } from './provider/errors'
+import { MissingHistory, type NotYetPublished, RateLimited } from './provider/errors'
 import type { DayRange, NormalizedDailyReading } from './provider/normalize'
 import {
   chunkRangeNewestFirst,

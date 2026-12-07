@@ -296,7 +296,7 @@ export const makeConsoApiClient = (
           new SchemaChanged({ message: `${type} response does not match the contract`, issues: issuePaths(parsed.error) })
         )
       }
-      return parsed.data as z.infer<S>
+      return parsed.data
     })
 
   return {
