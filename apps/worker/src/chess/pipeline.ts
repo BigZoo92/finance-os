@@ -1,5 +1,5 @@
 import type { ChessGameRecord } from '@finance-os/chess/records'
-import { Duration, Effect } from 'effect'
+import { type Context, Duration, Effect } from 'effect'
 import { ChessCoreRunner } from './chess-core-runner'
 import { extractArchiveGames, parseJsonLines, pgnSha256 } from './normalize'
 
@@ -83,38 +83,51 @@ const planKey = (config: ChessWorkerConfig, depth: 'fast' | 'deep') =>
     ? `fast=nodes:${config.fastNodes}`
     : `fast=nodes:${config.fastNodes}|deep=nodes:${config.deepNodes}x3`
 
+const parseArchive = (
+  runner: Context.Tag.Service<typeof ChessCoreRunner>,
+  games: ReadonlyArray<{ readonly pgn: string }>
+) =>
+  Effect.gen(function* () {
+    const output = yield* runner.run(
+      ['parse', '--features'],
+      games.map(g => g.pgn).join('\n\n'),
+      Duration.seconds(60)
+    )
+    const records = parseJsonLines<ChessGameRecord | { kind: 'error' }>(output)
+    if (records.length === games.length) return records
+    // A malformed PGN merged or split chunks: parse game by game to keep the mapping exact.
+    const single: Array<ChessGameRecord | { kind: 'error' }> = []
+    for (const game of games) {
+      const out = yield* runner.run(['parse', '--features'], game.pgn, Duration.seconds(10))
+      single.push(parseJsonLines<ChessGameRecord | { kind: 'error' }>(out)[0] ?? { kind: 'error' })
+    }
+    return single
+  })
+
 export const normalizeDocuments = (store: ChessWorkerStore, limit = 20) =>
   Effect.gen(function* () {
     const runner = yield* ChessCoreRunner
     const username = yield* Effect.promise(() => store.playerUsername())
-    if (!username) return { documents: 0, games: 0, skipped: 0 }
+    if (!username) return { documents: 0, games: 0, skipped: 0, failedDocuments: 0 }
     const documents = yield* Effect.promise(() => store.unprocessedDocuments(limit))
     let games = 0
     let skipped = 0
+    let failedDocuments = 0
     for (const document of documents) {
       const archive = extractArchiveGames(document.payload)
       skipped += archive.skipped
       if (archive.games.length > 0) {
-        const output = yield* runner.run(
-          ['parse', '--features'],
-          archive.games.map(g => g.pgn).join('\n\n'),
-          Duration.seconds(60)
-        )
-        let records = parseJsonLines<ChessGameRecord | { kind: 'error' }>(output)
-        if (records.length !== archive.games.length) {
-          // A malformed PGN merged or split chunks: parse game by game to keep the mapping exact.
-          records = []
-          for (const game of archive.games) {
-            const single = yield* runner.run(
-              ['parse', '--features'],
-              game.pgn,
-              Duration.seconds(10)
-            )
-            records.push(
-              parseJsonLines<ChessGameRecord | { kind: 'error' }>(single)[0] ?? { kind: 'error' }
-            )
-          }
+        const parsed = yield* parseArchive(runner, archive.games).pipe(Effect.either)
+        if (parsed._tag === 'Left') {
+          // A missing binary fails every document: stop the tick and keep them for later.
+          if (parsed.left.reason === 'spawn') return yield* Effect.fail(parsed.left)
+          // Any other chess-core failure on this archive would repeat on every tick: set it
+          // aside so later archives still progress.
+          failedDocuments += 1
+          yield* Effect.promise(() => store.markProcessed(document.id))
+          continue
         }
+        const records = parsed.right
         for (const [index, game] of archive.games.entries()) {
           const record = records[index]
           if (!record || record.kind !== 'game') {
@@ -140,7 +153,7 @@ export const normalizeDocuments = (store: ChessWorkerStore, limit = 20) =>
       }
       yield* Effect.promise(() => store.markProcessed(document.id))
     }
-    return { documents: documents.length, games, skipped }
+    return { documents: documents.length, games, skipped, failedDocuments }
   })
 
 export const analyzeNext = (store: ChessWorkerStore, config: ChessWorkerConfig) =>

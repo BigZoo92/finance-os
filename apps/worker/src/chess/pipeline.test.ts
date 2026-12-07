@@ -131,10 +131,17 @@ const createMemoryStore = () => {
   return { store, games, jobs, analyses, processed }
 }
 
-const runnerLayer = (behaviour: 'ok' | 'timeout' | 'output_too_large', calls: string[][] = []) =>
+const runnerLayer = (
+  behaviour: 'ok' | 'timeout' | 'output_too_large' | 'parse_exit' | 'parse_spawn',
+  calls: string[][] = []
+) =>
   Layer.succeed(ChessCoreRunner, {
     run: (args, stdin) => {
       calls.push([...args])
+      if (args[0] === 'parse' && (behaviour === 'parse_exit' || behaviour === 'parse_spawn')) {
+        const reason = behaviour === 'parse_exit' ? 'exit' : 'spawn'
+        return Effect.fail(new ChessCoreError({ reason, exitCode: 1, detail: 'boom' }))
+      }
       if (args[0] === 'parse') {
         const count = stdin.split('[Event ').length - 1
         return Effect.succeed(
@@ -170,7 +177,7 @@ describe('Chess.com archive normalization', () => {
     const first = await Effect.runPromise(
       normalizeDocuments(memory.store).pipe(Effect.provide(runnerLayer('ok')))
     )
-    expect(first).toEqual({ documents: 1, games: 1, skipped: 1 })
+    expect(first).toEqual({ documents: 1, games: 1, skipped: 1, failedDocuments: 0 })
     memory.processed.clear()
     const second = await Effect.runPromise(
       normalizeDocuments(memory.store).pipe(Effect.provide(runnerLayer('ok')))
@@ -178,6 +185,27 @@ describe('Chess.com archive normalization', () => {
     expect(second.games).toBe(0)
     expect(memory.games.size).toBe(1)
     expect(memory.jobs).toHaveLength(1)
+  })
+})
+
+describe('archive normalization failures', () => {
+  it('marks a poison archive processed and keeps the tick alive', async () => {
+    const memory = createMemoryStore()
+    const result = await Effect.runPromise(
+      normalizeDocuments(memory.store).pipe(Effect.provide(runnerLayer('parse_exit')))
+    )
+    expect(result.failedDocuments).toBe(1)
+    expect(result.games).toBe(0)
+    expect(memory.processed.has(1)).toBe(true)
+  })
+
+  it('stops the tick without consuming documents when chess-core is missing', async () => {
+    const memory = createMemoryStore()
+    const exit = await Effect.runPromiseExit(
+      normalizeDocuments(memory.store).pipe(Effect.provide(runnerLayer('parse_spawn')))
+    )
+    expect(exit._tag).toBe('Failure')
+    expect(memory.processed.has(1)).toBe(false)
   })
 })
 
