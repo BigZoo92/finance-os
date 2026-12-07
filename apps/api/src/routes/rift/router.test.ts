@@ -1,0 +1,197 @@
+import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
+import { getShowcaseDataset } from '@finance-os/rift/showcase'
+import { Effect } from 'effect'
+import { Elysia } from 'elysia'
+import { isDemoModeForbiddenError } from '../../auth/guard'
+import { createRiftRoutes } from './router'
+import { type OwnerRecords, RiftStoreError, type RiftStoreShape } from './store'
+
+const showcase = getShowcaseDataset()
+
+const ownerRecords: OwnerRecords = {
+  account: { puuid: 'owner-puuid-private', gameName: 'Owner', tagLine: 'REAL' },
+  ranks: showcase.ranks,
+  masteries: showcase.masteries,
+  // Reuse showcase matches re-keyed to the owner puuid to simulate collected data.
+  matches: showcase.matches.slice(0, 60).map(match => ({
+    ...match,
+    participants: match.participants.map(participant =>
+      participant.puuid === showcase.account.puuid ? { ...participant, puuid: 'owner-puuid-private' } : participant
+    ),
+  })),
+  timelines: new Map(showcase.timelines),
+  consentedDuoPuuids: [],
+  duoLabels: {},
+}
+
+type Calls = { setPublication: boolean[]; setTarget: unknown[] }
+
+const createStore = (options: { publication?: boolean; owner?: OwnerRecords | null; failing?: boolean } = {}) => {
+  const calls: Calls = { setPublication: [], setTarget: [] }
+  const fail = (operation: string) => Effect.fail(new RiftStoreError({ operation, cause: 'down' }))
+  const ok = <T>(value: T) => (options.failing ? fail('x') : Effect.succeed(value))
+  const store: RiftStoreShape = {
+    loadOwnerRecords: ok(options.owner ?? null),
+    getPublicationEnabled: ok(options.publication ?? false),
+    getSettings: ok({ publicationEnabled: options.publication ?? false, publishedAt: null, preferences: { mutedCategories: [], minStrength: 'medium' }, target: null, duoConsents: [] }),
+    setTarget: input => {
+      calls.setTarget.push(input)
+      return ok(undefined)
+    },
+    setPublication: enabled => {
+      calls.setPublication.push(enabled)
+      return ok(undefined)
+    },
+    setPreferences: () => ok(undefined),
+    listNotes: ok([]),
+    addNote: input => ok({ id: 1, matchId: input.matchId, body: input.body, createdAt: '2026-12-07T00:00:00.000Z', updatedAt: '2026-12-07T00:00:00.000Z' }),
+    deleteNote: () => ok(true),
+    listNotebook: ok([]),
+    addNotebook: query => ok({ id: 1, title: query.title, query, createdAt: '2026-12-07T00:00:00.000Z' }),
+    deleteNotebook: () => ok(true),
+    addDuoConsent: () => ok(undefined),
+    revokeDuoConsent: () => ok(true),
+  }
+  return { store, calls }
+}
+
+const createApp = (mode: 'admin' | 'demo', store: RiftStoreShape) =>
+  new Elysia()
+    .derive(() => ({
+      auth: { mode } as const,
+      internalAuth: { hasValidToken: false, tokenSource: null },
+      requestMeta: { requestId: 'req-rift', startedAtMs: 0 },
+    }))
+    .onError(({ error, set }) => {
+      if (isDemoModeForbiddenError(error)) {
+        set.status = 403
+        return { ok: false, code: error.code, message: error.message, requestId: error.requestId }
+      }
+      return undefined
+    })
+    .use(createRiftRoutes({ store }))
+
+type LooseResponse = Omit<Response, 'json'> & { json: () => Promise<any> }
+
+const get = (app: ReturnType<typeof createApp>, path: string) =>
+  app.handle(new Request(`http://finance-os.local${path}`)) as Promise<LooseResponse>
+const send = (app: ReturnType<typeof createApp>, method: string, path: string, body: unknown) =>
+  app.handle(new Request(`http://finance-os.local${path}`, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })) as Promise<LooseResponse>
+
+const originalFetch = globalThis.fetch
+let fetchCalls = 0
+beforeAll(() => {
+  globalThis.fetch = (async () => {
+    fetchCalls += 1
+    throw new Error('RIFT routes must never call the network')
+  }) as unknown as typeof fetch
+})
+afterAll(() => {
+  globalThis.fetch = originalFetch
+})
+
+describe('rift public reads', () => {
+  it('serve the labelled showcase to visitors by default, cacheable', async () => {
+    const response = await get(createApp('demo', createStore().store), '/rift/overview')
+    expect(response.status).toBe(200)
+    expect(response.headers.get('cache-control')).toContain('public')
+    const body = await response.json()
+    expect(body.provenance).toBe('showcase')
+    expect(body.source.kind).toBe('synthetic')
+    expect(JSON.stringify(body)).not.toContain('puuid')
+  })
+
+  it('serve published owner data only when publication is enabled', async () => {
+    const off = await (await get(createApp('demo', createStore({ owner: ownerRecords }).store), '/rift/overview')).json()
+    expect(off.provenance).toBe('showcase')
+    const on = await (await get(createApp('demo', createStore({ owner: ownerRecords, publication: true }).store), '/rift/overview')).json()
+    expect(on.provenance).toBe('published')
+    expect(on.profile.displayName).toBe('Owner#REAL')
+    expect(JSON.stringify(on)).not.toContain('owner-puuid-private')
+  })
+
+  it('serve the owner private view with no-store to the admin', async () => {
+    const response = await get(createApp('admin', createStore({ owner: ownerRecords }).store), '/rift/overview')
+    expect(response.headers.get('cache-control')).toBe('private, no-store')
+    expect((await response.json()).provenance).toBe('private')
+  })
+
+  it('fail soft to the showcase when the store is down', async () => {
+    const response = await get(createApp('demo', createStore({ failing: true }).store), '/rift/overview')
+    expect(response.status).toBe(200)
+    expect((await response.json()).provenance).toBe('showcase')
+  })
+
+  it('return 404 for an unknown match and serve a known one with replay data', async () => {
+    const app = createApp('demo', createStore().store)
+    expect((await get(app, '/rift/games/EUW1_missing')).status).toBe(404)
+    const matchId = showcase.playerGames[3]!.matchId
+    const body = await (await get(app, `/rift/games/${matchId}?minute=12`)).json()
+    expect(body.replay.frames.length).toBeGreaterThan(10)
+    expect(body.twin.minute).toBe(12)
+  })
+
+  it('answer coach questions deterministically', async () => {
+    const body = await (await get(createApp('demo', createStore().store), '/rift/coach?question=tilt')).json()
+    expect(body.answer.status).toBe('ok')
+    expect((await get(createApp('demo', createStore().store), '/rift/coach?question=unknown')).status).toBe(404)
+  })
+
+  it('validate notebook queries', async () => {
+    const app = createApp('demo', createStore().store)
+    const bad = await get(app, '/rift/lab/notebook?metric=winRate&left=notjson')
+    expect(bad.status).toBe(400)
+    const good = await get(app, `/rift/lab/notebook?metric=winRate&left=${encodeURIComponent('{"minSessionIndex":3}')}&right=${encodeURIComponent('{"maxSessionIndex":2}')}`)
+    expect(good.status).toBe(200)
+  })
+})
+
+describe('rift owner routes', () => {
+  it('reject visitor mutations with DEMO_MODE_FORBIDDEN before touching the store', async () => {
+    const { store, calls } = createStore()
+    const app = createApp('demo', store)
+    const response = await send(app, 'PUT', '/rift/owner/publication', { enabled: true })
+    expect(response.status).toBe(403)
+    expect((await response.json()).code).toBe('DEMO_MODE_FORBIDDEN')
+    expect(calls.setPublication).toEqual([])
+    expect((await get(app, '/rift/owner/settings')).status).toBe(403)
+    expect((await send(app, 'PUT', '/rift/owner/target', { gameName: 'Owner', tagLine: 'REAL', platform: 'EUW1', enabled: true })).status).toBe(403)
+    expect(calls.setTarget).toEqual([])
+    expect((await send(app, 'POST', '/rift/owner/notes', { matchId: 'EUW1_1', body: 'x' })).status).toBe(403)
+  })
+
+  it('let the admin toggle publication with private headers', async () => {
+    const { store, calls } = createStore()
+    const response = await send(createApp('admin', store), 'PUT', '/rift/owner/publication', { enabled: true })
+    expect(response.status).toBe(200)
+    expect(response.headers.get('cache-control')).toBe('private, no-store')
+    expect(calls.setPublication).toEqual([true])
+  })
+
+  it('write the ingest target with public identifiers only', async () => {
+    const { store, calls } = createStore()
+    const app = createApp('admin', store)
+    expect((await send(app, 'PUT', '/rift/owner/target', { gameName: 'Ow', tagLine: 'R', platform: 'XX', enabled: true })).status).toBe(400)
+    const response = await send(app, 'PUT', '/rift/owner/target', { gameName: 'Owner', tagLine: 'REAL', platform: 'EUW1', enabled: true, apiKey: 'RGAPI-should-be-dropped' })
+    expect(response.status).toBe(200)
+    expect(calls.setTarget).toEqual([{ gameName: 'Owner', tagLine: 'REAL', platform: 'EUW1', enabled: true }])
+  })
+
+  it('report a missing store as NOT_CONFIGURED', async () => {
+    const response = await get(createApp('admin', createStore({ failing: true }).store), '/rift/owner/settings')
+    expect(response.status).toBe(503)
+    expect((await response.json()).code).toBe('NOT_CONFIGURED')
+  })
+
+  it('preview what visitors would see', async () => {
+    const body = await (await get(createApp('admin', createStore({ owner: ownerRecords }).store), '/rift/owner/publication/preview')).json()
+    expect(body.available).toBe(true)
+    expect(body.overview.provenance).toBe('published')
+  })
+})
+
+describe('network isolation', () => {
+  it('never called fetch', () => {
+    expect(fetchCalls).toBe(0)
+  })
+})

@@ -20,7 +20,9 @@
     "@finance-os/prelude": "workspace:*",
     "@finance-os/provider-runtime": "workspace:*",
     "@finance-os/redis": "workspace:*",
-    "drizzle-orm": "catalog:"
+    "@finance-os/rift": "workspace:*",
+    "drizzle-orm": "catalog:",
+    "effect": "catalog:"
   },
   "devDependencies": {
     "bun-types": "catalog:"

@@ -26,8 +26,10 @@
     "@finance-os/provider-contract": "workspace:*",
     "@finance-os/provider-runtime": "workspace:*",
     "@finance-os/redis": "workspace:*",
+    "@finance-os/rift": "workspace:*",
     "cheerio": "^1.2.0",
     "drizzle-orm": "catalog:",
+    "effect": "catalog:",
     "elysia": "1.4.30",
     "fast-xml-parser": "^5.5.11"
   },
