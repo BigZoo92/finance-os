@@ -23,17 +23,25 @@ export const PRE_EFFECT_FILES = new Set([
   'apps/api/src/routes/ops/knowledge-enrichment-status.ts',
   'apps/api/src/routes/ops/refresh-registry.ts',
   'packages/broker/src/ibkr-paper-adapter.ts',
-  'packages/external-investments/src/ibkr-flex-client.ts',
   'packages/market-data/src/http.ts',
 ])
 
 // A hand-rolled timeout pairs an AbortController with setTimeout; a hand-rolled
-// retry is an attempt-counting loop.
+// retry is an attempt-counting loop. A loop that waits for a resource to become ready
+// (not a retry of a failed call) is exempt when the loop line or the line above it
+// carries `effect-policy: readiness-poll` with its reason.
 export const handRolledPlumbing = source => {
   const code = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
   const findings = []
   if (/new AbortController\(/.test(code) && /setTimeout\(/.test(code)) findings.push('timeout')
-  if (/for\s*\(\s*let\s+attempt\b/.test(code)) findings.push('retry-loop')
+  const lines = source.split('\n')
+  const retryLoop = lines.some(
+    (line, index) =>
+      /^\s*for\s*\(\s*let\s+attempt\b/.test(line) &&
+      !/effect-policy: readiness-poll/.test(`${lines[index - 1] ?? ''}${line}`) &&
+      !/effect-policy: readiness-poll/.test(lines[index - 2] ?? '')
+  )
+  if (retryLoop) findings.push('retry-loop')
   return findings
 }
 
@@ -73,6 +81,12 @@ test('the detector flags hand-rolled timeouts and retry loops, not the policy or
   assert.deepEqual(handRolledPlumbing('await runProviderOperation({ policy, run })'), [])
   assert.deepEqual(handRolledPlumbing('const c = new AbortController(); c.abort()'), [])
   assert.deepEqual(handRolledPlumbing('// new AbortController() with setTimeout( is banned'), [])
+  assert.deepEqual(
+    handRolledPlumbing(
+      '// effect-policy: readiness-poll. Waits for the export.\nfor (let attempt = 1; ; attempt += 1) {}'
+    ),
+    []
+  )
 })
 
 test('new server code uses runProviderOperation instead of hand-rolled timeouts or retries', () => {

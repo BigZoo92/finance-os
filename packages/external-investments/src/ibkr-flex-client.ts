@@ -353,6 +353,8 @@ export const createIbkrFlexClient = ({
   const getStatementWithRaw = async (referenceCode: string) => {
     let waitedMs = 0
     let nextDelayMs = statementRetryDelayMs
+    // effect-policy: readiness-poll. Waits for IBKR to finish building the statement (1019 "not ready"
+    // answers) within statementWaitMs; each request already goes through runProviderOperationOrThrow.
     for (let attempt = 1; ; attempt += 1) {
       try {
         const body = await fetchFlexBody(

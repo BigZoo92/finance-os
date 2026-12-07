@@ -143,15 +143,6 @@ export const createKnowledgeServiceClient = (config: KnowledgeServiceClientConfi
       },
       run: async signal => {
         attempt += 1
-        if (attempt > 1) {
-          logApiEvent({
-            level: 'warn',
-            msg: 'knowledge service request retrying',
-            requestId,
-            route: path,
-            attempt,
-          })
-        }
         const response = await fetch(url, {
           method,
           headers: {
