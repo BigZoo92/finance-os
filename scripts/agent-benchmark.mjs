@@ -243,11 +243,23 @@ const run = args => {
   const budget = arg(args, 'budget', '0.5')
   const turns = arg(args, 'turns', '12')
   const out = resolve(arg(args, 'out', 'agent-benchmark.jsonl'))
+  // Hard ceiling on the estimated spend of the whole run: a session starts only if the spend so
+  // far plus its own per-session budget stays within it.
+  const totalBudget = Number(
+    arg(args, 'total-budget', String(SCENARIOS.length * 2 * Number(budget)))
+  )
+  let spent = 0
   for (const label of ['before', 'after']) {
     const cwd = join(dir, label)
     if (!existsSync(cwd)) throw new Error(`${cwd} missing: run prepare first`)
     const initialContext = initialContextTokens(cwd)
     for (const scenario of SCENARIOS) {
+      if (spent + Number(budget) > totalBudget + 1e-9) {
+        console.log(
+          `stop: ${spent.toFixed(3)} USD spent, the next session could exceed ${totalBudget} USD`
+        )
+        return
+      }
       const started = Date.now()
       const child = spawnSync(
         'claude',
@@ -283,6 +295,7 @@ const run = args => {
         durationMs: Date.now() - started,
         initialContext,
       })
+      spent += typeof row.costUsd === 'number' ? row.costUsd : Number(budget)
       appendFileSync(out, `${JSON.stringify(row)}\n`)
       console.log(
         `${label} ${scenario.id}: ok=${row.ok} turns=${row.turns} tools=${row.toolCalls} cost=${row.costUsd}`
