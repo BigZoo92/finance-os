@@ -82,3 +82,17 @@ test('listing estimate honors manual skills, overrides, and the description cap'
   )
   assert.equal(listingEntry({ name: 'demo', fields: { description: 'x'.repeat(4000) } }), 8 + 1536)
 })
+
+test('the skill graph has no complement cycle (no router recursion)', async () => {
+  const { buildSkillGraph, findCycle } = await import('./agent-skillgraph.mjs')
+  const graph = buildSkillGraph()
+  assert.ok(graph.edges.length > 30)
+  assert.equal(findCycle(graph.edges), null)
+  assert.deepEqual(
+    findCycle([
+      { from: 'a', to: 'b', type: 'complements' },
+      { from: 'b', to: 'a', type: 'complements' },
+    ]),
+    ['a', 'b', 'a']
+  )
+})
