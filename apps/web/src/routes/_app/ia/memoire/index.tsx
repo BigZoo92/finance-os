@@ -787,6 +787,7 @@ export function useMemoryKeyboardShortcuts({
 }
 
 export const Route = createFileRoute('/_app/ia/memoire/')({
+  staticData: { domain: 'finance' },
   validateSearch: (raw: Record<string, unknown>) => validateAdvisorGraphSearch(raw),
   loader: async ({ context }) => {
     const auth = await context.queryClient.fetchQuery(authMeQueryOptions())

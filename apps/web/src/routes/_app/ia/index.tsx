@@ -46,6 +46,7 @@ import { formatDateTime } from '@/lib/format'
 import { pushToast } from '@/lib/toast-store'
 
 export const Route = createFileRoute('/_app/ia/')({
+  staticData: { domain: 'finance' },
   loader: async ({ context }) => {
     const auth = await context.queryClient.fetchQuery(authMeQueryOptions())
     const mode: AuthMode | undefined =

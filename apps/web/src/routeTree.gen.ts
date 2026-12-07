@@ -31,6 +31,7 @@ import { Route as AppSanteRouteImport } from './routes/_app/sante'
 import { Route as AppSocialIntelligenceRouteImport } from './routes/_app/social-intelligence'
 import { Route as ApiSplatRouteImport } from './routes/api/$'
 import { Route as PowensCallbackRouteImport } from './routes/powens/callback'
+import { Route as AppFinanceIndexRouteImport } from './routes/_app/finance/index'
 import { Route as AppIaIndexRouteImport } from './routes/_app/ia/index'
 import { Route as AppIaChatRouteImport } from './routes/_app/ia/chat'
 import { Route as AppIaCoutsRouteImport } from './routes/_app/ia/couts'
@@ -159,6 +160,11 @@ const PowensCallbackRoute = PowensCallbackRouteImport.update({
   id: '/powens/callback',
   path: '/powens/callback',
   getParentRoute: () => rootRouteImport,
+} as any)
+const AppFinanceIndexRoute = AppFinanceIndexRouteImport.update({
+  id: '/finance/',
+  path: '/finance/',
+  getParentRoute: () => AppRoute,
 } as any)
 const AppIaIndexRoute = AppIaIndexRouteImport.update({
   id: '/ia/',
@@ -298,6 +304,7 @@ export interface FileRoutesByFullPath {
   '/signaux/marches': typeof AppSignauxMarchesRoute
   '/signaux/social': typeof AppSignauxSocialRoute
   '/signaux/x-twitter': typeof AppSignauxXTwitterRoute
+  '/finance/': typeof AppFinanceIndexRoute
   '/ia/': typeof AppIaIndexRoute
   '/investissements/': typeof AppInvestissementsIndexRoute
   '/signaux/': typeof AppSignauxIndexRoute
@@ -340,6 +347,7 @@ export interface FileRoutesByTo {
   '/signaux/marches': typeof AppSignauxMarchesRoute
   '/signaux/social': typeof AppSignauxSocialRoute
   '/signaux/x-twitter': typeof AppSignauxXTwitterRoute
+  '/finance': typeof AppFinanceIndexRoute
   '/ia': typeof AppIaIndexRoute
   '/investissements': typeof AppInvestissementsIndexRoute
   '/signaux': typeof AppSignauxIndexRoute
@@ -384,6 +392,7 @@ export interface FileRoutesById {
   '/_app/signaux/marches': typeof AppSignauxMarchesRoute
   '/_app/signaux/social': typeof AppSignauxSocialRoute
   '/_app/signaux/x-twitter': typeof AppSignauxXTwitterRoute
+  '/_app/finance/': typeof AppFinanceIndexRoute
   '/_app/ia/': typeof AppIaIndexRoute
   '/_app/investissements/': typeof AppInvestissementsIndexRoute
   '/_app/signaux/': typeof AppSignauxIndexRoute
@@ -428,6 +437,7 @@ export interface FileRouteTypes {
     | '/signaux/marches'
     | '/signaux/social'
     | '/signaux/x-twitter'
+    | '/finance/'
     | '/ia/'
     | '/investissements/'
     | '/signaux/'
@@ -470,6 +480,7 @@ export interface FileRouteTypes {
     | '/signaux/marches'
     | '/signaux/social'
     | '/signaux/x-twitter'
+    | '/finance'
     | '/ia'
     | '/investissements'
     | '/signaux'
@@ -513,6 +524,7 @@ export interface FileRouteTypes {
     | '/_app/signaux/marches'
     | '/_app/signaux/social'
     | '/_app/signaux/x-twitter'
+    | '/_app/finance/'
     | '/_app/ia/'
     | '/_app/investissements/'
     | '/_app/signaux/'
@@ -687,6 +699,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PowensCallbackRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_app/finance/': {
+      id: '/_app/finance/'
+      path: '/finance'
+      fullPath: '/finance/'
+      preLoaderRoute: typeof AppFinanceIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/ia/': {
       id: '/_app/ia/'
       path: '/ia'
@@ -852,6 +871,7 @@ interface AppRouteChildren {
   AppSignauxMarchesRoute: typeof AppSignauxMarchesRoute
   AppSignauxSocialRoute: typeof AppSignauxSocialRoute
   AppSignauxXTwitterRoute: typeof AppSignauxXTwitterRoute
+  AppFinanceIndexRoute: typeof AppFinanceIndexRoute
   AppIaIndexRoute: typeof AppIaIndexRoute
   AppInvestissementsIndexRoute: typeof AppInvestissementsIndexRoute
   AppSignauxIndexRoute: typeof AppSignauxIndexRoute
@@ -888,6 +908,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppSignauxMarchesRoute: AppSignauxMarchesRoute,
   AppSignauxSocialRoute: AppSignauxSocialRoute,
   AppSignauxXTwitterRoute: AppSignauxXTwitterRoute,
+  AppFinanceIndexRoute: AppFinanceIndexRoute,
   AppIaIndexRoute: AppIaIndexRoute,
   AppInvestissementsIndexRoute: AppInvestissementsIndexRoute,
   AppSignauxIndexRoute: AppSignauxIndexRoute,

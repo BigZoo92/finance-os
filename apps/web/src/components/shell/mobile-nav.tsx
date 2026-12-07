@@ -1,49 +1,95 @@
 /**
- * Mobile shell navigation — canonical Command Pixel treatment.
+ * Mobile shell navigation — canonical Command Pixel treatment, domain aware.
  *
- * Top row: framed brand tile, product name, user menu.
- * Bottom nav: five equal tabs (Cockpit, Dépenses, Patrimoine, Advisor,
- * Plus) with framed icon tiles and Geist Mono uppercase labels. Plus is a
- * real fifth destination opening the More drawer.
+ * Top row: framed brand tile, product name, current domain, demo badge on Finance and Maison
+ * visitor routes, user menu. Bottom nav: the current domain's tabs (Finance: Cockpit, Dépenses,
+ * Patrimoine, Advisor; the hub: the four domains) plus Plus, which opens the More drawer whose
+ * first section switches universe.
  */
 import { css, cva, cx } from '@finance-os/styled-system/css'
 import { styled } from '@finance-os/styled-system/jsx'
 import { Drawer, DrawerContent, DrawerDescription, DrawerTitle } from '@finance-os/ui/components'
 import { EllipsesHorizontalPixelIcon } from '@finance-os/ui/icons/pixel'
-import { useQuery } from '@tanstack/react-query'
 import { Link, useRouterState } from '@tanstack/react-router'
 import { useState } from 'react'
+import { PRODUCT_NAME } from '@/components/brand/brand'
 import { BrandMark } from '@/components/brand/brand-mark'
-import { authMeQueryOptions } from '@/features/auth-query-options'
-import { resolveAuthViewState } from '@/features/auth-view-state'
+import { getDomainNav, UNIVERSE_LINKS } from '@/domains/nav'
+import { DOMAINS, type DomainId, isDomainId, type RouteLayout } from '@/domains/registry'
+import { DemoModeBadge } from '@/domains/shared/provenance'
+import { isDemoBadgeDomain, useAuthViewState } from '@/domains/shared/use-shell-state'
 import { openCommandPalette } from './command-palette'
 import { NavIconTile } from './nav-icon-tile'
-import { getVisibleDrawerSections, isRouteActive, MOBILE_TABS, type NavLink } from './nav-items'
+import {
+  getVisibleDrawerSections,
+  isRouteActive,
+  type MobileDrawerSection,
+  type NavLink,
+} from './nav-items'
 import { UserMenu } from './user-menu'
 
-export function MobileTopBar() {
-  return (
+const topBar = cva({
+  base: {
+    display: 'flex',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    columnGap: '2.5',
+    rowGap: '2',
+    px: '5',
+    pb: '1',
     // The former unlayered `.safe-area-top` rule owned the top padding
     // (it beat the `pt-5` utility), so the safe-area expression is the value.
-    <styled.div
-      display="flex"
-      alignItems="center"
-      gap="2.5"
-      px="5"
-      pb="1"
-      pt="max(0.5rem, env(safe-area-inset-top))"
-      lg={{ display: 'none' }}
-    >
+    pt: 'max(0.5rem, env(safe-area-inset-top))',
+    lg: { display: 'none' },
+  },
+  variants: {
+    layout: {
+      standard: {},
+      // Floats over the full-bleed canvas of an immersive route.
+      immersive: { position: 'absolute', insetX: '0', top: '0', zIndex: 'navbar' },
+    },
+  },
+})
+
+export function MobileTopBar({
+  domain,
+  layout = 'standard',
+}: {
+  domain: DomainId | null
+  layout?: RouteLayout
+}) {
+  const authViewState = useAuthViewState()
+  return (
+    <div className={topBar({ layout })}>
       <Link to="/" className={css({ display: 'flex', alignItems: 'center', gap: '2.5' })}>
-        <BrandMark size="sm" />
+        <BrandMark size="sm" domain={domain} />
         <styled.span fontSize="15px" fontWeight="semibold" letterSpacing="tight" color="foreground">
-          Finance-OS
+          {PRODUCT_NAME}
         </styled.span>
       </Link>
+      {domain ? (
+        <styled.span
+          display="flex"
+          alignItems="center"
+          gap="2.5"
+          textStyle="sm"
+          color="muted.foreground"
+        >
+          <styled.span aria-hidden="true" color="foreground/30">
+            /
+          </styled.span>
+          {DOMAINS[domain].label}
+        </styled.span>
+      ) : null}
       <styled.div ml="auto">
         <UserMenu />
       </styled.div>
-    </styled.div>
+      {authViewState === 'demo' && isDemoBadgeDomain(domain) ? (
+        <styled.div flexBasis="full">
+          <DemoModeBadge />
+        </styled.div>
+      ) : null}
+    </div>
   )
 }
 
@@ -69,23 +115,21 @@ const tabLabel = cva({
   },
   variants: {
     active: {
-      true: { color: 'primary' },
+      true: { color: 'domain.accent' },
       false: { color: 'foreground/55' },
     },
   },
 })
 
-export function MobileNav() {
+export function MobileNav({ domain }: { domain: DomainId | null }) {
   const pathname = useRouterState({ select: state => state.location.pathname })
   const [moreOpen, setMoreOpen] = useState(false)
-  const authQuery = useQuery(authMeQueryOptions())
-  const authViewState = resolveAuthViewState({
-    isPending: authQuery.isPending,
-    ...(authQuery.data?.mode ? { mode: authQuery.data.mode } : {}),
-  })
+  const authViewState = useAuthViewState()
+  const nav = getDomainNav(domain)
 
-  const tabActive = MOBILE_TABS.some(tab => isRouteActive(pathname, tab.to))
-  const moreActive = !tabActive
+  const tabActive = nav.mobileTabs.some(tab => isRouteActive(pathname, tab.to))
+  // On the hub the tabs are the domains themselves: nothing lives behind Plus.
+  const moreActive = domain !== null && !tabActive
 
   return (
     <>
@@ -104,7 +148,7 @@ export function MobileNav() {
         lg={{ display: 'none' }}
       >
         <styled.div display="flex" alignItems="stretch">
-          {MOBILE_TABS.map(tab => (
+          {nav.mobileTabs.map(tab => (
             <MobileTab key={tab.to} tab={tab} active={isRouteActive(pathname, tab.to)} />
           ))}
           <button
@@ -123,17 +167,25 @@ export function MobileNav() {
       <MobileMoreDrawer
         open={moreOpen}
         onOpenChange={setMoreOpen}
-        authViewState={authViewState}
         pathname={pathname}
+        sections={getVisibleDrawerSections(authViewState, nav.drawerSections)}
       />
     </>
   )
 }
 
+/** A hub tab is a domain entry: it carries that domain's accent. */
+const tabDomain = (to: string): DomainId | undefined => {
+  const id = Object.values(DOMAINS).find(domain => domain.basePath === to)?.id
+  return isDomainId(id) ? id : undefined
+}
+
 function MobileTab({ tab, active }: { tab: NavLink; active: boolean }) {
+  const domain = tabDomain(tab.to)
   return (
     <Link
       to={tab.to}
+      {...(domain ? { 'data-domain': domain } : {})}
       className={mobileTab}
       {...(active ? { 'aria-current': 'page' as const } : {})}
     >
@@ -174,7 +226,7 @@ const drawerRow = cva({
   },
   variants: {
     active: {
-      true: { bg: 'primary/12' },
+      true: { bg: 'domain.accent/12' },
       false: { _active: { bg: 'accent/60' } },
     },
   },
@@ -184,7 +236,7 @@ const drawerRowLabel = cva({
   base: { display: 'block', truncate: true, textStyle: 'sm', fontWeight: 'medium' },
   variants: {
     active: {
-      true: { color: 'primary' },
+      true: { color: 'domain.accent' },
       false: { color: 'foreground' },
     },
   },
@@ -193,15 +245,19 @@ const drawerRowLabel = cva({
 function MobileMoreDrawer({
   open,
   onOpenChange,
-  authViewState,
   pathname,
+  sections: domainSections,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
-  authViewState: 'pending' | 'demo' | 'admin'
   pathname: string
+  sections: MobileDrawerSection[]
 }) {
-  const sections = getVisibleDrawerSections(authViewState)
+  // The universe switcher comes first on every route, then the domain's own sections.
+  const sections: MobileDrawerSection[] = [
+    { id: 'univers', label: 'Univers', items: [...UNIVERSE_LINKS] },
+    ...domainSections,
+  ]
 
   return (
     <Drawer open={open} onOpenChange={onOpenChange}>
@@ -259,15 +315,18 @@ function MobileMoreDrawer({
                 {section.items.map(item => {
                   const active = isRouteActive(pathname, item.to)
                   const Icon = item.icon
+                  const universe = section.id === 'univers'
+                  const itemDomain = universe ? tabDomain(item.to) : undefined
                   return (
                     <li key={item.to}>
                       <Link
                         to={item.to}
                         onClick={() => onOpenChange(false)}
                         {...(active ? { 'aria-current': 'page' as const } : {})}
+                        {...(itemDomain ? { 'data-domain': itemDomain } : {})}
                         className={drawerRow({ active })}
                       >
-                        <NavIconTile icon={Icon} active={active} />
+                        <NavIconTile icon={Icon} active={active || itemDomain !== undefined} />
                         <styled.span minW="0">
                           <span className={drawerRowLabel({ active })}>{item.label}</span>
                           <styled.span

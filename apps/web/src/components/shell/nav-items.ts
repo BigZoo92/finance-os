@@ -21,7 +21,9 @@ import { HeartbeatIcon } from '@phosphor-icons/react/dist/csr/Heartbeat'
 import type { AuthViewState } from '@/features/auth-view-state'
 
 /**
- * Canonical Command Pixel navigation registry.
+ * Finance domain navigation registry (Command Pixel). The shell picks the navigation of the
+ * current domain from `src/domains/nav.ts`; the Finance cockpit lives at `/finance` and `/`
+ * is the BigZoo-OS hub.
  *
  * Desktop: Cockpit, Argent (dropdown), IA (dropdown), Radar, Ops (dropdown,
  * Admin only), per `.design/command-pixel-v1/ROUTE_MAP.md`. Social
@@ -69,7 +71,7 @@ export type NavEntry =
     }
 
 const COCKPIT: NavLink = {
-  to: '/',
+  to: '/finance',
   label: 'Cockpit',
   icon: HomePixelIcon,
   description: 'Vue quotidienne',
@@ -276,19 +278,29 @@ export const isNavEntryVisible = (entry: NavEntry, authViewState: AuthViewState)
 }
 
 /** Visible primary entries, with group items filtered per auth state. */
-export const getVisibleNavEntries = (authViewState: AuthViewState): NavEntry[] =>
-  NAV_ENTRIES.filter(entry => isNavEntryVisible(entry, authViewState)).map(entry =>
-    entry.kind === 'group'
-      ? { ...entry, items: entry.items.filter(item => isNavLinkVisible(item, authViewState)) }
-      : entry
-  )
+export const getVisibleNavEntries = (
+  authViewState: AuthViewState,
+  entries: readonly NavEntry[] = NAV_ENTRIES
+): NavEntry[] =>
+  entries
+    .filter(entry => isNavEntryVisible(entry, authViewState))
+    .map(entry =>
+      entry.kind === 'group'
+        ? { ...entry, items: entry.items.filter(item => isNavLinkVisible(item, authViewState)) }
+        : entry
+    )
 
 /** Visible mobile drawer sections for the Plus drawer. */
-export const getVisibleDrawerSections = (authViewState: AuthViewState): MobileDrawerSection[] =>
-  MOBILE_DRAWER_SECTIONS.map(section => ({
-    ...section,
-    items: section.items.filter(item => isNavLinkVisible(item, authViewState)),
-  })).filter(section => section.items.length > 0)
+export const getVisibleDrawerSections = (
+  authViewState: AuthViewState,
+  sections: readonly MobileDrawerSection[] = MOBILE_DRAWER_SECTIONS
+): MobileDrawerSection[] =>
+  sections
+    .map(section => ({
+      ...section,
+      items: section.items.filter(item => isNavLinkVisible(item, authViewState)),
+    }))
+    .filter(section => section.items.length > 0)
 
 /** Every visible destination (primary, related and secondary) for the palette. */
 export const getPaletteLinks = (authViewState: AuthViewState): NavLink[] => {

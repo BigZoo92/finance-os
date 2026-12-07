@@ -17,6 +17,7 @@ import { flashListQueryOptions } from '@/features/intelligence/query-options'
 import { prefetchPanelQuery } from '@/features/route-prefetch'
 
 export const Route = createFileRoute('/_app/investissements/flash')({
+  staticData: { domain: 'finance' },
   loader: async ({ context }) => {
     const mode = await loadAuthMode(context.queryClient)
     if (!mode) return

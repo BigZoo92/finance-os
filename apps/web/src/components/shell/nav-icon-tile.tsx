@@ -30,7 +30,7 @@ const navIconTile = cva({
       md: { h: '9', w: '9', rounded: 'control', '& svg': { h: '4', w: '4' } },
     },
     active: {
-      true: { borderColor: 'primary', bg: 'primary/12', color: 'primary' },
+      true: { borderColor: 'domain.accent', bg: 'domain.accent/12', color: 'domain.accent' },
       false: { borderColor: 'foreground/16', bg: 'background', color: 'foreground/70' },
     },
   },

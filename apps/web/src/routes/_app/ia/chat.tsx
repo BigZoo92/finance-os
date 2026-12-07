@@ -34,6 +34,7 @@ type SendVariables = {
 }
 
 export const Route = createFileRoute('/_app/ia/chat')({
+  staticData: { domain: 'finance' },
   loader: async ({ context }) => {
     const auth = await context.queryClient.fetchQuery(authMeQueryOptions())
     const mode: AuthMode | undefined =

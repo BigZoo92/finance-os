@@ -68,3 +68,26 @@ declare module '@tanstack/react-router' {
     layout?: RouteLayout
   }
 }
+
+/** Domains in canonical order (hub, switcher, palette). */
+export const DOMAIN_LIST: readonly DomainDefinition[] = DOMAIN_IDS.map(id => DOMAINS[id])
+
+type RouteChromeMatch = { staticData?: { domain?: DomainId; layout?: RouteLayout } }
+
+/** Domain of the deepest matched route that declares one (the hub and login have none). */
+export const resolveRouteDomain = (matches: readonly RouteChromeMatch[]): DomainId | null => {
+  for (let index = matches.length - 1; index >= 0; index -= 1) {
+    const domain = matches[index]?.staticData?.domain
+    if (domain) return domain
+  }
+  return null
+}
+
+/** Layout of the deepest matched route that declares one, `standard` otherwise. */
+export const resolveRouteLayout = (matches: readonly RouteChromeMatch[]): RouteLayout => {
+  for (let index = matches.length - 1; index >= 0; index -= 1) {
+    const layout = matches[index]?.staticData?.layout
+    if (layout) return layout
+  }
+  return 'standard'
+}

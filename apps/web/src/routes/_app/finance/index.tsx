@@ -13,6 +13,7 @@ import {
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { z } from 'zod'
+import { documentTitle } from '@/components/brand/brand'
 import { RollingAmount } from '@/components/cockpit/rolling-amount'
 import { PageHeader } from '@/components/surfaces/page-header'
 import { Panel } from '@/components/surfaces/panel'
@@ -38,7 +39,9 @@ const searchSchema = z.object({ range: z.enum(['7d', '30d', '90d']).optional() }
 const resolveRange = (value: string | undefined): DashboardRange =>
   value === '7d' || value === '90d' ? value : '30d'
 
-export const Route = createFileRoute('/_app/')({
+export const Route = createFileRoute('/_app/finance/')({
+  staticData: { domain: 'finance' },
+  head: () => ({ meta: [{ title: documentTitle('Finance') }] }),
   validateSearch: search => searchSchema.parse(search),
   loaderDeps: ({ search }) => ({ range: resolveRange(search.range) }),
   loader: async ({ context, deps }) => {

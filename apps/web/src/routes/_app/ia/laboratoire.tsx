@@ -26,6 +26,7 @@ import { prefetchPanelQuery } from '@/features/route-prefetch'
 import { useUtcToday } from '@/lib/use-utc-today'
 
 export const Route = createFileRoute('/_app/ia/laboratoire')({
+  staticData: { domain: 'finance' },
   loader: async ({ context }) => {
     const mode = await loadAuthMode(context.queryClient)
     if (!mode) return

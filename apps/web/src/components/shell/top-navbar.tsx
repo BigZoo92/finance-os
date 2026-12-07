@@ -1,21 +1,26 @@
 /**
- * TopNavbar — canonical contained floating desktop navbar.
+ * TopNavbar — canonical contained floating desktop navbar, domain aware.
  *
- * 1240px max width, centered, detached from the viewport edges, low
- * radius, Geist Sans labels. Dropdowns are detached floating surfaces
- * with framed icon tiles. Hover and persistent active states stay
- * visually distinct (active = inset signal orange underline).
+ * 1240px max width, centered, detached from the viewport edges, low radius, Geist Sans
+ * labels. Brand (to the hub), domain switcher, then the current domain's sub-navigation from
+ * `src/domains/nav.ts`. Dropdowns are detached floating surfaces with framed icon tiles. Hover
+ * and persistent active states stay distinct (active = inset domain accent underline). On an
+ * immersive route the bar floats over the full-bleed canvas instead of taking layout space.
  */
 import { css, cva, cx } from '@finance-os/styled-system/css'
 import { styled } from '@finance-os/styled-system/jsx'
 import { Popover, PopoverContent, PopoverTrigger } from '@finance-os/ui/components'
-import { useQuery } from '@tanstack/react-query'
 import { Link, useRouterState } from '@tanstack/react-router'
 import { useState } from 'react'
+import { PRODUCT_NAME } from '@/components/brand/brand'
 import { BrandMark } from '@/components/brand/brand-mark'
-import { authMeQueryOptions } from '@/features/auth-query-options'
-import { resolveAuthViewState } from '@/features/auth-view-state'
+import { getDomainNav } from '@/domains/nav'
+import type { DomainId, RouteLayout } from '@/domains/registry'
+import { DemoModeBadge } from '@/domains/shared/provenance'
+import { isDemoBadgeDomain, useAuthViewState } from '@/domains/shared/use-shell-state'
+import type { AuthViewState } from '@/features/auth-view-state'
 import { CommandPaletteTrigger } from './command-palette'
+import { DomainSwitcher } from './domain-switcher'
 import { NavIconTile } from './nav-icon-tile'
 import {
   getVisibleNavEntries,
@@ -50,10 +55,10 @@ const navItem = cva({
       true: {
         fontWeight: 'medium',
         color: 'foreground',
-        boxShadow: 'inset 0 -2px 0 {colors.primary}',
+        boxShadow: 'inset 0 -2px 0 {colors.domain.accent}',
         _focusVisible: {
           boxShadow:
-            '0 0 0 2px {colors.card}, 0 0 0 4px color-mix(in srgb, {colors.ring} 70%, transparent), inset 0 -2px 0 {colors.primary}',
+            '0 0 0 2px {colors.card}, 0 0 0 4px color-mix(in srgb, {colors.ring} 70%, transparent), inset 0 -2px 0 {colors.domain.accent}',
         },
       },
       false: {
@@ -76,26 +81,37 @@ const brandLink = css({
   },
 })
 
-export function TopNavbar() {
+const navbarFrame = cva({
+  base: {
+    top: '4',
+    zIndex: 'navbar',
+    mx: 'auto',
+    display: 'none',
+    w: 'min(1240px, calc(100% - 2.5rem))',
+    lg: { display: 'block' },
+  },
+  variants: {
+    layout: {
+      standard: { position: 'sticky', mt: '4' },
+      // Full-bleed canvas: the bar floats over it and takes no layout space.
+      immersive: { position: 'fixed', insetX: '0' },
+    },
+  },
+})
+
+export function TopNavbar({
+  domain,
+  layout = 'standard',
+}: {
+  domain: DomainId | null
+  layout?: RouteLayout
+}) {
   const pathname = useRouterState({ select: state => state.location.pathname })
-  const authQuery = useQuery(authMeQueryOptions())
-  const authViewState = resolveAuthViewState({
-    isPending: authQuery.isPending,
-    ...(authQuery.data?.mode ? { mode: authQuery.data.mode } : {}),
-  })
-  const entries = getVisibleNavEntries(authViewState)
+  const authViewState = useAuthViewState()
+  const entries = getVisibleNavEntries(authViewState, getDomainNav(domain).entries)
 
   return (
-    <styled.header
-      position="sticky"
-      top="4"
-      zIndex="navbar"
-      mx="auto"
-      mt="4"
-      display="none"
-      w="min(1240px, calc(100% - 2.5rem))"
-      lg={{ display: 'block' }}
-    >
+    <header className={navbarFrame({ layout })}>
       <styled.div
         display="flex"
         h="58px"
@@ -108,17 +124,21 @@ export function TopNavbar() {
         px="5"
         shadow="floating"
       >
-        <Link to="/" className={brandLink}>
-          <BrandMark size="md" />
-          <styled.span
-            fontSize="15px"
-            fontWeight="semibold"
-            letterSpacing="tight"
-            color="foreground"
-          >
-            Finance-OS
-          </styled.span>
-        </Link>
+        <styled.div display="flex" alignItems="center" gap="3">
+          <Link to="/" className={brandLink}>
+            <BrandMark size="md" domain={domain} />
+            <styled.span
+              fontSize="15px"
+              fontWeight="semibold"
+              letterSpacing="tight"
+              color="foreground"
+            >
+              {PRODUCT_NAME}
+            </styled.span>
+          </Link>
+          <styled.span aria-hidden="true" h="5" w="1px" bg="border" />
+          <DomainSwitcher domain={domain} />
+        </styled.div>
 
         <styled.nav
           aria-label="Navigation principale"
@@ -148,11 +168,11 @@ export function TopNavbar() {
 
         <styled.div ml="auto" display="flex" alignItems="center" gap="3.5">
           <CommandPaletteTrigger className={css({ w: '180px' })} />
-          <ModeBadge authViewState={authViewState} />
+          <ModeBadge authViewState={authViewState} domain={domain} />
           <UserMenu />
         </styled.div>
       </styled.div>
-    </styled.header>
+    </header>
   )
 }
 
@@ -236,7 +256,7 @@ const dropdownItem = cva({
   },
   variants: {
     active: {
-      true: { borderColor: 'foreground/16', bg: 'primary/12' },
+      true: { borderColor: 'foreground/16', bg: 'domain.accent/12' },
       false: { borderColor: 'transparent', _hover: { bg: 'accent/50' } },
     },
   },
@@ -285,13 +305,24 @@ const modeBadge = cva({
   },
   variants: {
     mode: {
-      admin: { borderColor: 'primary/40', fontWeight: 'medium', color: 'primary' },
+      admin: { borderColor: 'domain.accent/40', fontWeight: 'medium', color: 'domain.accent' },
       demo: { borderColor: 'foreground/16', color: 'foreground/55' },
     },
   },
 })
 
-function ModeBadge({ authViewState }: { authViewState: 'pending' | 'demo' | 'admin' }) {
+/**
+ * Session marker. Finance and Maison serve fixtures to visitors: the persistent `Mode démo`
+ * badge (contract v1 §3). The hub, RIFT//OS and CHESS LAB serve public data to visitors, so
+ * they only say `Visiteur`.
+ */
+function ModeBadge({
+  authViewState,
+  domain,
+}: {
+  authViewState: AuthViewState
+  domain: DomainId | null
+}) {
   if (authViewState === 'pending') {
     return (
       <div
@@ -303,5 +334,6 @@ function ModeBadge({ authViewState }: { authViewState: 'pending' | 'demo' | 'adm
   if (authViewState === 'admin') {
     return <span className={modeBadge({ mode: 'admin' })}>ADMIN</span>
   }
-  return <span className={modeBadge({ mode: 'demo' })}>DÉMO</span>
+  if (isDemoBadgeDomain(domain)) return <DemoModeBadge />
+  return <span className={modeBadge({ mode: 'demo' })}>VISITEUR</span>
 }
