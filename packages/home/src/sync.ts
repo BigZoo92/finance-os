@@ -130,6 +130,8 @@ export class HomeStoreError extends Data.TaggedError('HomeStoreError')<{
 
 export type SyncRunSummary = {
   readonly trigger: SyncTrigger
+  /** x-request-id style correlation id of the run. */
+  readonly requestId: string | null
   readonly status: SyncRunStatus
   readonly startedAt: string
   readonly finishedAt: string
@@ -177,9 +179,11 @@ const STOP_RUN: ReadonlySet<HomeProviderErrorCode> = new Set([
 export const runHomeEnergySync = ({
   trigger,
   settings,
+  requestId,
 }: {
   trigger: SyncTrigger
   settings: HomeSyncSettings
+  requestId?: string
 }): Effect.Effect<SyncRunSummary, HomeStoreError, ConsoApiClient | HomeEnergyStore> =>
   Effect.gen(function* () {
     const client = yield* ConsoApiClient
@@ -261,6 +265,7 @@ export const runHomeEnergySync = ({
     const lastRange = plan.ranges[0]
     const summary: SyncRunSummary = {
       trigger: plan.kind === 'backfill' && trigger !== 'manual' ? 'backfill' : trigger,
+      requestId: requestId ?? null,
       status,
       startedAt: new Date(startedMs).toISOString(),
       finishedAt: new Date(finishedMs).toISOString(),

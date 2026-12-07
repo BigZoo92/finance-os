@@ -21,6 +21,7 @@
     "@finance-os/env": "workspace:*",
     "@finance-os/external-investments": "workspace:*",
     "@finance-os/finance-engine": "workspace:*",
+    "@finance-os/home": "workspace:*",
     "@finance-os/powens": "workspace:*",
     "@finance-os/prelude": "workspace:*",
     "@finance-os/provider-contract": "workspace:*",

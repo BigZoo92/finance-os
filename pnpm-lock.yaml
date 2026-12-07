@@ -98,6 +98,9 @@ importers:
       '@finance-os/finance-engine':
         specifier: workspace:*
         version: link:../../packages/finance-engine
+      '@finance-os/home':
+        specifier: workspace:*
+        version: link:../../packages/home
       '@finance-os/powens':
         specifier: workspace:*
         version: link:../../packages/powens
@@ -144,6 +147,9 @@ importers:
       '@finance-os/finance-engine':
         specifier: workspace:*
         version: link:../../packages/finance-engine
+      '@finance-os/home':
+        specifier: workspace:*
+        version: link:../../packages/home
       '@finance-os/prelude':
         specifier: workspace:*
         version: link:../../packages/prelude
@@ -295,6 +301,9 @@ importers:
       '@finance-os/finance-engine':
         specifier: workspace:*
         version: link:../../packages/finance-engine
+      '@finance-os/home':
+        specifier: workspace:*
+        version: link:../../packages/home
       '@finance-os/market-data':
         specifier: workspace:*
         version: link:../../packages/market-data
@@ -313,6 +322,9 @@ importers:
       drizzle-orm:
         specifier: 'catalog:'
         version: 0.45.3(@types/pg@8.16.0)(bun-types@1.4.2)(pg@8.18.0)(postgres@3.4.8)
+      effect:
+        specifier: 'catalog:'
+        version: 3.22.2
     devDependencies:
       bun-types:
         specifier: 'catalog:'
