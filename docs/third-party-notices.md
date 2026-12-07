@@ -39,6 +39,14 @@ Vendored as `packages/ui/src/styles/preflight.css` so the element reset stays by
 
 **Not currently installed or used.** Pxlkit is reserved for rare expressive surfaces. Before shipping any Pxlkit asset, re-read the upstream `LICENSE-ASSETS` and add the required attribution to this file.
 
+## CHESS LAB engine and chess libraries
+
+- **Stockfish 19** ([official-stockfish/Stockfish](https://github.com/official-stockfish/Stockfish), tag `sf_19`): GPL-3.0. Used as a separate process over UCI by `crates/chess-core`, never linked. The binary is not committed (`crates/chess-core/.engines/` is gitignored). Any image that ships it must include the upstream `Copying.txt` and a link to the corresponding source at tag `sf_19`. Committed showcase analyses in `packages/chess/data/showcase` record the engine version.
+- **cozy-chess** 0.3.4 (Rust move generation in `crates/chess-core`): MIT.
+- **chess.js** 1.4.0 (`@finance-os/chess`, benchmark oracle and TypeScript helpers): BSD-2-Clause.
+- **ajv** 8.18.0 (dev only, contract fixture validation): MIT.
+- CHESS LAB is an independent personal application, not affiliated with or endorsed by Chess.com.
+
 ## Related
 
 Icon selection and implementation rules live in the `finance-os-icon-system` skill.

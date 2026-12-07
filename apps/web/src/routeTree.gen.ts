@@ -31,6 +31,18 @@ import { Route as AppSanteRouteImport } from './routes/_app/sante'
 import { Route as AppSocialIntelligenceRouteImport } from './routes/_app/social-intelligence'
 import { Route as ApiSplatRouteImport } from './routes/api/$'
 import { Route as PowensCallbackRouteImport } from './routes/powens/callback'
+import { Route as AppChessIndexRouteImport } from './routes/_app/chess/index'
+import { Route as AppChessDecouvertesRouteImport } from './routes/_app/chess/decouvertes'
+import { Route as AppChessEntrainementRouteImport } from './routes/_app/chess/entrainement'
+import { Route as AppChessEspaceRouteImport } from './routes/_app/chess/espace'
+import { Route as AppChessFinalesRouteImport } from './routes/_app/chess/finales'
+import { Route as AppChessGalerieRouteImport } from './routes/_app/chess/galerie'
+import { Route as AppChessIdentiteRouteImport } from './routes/_app/chess/identite'
+import { Route as AppChessMindLabRouteImport } from './routes/_app/chess/mind-lab'
+import { Route as AppChessOuverturesRouteImport } from './routes/_app/chess/ouvertures'
+import { Route as AppChessParcoursRouteImport } from './routes/_app/chess/parcours'
+import { Route as AppChessPartiesRouteImport } from './routes/_app/chess/parties'
+import { Route as AppChessReglagesRouteImport } from './routes/_app/chess/reglages'
 import { Route as AppFinanceIndexRouteImport } from './routes/_app/finance/index'
 import { Route as AppIaIndexRouteImport } from './routes/_app/ia/index'
 import { Route as AppIaChatRouteImport } from './routes/_app/ia/chat'
@@ -50,6 +62,7 @@ import { Route as AppSignauxIndexRouteImport } from './routes/_app/signaux/index
 import { Route as AppSignauxMarchesRouteImport } from './routes/_app/signaux/marches'
 import { Route as AppSignauxSocialRouteImport } from './routes/_app/signaux/social'
 import { Route as AppSignauxXTwitterRouteImport } from './routes/_app/signaux/x-twitter'
+import { Route as AppChessPartiesGameIdRouteImport } from './routes/_app/chess/parties.$gameId'
 import { Route as AppIaMemoireIndexRouteImport } from './routes/_app/ia/memoire/index'
 import { Route as AppIaMemoireGraphRouteImport } from './routes/_app/ia/memoire/graph'
 
@@ -162,6 +175,66 @@ const PowensCallbackRoute = PowensCallbackRouteImport.update({
   path: '/powens/callback',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AppChessIndexRoute = AppChessIndexRouteImport.update({
+  id: '/chess/',
+  path: '/chess/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppChessDecouvertesRoute = AppChessDecouvertesRouteImport.update({
+  id: '/chess/decouvertes',
+  path: '/chess/decouvertes',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppChessEntrainementRoute = AppChessEntrainementRouteImport.update({
+  id: '/chess/entrainement',
+  path: '/chess/entrainement',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppChessEspaceRoute = AppChessEspaceRouteImport.update({
+  id: '/chess/espace',
+  path: '/chess/espace',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppChessFinalesRoute = AppChessFinalesRouteImport.update({
+  id: '/chess/finales',
+  path: '/chess/finales',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppChessGalerieRoute = AppChessGalerieRouteImport.update({
+  id: '/chess/galerie',
+  path: '/chess/galerie',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppChessIdentiteRoute = AppChessIdentiteRouteImport.update({
+  id: '/chess/identite',
+  path: '/chess/identite',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppChessMindLabRoute = AppChessMindLabRouteImport.update({
+  id: '/chess/mind-lab',
+  path: '/chess/mind-lab',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppChessOuverturesRoute = AppChessOuverturesRouteImport.update({
+  id: '/chess/ouvertures',
+  path: '/chess/ouvertures',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppChessParcoursRoute = AppChessParcoursRouteImport.update({
+  id: '/chess/parcours',
+  path: '/chess/parcours',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppChessPartiesRoute = AppChessPartiesRouteImport.update({
+  id: '/chess/parties',
+  path: '/chess/parties',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppChessReglagesRoute = AppChessReglagesRouteImport.update({
+  id: '/chess/reglages',
+  path: '/chess/reglages',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppFinanceIndexRoute = AppFinanceIndexRouteImport.update({
   id: '/finance/',
   path: '/finance/',
@@ -263,6 +336,11 @@ const AppSignauxXTwitterRoute = AppSignauxXTwitterRouteImport.update({
   path: '/signaux/x-twitter',
   getParentRoute: () => AppRoute,
 } as any)
+const AppChessPartiesGameIdRoute = AppChessPartiesGameIdRouteImport.update({
+  id: '/$gameId',
+  path: '/$gameId',
+  getParentRoute: () => AppChessPartiesRoute,
+} as any)
 const AppIaMemoireIndexRoute = AppIaMemoireIndexRouteImport.update({
   id: '/ia/memoire/',
   path: '/ia/memoire/',
@@ -296,6 +374,17 @@ export interface FileRoutesByFullPath {
   '/social-intelligence': typeof AppSocialIntelligenceRoute
   '/api/$': typeof ApiSplatRoute
   '/powens/callback': typeof PowensCallbackRoute
+  '/chess/decouvertes': typeof AppChessDecouvertesRoute
+  '/chess/entrainement': typeof AppChessEntrainementRoute
+  '/chess/espace': typeof AppChessEspaceRoute
+  '/chess/finales': typeof AppChessFinalesRoute
+  '/chess/galerie': typeof AppChessGalerieRoute
+  '/chess/identite': typeof AppChessIdentiteRoute
+  '/chess/mind-lab': typeof AppChessMindLabRoute
+  '/chess/ouvertures': typeof AppChessOuverturesRoute
+  '/chess/parcours': typeof AppChessParcoursRoute
+  '/chess/parties': typeof AppChessPartiesRouteWithChildren
+  '/chess/reglages': typeof AppChessReglagesRoute
   '/ia/chat': typeof AppIaChatRoute
   '/ia/couts': typeof AppIaCoutsRoute
   '/ia/laboratoire': typeof AppIaLaboratoireRoute
@@ -310,11 +399,13 @@ export interface FileRoutesByFullPath {
   '/signaux/marches': typeof AppSignauxMarchesRoute
   '/signaux/social': typeof AppSignauxSocialRoute
   '/signaux/x-twitter': typeof AppSignauxXTwitterRoute
+  '/chess/': typeof AppChessIndexRoute
   '/finance/': typeof AppFinanceIndexRoute
   '/ia/': typeof AppIaIndexRoute
   '/investissements/': typeof AppInvestissementsIndexRoute
   '/maison/': typeof AppMaisonIndexRoute
   '/signaux/': typeof AppSignauxIndexRoute
+  '/chess/parties/$gameId': typeof AppChessPartiesGameIdRoute
   '/ia/memoire/graph': typeof AppIaMemoireGraphRoute
   '/ia/memoire/': typeof AppIaMemoireIndexRoute
 }
@@ -340,6 +431,17 @@ export interface FileRoutesByTo {
   '/api/$': typeof ApiSplatRoute
   '/powens/callback': typeof PowensCallbackRoute
   '/': typeof AppIndexRoute
+  '/chess/decouvertes': typeof AppChessDecouvertesRoute
+  '/chess/entrainement': typeof AppChessEntrainementRoute
+  '/chess/espace': typeof AppChessEspaceRoute
+  '/chess/finales': typeof AppChessFinalesRoute
+  '/chess/galerie': typeof AppChessGalerieRoute
+  '/chess/identite': typeof AppChessIdentiteRoute
+  '/chess/mind-lab': typeof AppChessMindLabRoute
+  '/chess/ouvertures': typeof AppChessOuverturesRoute
+  '/chess/parcours': typeof AppChessParcoursRoute
+  '/chess/parties': typeof AppChessPartiesRouteWithChildren
+  '/chess/reglages': typeof AppChessReglagesRoute
   '/ia/chat': typeof AppIaChatRoute
   '/ia/couts': typeof AppIaCoutsRoute
   '/ia/laboratoire': typeof AppIaLaboratoireRoute
@@ -354,11 +456,13 @@ export interface FileRoutesByTo {
   '/signaux/marches': typeof AppSignauxMarchesRoute
   '/signaux/social': typeof AppSignauxSocialRoute
   '/signaux/x-twitter': typeof AppSignauxXTwitterRoute
+  '/chess': typeof AppChessIndexRoute
   '/finance': typeof AppFinanceIndexRoute
   '/ia': typeof AppIaIndexRoute
   '/investissements': typeof AppInvestissementsIndexRoute
   '/maison': typeof AppMaisonIndexRoute
   '/signaux': typeof AppSignauxIndexRoute
+  '/chess/parties/$gameId': typeof AppChessPartiesGameIdRoute
   '/ia/memoire/graph': typeof AppIaMemoireGraphRoute
   '/ia/memoire': typeof AppIaMemoireIndexRoute
 }
@@ -386,6 +490,17 @@ export interface FileRoutesById {
   '/api/$': typeof ApiSplatRoute
   '/powens/callback': typeof PowensCallbackRoute
   '/_app/': typeof AppIndexRoute
+  '/_app/chess/decouvertes': typeof AppChessDecouvertesRoute
+  '/_app/chess/entrainement': typeof AppChessEntrainementRoute
+  '/_app/chess/espace': typeof AppChessEspaceRoute
+  '/_app/chess/finales': typeof AppChessFinalesRoute
+  '/_app/chess/galerie': typeof AppChessGalerieRoute
+  '/_app/chess/identite': typeof AppChessIdentiteRoute
+  '/_app/chess/mind-lab': typeof AppChessMindLabRoute
+  '/_app/chess/ouvertures': typeof AppChessOuverturesRoute
+  '/_app/chess/parcours': typeof AppChessParcoursRoute
+  '/_app/chess/parties': typeof AppChessPartiesRouteWithChildren
+  '/_app/chess/reglages': typeof AppChessReglagesRoute
   '/_app/ia/chat': typeof AppIaChatRoute
   '/_app/ia/couts': typeof AppIaCoutsRoute
   '/_app/ia/laboratoire': typeof AppIaLaboratoireRoute
@@ -400,11 +515,13 @@ export interface FileRoutesById {
   '/_app/signaux/marches': typeof AppSignauxMarchesRoute
   '/_app/signaux/social': typeof AppSignauxSocialRoute
   '/_app/signaux/x-twitter': typeof AppSignauxXTwitterRoute
+  '/_app/chess/': typeof AppChessIndexRoute
   '/_app/finance/': typeof AppFinanceIndexRoute
   '/_app/ia/': typeof AppIaIndexRoute
   '/_app/investissements/': typeof AppInvestissementsIndexRoute
   '/_app/maison/': typeof AppMaisonIndexRoute
   '/_app/signaux/': typeof AppSignauxIndexRoute
+  '/_app/chess/parties/$gameId': typeof AppChessPartiesGameIdRoute
   '/_app/ia/memoire/graph': typeof AppIaMemoireGraphRoute
   '/_app/ia/memoire/': typeof AppIaMemoireIndexRoute
 }
@@ -432,6 +549,17 @@ export interface FileRouteTypes {
     | '/social-intelligence'
     | '/api/$'
     | '/powens/callback'
+    | '/chess/decouvertes'
+    | '/chess/entrainement'
+    | '/chess/espace'
+    | '/chess/finales'
+    | '/chess/galerie'
+    | '/chess/identite'
+    | '/chess/mind-lab'
+    | '/chess/ouvertures'
+    | '/chess/parcours'
+    | '/chess/parties'
+    | '/chess/reglages'
     | '/ia/chat'
     | '/ia/couts'
     | '/ia/laboratoire'
@@ -446,11 +574,13 @@ export interface FileRouteTypes {
     | '/signaux/marches'
     | '/signaux/social'
     | '/signaux/x-twitter'
+    | '/chess/'
     | '/finance/'
     | '/ia/'
     | '/investissements/'
     | '/maison/'
     | '/signaux/'
+    | '/chess/parties/$gameId'
     | '/ia/memoire/graph'
     | '/ia/memoire/'
   fileRoutesByTo: FileRoutesByTo
@@ -476,6 +606,17 @@ export interface FileRouteTypes {
     | '/api/$'
     | '/powens/callback'
     | '/'
+    | '/chess/decouvertes'
+    | '/chess/entrainement'
+    | '/chess/espace'
+    | '/chess/finales'
+    | '/chess/galerie'
+    | '/chess/identite'
+    | '/chess/mind-lab'
+    | '/chess/ouvertures'
+    | '/chess/parcours'
+    | '/chess/parties'
+    | '/chess/reglages'
     | '/ia/chat'
     | '/ia/couts'
     | '/ia/laboratoire'
@@ -490,11 +631,13 @@ export interface FileRouteTypes {
     | '/signaux/marches'
     | '/signaux/social'
     | '/signaux/x-twitter'
+    | '/chess'
     | '/finance'
     | '/ia'
     | '/investissements'
     | '/maison'
     | '/signaux'
+    | '/chess/parties/$gameId'
     | '/ia/memoire/graph'
     | '/ia/memoire'
   id:
@@ -521,6 +664,17 @@ export interface FileRouteTypes {
     | '/api/$'
     | '/powens/callback'
     | '/_app/'
+    | '/_app/chess/decouvertes'
+    | '/_app/chess/entrainement'
+    | '/_app/chess/espace'
+    | '/_app/chess/finales'
+    | '/_app/chess/galerie'
+    | '/_app/chess/identite'
+    | '/_app/chess/mind-lab'
+    | '/_app/chess/ouvertures'
+    | '/_app/chess/parcours'
+    | '/_app/chess/parties'
+    | '/_app/chess/reglages'
     | '/_app/ia/chat'
     | '/_app/ia/couts'
     | '/_app/ia/laboratoire'
@@ -535,11 +689,13 @@ export interface FileRouteTypes {
     | '/_app/signaux/marches'
     | '/_app/signaux/social'
     | '/_app/signaux/x-twitter'
+    | '/_app/chess/'
     | '/_app/finance/'
     | '/_app/ia/'
     | '/_app/investissements/'
     | '/_app/maison/'
     | '/_app/signaux/'
+    | '/_app/chess/parties/$gameId'
     | '/_app/ia/memoire/graph'
     | '/_app/ia/memoire/'
   fileRoutesById: FileRoutesById
@@ -711,6 +867,90 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PowensCallbackRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_app/chess/': {
+      id: '/_app/chess/'
+      path: '/chess'
+      fullPath: '/chess/'
+      preLoaderRoute: typeof AppChessIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/chess/decouvertes': {
+      id: '/_app/chess/decouvertes'
+      path: '/chess/decouvertes'
+      fullPath: '/chess/decouvertes'
+      preLoaderRoute: typeof AppChessDecouvertesRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/chess/entrainement': {
+      id: '/_app/chess/entrainement'
+      path: '/chess/entrainement'
+      fullPath: '/chess/entrainement'
+      preLoaderRoute: typeof AppChessEntrainementRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/chess/espace': {
+      id: '/_app/chess/espace'
+      path: '/chess/espace'
+      fullPath: '/chess/espace'
+      preLoaderRoute: typeof AppChessEspaceRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/chess/finales': {
+      id: '/_app/chess/finales'
+      path: '/chess/finales'
+      fullPath: '/chess/finales'
+      preLoaderRoute: typeof AppChessFinalesRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/chess/galerie': {
+      id: '/_app/chess/galerie'
+      path: '/chess/galerie'
+      fullPath: '/chess/galerie'
+      preLoaderRoute: typeof AppChessGalerieRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/chess/identite': {
+      id: '/_app/chess/identite'
+      path: '/chess/identite'
+      fullPath: '/chess/identite'
+      preLoaderRoute: typeof AppChessIdentiteRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/chess/mind-lab': {
+      id: '/_app/chess/mind-lab'
+      path: '/chess/mind-lab'
+      fullPath: '/chess/mind-lab'
+      preLoaderRoute: typeof AppChessMindLabRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/chess/ouvertures': {
+      id: '/_app/chess/ouvertures'
+      path: '/chess/ouvertures'
+      fullPath: '/chess/ouvertures'
+      preLoaderRoute: typeof AppChessOuverturesRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/chess/parcours': {
+      id: '/_app/chess/parcours'
+      path: '/chess/parcours'
+      fullPath: '/chess/parcours'
+      preLoaderRoute: typeof AppChessParcoursRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/chess/parties': {
+      id: '/_app/chess/parties'
+      path: '/chess/parties'
+      fullPath: '/chess/parties'
+      preLoaderRoute: typeof AppChessPartiesRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/chess/reglages': {
+      id: '/_app/chess/reglages'
+      path: '/chess/reglages'
+      fullPath: '/chess/reglages'
+      preLoaderRoute: typeof AppChessReglagesRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/finance/': {
       id: '/_app/finance/'
       path: '/finance'
@@ -844,6 +1084,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSignauxXTwitterRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/chess/parties/$gameId': {
+      id: '/_app/chess/parties/$gameId'
+      path: '/$gameId'
+      fullPath: '/chess/parties/$gameId'
+      preLoaderRoute: typeof AppChessPartiesGameIdRouteImport
+      parentRoute: typeof AppChessPartiesRoute
+    }
     '/_app/ia/memoire/': {
       id: '/_app/ia/memoire/'
       path: '/ia/memoire'
@@ -861,6 +1108,18 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface AppChessPartiesRouteChildren {
+  AppChessPartiesGameIdRoute: typeof AppChessPartiesGameIdRoute
+}
+
+const AppChessPartiesRouteChildren: AppChessPartiesRouteChildren = {
+  AppChessPartiesGameIdRoute: AppChessPartiesGameIdRoute,
+}
+
+const AppChessPartiesRouteWithChildren = AppChessPartiesRoute._addFileChildren(
+  AppChessPartiesRouteChildren,
+)
+
 interface AppRouteChildren {
   AppActualitesRoute: typeof AppActualitesRoute
   AppCoutsRoute: typeof AppCoutsRoute
@@ -876,6 +1135,17 @@ interface AppRouteChildren {
   AppSanteRoute: typeof AppSanteRoute
   AppSocialIntelligenceRoute: typeof AppSocialIntelligenceRoute
   AppIndexRoute: typeof AppIndexRoute
+  AppChessDecouvertesRoute: typeof AppChessDecouvertesRoute
+  AppChessEntrainementRoute: typeof AppChessEntrainementRoute
+  AppChessEspaceRoute: typeof AppChessEspaceRoute
+  AppChessFinalesRoute: typeof AppChessFinalesRoute
+  AppChessGalerieRoute: typeof AppChessGalerieRoute
+  AppChessIdentiteRoute: typeof AppChessIdentiteRoute
+  AppChessMindLabRoute: typeof AppChessMindLabRoute
+  AppChessOuverturesRoute: typeof AppChessOuverturesRoute
+  AppChessParcoursRoute: typeof AppChessParcoursRoute
+  AppChessPartiesRoute: typeof AppChessPartiesRouteWithChildren
+  AppChessReglagesRoute: typeof AppChessReglagesRoute
   AppIaChatRoute: typeof AppIaChatRoute
   AppIaCoutsRoute: typeof AppIaCoutsRoute
   AppIaLaboratoireRoute: typeof AppIaLaboratoireRoute
@@ -890,6 +1160,7 @@ interface AppRouteChildren {
   AppSignauxMarchesRoute: typeof AppSignauxMarchesRoute
   AppSignauxSocialRoute: typeof AppSignauxSocialRoute
   AppSignauxXTwitterRoute: typeof AppSignauxXTwitterRoute
+  AppChessIndexRoute: typeof AppChessIndexRoute
   AppFinanceIndexRoute: typeof AppFinanceIndexRoute
   AppIaIndexRoute: typeof AppIaIndexRoute
   AppInvestissementsIndexRoute: typeof AppInvestissementsIndexRoute
@@ -914,6 +1185,17 @@ const AppRouteChildren: AppRouteChildren = {
   AppSanteRoute: AppSanteRoute,
   AppSocialIntelligenceRoute: AppSocialIntelligenceRoute,
   AppIndexRoute: AppIndexRoute,
+  AppChessDecouvertesRoute: AppChessDecouvertesRoute,
+  AppChessEntrainementRoute: AppChessEntrainementRoute,
+  AppChessEspaceRoute: AppChessEspaceRoute,
+  AppChessFinalesRoute: AppChessFinalesRoute,
+  AppChessGalerieRoute: AppChessGalerieRoute,
+  AppChessIdentiteRoute: AppChessIdentiteRoute,
+  AppChessMindLabRoute: AppChessMindLabRoute,
+  AppChessOuverturesRoute: AppChessOuverturesRoute,
+  AppChessParcoursRoute: AppChessParcoursRoute,
+  AppChessPartiesRoute: AppChessPartiesRouteWithChildren,
+  AppChessReglagesRoute: AppChessReglagesRoute,
   AppIaChatRoute: AppIaChatRoute,
   AppIaCoutsRoute: AppIaCoutsRoute,
   AppIaLaboratoireRoute: AppIaLaboratoireRoute,
@@ -928,6 +1210,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppSignauxMarchesRoute: AppSignauxMarchesRoute,
   AppSignauxSocialRoute: AppSignauxSocialRoute,
   AppSignauxXTwitterRoute: AppSignauxXTwitterRoute,
+  AppChessIndexRoute: AppChessIndexRoute,
   AppFinanceIndexRoute: AppFinanceIndexRoute,
   AppIaIndexRoute: AppIaIndexRoute,
   AppInvestissementsIndexRoute: AppInvestissementsIndexRoute,

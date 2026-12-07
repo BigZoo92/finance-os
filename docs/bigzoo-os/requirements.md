@@ -93,39 +93,39 @@ Format: `ID | capability | owner | status | evidence (paths, tests) | note`.
 
 | ID | Capability | Owner | Status | Evidence | Note |
 |---|---|---|---|---|---|
-| C-01 | PubAPI inventory, data availability matrix | chess + collector | not-started | | |
+| C-01 | PubAPI inventory, data availability matrix | chess + collector | in-progress | apps/worker/src/chess/normalize.ts | Archive fields used: url, pgn, rules, time_class, end_time, white/black username. Matrix to finish with the collector |
 | C-02 | Sync: backfill, incremental, ETag/Last-Modified, dedupe, checkpoint, User-Agent | collector | implemented-fixture-verified | `apps/collector/internal/chesscom/chesscom_test.go`, `internal/collect/`, `internal/pgstore/` | Serial PubAPI calls, contact User-Agent, conditional requests, closed months fetched once, current and previous revalidated, idempotent on (provider, resource_key, content_sha256). Live run awaits `CHESSCOM_CONTACT` and a target row |
-| C-03 | PGN parsing, legal reconstruction, variants rejected explicitly (Rust) | chess | not-started | | |
-| C-04 | Stockfish UCI pipeline: progressive budgets, cache keyed by version/config, mate/WDL/perspective | chess | not-started | | |
-| C-05 | Move-level metrics, own accuracy methodology (not Chess.com's) | chess | not-started | | |
-| C-06 | Performance Cockpit with cross-filtering, coverage, freshness | chess | not-started | | |
-| C-07 | Chess DNA, sculpture, archetypes, time comparisons | chess | not-started | | |
-| C-08 | Mind Lab: tilt proxies, endurance, decision, risk, resilience, circadian, private journal | chess | not-started | | |
-| C-09 | Opening Universe, transpositions, repertoire gaps | chess | not-started | | |
-| C-10 | Ghost Board, heatmaps, flow fields | chess | not-started | | |
-| C-11 | Tilt Landscape (3D terrain plus 2D view) | chess | not-started | | |
-| C-12 | Multiverse of engine alternatives, practice mode | chess | not-started | | |
-| C-13 | Chess Twin (position similarity with baseline) | chess | not-started | | |
-| C-14 | Chronoscope (clocks, increments, complexity) | chess | not-started | | |
-| C-15 | Blunder Museum with motifs and recurring-mistake graph | chess | not-started | | |
-| C-16 | Hall of Glory and exports | chess | not-started | | |
-| C-17 | Piece Atlas | chess | not-started | | |
-| C-18 | Endgame Lab (Syzygy evaluated) | chess | not-started | | |
-| C-19 | Viz Lab: Advantage Flow, Pressure Matrix, Mistake Constellation, Rating Fingerprint, Decision Velocity, Chess Weather, Seismograph, Pawn Skeleton, Game Genome, Chaos Index | chess | not-started | | |
-| C-20 | AI Coach, evidence-first, works without LLM | chess | not-started | | |
-| C-21 | Training Forge: exercises, spaced repetition, mastery | chess | not-started | | |
-| C-22 | Personal Research Lab (effect sizes, uncertainty, multiple comparisons) | chess | not-started | | |
-| C-23 | Time Machine and retrospectives | chess | not-started | | |
-| C-24 | Predictive models only when they beat a baseline | chess | not-started | | |
-| C-25 | Licenses: Stockfish GPL, datasets, unaffiliated notice | chess | not-started | | |
+| C-03 | PGN parsing, legal reconstruction, variants rejected explicitly (Rust) | chess | implemented-verified | crates/chess-core/src/{pgn,game,position}.rs, tests/{rules,properties,contracts}.rs | cozy-chess (MIT), proptest round trip, golden fixture contracts/fixtures/chess-game |
+| C-04 | Stockfish UCI pipeline: progressive budgets, cache keyed by version/config, mate/WDL/perspective | chess | implemented-verified | crates/chess-core/src/{uci,analysis}.rs, tests/engine.rs, contracts/fixtures/chess-analysis | Stockfish 19 (official sf_19) runs the showcase; fake UCI engine for contract tests |
+| C-05 | Move-level metrics, own accuracy methodology (not Chess.com's) | chess | implemented-verified | packages/chess/src/game-view.ts, metrics.test.ts | 100 x exp(-5 x ES loss), capped CPL, own classes |
+| C-06 | Performance Cockpit with cross-filtering, coverage, freshness | chess | implemented-fixture-verified | packages/chess/src/collection.ts, apps/web/src/routes/_app/chess/index.tsx | URL cross-filters, coverage, freshness |
+| C-07 | Chess DNA, sculpture, archetypes, time comparisons | chess | in-progress | packages/chess/src/dna.ts, apps/web/src/domains/chess/sculpture.tsx | 9 dimensions with formula/n/limits, archetypes, 2D sculpture. R3F sculpture not done |
+| C-08 | Mind Lab: tilt proxies, endurance, decision, risk, resilience, circadian, private journal | chess | implemented-fixture-verified | packages/chess/src/mind-lab.ts, routes/_app/chess/mind-lab.tsx | Journal owner-only, needs migration 0058 |
+| C-09 | Opening Universe, transpositions, repertoire gaps | chess | implemented-fixture-verified | packages/chess/src/opening-universe.ts, routes/_app/chess/ouvertures.tsx | 2D galaxy, transpositions by key. 3D galaxy not done |
+| C-10 | Ghost Board, heatmaps, flow fields | chess | implemented-fixture-verified | packages/chess/src/space.ts, routes/_app/chess/espace.tsx | Heatmap, trajectories, piece filter, orientation. Flow field computed, not drawn |
+| C-11 | Tilt Landscape (3D terrain plus 2D view) | chess | in-progress | packages/chess/src/space.ts (tiltTerrain), domains/chess/sculpture.tsx | 2D terrain done. R3F terrain not done |
+| C-12 | Multiverse of engine alternatives, practice mode | chess | implemented-fixture-verified | packages/chess/src/analysis-views.ts, routes/_app/chess/parties.$gameId.tsx | Deep MultiPV branches hidden until reveal. 3D boards not done |
+| C-13 | Chess Twin (position similarity with baseline) | chess | in-progress | packages/chess/src/twin.ts, stats.test.ts | Feature vectors and exact kNN tested. No UI, no baseline evaluation yet |
+| C-14 | Chronoscope (clocks, increments, complexity) | chess | implemented-fixture-verified | packages/chess/src/analysis-views.ts, game-view.ts | Increments, missing clocks stay null |
+| C-15 | Blunder Museum with motifs and recurring-mistake graph | chess | implemented-fixture-verified | packages/chess/src/museum.ts, museum.test.ts, routes/_app/chess/galerie.tsx | Heuristic motifs on engine reply, recurring graph, quarterly trend |
+| C-16 | Hall of Glory and exports | chess | implemented-fixture-verified | packages/chess/src/glory.ts, GET /chess/games/:id/poster.svg | Deterministic SVG posters. PNG export not done |
+| C-17 | Piece Atlas | chess | implemented-fixture-verified | packages/chess/src/space.ts (pieceAtlas) |  |
+| C-18 | Endgame Lab (Syzygy evaluated) | chess | implemented-fixture-verified | packages/chess/src/endgame.ts | Syzygy evaluated and documented (size), not installed |
+| C-19 | Viz Lab: Advantage Flow, Pressure Matrix, Mistake Constellation, Rating Fingerprint, Decision Velocity, Chess Weather, Seismograph, Pawn Skeleton, Game Genome, Chaos Index | chess | implemented-fixture-verified | packages/chess/src/vizlab.ts, routes/_app/chess/decouvertes.tsx | 10 datasets with definitions. Sankey and fingerprint drawn as ranked bars and curve |
+| C-20 | AI Coach, evidence-first, works without LLM | chess | implemented-fixture-verified | packages/chess/src/coach.ts, GET /chess/owner/coach | Deterministic, evidence, n, limits. LLM off, owner only |
+| C-21 | Training Forge: exercises, spaced repetition, mastery | chess | implemented-fixture-verified | packages/chess/src/training.ts, routes/_app/chess/entrainement.tsx | SM-2, adaptive difficulty, mastery. Transfer computed in package, not shown |
+| C-22 | Personal Research Lab (effect sizes, uncertainty, multiple comparisons) | chess | implemented-fixture-verified | packages/chess/src/research.ts, stats.ts | Hedges g, Welch, BH, cluster bootstrap |
+| C-23 | Time Machine and retrospectives | chess | implemented-fixture-verified | packages/chess/src/time-machine.ts, routes/_app/chess/parcours.tsx |  |
+| C-24 | Predictive models only when they beat a baseline | chess | implemented-fixture-verified | packages/chess/src/predict.ts | Showcase: form model rejected (Brier 0.2444 vs Elo baseline 0.2423), not displayed as a prediction |
+| C-25 | Licenses: Stockfish GPL, datasets, unaffiliated notice | chess | in-progress | crates/chess-core/README.md, domains/chess/frame.tsx | Unaffiliated notice shown. third-party-notices patch requested from lead |
 
 ## Polyglot and quality (Q)
 
 | ID | Capability | Owner | Status | Evidence | Note |
 |---|---|---|---|---|---|
-| Q-01 | Rust brick: chess-core crate with gates and contract fixtures | chess | not-started | | |
+| Q-01 | Rust brick: chess-core crate with gates and contract fixtures | chess | implemented-verified | crates/chess-core (fmt, clippy -D warnings, 39 tests, release build) | moon.yml runInCI false until the CI job lands |
 | Q-02 | Go brick: collector service with gates and contract fixtures | collector | implemented-fixture-verified | `apps/collector/` (moon `collector:*`), `contracts/ingest-*`, `packages/db/src/schema/ingest.test.ts` | gofmt, vet, race tests, build, mod verify and tidy drift pass. Not run here: govulncheck (denied in session), image build (no Docker), pgx integration test (no Postgres) |
-| Q-03 | Benchmarks Rust/Go vs TS baseline with same data | chess + collector | in-progress | `apps/collector/BENCHMARK.md`, `apps/collector/bench/` | Go half measured: 3× lower RSS and ~12× faster start than the TS loop, about 15 % lower JSON throughput. TS ran on Node 24 (Bun unavailable). Rust half is chess's |
+| Q-03 | Benchmarks Rust/Go vs TS baseline with same data | chess + collector | implemented-verified |crates/chess-core/README.md#benchmark; `apps/collector/BENCHMARK.md`, `apps/collector/bench/` | Rust 9.96 ms vs chess.js 174.1 ms, 72 games, Apple M5 (chess part); Go half measured: 3× lower RSS and ~12× faster start than the TS loop, about 15 % lower JSON throughput. TS ran on Node 24 (Bun unavailable). Rust half is chess's |
 | Q-04 | E2E scenarios 1 to 8 of mission §9.1 | qa | not-started | | |
 | Q-05 | Performance budgets measured per domain | qa | not-started | | |
 | Q-06 | Independent security review of access boundaries | qa | not-started | | |

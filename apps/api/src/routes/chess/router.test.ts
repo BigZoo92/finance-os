@@ -1,0 +1,199 @@
+import { describe, expect, it } from 'bun:test'
+import type { CardState, ChessDataset } from '@finance-os/chess'
+import { loadShowcaseDataset } from '@finance-os/chess/showcase'
+import { Elysia } from 'elysia'
+import { createChessRoutes } from './router'
+import type { ChessJournalEntryView, ChessOwnerStore, ChessSettingsView } from './store'
+
+const showcase = loadShowcaseDataset()
+
+const createMemoryStore = (options: { published?: ChessDataset | null } = {}) => {
+  let settings: ChessSettingsView = {
+    chesscomUsername: null,
+    syncEnabled: false,
+    publicationEnabled: false,
+    timezone: 'UTC',
+    updatedAt: null,
+  }
+  const journal: ChessJournalEntryView[] = []
+  const cards = new Map<string, CardState>()
+  const calls: string[] = []
+  const store: ChessOwnerStore = {
+    getSettings: async () => settings,
+    saveSettings: async input => {
+      calls.push('saveSettings')
+      settings = { ...settings, chesscomUsername: input.chesscomUsername, syncEnabled: input.syncEnabled, timezone: input.timezone }
+      return settings
+    },
+    setPublication: async enabled => {
+      settings = { ...settings, publicationEnabled: enabled }
+      return settings
+    },
+    loadPublishedDataset: async () => (settings.publicationEnabled ? (options.published ?? null) : null),
+    loadOwnerDataset: async () => options.published ?? null,
+    listJournal: async () => journal,
+    addJournal: async input => {
+      const entry = { id: String(journal.length + 1), entryDate: input.entryDate, gameId: input.gameId, note: input.note, tags: input.tags, createdAt: '2026-12-07T10:00:00.000Z' }
+      journal.push(entry)
+      return entry
+    },
+    deleteJournal: async id => {
+      const index = journal.findIndex(entry => entry.id === id)
+      if (index === -1) return false
+      journal.splice(index, 1)
+      return true
+    },
+    listTrainingCards: async () => [...cards.values()],
+    saveTrainingCard: async card => {
+      cards.set(card.exerciseId, card)
+    },
+    requestAnalysis: async gameId => {
+      calls.push(`requestAnalysis:${gameId}`)
+      return gameId === 'known' ? { status: 'queued', jobId: '1' } : { status: 'game_not_found' }
+    },
+  }
+  return { store, calls }
+}
+
+const createApp = (mode: 'admin' | 'demo', store?: ChessOwnerStore | null) =>
+  new Elysia()
+    .derive(() => ({ auth: { mode } as const, requestMeta: { requestId: 'req-chess-test', startedAtMs: 0 } }))
+    .use(createChessRoutes({ loadShowcase: () => showcase, store: store ?? null, today: () => '2026-12-07' }))
+
+// biome-ignore lint: test payloads are read loosely
+const readJson = async (response: Response | Promise<Response>): Promise<any> => (await response).json()
+
+const get = (app: ReturnType<typeof createApp>, path: string) => app.handle(new Request(`http://chess.local${path}`))
+const send = (app: ReturnType<typeof createApp>, method: string, path: string, body: unknown) =>
+  app.handle(
+    new Request(`http://chess.local${path}`, {
+      method,
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+  )
+
+describe('chess public routes', () => {
+  for (const mode of ['demo', 'admin'] as const) {
+    it(`serves the labelled showcase in ${mode} mode without owner data`, async () => {
+      const response = await get(createApp(mode), '/chess/overview')
+      const payload = await readJson(response)
+      expect(response.status).toBe(200)
+      expect(payload.provenance).toBe('showcase')
+      expect(payload.summary.games).toBe(showcase.views.length)
+      expect(response.headers.get('cache-control')).toBe('public, max-age=60')
+    })
+  }
+
+  it('applies validated cross-filters and rejects invalid ones', async () => {
+    const app = createApp('demo')
+    const blitz = await readJson(get(app, '/chess/games?timeClass=blitz&limit=5'))
+    expect(blitz.items.every((g: { timeClass: string }) => g.timeClass === 'blitz')).toBe(true)
+    expect(blitz.items.length).toBeLessThanOrEqual(5)
+    expect((await get(app, '/chess/overview?timeClass=hyper')).status).toBe(400)
+  })
+
+  it('returns a game detail, a poster and a 404', async () => {
+    const app = createApp('demo')
+    const id = showcase.views[0]?.id ?? ''
+    const detail = await readJson(get(app, `/chess/games/${id}`))
+    expect(detail.moves.length).toBeGreaterThan(0)
+    const poster = await get(app, `/chess/games/${id}/poster.svg`)
+    expect(poster.headers.get('content-type')).toContain('image/svg+xml')
+    expect(await poster.text()).toStartWith('<svg')
+    expect((await get(app, '/chess/games/nope')).status).toBe(404)
+  })
+
+  it('serves every section with provenance', async () => {
+    const app = createApp('demo')
+    for (const path of ['identity', 'mind', 'openings', 'space?piece=n', 'endgames', 'discoveries', 'training', 'journey', 'gallery']) {
+      const payload = await readJson(get(app, `/chess/${path}`))
+      expect(payload.provenance).toBe('showcase')
+    }
+  })
+
+  it('serves published owner data when publication is enabled', async () => {
+    const published: ChessDataset = { ...showcase, provenance: 'published', player: 'owner' }
+    const { store } = createMemoryStore({ published })
+    const app = createApp('demo', store)
+    expect((await readJson(get(app, '/chess/overview'))).provenance).toBe('showcase')
+    await store.setPublication(true)
+    expect((await readJson(get(app, '/chess/overview'))).provenance).toBe('published')
+  })
+
+  it('falls back to the showcase when published data fails', async () => {
+    const { store } = createMemoryStore()
+    const failing: ChessOwnerStore = { ...store, loadPublishedDataset: async () => Promise.reject(new Error('db down')) }
+    const payload = await readJson(get(createApp('demo', failing), '/chess/overview'))
+    expect(payload.provenance).toBe('showcase')
+  })
+})
+
+describe('chess owner routes', () => {
+  it('rejects every owner route outside the admin session', async () => {
+    const { store, calls } = createMemoryStore()
+    const app = createApp('demo', store)
+    const attempts = [
+      get(app, '/chess/owner/settings'),
+      get(app, '/chess/owner/journal'),
+      get(app, '/chess/owner/coach'),
+      send(app, 'PUT', '/chess/owner/settings', { chesscomUsername: 'someone', syncEnabled: true, timezone: 'UTC' }),
+      send(app, 'POST', '/chess/owner/analysis-requests', { gameId: 'known', depth: 'fast' }),
+    ]
+    for (const response of await Promise.all(attempts)) {
+      expect(response.status).toBe(403)
+      expect((await readJson(response)).code).toBe('DEMO_MODE_FORBIDDEN')
+      expect(response.headers.get('cache-control')).toBe('private, no-store')
+    }
+    expect(calls).toEqual([])
+  })
+
+  it('answers 503 for the owner when storage is not wired', async () => {
+    const response = await get(createApp('admin', null), '/chess/owner/settings')
+    expect(response.status).toBe(503)
+    expect((await readJson(response)).code).toBe('CHESS_STORAGE_NOT_CONFIGURED')
+  })
+
+  it('lets the owner manage settings, journal, training and analysis requests', async () => {
+    const { store, calls } = createMemoryStore()
+    const app = createApp('admin', store)
+    const settings = await send(app, 'PUT', '/chess/owner/settings', { chesscomUsername: 'Owner_Name', syncEnabled: true, timezone: 'Europe/Paris' })
+    expect(settings.status).toBe(200)
+    expect(calls).toContain('saveSettings')
+
+    const created = await send(app, 'POST', '/chess/owner/journal', { entryDate: '2026-12-01', gameId: null, note: 'Fatigué ce soir', tags: ['fatigue'] })
+    expect(created.status).toBe(201)
+    const journal = await readJson(get(app, '/chess/owner/journal'))
+    expect(journal.items).toHaveLength(1)
+
+    const training = await readJson(get(app, '/chess/owner/training'))
+    const exerciseId = training.due[0]?.id as string
+    const reviewed = await readJson(send(app, 'POST', '/chess/owner/training/review', { exerciseId, grade: 5 }))
+    expect(reviewed.intervalDays).toBe(1)
+
+    const queued = await send(app, 'POST', '/chess/owner/analysis-requests', { gameId: 'known', depth: 'deep' })
+    expect(queued.status).toBe(202)
+    expect((await send(app, 'POST', '/chess/owner/analysis-requests', { gameId: 'other', depth: 'fast' })).status).toBe(404)
+
+    const coach = await readJson(get(app, '/chess/owner/coach'))
+    expect(coach.llm).toBe('disabled')
+    expect(coach.answers.length).toBeGreaterThan(5)
+
+    // The journal never leaks into public payloads.
+    const overview = await (await get(app, "/chess/overview")).text()
+    expect(overview).not.toContain('Fatigué ce soir')
+  })
+})
+
+describe('fair play (contract §9)', () => {
+  it('has no endpoint that accepts an arbitrary position', async () => {
+    const { store, calls } = createMemoryStore()
+    const app = createApp('admin', store)
+    for (const path of ['/chess/analyze', '/chess/engine', '/chess/positions/analyze']) {
+      expect((await send(app, 'POST', path, { fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1' })).status).toBe(404)
+    }
+    const withFen = await send(app, 'POST', '/chess/owner/analysis-requests', { gameId: 'known', depth: 'fast', fen: '8/8/8/8/8/8/8/8 w - - 0 1' })
+    expect(withFen.status).toBe(400)
+    expect(calls).toEqual([])
+  })
+})

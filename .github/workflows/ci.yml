@@ -318,6 +318,26 @@ jobs:
         working-directory: crates/hypercube
         run: cargo clippy --locked --all-targets -- -D warnings
 
+  # Required: chess-core parses PGN and drives Stockfish for the CHESS LAB worker pipeline.
+  # Stockfish itself is not needed here: the engine driver is tested against a fake UCI engine.
+  chess-core:
+    name: chess-core (Rust)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: crates/chess-core
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Format, lint, test, release build
+        run: |
+          cargo fmt --all -- --check
+          cargo clippy --all-targets --locked -- -D warnings
+          cargo test --locked
+          cargo build --release --locked
+
   # Required: ops-alerts runs the Go binary in production. This job gates every merge and,
   # through the reusable CI call in release.yml, every image publication.
   ops-alerts-go:
@@ -395,7 +415,7 @@ jobs:
     name: CI gate
     runs-on: ubuntu-latest
     if: always()
-    needs: [validate, integration, e2e-smoke, docker-build-smoke, ops-alerts-go, collector-go]
+    needs: [validate, integration, e2e-smoke, docker-build-smoke, ops-alerts-go, collector-go, chess-core]
     steps:
       - name: Every required job passed
         env:

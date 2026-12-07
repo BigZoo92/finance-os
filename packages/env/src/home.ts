@@ -15,7 +15,9 @@ const toBoolean = (fallback: boolean) =>
     .transform(value => {
       if (value === undefined) return fallback
       const normalized = value.trim().toLowerCase()
-      return normalized === '1' || normalized === 'true' || normalized === 'yes' || normalized === 'on'
+      return (
+        normalized === '1' || normalized === 'true' || normalized === 'yes' || normalized === 'on'
+      )
     })
 
 export const homeApiEnvShape = {

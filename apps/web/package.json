@@ -15,6 +15,7 @@
     "3d-force-graph": "1.80.0",
     "@finance-os/ai": "workspace:*",
     "@finance-os/api-contract": "workspace:*",
+    "@finance-os/chess": "workspace:*",
     "@finance-os/finance-engine": "workspace:*",
     "@finance-os/home": "workspace:*",
     "@finance-os/prelude": "workspace:*",

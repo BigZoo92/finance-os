@@ -86,6 +86,9 @@ importers:
       '@finance-os/broker':
         specifier: workspace:*
         version: link:../../packages/broker
+      '@finance-os/chess':
+        specifier: workspace:*
+        version: link:../../packages/chess
       '@finance-os/db':
         specifier: workspace:*
         version: link:../../packages/db
@@ -150,6 +153,9 @@ importers:
       '@finance-os/api-contract':
         specifier: workspace:*
         version: link:../../packages/api-contract
+      '@finance-os/chess':
+        specifier: workspace:*
+        version: link:../../packages/chess
       '@finance-os/finance-engine':
         specifier: workspace:*
         version: link:../../packages/finance-engine
@@ -295,6 +301,9 @@ importers:
       '@finance-os/ai':
         specifier: workspace:*
         version: link:../../packages/ai
+      '@finance-os/chess':
+        specifier: workspace:*
+        version: link:../../packages/chess
       '@finance-os/db':
         specifier: workspace:*
         version: link:../../packages/db
@@ -352,6 +361,25 @@ importers:
       '@finance-os/finance-engine':
         specifier: workspace:*
         version: link:../finance-engine
+
+  packages/chess:
+    dependencies:
+      chess.js:
+        specifier: 1.4.0
+        version: 1.4.0
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.5
+    devDependencies:
+      '@types/node':
+        specifier: 'catalog:'
+        version: 24.13.6
+      ajv:
+        specifier: 8.18.0
+        version: 8.18.0
+      bun-types:
+        specifier: 'catalog:'
+        version: 1.4.2
 
   packages/config-ts: {}
 
@@ -4208,6 +4236,9 @@ packages:
   cheerio@1.2.0:
     resolution: {integrity: sha512-WDrybc/gKFpTYQutKIK6UvfcuxijIZfMfXaYm8NMsPQxSYvf+13fXUJ4rztGGbJcBQ/GF55gvrZ0Bc0bj/mqvg==}
     engines: {node: '>=20.18.1'}
+
+  chess.js@1.4.0:
+    resolution: {integrity: sha512-BBJgrrtKQOzFLonR0l+k64A98NLemPwNsCskwb+29bRwobUa4iTm51E1kwGPbWXAcfdDa18nad6vpPPKPWarqw==}
 
   chokidar@4.0.3:
     resolution: {integrity: sha512-Qgzu8kfBvo+cA4962jnP1KkS6Dop5NS6g7R5LFYJr4b8Ub94PPQXUksCw9PvXoeXPRRddRNC5C1JQUR2SMGtnA==}
@@ -10093,6 +10124,8 @@ snapshots:
       parse5-parser-stream: 7.1.2
       undici: 7.22.0
       whatwg-mimetype: 4.0.0
+
+  chess.js@1.4.0: {}
 
   chokidar@4.0.3:
     dependencies:

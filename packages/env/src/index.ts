@@ -2,6 +2,7 @@ import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { config } from 'dotenv'
 import { z } from 'zod'
+import { chessWorkerEnvShape } from './chess'
 import { homeApiEnvShape, homeWorkerEnvShape } from './home'
 
 let rootEnvLoaded = false
@@ -1355,4 +1356,5 @@ export const getWorkerEnv = () =>
       .transform(value => (value === undefined ? true : toBooleanEnv(value))),
     ...powensShape,
     ...homeWorkerEnvShape,
+    ...chessWorkerEnvShape,
   })

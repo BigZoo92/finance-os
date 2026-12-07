@@ -33,6 +33,7 @@ import { env } from './env'
 import { buildApiFeatureFlagsAudit, detectCriticalFeatureFlagWarnings } from './feature-flags-audit'
 import { isApiDebugEnabled, logApiEvent, toErrorLogFields } from './observability/logger'
 import { createChessRoutes } from './routes/chess/router'
+import { createChessSqlStore } from './routes/chess/sql-store'
 import { createDashboardRoutes } from './routes/dashboard/router'
 import { createDebugRoutes } from './routes/debug/router'
 import { createEnrichmentRoutes } from './routes/enrichment/router'
@@ -503,7 +504,7 @@ const registerAppRoutes = (app: Elysia) => {
     )
     .use(createHomeRoutes({ db, env }))
     .use(createRiftRoutes())
-    .use(createChessRoutes())
+    .use(createChessRoutes({ store: createChessSqlStore(db) }))
     .use(
       createDebugRoutes({
         db,

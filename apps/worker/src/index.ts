@@ -33,6 +33,7 @@ import {
   startAttentionRebuildScheduler,
   triggerAttentionRebuild,
 } from './attention-rebuild-scheduler'
+import { startChessScheduler } from './chess'
 import { type ConnectionSyncParams, createConnectionSync } from './connection-sync'
 import {
   startDailyIntelligenceScheduler,
@@ -1858,6 +1859,7 @@ const startXDailySyncSchedulerInstance = () => {
 
 // BigZoo-OS Maison: electricity sync (Conso API). Inactive without HOME_CONSO_API_TOKEN and PRM.
 let homeEnergyScheduler: { stop: () => void } | null = null
+let chessScheduler: ReturnType<typeof startChessScheduler> = null
 const startHomeEnergySchedulerInstance = () => {
   const job = createHomeEnergyJob({
     env,
@@ -2145,6 +2147,12 @@ const start = async () => {
   startAttentionScheduler()
   startXDailySyncSchedulerInstance()
   startHomeEnergySchedulerInstance()
+  chessScheduler = startChessScheduler({
+    db: dbClient.db,
+    chessCoreBin: env.CHESS_CORE_BIN,
+    enginePath: env.CHESS_ENGINE_PATH,
+    log: logWorkerEvent,
+  })
   await startRegulatoryRegistersJob()
   await startForecastsJob()
   await startKnowledgePipelineJob()
@@ -2235,6 +2243,8 @@ const shutdown = async (signal: string) => {
     xDailySyncSchedulerTimer = null
   }
 
+  chessScheduler?.stop()
+  chessScheduler = null
   homeEnergyScheduler?.stop()
   homeEnergyScheduler = null
   regulatoryRegistersJob?.stop()

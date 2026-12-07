@@ -1,0 +1,33 @@
+[package]
+name = "chess-core"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.96"
+publish = false
+license = "MIT"
+description = "CHESS LAB core: PGN parsing, legal reconstruction, position features and a UCI engine driver (BigZoo-OS). The engine binary is external and never linked."
+
+[lib]
+name = "chess_core"
+path = "src/lib.rs"
+
+[[bin]]
+name = "chess-core"
+path = "src/bin/chess-core.rs"
+
+[dependencies]
+# MIT legal move generator. No GPL code is linked: Stockfish runs as a separate process.
+cozy-chess = "=0.3.4"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "=2.0.20"
+# Binary boundary only (src/bin).
+anyhow = "1"
+
+[dev-dependencies]
+proptest = { version = "=1.11.0", default-features = false, features = ["std"] }
+jsonschema = { version = "=0.61.2", default-features = false }
+
+[profile.release]
+codegen-units = 1
+lto = "thin"

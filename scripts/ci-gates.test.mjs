@@ -54,6 +54,7 @@ test('merge and deploy are blocked on every required gate', () => {
   const gate = workflow.jobs['ci-gate']
   assert.equal(gate.if, 'always()')
   assert.deepEqual([...gate.needs].sort(), [
+    'chess-core',
     'collector-go',
     'docker-build-smoke',
     'e2e-smoke',
