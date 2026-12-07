@@ -72,7 +72,19 @@ ingest_raw_document(
   unique(provider, resource_key, content_sha256)
 )
 ingest_cursor(provider text, scope_key text, cursor jsonb, updated_at timestamptz, primary key(provider, scope_key))
+ingest_target(
+  provider text not null,            -- 'chesscom' | 'riot'
+  target_key text not null,          -- chess.com username lowercased, or Riot PUUID once resolved
+  config jsonb not null,             -- e.g. { "gameName", "tagLine", "platform", "region" } (public identifiers only)
+  enabled boolean not null default false,
+  updated_at timestamptz not null,
+  primary key(provider, target_key)
+)
 ```
+
+`ingest_target` is written only by owner routes of the rift and chess APIs (owner settings) and read by the collector. Provider keys (`RIOT_API_KEY`) live only in the collector environment; the rift and chess APIs never call Riot or Chess.com directly. Data Dragon static data is collected as provider `ddragon`.
+
+Shared web components for domains: `apps/web/src/domains/shared/provenance.tsx` exports `ProvenanceBadge({ provenance: 'demo' | 'showcase' | 'public' | 'private' })`, `DemoModeBadge()`, `NotConfiguredState({ title, detail? })`. Domain sub-navigation entries are requested from the platform owner (exact links in the report); platform owns `apps/web/src/domains/nav.ts`.
 
 ## 7. Cross-language contracts
 
