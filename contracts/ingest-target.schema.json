@@ -34,10 +34,32 @@
             "gameName": { "type": "string", "minLength": 1, "maxLength": 32 },
             "tagLine": { "type": "string", "minLength": 1, "maxLength": 8 },
             "platform": {
-              "enum": ["na1", "br1", "la1", "la2", "kr", "jp1", "euw1", "eun1", "tr1", "ru", "me1", "oc1", "ph2", "sg2", "th2", "tw2", "vn2"]
+              "enum": [
+                "na1",
+                "br1",
+                "la1",
+                "la2",
+                "kr",
+                "jp1",
+                "euw1",
+                "eun1",
+                "tr1",
+                "ru",
+                "me1",
+                "oc1",
+                "ph2",
+                "sg2",
+                "th2",
+                "tw2",
+                "vn2"
+              ]
             },
             "region": { "enum": ["americas", "asia", "europe", "sea"] },
-            "queues": { "type": "array", "maxItems": 10, "items": { "type": "integer", "minimum": 0 } },
+            "queues": {
+              "type": "array",
+              "maxItems": 10,
+              "items": { "type": "integer", "minimum": 0 }
+            },
             "consentedPuuids": {
               "type": "array",
               "maxItems": 10,

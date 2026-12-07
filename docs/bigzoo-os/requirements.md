@@ -60,7 +60,7 @@ Format: `ID | capability | owner | status | evidence (paths, tests) | note`.
 | ID | Capability | Owner | Status | Evidence | Note |
 |---|---|---|---|---|---|
 | L-01 | Riot API inventory and policy (Account, Summoner, League, Mastery, Match, Timeline, Challenges, DDragon) | rift | not-started | | |
-| L-02 | Ingestion with region routing, PUUID, rate limits, resume, provenance | rift + collector | not-started | | |
+| L-02 | Ingestion with region routing, PUUID, rate limits, resume, provenance | rift + collector | implemented-fixture-verified | `apps/collector/internal/riot/` (`riot_test.go`, `ratelimit_test.go`), `contracts/ingest-target.schema.json` | Collector side: platform vs regional routing, Account-V1 to PUUID, header-driven limits per routing value and method, budget resume, pseudonymized participants, opt-in cohort. Live run awaits `RIOT_API_KEY`; normalizer side is rift's |
 | L-03 | Synthetic showcase dataset covering every journey | rift | not-started | | |
 | L-04 | Summoner Universe entry sequence and cockpit | rift | not-started | | |
 | L-05 | Player DNA (combat, economy, macro, adaptation) and sculpture with time evolution | rift | not-started | | |
@@ -94,7 +94,7 @@ Format: `ID | capability | owner | status | evidence (paths, tests) | note`.
 | ID | Capability | Owner | Status | Evidence | Note |
 |---|---|---|---|---|---|
 | C-01 | PubAPI inventory, data availability matrix | chess + collector | not-started | | |
-| C-02 | Sync: backfill, incremental, ETag/Last-Modified, dedupe, checkpoint, User-Agent | collector | not-started | | |
+| C-02 | Sync: backfill, incremental, ETag/Last-Modified, dedupe, checkpoint, User-Agent | collector | implemented-fixture-verified | `apps/collector/internal/chesscom/chesscom_test.go`, `internal/collect/`, `internal/pgstore/` | Serial PubAPI calls, contact User-Agent, conditional requests, closed months fetched once, current and previous revalidated, idempotent on (provider, resource_key, content_sha256). Live run awaits `CHESSCOM_CONTACT` and a target row |
 | C-03 | PGN parsing, legal reconstruction, variants rejected explicitly (Rust) | chess | not-started | | |
 | C-04 | Stockfish UCI pipeline: progressive budgets, cache keyed by version/config, mate/WDL/perspective | chess | not-started | | |
 | C-05 | Move-level metrics, own accuracy methodology (not Chess.com's) | chess | not-started | | |
@@ -124,8 +124,8 @@ Format: `ID | capability | owner | status | evidence (paths, tests) | note`.
 | ID | Capability | Owner | Status | Evidence | Note |
 |---|---|---|---|---|---|
 | Q-01 | Rust brick: chess-core crate with gates and contract fixtures | chess | not-started | | |
-| Q-02 | Go brick: collector service with gates and contract fixtures | collector | not-started | | |
-| Q-03 | Benchmarks Rust/Go vs TS baseline with same data | chess + collector | not-started | | |
+| Q-02 | Go brick: collector service with gates and contract fixtures | collector | implemented-fixture-verified | `apps/collector/` (moon `collector:*`), `contracts/ingest-*`, `packages/db/src/schema/ingest.test.ts` | gofmt, vet, race tests, build, mod verify and tidy drift pass. Not run here: govulncheck (denied in session), image build (no Docker), pgx integration test (no Postgres) |
+| Q-03 | Benchmarks Rust/Go vs TS baseline with same data | chess + collector | in-progress | `apps/collector/BENCHMARK.md`, `apps/collector/bench/` | Go half measured: 3× lower RSS and ~12× faster start than the TS loop, about 15 % lower JSON throughput. TS ran on Node 24 (Bun unavailable). Rust half is chess's |
 | Q-04 | E2E scenarios 1 to 8 of mission §9.1 | qa | not-started | | |
 | Q-05 | Performance budgets measured per domain | qa | not-started | | |
 | Q-06 | Independent security review of access boundaries | qa | not-started | | |

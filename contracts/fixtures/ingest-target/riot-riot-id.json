@@ -6,7 +6,9 @@
     "tagLine": "EUW",
     "platform": "euw1",
     "queues": [420, 440],
-    "consentedPuuids": ["fixture-duo-puuid-00000000000000000000000000000000000000000000000000000000"]
+    "consentedPuuids": [
+      "fixture-duo-puuid-00000000000000000000000000000000000000000000000000000000"
+    ]
   },
   "enabled": true,
   "updated_at": "2026-12-07T06:00:00Z"

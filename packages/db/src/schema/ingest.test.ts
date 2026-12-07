@@ -52,10 +52,10 @@ const validate = (schema: Schema, value: Json, at = '$'): string[] => {
         break
       case 'pattern':
         if (typeof value === 'string' && !new RegExp(arg as string, 'u').test(value))
-          fail(`pattern ${arg}`)
+          fail(`pattern ${JSON.stringify(arg)}`)
         break
       case 'format':
-        if (arg !== 'date-time') fail(`unsupported format ${arg}`)
+        if (arg !== 'date-time') fail(`unsupported format ${JSON.stringify(arg)}`)
         else if (
           typeof value === 'string' &&
           (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/.test(value) ||
@@ -66,15 +66,18 @@ const validate = (schema: Schema, value: Json, at = '$'): string[] => {
       case 'minLength':
       case 'maxLength':
         if (typeof value === 'string') {
-          const length = [...value].length
+          const length = Array.from(value).length // JSON Schema counts code points
           if (keyword === 'minLength' ? length < (arg as number) : length > (arg as number))
-            fail(`${keyword} ${arg}`)
+            fail(`${keyword} ${JSON.stringify(arg)}`)
         }
         break
       case 'minimum':
       case 'maximum':
-        if (typeof value === 'number' && (keyword === 'minimum' ? value < (arg as number) : value > (arg as number)))
-          fail(`${keyword} ${arg}`)
+        if (
+          typeof value === 'number' &&
+          (keyword === 'minimum' ? value < (arg as number) : value > (arg as number))
+        )
+          fail(`${keyword} ${JSON.stringify(arg)}`)
         break
       case 'required':
         if (isObject(value))
@@ -83,7 +86,8 @@ const validate = (schema: Schema, value: Json, at = '$'): string[] => {
       case 'dependentRequired':
         if (isObject(value))
           for (const [key, deps] of Object.entries(arg as Record<string, string[]>))
-            if (key in value) for (const dep of deps) if (!(dep in value)) fail(`${key} requires ${dep}`)
+            if (key in value)
+              for (const dep of deps) if (!(dep in value)) fail(`${key} requires ${dep}`)
         break
       case 'properties':
         if (isObject(value))
@@ -94,7 +98,8 @@ const validate = (schema: Schema, value: Json, at = '$'): string[] => {
         if (arg !== false) fail('only additionalProperties: false is supported')
         const declared = Object.keys((schema.properties ?? {}) as object)
         if (isObject(value))
-          for (const key of Object.keys(value)) if (!declared.includes(key)) fail(`unexpected property ${key}`)
+          for (const key of Object.keys(value))
+            if (!declared.includes(key)) fail(`unexpected property ${key}`)
         break
       }
       case 'items':
@@ -102,10 +107,13 @@ const validate = (schema: Schema, value: Json, at = '$'): string[] => {
           value.forEach((item, i) => errors.push(...validate(arg as Schema, item, `${at}[${i}]`)))
         break
       case 'maxItems':
-        if (Array.isArray(value) && value.length > (arg as number)) fail(`maxItems ${arg}`)
+        if (Array.isArray(value) && value.length > (arg as number))
+          fail(`maxItems ${JSON.stringify(arg)}`)
         break
       case 'oneOf': {
-        const matches = (arg as Schema[]).filter(sub => validate(sub, value, at).length === 0).length
+        const matches = (arg as Schema[]).filter(
+          sub => validate(sub, value, at).length === 0
+        ).length
         if (matches !== 1) fail(`oneOf matched ${matches} branches`)
         break
       }
@@ -122,7 +130,10 @@ const contract = (name: string) => {
   const valid = readdirSync(dir)
     .filter(file => file.endsWith('.json'))
     .map(file => ({ file, value: readJson(join(dir, file)) }))
-  const invalid = readJson(join(dir, 'invalid', 'cases.json')) as Array<{ case: string; value: Json }>
+  const invalid = readJson(join(dir, 'invalid', 'cases.json')) as Array<{
+    case: string
+    value: Json
+  }>
   return { schema, valid, invalid }
 }
 
@@ -137,18 +148,24 @@ describe('ingest contracts', () => {
 
     it(`${name}: shared fixtures are valid`, () => {
       expect(valid.length).toBeGreaterThan(0)
-      for (const { file, value } of valid) expect({ file, errors: validate(schema, value) }).toEqual({ file, errors: [] })
+      for (const { file, value } of valid)
+        expect({ file, errors: validate(schema, value) }).toEqual({ file, errors: [] })
     })
 
     it(`${name}: invalid cases are rejected`, () => {
       expect(invalid.length).toBeGreaterThan(0)
       for (const { case: label, value } of invalid)
-        expect({ label, rejected: validate(schema, value).length > 0 }).toEqual({ label, rejected: true })
+        expect({ label, rejected: validate(schema, value).length > 0 }).toEqual({
+          label,
+          rejected: true,
+        })
     })
   }
 
   it('raw document ids beyond 2^53 stay exact because they travel as strings', () => {
-    const match = readJson(join(contracts, 'fixtures/ingest-raw-document/riot-match.json')) as Record<string, Json>
+    const match = readJson(
+      join(contracts, 'fixtures/ingest-raw-document/riot-match.json')
+    ) as Record<string, Json>
     expect(match.id).toBe('9007199254740993')
     expect(BigInt(match.id as string) > BigInt(Number.MAX_SAFE_INTEGER)).toBe(true)
   })
@@ -161,7 +178,10 @@ describe('ingest Drizzle schema matches the contract (§6)', () => {
     const config = getTableConfig(ingestRawDocument)
     const unique = config.uniqueConstraints.map(u => u.columns.map(column => column.name))
     expect(unique).toEqual([['provider', 'resource_key', 'content_sha256']])
-    const nullable = config.columns.filter(column => !column.notNull).map(column => column.name).sort()
+    const nullable = config.columns
+      .filter(column => !column.notNull)
+      .map(column => column.name)
+      .sort()
     expect(nullable).toEqual(['etag', 'last_modified', 'processed_at'])
   })
 
