@@ -58,7 +58,7 @@ const territory = cva({
       transform: 'translateX(2px)',
     },
     md: {
-      minH: '60',
+      minH: '56',
       gridTemplateColumns: 'minmax(0, 1fr) auto',
       gridTemplateRows: 'auto 1fr auto',
       gridTemplateAreas: '"meta meta" "body glyph" "foot glyph"',
