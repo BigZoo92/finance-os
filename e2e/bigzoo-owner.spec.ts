@@ -1,10 +1,6 @@
 import { expect, type Page, test } from '@playwright/test'
 import { expectDemoBadge } from './support/bigzoo'
-import {
-  isHarnessStack,
-  mintSessionToken,
-  SESSION_COOKIE_NAME,
-} from './support/harness-session'
+import { isHarnessStack, mintSessionToken, SESSION_COOKIE_NAME } from './support/harness-session'
 
 /**
  * Mission §9.1 scenario 3: the owner boundary.
@@ -70,7 +66,9 @@ test.describe('owner session (harness only)', () => {
     await page.getByRole('button', { name: 'Menu utilisateur' }).click()
     await page.getByRole('button', { name: 'Déconnexion' }).click()
     await expect
-      .poll(async () => (await context.cookies()).some(cookie => cookie.name === SESSION_COOKIE_NAME))
+      .poll(async () =>
+        (await context.cookies()).some(cookie => cookie.name === SESSION_COOKIE_NAME)
+      )
       .toBe(false)
     await expect
       .poll(async () => (await (await page.request.get('/api/auth/me')).json()).mode)

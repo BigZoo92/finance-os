@@ -9,7 +9,11 @@ import { DEMO_ROUTES, expectDemoBadge, expectHealthyPage } from './support/bigzo
  *   usable, and the failing domains show their own error state instead of crashing.
  */
 
-const THREE_SIGNATURES = [/WebGLRenderer/, /__THREE__/, /react-three-fiber|@react-three\/fiber|useThree/]
+const THREE_SIGNATURES = [
+  /WebGLRenderer/,
+  /__THREE__/,
+  /react-three-fiber|@react-three\/fiber|useThree/,
+]
 
 const collectScripts = (page: Page) => {
   const scripts: Array<{ url: string; body: Promise<string> }> = []
@@ -29,7 +33,10 @@ test('Finance and Maison never load three.js or R3F chunks', async ({ page }) =>
   }
   // Client-side navigation from the hub into Maison (route chunk loaded on demand).
   await page.goto('/', { waitUntil: 'networkidle' })
-  await page.getByRole('region', { name: 'Univers' }).getByRole('link', { name: /^Maison\./ }).click()
+  await page
+    .getByRole('region', { name: 'Univers' })
+    .getByRole('link', { name: /^Maison\./ })
+    .click()
   await expect(page.getByRole('heading', { level: 1, name: 'Maison' })).toBeVisible()
   await page.waitForLoadState('networkidle')
 
@@ -37,7 +44,9 @@ test('Finance and Maison never load three.js or R3F chunks', async ({ page }) =>
   for (const script of scripts) {
     const body = await script.body
     for (const signature of THREE_SIGNATURES) {
-      expect(signature.test(body), `${new URL(script.url).pathname} matches ${signature}`).toBe(false)
+      expect(signature.test(body), `${new URL(script.url).pathname} matches ${signature}`).toBe(
+        false
+      )
     }
   }
 
@@ -45,7 +54,9 @@ test('Finance and Maison never load three.js or R3F chunks', async ({ page }) =>
   const riftScripts = collectScripts(page)
   await page.goto('/rift/identite', { waitUntil: 'networkidle' })
   const riftBodies = await Promise.all(riftScripts.map(script => script.body))
-  const hasWebGl = await page.evaluate(() => Boolean(document.createElement('canvas').getContext('webgl')))
+  const hasWebGl = await page.evaluate(() =>
+    Boolean(document.createElement('canvas').getContext('webgl'))
+  )
   if (hasWebGl) expect(riftBodies.some(body => /WebGLRenderer/.test(body))).toBe(true)
 })
 
@@ -54,7 +65,12 @@ test('hub, Finance and Maison stay usable when Rift and Chess endpoints fail', a
     route.fulfill({
       status: 500,
       contentType: 'application/json',
-      body: JSON.stringify({ ok: false, code: 'INTERNAL_ERROR', message: 'mocked', retryable: true }),
+      body: JSON.stringify({
+        ok: false,
+        code: 'INTERNAL_ERROR',
+        message: 'mocked',
+        retryable: true,
+      }),
     })
   )
   const pageErrors: string[] = []
@@ -76,11 +92,17 @@ test('hub, Finance and Maison stay usable when Rift and Chess endpoints fail', a
   // the failing domains renders their own error states, the shell survives.
   for (const universe of [/^CHESS LAB\./, /^RIFT\/\/OS\./]) {
     await page.goto('/', { waitUntil: 'networkidle' })
-    await page.getByRole('region', { name: 'Univers' }).getByRole('link', { name: universe }).click()
+    await page
+      .getByRole('region', { name: 'Univers' })
+      .getByRole('link', { name: universe })
+      .click()
     await expect(page.locator('#main-content')).toBeVisible()
     await expect(page.locator('body')).not.toContainText(/Application Error|Unhandled/)
     await expect(
-      page.getByRole('alert').or(page.getByText(/indisponible|Réessayer/i)).first()
+      page
+        .getByRole('alert')
+        .or(page.getByText(/indisponible|Réessayer/i))
+        .first()
     ).toBeVisible()
   }
 

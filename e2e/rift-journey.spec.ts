@@ -12,7 +12,8 @@ const markerStyles = (map: Locator) =>
 
 // Fair play §9: post-match only, no hidden MMR, no live scouting, no Arena augment winrates.
 // The words may only appear inside the disclaimers that deny them.
-const FORBIDDEN_FIELDS = /"(mmr|hiddenMmr|estimatedMmr|elo|mmrEstimate|augmentWinrate|liveGame|spectator)"/i
+const FORBIDDEN_FIELDS =
+  /"(mmr|hiddenMmr|estimatedMmr|elo|mmrEstimate|augmentWinrate|liveGame|spectator)"/i
 const RIFT_PAGES = [
   '/rift',
   '/rift/identite',
@@ -31,7 +32,11 @@ const RIFT_PAGES = [
  * RIFT//OS visitor journey on the synthetic showcase (no session, no database):
  * player → history → timeline → DNA → insight → comparison → replay → quest.
  */
-test('rift showcase journey keeps provenance and never calls Riot', async ({ page, request, baseURL }) => {
+test('rift showcase journey keeps provenance and never calls Riot', async ({
+  page,
+  request,
+  baseURL,
+}) => {
   const riotCalls: string[] = []
   page.on('request', item => {
     if (/riotgames\.com|ddragon\.leagueoflegends\.com/.test(item.url())) riotCalls.push(item.url())
@@ -55,11 +60,18 @@ test('rift showcase journey keeps provenance and never calls Riot', async ({ pag
   await page.goto('/rift')
   await expect(page.getByRole('heading', { level: 1, name: 'Showcase#BZOO' })).toBeVisible()
   await expect(page.locator('[data-provenance="showcase"]').first()).toBeVisible()
-  await expect(page.getByText("RIFT//OS n’est pas approuvé par Riot Games", { exact: false })).toBeVisible()
+  await expect(
+    page.getByText('RIFT//OS n’est pas approuvé par Riot Games', { exact: false })
+  ).toBeVisible()
 
   // History
-  await page.getByRole('navigation', { name: 'Sections RIFT//OS' }).getByRole('link', { name: 'Parties' }).click()
-  await expect(page.getByRole('heading', { level: 1, name: 'Bibliothèque des parties' })).toBeVisible()
+  await page
+    .getByRole('navigation', { name: 'Sections RIFT//OS' })
+    .getByRole('link', { name: 'Parties' })
+    .click()
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Bibliothèque des parties' })
+  ).toBeVisible()
 
   // Timeline (Replay Lab)
   await page.locator('table a[href^="/rift/parties/"]').first().click()
@@ -114,7 +126,18 @@ test('rift shows no hidden MMR nor live-scouting wording or field (fair play §9
   page,
   request,
 }) => {
-  for (const path of ['overview', 'games', 'identity', 'champions', 'meta', 'discoveries', 'progression', 'museum', 'lab', 'duo']) {
+  for (const path of [
+    'overview',
+    'games',
+    'identity',
+    'champions',
+    'meta',
+    'discoveries',
+    'progression',
+    'museum',
+    'lab',
+    'duo',
+  ]) {
     const response = await request.get(`/api/rift/${path}`)
     expect(response.status(), path).toBe(200)
     expect(await response.text(), path).not.toMatch(FORBIDDEN_FIELDS)
@@ -123,7 +146,9 @@ test('rift shows no hidden MMR nor live-scouting wording or field (fair play §9
     await page.goto(route, { waitUntil: 'networkidle' })
     const text = await page.locator('#main-content').innerText()
     const sentences = text.split(/\n|(?<=\.)\s/)
-    for (const sentence of sentences.filter(line => /\bMMR\b|\bELO\b|augments?\b|en direct/i.test(line))) {
+    for (const sentence of sentences.filter(line =>
+      /\bMMR\b|\bELO\b|augments?\b|en direct/i.test(line)
+    )) {
       // Only a denial may mention them ("Aucun MMR caché", "ni une estimation de MMR").
       expect(sentence, `${route}: ${sentence}`).toMatch(/\b(aucun|ni|jamais|pas)\b/i)
     }

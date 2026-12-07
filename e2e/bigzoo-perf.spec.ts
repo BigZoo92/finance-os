@@ -15,7 +15,17 @@ import { expect, test } from '@playwright/test'
 test.skip(process.env.BIGZOO_PERF !== '1', 'opt-in: BIGZOO_PERF=1')
 test.setTimeout(300_000)
 
-const ROUTES = ['/', '/finance', '/depenses', '/maison', '/rift', '/rift/identite', '/rift/infini', '/chess', '/chess/parties/showcase-072']
+const ROUTES = [
+  '/',
+  '/finance',
+  '/depenses',
+  '/maison',
+  '/rift',
+  '/rift/identite',
+  '/rift/infini',
+  '/chess',
+  '/chess/parties/showcase-072',
+]
 
 test('initial JS, LCP and CLS per route, Rift scene FPS', async ({ browser, baseURL }) => {
   const results: Record<string, unknown> = {
@@ -23,7 +33,8 @@ test('initial JS, LCP and CLS per route, Rift scene FPS', async ({ browser, base
       browser: `Chromium ${browser.version()} headless`,
       cpu: cpus()[0]?.model ?? 'unknown',
       network: 'loopback, no throttling, cache disabled',
-      build: 'apps/web production build (pnpm --filter @finance-os/web build), harness API in demo mode',
+      build:
+        'apps/web production build (pnpm --filter @finance-os/web build), harness API in demo mode',
       viewport: '1440x900',
     },
     routes: {},
@@ -31,7 +42,10 @@ test('initial JS, LCP and CLS per route, Rift scene FPS', async ({ browser, base
   const routes: Record<string, unknown> = {}
 
   for (const route of ROUTES) {
-    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, ...(baseURL ? { baseURL } : {}) })
+    const context = await browser.newContext({
+      viewport: { width: 1440, height: 900 },
+      ...(baseURL ? { baseURL } : {}),
+    })
     const page = await context.newPage()
     await page.addInitScript(() => {
       const state = { lcp: 0, cls: 0 }
@@ -40,7 +54,9 @@ test('initial JS, LCP and CLS per route, Rift scene FPS', async ({ browser, base
         for (const entry of list.getEntries()) state.lcp = entry.startTime
       }).observe({ type: 'largest-contentful-paint', buffered: true })
       new PerformanceObserver(list => {
-        for (const entry of list.getEntries() as Array<PerformanceEntry & { value: number; hadRecentInput: boolean }>) {
+        for (const entry of list.getEntries() as Array<
+          PerformanceEntry & { value: number; hadRecentInput: boolean }
+        >) {
           if (!entry.hadRecentInput) state.cls += entry.value
         }
       }).observe({ type: 'layout-shift', buffered: true })
@@ -54,7 +70,10 @@ test('initial JS, LCP and CLS per route, Rift scene FPS', async ({ browser, base
     cdp.on('Network.responseReceived', event => {
       if (event.type === 'Script') {
         scripts.add(event.requestId)
-        encoding ||= event.response.headers['content-encoding'] ?? event.response.headers['Content-Encoding'] ?? 'identity'
+        encoding ||=
+          event.response.headers['content-encoding'] ??
+          event.response.headers['Content-Encoding'] ??
+          'identity'
       }
     })
     cdp.on('Network.loadingFinished', event => {
@@ -62,7 +81,9 @@ test('initial JS, LCP and CLS per route, Rift scene FPS', async ({ browser, base
     })
     await page.goto(route, { waitUntil: 'networkidle' })
     await page.waitForTimeout(1000)
-    const vitals = await page.evaluate(() => (window as unknown as { __vitals: { lcp: number; cls: number } }).__vitals)
+    const vitals = await page.evaluate(
+      () => (window as unknown as { __vitals: { lcp: number; cls: number } }).__vitals
+    )
     routes[route] = {
       scripts: scripts.size,
       jsKB: Math.round(jsBytes / 102.4) / 10,
@@ -75,16 +96,27 @@ test('initial JS, LCP and CLS per route, Rift scene FPS', async ({ browser, base
   results.routes = routes
 
   // Rift scene FPS on /rift/identite (DNA sculpture).
-  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, ...(baseURL ? { baseURL } : {}) })
+  const context = await browser.newContext({
+    viewport: { width: 1440, height: 900 },
+    ...(baseURL ? { baseURL } : {}),
+  })
   const page = await context.newPage()
   await page.addInitScript(() => {
     const counter = { draws: 0 }
     ;(window as unknown as { __gl: typeof counter }).__gl = counter
     for (const proto of [WebGLRenderingContext.prototype, WebGL2RenderingContext.prototype]) {
-      for (const name of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced'] as const) {
+      for (const name of [
+        'drawArrays',
+        'drawElements',
+        'drawArraysInstanced',
+        'drawElementsInstanced',
+      ] as const) {
         const original = (proto as unknown as Record<string, unknown>)[name]
         if (typeof original !== 'function') continue
-        ;(proto as unknown as Record<string, unknown>)[name] = function (this: unknown, ...args: unknown[]) {
+        ;(proto as unknown as Record<string, unknown>)[name] = function (
+          this: unknown,
+          ...args: unknown[]
+        ) {
           counter.draws++
           return (original as (...a: unknown[]) => unknown).apply(this, args)
         }
@@ -113,7 +145,12 @@ test('initial JS, LCP and CLS per route, Rift scene FPS', async ({ browser, base
             if (gl.draws !== lastDraws) rendered++
             lastDraws = gl.draws
             if (now - start < 3000) requestAnimationFrame(tick)
-            else resolve({ fps: ticks / ((now - start) / 1000), renderedFps: rendered / ((now - start) / 1000), worstFrameMs: worst })
+            else
+              resolve({
+                fps: ticks / ((now - start) / 1000),
+                renderedFps: rendered / ((now - start) / 1000),
+                worstFrameMs: worst,
+              })
           }
           requestAnimationFrame(tick)
         })
@@ -125,7 +162,10 @@ test('initial JS, LCP and CLS per route, Rift scene FPS', async ({ browser, base
   await page.mouse.down()
   const dragging = sample()
   for (let step = 0; step < 180; step++) {
-    await page.mouse.move(box.x + box.width / 2 + Math.sin(step / 10) * 150, box.y + box.height / 2 + Math.cos(step / 10) * 60)
+    await page.mouse.move(
+      box.x + box.width / 2 + Math.sin(step / 10) * 150,
+      box.y + box.height / 2 + Math.cos(step / 10) * 60
+    )
     await page.waitForTimeout(16)
   }
   const drag = await dragging

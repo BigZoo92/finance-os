@@ -41,7 +41,10 @@ for (const viewport of [
       // Client-side navigation from the hub into Maison keeps the badge too.
       await page.goto('/', { waitUntil: 'networkidle' })
       await expect(page.locator('[data-demo-badge]:visible')).toHaveCount(0)
-      await page.getByRole('region', { name: 'Univers' }).getByRole('link', { name: /^Maison\./ }).click()
+      await page
+        .getByRole('region', { name: 'Univers' })
+        .getByRole('link', { name: /^Maison\./ })
+        .click()
       await expect(page).toHaveURL(/\/maison$/)
       await expectDemoBadge(page)
       await expect(page.locator('[data-provenance="demo"]:visible').first()).toHaveText(
@@ -52,7 +55,9 @@ for (const viewport of [
       expect(log.thirdPartyHosts(new URL(baseURL ?? '').origin)).toEqual([])
       for (const response of log.apiResponses) {
         for (const marker of PRIVATE_MARKERS) {
-          expect(marker.test(response.body), `${response.url} must not serve owner data`).toBe(false)
+          expect(marker.test(response.body), `${response.url} must not serve owner data`).toBe(
+            false
+          )
         }
         expectNoLeak(response.url, response.body)
       }
@@ -104,7 +109,10 @@ test.describe('visitor public domains (desktop)', () => {
     expect(log.consoleErrors).toEqual([])
   })
 
-  test('Chess: no login wall, provenance, filters, drill-down and replay', async ({ page, baseURL }) => {
+  test('Chess: no login wall, provenance, filters, drill-down and replay', async ({
+    page,
+    baseURL,
+  }) => {
     const log = recordNetwork(page)
     await page.goto('/chess/parties', { waitUntil: 'networkidle' })
     await expect(page).not.toHaveURL(/\/login/)
@@ -128,7 +136,15 @@ test.describe('visitor public domains (desktop)', () => {
   })
 
   test('SSR HTML and hydration payload of every domain carry no secret', async ({ request }) => {
-    for (const route of ['/', '/finance', '/maison', '/rift', '/rift/identite', '/chess', '/chess/parties']) {
+    for (const route of [
+      '/',
+      '/finance',
+      '/maison',
+      '/rift',
+      '/rift/identite',
+      '/chess',
+      '/chess/parties',
+    ]) {
       const response = await request.get(route)
       expect(response.status(), route).toBe(200)
       expectNoLeak(`HTML ${route}`, await response.text())
@@ -160,7 +176,10 @@ test.describe('visitor API boundary', () => {
     ['post', '/api/ops/reliability/kill-switch', { scope: 'global', stopped: true }],
   ]
 
-  test('owner mutations from a visitor answer DEMO_MODE_FORBIDDEN', async ({ request, baseURL }) => {
+  test('owner mutations from a visitor answer DEMO_MODE_FORBIDDEN', async ({
+    request,
+    baseURL,
+  }) => {
     for (const [method, path, body] of OWNER_MUTATIONS) {
       const response = await request[method](path, {
         headers: { origin: baseURL ?? '' },
@@ -209,7 +228,11 @@ test.describe('visitor API boundary', () => {
       expect(JSON.parse(text).provenance, path).toMatch(/^(showcase|published)$/)
       expectNoLeak(path, text)
     }
-    for (const path of ['/api/home/energy/overview', '/api/home/tariffs', '/api/ops/reliability/']) {
+    for (const path of [
+      '/api/home/energy/overview',
+      '/api/home/tariffs',
+      '/api/ops/reliability/',
+    ]) {
       const response = await request.get(path)
       const text = await response.text()
       expect(response.status(), path).toBe(200)
@@ -218,11 +241,19 @@ test.describe('visitor API boundary', () => {
     }
   })
 
-  test('no route accepts a chess position for analysis (fair play §9)', async ({ request, baseURL }) => {
+  test('no route accepts a chess position for analysis (fair play §9)', async ({
+    request,
+    baseURL,
+  }) => {
     const fen = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1'
     const headers = { origin: baseURL ?? '' }
     // Unknown public analysis endpoints do not exist.
-    for (const path of ['/api/chess/analysis', '/api/chess/analyze', '/api/chess/analysis-requests', '/api/chess/engine']) {
+    for (const path of [
+      '/api/chess/analysis',
+      '/api/chess/analyze',
+      '/api/chess/analysis-requests',
+      '/api/chess/engine',
+    ]) {
       const response = await request.post(path, { headers, data: { fen } })
       expect(response.status(), path).toBeGreaterThanOrEqual(400)
       expect(await response.text(), path).not.toMatch(/"(bestMove|score|eval|cp)"/)
@@ -232,7 +263,10 @@ test.describe('visitor API boundary', () => {
     const without = await request.get('/api/chess/space')
     expect(await withFen.json()).toEqual(await without.json())
     // The owner route takes a stored game id only; a visitor is refused before parsing.
-    const owner = await request.post('/api/chess/owner/analysis-requests', { headers, data: { fen } })
+    const owner = await request.post('/api/chess/owner/analysis-requests', {
+      headers,
+      data: { fen },
+    })
     expect(owner.status()).toBe(403)
   })
 })

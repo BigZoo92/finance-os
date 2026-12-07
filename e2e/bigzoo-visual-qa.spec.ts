@@ -52,8 +52,13 @@ for (const viewport of [
         await page.goto(route, { waitUntil: 'networkidle' })
         await expect(page.locator('#main-content')).toBeVisible()
         await expect(page.locator('h1').first()).toBeVisible()
-        await page.screenshot({ path: `${SHOT_DIR}/${viewport.name}-${slug(route)}.png`, fullPage: true })
-        expect(await horizontalOverflow(page), `${route} horizontal overflow`).toBeLessThanOrEqual(0)
+        await page.screenshot({
+          path: `${SHOT_DIR}/${viewport.name}-${slug(route)}.png`,
+          fullPage: true,
+        })
+        expect(await horizontalOverflow(page), `${route} horizontal overflow`).toBeLessThanOrEqual(
+          0
+        )
         expect(problems, route).toEqual([])
       })
     }
@@ -76,7 +81,9 @@ test.describe('keyboard and focus (desktop)', () => {
           const style = getComputedStyle(element)
           const outline = style.outlineStyle !== 'none' && Number.parseFloat(style.outlineWidth) > 0
           const shadow = style.boxShadow !== 'none'
-          return outline || shadow ? 'visible' : `invisible:${element.tagName}:${element.textContent?.trim().slice(0, 30)}`
+          return outline || shadow
+            ? 'visible'
+            : `invisible:${element.tagName}:${element.textContent?.trim().slice(0, 30)}`
         })
         expect(ring, `${route} stop ${stop + 1}`).toBe('visible')
       }
@@ -94,8 +101,16 @@ test.describe('reduced motion (desktop)', () => {
         document
           .getAnimations()
           .filter(animation => animation.playState === 'running')
-          .filter(animation => animation.effect?.getComputedTiming().iterations === Number.POSITIVE_INFINITY)
-          .map(animation => (animation.effect as KeyframeEffect | null)?.target?.className?.toString().slice(0, 60) ?? '?')
+          .filter(
+            animation =>
+              animation.effect?.getComputedTiming().iterations === Number.POSITIVE_INFINITY
+          )
+          .map(
+            animation =>
+              (animation.effect as KeyframeEffect | null)?.target?.className
+                ?.toString()
+                .slice(0, 60) ?? '?'
+          )
       )
       expect(infinite, route).toEqual([])
     }
@@ -105,7 +120,9 @@ test.describe('reduced motion (desktop)', () => {
 test.describe('loading and empty states (desktop)', () => {
   test.use({ viewport: { width: 1440, height: 900 } })
 
-  test('chess shows a loading state while data arrives and an empty state for no match', async ({ page }) => {
+  test('chess shows a loading state while data arrives and an empty state for no match', async ({
+    page,
+  }) => {
     await page.goto('/chess', { waitUntil: 'networkidle' })
     let release: () => void = () => undefined
     const gate = new Promise<void>(resolve => {
@@ -115,12 +132,17 @@ test.describe('loading and empty states (desktop)', () => {
       await gate
       await route.continue()
     })
-    await page.getByRole('navigation', { name: 'Sections CHESS LAB' }).getByRole('link', { name: 'Parties' }).click()
+    await page
+      .getByRole('navigation', { name: 'Sections CHESS LAB' })
+      .getByRole('link', { name: 'Parties' })
+      .click()
     // The route loader holds the navigation while data is slow: the page never goes blank
     // (previous view or a loading status stays on screen), then the list arrives.
     for (let tick = 0; tick < 3; tick++) {
       await page.waitForTimeout(500)
-      await expect(page.locator('#main-content h1, #main-content [role="status"]').first()).toBeVisible()
+      await expect(
+        page.locator('#main-content h1, #main-content [role="status"]').first()
+      ).toBeVisible()
     }
     release()
     await expect(page.locator('table a[href^="/chess/parties/"]').first()).toBeVisible()

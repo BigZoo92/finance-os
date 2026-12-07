@@ -14,7 +14,8 @@ export const buildFinanceHubSignal = (
   status: Pick<PowensStatusResponse, 'connections' | 'fallback'> | undefined
 ): HubSignal | null => {
   if (!status) return null
-  if (status.fallback === 'safe_mode') return { label: 'Synchro bancaire en mode sûr', tone: 'warning' }
+  if (status.fallback === 'safe_mode')
+    return { label: 'Synchro bancaire en mode sûr', tone: 'warning' }
   const total = status.connections.length
   if (total === 0) return { label: 'Aucune banque connectée', tone: 'warning' }
   const attention = status.connections.filter(connection =>

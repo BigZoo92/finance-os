@@ -29,7 +29,9 @@ test('chess showcase journey: list, analysis, critical position, training card',
     .evaluateAll(links => links.map(link => link.getAttribute('href') ?? ''))
   let target = ''
   for (const href of listed) {
-    const detail = await (await page.request.get(`/api/chess/games/${href.split('/').pop()}`)).json()
+    const detail = await (
+      await page.request.get(`/api/chess/games/${href.split('/').pop()}`)
+    ).json()
     const critical = detail.critical as Array<{ isPlayer: boolean; swing: number }>
     if (critical.some(point => point.isPlayer && point.swing < 0) && detail.multiverse.length > 0) {
       target = href

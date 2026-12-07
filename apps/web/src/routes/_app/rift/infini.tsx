@@ -93,7 +93,12 @@ function InfiniteRiftPage() {
         >
           Salle suivante
         </Button>
-        <Button type="button" size="sm" variant="accent" onClick={() => current && open(current.id)}>
+        <Button
+          type="button"
+          size="sm"
+          variant="accent"
+          onClick={() => current && open(current.id)}
+        >
           Entrer
         </Button>
       </styled.div>

@@ -58,7 +58,9 @@ test.describe('Rift 3D frames do not trap page scroll', () => {
     await canvas.scrollIntoViewIfNeeded()
     // Touch keeps vertical page panning over the scene.
     expect(
-      await canvas.evaluate(element => getComputedStyle(element.parentElement?.parentElement ?? element).touchAction)
+      await canvas.evaluate(
+        element => getComputedStyle(element.parentElement?.parentElement ?? element).touchAction
+      )
     ).toBe('pan-y')
 
     const box = await canvas.boundingBox()

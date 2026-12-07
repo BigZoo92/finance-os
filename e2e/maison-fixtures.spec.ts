@@ -9,7 +9,9 @@ import { expectDemoBadge } from './support/bigzoo'
  */
 test.use({ viewport: { width: 1440, height: 900 } })
 
-test('Maison demo shows the missing day, the corrected day and the tariff change', async ({ page }) => {
+test('Maison demo shows the missing day, the corrected day and the tariff change', async ({
+  page,
+}) => {
   await page.goto('/maison', { waitUntil: 'networkidle' })
   await expectDemoBadge(page)
 
@@ -40,5 +42,7 @@ test('Maison demo shows the missing day, the corrected day and the tariff change
   await expect(versions).toHaveCount(2)
   await expect(versions.nth(0)).toContainText('au 1 févr.')
   await expect(versions.nth(1)).toContainText('1 févr., en cours')
-  await expect(versions.nth(0)).not.toContainText(await versions.nth(1).locator('td').last().innerText())
+  await expect(versions.nth(0)).not.toContainText(
+    await versions.nth(1).locator('td').last().innerText()
+  )
 })

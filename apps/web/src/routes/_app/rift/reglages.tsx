@@ -274,7 +274,12 @@ function OwnerSettingsView({ settings }: { settings: OwnerSettings }) {
             />
             Le partenaire a donné son accord
           </styled.label>
-          <Button type="submit" size="sm" variant="accent" disabled={!duoConfirmed || duo.isPending}>
+          <Button
+            type="submit"
+            size="sm"
+            variant="accent"
+            disabled={!duoConfirmed || duo.isPending}
+          >
             Enregistrer l’accord
           </Button>
         </styled.form>
