@@ -20,6 +20,7 @@ import {
   review,
   spaceDto,
   trainingDto,
+  transferReport,
 } from '@finance-os/chess'
 import {
   chessAnalysisRequestSchema,
@@ -61,7 +62,11 @@ export interface ChessRouteDeps {
 /** How long the published dataset is served without even checking its version. */
 const PUBLISHED_TTL_MS = 30_000
 
-type PublishedMemo = { readonly version: string | null; readonly dataset: ChessDataset | null; readonly checkedAt: number }
+type PublishedMemo = {
+  readonly version: string | null
+  readonly dataset: ChessDataset | null
+  readonly checkedAt: number
+}
 
 /**
  * Per-process memo of the published dataset. Anonymous reads hit the database at most
@@ -78,7 +83,11 @@ const createPublishedMemo = (store: ChessOwnerStore, now: () => number) => {
     const previous = memo
     const version = await store.publishedVersion()
     const dataset =
-      version === null ? null : previous && previous.version === version ? previous.dataset : await store.loadPublishedDataset()
+      version === null
+        ? null
+        : previous && previous.version === version
+          ? previous.dataset
+          : await store.loadPublishedDataset()
     if (startedAt === generation) memo = { version, dataset, checkedAt: now() }
     return dataset
   }
@@ -349,6 +358,8 @@ export const createChessRoutes = (deps: ChessRouteDeps = {}) => {
                 solutionSan: e.solutionSan,
               })),
               mastery: mastery(exercises, cards),
+              // C-21: does mastering a motif reduce it in real games? Owner view only.
+              transfer: transferReport(dataset.views, exercises, cards),
             }
           })
           .post('/training/review', async context => {

@@ -14,6 +14,7 @@ export const RIFT_SECTIONS = [
   { id: 'meta', label: 'Méta', to: '/rift/meta' },
   { id: 'decouvertes', label: 'Découvertes', to: '/rift/decouvertes' },
   { id: 'progression', label: 'Progression', to: '/rift/progression' },
+  { id: 'duo', label: 'Duo', to: '/rift/duo' },
   { id: 'musee', label: 'Musée', to: '/rift/musee' },
   { id: 'lab', label: 'Lab', to: '/rift/lab' },
   { id: 'infini', label: 'Infinite Rift', to: '/rift/infini' },

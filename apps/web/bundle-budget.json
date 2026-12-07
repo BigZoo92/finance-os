@@ -33,10 +33,10 @@
       "largestJsChunkGzipBytes": 190000
     },
     "chess": {
-      "$comment": "15 chunks, 29366 B gzip, 67602 B raw, largest 6030 B (2D only; a three.js scene must raise this in its own change).",
-      "jsGzipBytes": 31000,
-      "jsRawBytes": 71000,
-      "largestJsChunkGzipBytes": 7000
+      "$comment": "3D scenes (DNA sculpture, opening galaxy, tilt landscape, multiverse) share three.js (181 kB gzip) and @react-three/fiber with RIFT//OS; measured 301 kB gzip, largest chunk 181 kB (three.module). Budget = measurement + 5%.",
+      "jsGzipBytes": 317000,
+      "jsRawBytes": 1100000,
+      "largestJsChunkGzipBytes": 190000
     }
   }
 }
