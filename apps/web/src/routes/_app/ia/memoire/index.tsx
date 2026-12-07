@@ -76,6 +76,7 @@ import {
   searchVisibleAdvisorGraph,
 } from '@/features/advisor-graph-visibility'
 import { MEMORY_ORIGIN_COPY } from '@/features/advisor-memory-view-model'
+import { getAiAdvisorUiFlags } from '@/features/ai-advisor-config'
 import { authMeQueryOptions } from '@/features/auth-query-options'
 import type { AuthMode } from '@/features/auth-types'
 import { resolveAuthViewState } from '@/features/auth-view-state'
@@ -786,6 +787,9 @@ export const Route = createFileRoute('/_app/ia/memoire/')({
     const mode: AuthMode | undefined =
       auth.mode === 'admin' ? 'admin' : auth.mode === 'demo' ? 'demo' : undefined
     if (!mode) return
+    // Same gate as /ia and /ia/chat: no request at all when the Advisor is off for this viewer.
+    const flags = getAiAdvisorUiFlags()
+    if (!flags.enabled || (flags.adminOnly && mode !== 'admin')) return
 
     // The map degrades to an empty "unavailable" memory; a failure never reaches the SSR payload.
     await prefetchPanelQuery(
@@ -834,16 +838,23 @@ function AdvisorMemoryPage() {
 
   const [previewExamples, setPreviewExamples] = useState(false)
   const [hideExamples, setHideExamples] = useState(false)
+  const advisorFlags = getAiAdvisorUiFlags()
+  const advisorVisible = advisorFlags.enabled && (!advisorFlags.adminOnly || isAdmin)
   const graphQuery = useQuery(
     knowledgeGraphQueryOptionsWithMode({
-      ...(authMode ? { mode: authMode } : {}),
+      ...(authMode && advisorVisible ? { mode: authMode } : {}),
       scope: 'overview',
       includeExamples: isAdmin && previewExamples,
       limit: GRAPH_LIMIT,
     })
   )
 
+  // A disabled query stays pending forever: only a visible Advisor can be loading.
+  const graphPending = advisorVisible && graphQuery.isPending
   const graph = useMemo<AdvisorGraph>(() => {
+    if (!advisorVisible) {
+      return createEmptyGraph('Mémoire désactivée sur cette instance.', true)
+    }
     if (graphQuery.data && graphQuery.data.meta.degraded !== true) {
       return mapAdvisorKnowledgeGraphDtoToViewModel(graphQuery.data)
     }
@@ -854,7 +865,7 @@ function AdvisorMemoryPage() {
       return createEmptyGraph('La mémoire est momentanément indisponible.', true)
     }
     return createEmptyGraph('Chargement de la mémoire.')
-  }, [graphQuery.data, graphQuery.isError])
+  }, [advisorVisible, graphQuery.data, graphQuery.isError])
 
   const lensId = search.lens ?? DEFAULT_LENS_ID
   const lens = ADVISOR_GRAPH_LENS_BY_ID[lensId]
@@ -1172,10 +1183,7 @@ function AdvisorMemoryPage() {
   const originCopy = MEMORY_ORIGIN_COPY[graph.meta.origin]
   const hasSelection = selectedNode !== null || selectedLink !== null
   const missingSelection =
-    !graphQuery.isPending &&
-    graph.nodes.length > 0 &&
-    selectedNodeId !== null &&
-    selectedNode === null
+    !graphPending && graph.nodes.length > 0 && selectedNodeId !== null && selectedNode === null
   const effectivePreset: RenderPreset = reducedMotion || isMobile ? 'performance' : preset
   const pathPeerLabel = useMemo(() => {
     if (!path) return null
@@ -1227,7 +1235,7 @@ function AdvisorMemoryPage() {
             </div>
           ) : visibleGraph.nodes.length === 0 ? (
             <MemoryEmptyState
-              pending={graphQuery.isPending}
+              pending={graphPending}
               message={graph.meta.summary}
               onOpenList={() => setView('list')}
             />
