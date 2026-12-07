@@ -1,13 +1,239 @@
+import type { createDbClient } from '@finance-os/db'
+import {
+  addDays,
+  buildHomeEnergyOverview,
+  deriveHomeProviderHealth,
+  parisToday,
+} from '@finance-os/home'
+import {
+  type HomeIntegration,
+  type HomeRefreshResponse,
+  tariffInputSchema,
+} from '@finance-os/home/contracts'
+import { buildDemoHomeOverview, buildDemoTariffList } from '@finance-os/home/demo'
+import { evaluateManualRefresh } from '@finance-os/home/sync'
 import { Elysia } from 'elysia'
-import { getAuth } from '../../auth/context'
+import { getAuth, getRequestMeta } from '../../auth/context'
+import { demoAccessDeniedResponse } from '../../auth/guard'
+import { createHomeApiRepository, type HomeApiRepository, type HomeProviderStateView } from './repository'
 
 /**
- * Home domain routes (BigZoo-OS contract v1, docs/bigzoo-os/contract.md).
- * The home domain owner extends this module; the mount in src/index.ts stays as is.
+ * Home domain routes (BigZoo-OS contract v1). Visitors get deterministic demo
+ * fixtures built in memory: the repository is never touched on that path.
+ * The owner (admin session) gets stored Enedis data. The API never calls the
+ * provider: a refresh is a request the worker serves under its own throttle.
  */
-export const createHomeRoutes = () =>
-  new Elysia({ prefix: '/home' }).get('/status', context => ({
-    ok: true as const,
-    domain: 'home' as const,
-    scope: getAuth(context).mode === 'admin' ? ('owner' as const) : ('visitor' as const),
-  }))
+
+type Db = ReturnType<typeof createDbClient>['db']
+
+export type HomeRoutesDependencies = {
+  db: Db
+  env: { HOME_MANUAL_REFRESH_COOLDOWN_SECONDS: number }
+  /** Test seam; defaults to the Drizzle repository over `db`. */
+  repository?: HomeApiRepository
+  now?: () => number
+}
+
+const MIN_HISTORY_DAYS = 30
+const MAX_HISTORY_DAYS = 1_100
+const DEFAULT_HISTORY_DAYS = 400
+/** Months of daily history read for monthly totals and year-over-year. */
+const OWNER_LOOKBACK_DAYS = 1_100
+
+const PRIVATE_HEADERS = { 'cache-control': 'private, no-store', vary: 'cookie' } as const
+
+const parseHistoryDays = (value: unknown) => {
+  const parsed = typeof value === 'string' ? Number.parseInt(value, 10) : Number.NaN
+  if (!Number.isFinite(parsed)) return DEFAULT_HISTORY_DAYS
+  return Math.min(MAX_HISTORY_DAYS, Math.max(MIN_HISTORY_DAYS, parsed))
+}
+
+const unavailable = (requestId: string) => ({
+  ok: false as const,
+  code: 'HOME_UNAVAILABLE' as const,
+  message: 'Home data is temporarily unavailable',
+  retryable: true,
+  requestId,
+})
+
+export const buildOwnerIntegration = (
+  state: HomeProviderStateView | null,
+  nowMs: number,
+  cooldownMs: number
+): HomeIntegration => {
+  const health = deriveHomeProviderHealth(state, nowMs)
+  const refresh =
+    state === null || !state.configured || !state.enabled
+      ? { allowed: false, reason: 'not_configured' as const, nextAllowedAt: null }
+      : (() => {
+          const decision = evaluateManualRefresh({
+            nowMs,
+            lastManualRequestAt: state.manualRequestedAt,
+            lastAttemptAt: state.lastAttemptAt,
+            cooldownMs,
+          })
+          return decision.allowed
+            ? { allowed: true, reason: null, nextAllowedAt: null }
+            : { allowed: false, reason: decision.reason, nextAllowedAt: decision.nextAllowedAt }
+        })()
+  return {
+    provider: 'conso_api',
+    state: health.state,
+    lastSuccessAt: health.lastSuccessAt,
+    lastAttemptAt: health.lastAttemptAt,
+    lastErrorCode: health.lastErrorCode,
+    consentExpiresAt: health.consentExpiresAt,
+    loadCurveEnabled: state?.loadCurveEnabled ?? false,
+    manualRefresh: refresh,
+  }
+}
+
+export const createHomeRoutes = (deps: HomeRoutesDependencies) => {
+  let repository: HomeApiRepository | null = deps.repository ?? null
+  // Built lazily so a visitor request can never construct or reach it.
+  const ownerRepository = () => {
+    repository ??= createHomeApiRepository(deps.db)
+    return repository
+  }
+  const now = deps.now ?? (() => Date.now())
+  const cooldownMs = deps.env.HOME_MANUAL_REFRESH_COOLDOWN_SECONDS * 1000
+  const isOwner = (context: object) => getAuth(context).mode === 'admin'
+
+  return new Elysia({ prefix: '/home' })
+    .onBeforeHandle(({ set }) => {
+      Object.assign(set.headers, PRIVATE_HEADERS)
+    })
+    .get('/status', async context => {
+      if (!isOwner(context)) {
+        return { ok: true as const, domain: 'home' as const, scope: 'visitor' as const, provenance: 'demo' as const }
+      }
+      try {
+        const state = await ownerRepository().readProviderState()
+        return {
+          ok: true as const,
+          domain: 'home' as const,
+          scope: 'owner' as const,
+          provenance: 'private' as const,
+          health: deriveHomeProviderHealth(state, now()),
+        }
+      } catch {
+        context.set.status = 503
+        return unavailable(getRequestMeta(context).requestId)
+      }
+    })
+    .get('/energy/overview', async context => {
+      const historyDays = parseHistoryDays(context.query.historyDays)
+      if (!isOwner(context)) {
+        return buildDemoHomeOverview(historyDays)
+      }
+      try {
+        const nowMs = now()
+        const repo = ownerRepository()
+        const since = addDays(parisToday(nowMs), -OWNER_LOOKBACK_DAYS)
+        const [state, daily, intervals, tariffs] = await Promise.all([
+          repo.readProviderState(),
+          repo.readDailyReadings(since),
+          repo.readLoadCurve(addDays(parisToday(nowMs), -10)),
+          repo.listTariffs(),
+        ])
+        return buildHomeEnergyOverview({
+          nowMs,
+          provenance: 'private',
+          integration: buildOwnerIntegration(state, nowMs, cooldownMs),
+          daily,
+          intervals,
+          tariffs,
+          historyDays,
+        })
+      } catch {
+        context.set.status = 503
+        return unavailable(getRequestMeta(context).requestId)
+      }
+    })
+    .get('/tariffs', async context => {
+      if (!isOwner(context)) return buildDemoTariffList()
+      try {
+        return { provenance: 'private' as const, versions: await ownerRepository().listTariffs() }
+      } catch {
+        context.set.status = 503
+        return unavailable(getRequestMeta(context).requestId)
+      }
+    })
+    .post('/tariffs', async context => {
+      if (!isOwner(context)) {
+        context.set.status = 403
+        return demoAccessDeniedResponse
+      }
+      const parsed = tariffInputSchema.safeParse(context.body)
+      if (!parsed.success) {
+        context.set.status = 400
+        return {
+          ok: false as const,
+          code: 'INVALID_TARIFF' as const,
+          message: 'Tariff input is invalid',
+          retryable: false,
+          issues: parsed.error.issues.map(issue => ({ path: issue.path.join('.'), message: issue.message })),
+        }
+      }
+      try {
+        const repo = ownerRepository()
+        await repo.createTariffVersion(parsed.data, new Date(now()))
+        context.set.status = 201
+        return { provenance: 'private' as const, versions: await repo.listTariffs() }
+      } catch {
+        context.set.status = 503
+        return unavailable(getRequestMeta(context).requestId)
+      }
+    })
+    .delete('/tariffs/:id', async context => {
+      if (!isOwner(context)) {
+        context.set.status = 403
+        return demoAccessDeniedResponse
+      }
+      const id = Number.parseInt(context.params.id, 10)
+      if (!Number.isSafeInteger(id) || id <= 0) {
+        context.set.status = 400
+        return { ok: false as const, code: 'INVALID_TARIFF_ID' as const, message: 'Invalid id', retryable: false }
+      }
+      try {
+        const repo = ownerRepository()
+        const retired = await repo.retireTariffVersion(id, new Date(now()))
+        if (!retired) {
+          context.set.status = 404
+          return { ok: false as const, code: 'TARIFF_NOT_FOUND' as const, message: 'Tariff not found', retryable: false }
+        }
+        return { provenance: 'private' as const, versions: await repo.listTariffs() }
+      } catch {
+        context.set.status = 503
+        return unavailable(getRequestMeta(context).requestId)
+      }
+    })
+    .post('/energy/refresh', async context => {
+      if (!isOwner(context)) {
+        context.set.status = 403
+        return demoAccessDeniedResponse
+      }
+      try {
+        const repo = ownerRepository()
+        const nowMs = now()
+        const state = await repo.readProviderState()
+        const integration = buildOwnerIntegration(state, nowMs, cooldownMs)
+        const refresh = integration.manualRefresh
+        if (!refresh.allowed) {
+          context.set.status = refresh.reason === 'not_configured' ? 409 : 429
+          const status = refresh.reason === 'not_configured' ? 'not_configured' : (refresh.reason ?? 'cooldown')
+          return {
+            ok: false,
+            status: status === 'demo' ? 'not_configured' : status,
+            nextAllowedAt: refresh.nextAllowedAt,
+          } satisfies HomeRefreshResponse
+        }
+        await repo.requestManualRefresh(new Date(nowMs))
+        context.set.status = 202
+        return { ok: true, status: 'queued', nextAllowedAt: new Date(nowMs + cooldownMs).toISOString() } satisfies HomeRefreshResponse
+      } catch {
+        context.set.status = 503
+        return unavailable(getRequestMeta(context).requestId)
+      }
+    })
+}
