@@ -28,6 +28,8 @@ fn scores_are_white_perspective() {
         .expect("search");
     assert_eq!(white.lines.len(), 2);
     assert_eq!(white.lines[0].score, Score::Cp(25));
+    assert_eq!(white.lines[0].pv, vec!["a2a3"]);
+    assert_eq!(white.lines[0].pv_san, vec!["a3"]);
     assert_eq!(white.lines[1].score, Score::Cp(10));
     let wdl = white.lines[0].wdl.expect("wdl");
     assert_eq!((wdl.win, wdl.loss), (500, 100));

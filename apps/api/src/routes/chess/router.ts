@@ -1,13 +1,293 @@
+import {
+  answerAll,
+  buildExercises,
+  type ChessDataset,
+  type ChessFilter,
+  discoveriesDto,
+  dueExercises,
+  endgamesDto,
+  galleryDto,
+  gameDetailDto,
+  gameListDto,
+  identityDto,
+  journeyDto,
+  mastery,
+  mindLabDto,
+  newCard,
+  openingsDto,
+  overviewDto,
+  posterSvg,
+  review,
+  spaceDto,
+  trainingDto,
+} from '@finance-os/chess'
+import {
+  chessAnalysisRequestSchema,
+  chessFilterSchema,
+  chessJournalInputSchema,
+  chessPublicationInputSchema,
+  chessSettingsInputSchema,
+  chessTrainingReviewSchema,
+} from '@finance-os/chess/contracts'
+import { loadShowcaseDataset } from '@finance-os/chess/showcase'
 import { Elysia } from 'elysia'
-import { getAuth } from '../../auth/context'
+import { getAuth, getRequestMeta } from '../../auth/context'
+import { demoAccessDeniedResponse } from '../../auth/guard'
+import { logApiEvent, toErrorLogFields } from '../../observability/logger'
+import type { ChessOwnerStore } from './store'
 
 /**
- * Chess domain routes (BigZoo-OS contract v1, docs/bigzoo-os/contract.md).
- * The chess domain owner extends this module; the mount in src/index.ts stays as is.
+ * Chess domain routes (BigZoo-OS contract v1).
+ *
+ * - Public reads (`/chess/overview`, `/chess/games`, ...) work in demo and admin
+ *   mode, return allowlist DTOs with `provenance: 'published' | 'showcase'` and never
+ *   trigger an engine, a provider or a model call.
+ * - Owner routes (`/chess/owner/*`) require the admin session; anything else gets
+ *   `DEMO_MODE_FORBIDDEN`. They are `private, no-store`.
+ * - Fair play (§9): no route accepts a position. Analysis requests reference a
+ *   stored, completed game and only enqueue a worker job.
  */
-export const createChessRoutes = () =>
-  new Elysia({ prefix: '/chess' }).get('/status', context => ({
-    ok: true as const,
-    domain: 'chess' as const,
-    scope: getAuth(context).mode === 'admin' ? ('owner' as const) : ('visitor' as const),
-  }))
+
+export interface ChessRouteDeps {
+  /** Synthetic showcase loader; injected in tests. */
+  readonly loadShowcase?: () => ChessDataset
+  /** Owner storage; absent when the database is not wired (owner routes answer 503). */
+  readonly store?: ChessOwnerStore | null
+  readonly today?: () => string
+}
+
+const PUBLIC_CACHE = 'public, max-age=60'
+const PRIVATE_CACHE = 'private, no-store'
+
+const notConfigured = {
+  ok: false as const,
+  code: 'CHESS_STORAGE_NOT_CONFIGURED' as const,
+  message: 'Chess storage is not configured',
+  retryable: false,
+}
+
+const readFilter = (query: Record<string, unknown>): ChessFilter | null => {
+  const candidate: Record<string, unknown> = {}
+  for (const key of ['timeClass', 'color', 'outcome', 'openingFamily', 'from', 'to']) {
+    const value = query[key]
+    if (typeof value === 'string' && value.length > 0) candidate[key] = value
+  }
+  const parsed = chessFilterSchema.safeParse(candidate)
+  return parsed.success ? (parsed.data as ChessFilter) : null
+}
+
+const invalid = (requestId: string, message: string) => ({
+  ok: false as const,
+  code: 'INVALID_INPUT' as const,
+  message,
+  retryable: false,
+  requestId,
+})
+
+export const createChessRoutes = (deps: ChessRouteDeps = {}) => {
+  // The showcase is read from disk on first use only, then memoized.
+  const loadShowcase = deps.loadShowcase ?? loadShowcaseDataset
+  const store = deps.store ?? null
+  const today = deps.today ?? (() => new Date().toISOString().slice(0, 10))
+
+  /** Published owner data when enabled, otherwise the synthetic showcase. Fail-soft. */
+  const publicDataset = async (requestId: string): Promise<ChessDataset> => {
+    if (store) {
+      try {
+        const published = await store.loadPublishedDataset()
+        if (published) return published
+      } catch (error) {
+        logApiEvent({ level: 'warn', msg: 'chess published dataset unavailable, serving showcase', requestId, ...toErrorLogFields({ error, includeStack: false }) })
+      }
+    }
+    return loadShowcase()
+  }
+
+  const isAdmin = (context: object) => getAuth(context).mode === 'admin'
+
+  return (
+    new Elysia({ prefix: '/chess' })
+      .get('/status', context => ({
+        ok: true as const,
+        domain: 'chess' as const,
+        scope: isAdmin(context) ? ('owner' as const) : ('visitor' as const),
+      }))
+      // Public reads.
+      .get('/overview', async context => {
+        const filter = readFilter(context.query)
+        const { requestId } = getRequestMeta(context)
+        if (!filter) {
+          context.set.status = 400
+          return invalid(requestId, 'Invalid filter')
+        }
+        context.set.headers['cache-control'] = PUBLIC_CACHE
+        return overviewDto(await publicDataset(requestId), filter)
+      })
+      .get('/games', async context => {
+        const filter = readFilter(context.query)
+        const { requestId } = getRequestMeta(context)
+        const limit = Math.min(100, Math.max(1, Number(context.query.limit ?? 50) || 50))
+        const offset = Math.max(0, Number(context.query.offset ?? 0) || 0)
+        if (!filter) {
+          context.set.status = 400
+          return invalid(requestId, 'Invalid filter')
+        }
+        context.set.headers['cache-control'] = PUBLIC_CACHE
+        return gameListDto(await publicDataset(requestId), filter, limit, offset)
+      })
+      .get('/games/:gameId', async context => {
+        const { requestId } = getRequestMeta(context)
+        const detail = gameDetailDto(await publicDataset(requestId), context.params.gameId)
+        if (!detail) {
+          context.set.status = 404
+          return { ok: false as const, code: 'CHESS_GAME_NOT_FOUND' as const, message: 'Game not found', retryable: false, requestId }
+        }
+        context.set.headers['cache-control'] = PUBLIC_CACHE
+        return detail
+      })
+      .get('/games/:gameId/poster.svg', async context => {
+        const { requestId } = getRequestMeta(context)
+        const dataset = await publicDataset(requestId)
+        const view = dataset.views.find(v => v.id === context.params.gameId)
+        if (!view) {
+          context.set.status = 404
+          return { ok: false as const, code: 'CHESS_GAME_NOT_FOUND' as const, message: 'Game not found', retryable: false, requestId }
+        }
+        context.set.headers['content-type'] = 'image/svg+xml; charset=utf-8'
+        context.set.headers['cache-control'] = PUBLIC_CACHE
+        return posterSvg(view)
+      })
+      .get('/identity', async context => {
+        const filter = readFilter(context.query) ?? {}
+        context.set.headers['cache-control'] = PUBLIC_CACHE
+        return identityDto(await publicDataset(getRequestMeta(context).requestId), filter)
+      })
+      .get('/mind', async context => {
+        const filter = readFilter(context.query) ?? {}
+        context.set.headers['cache-control'] = PUBLIC_CACHE
+        return mindLabDto(await publicDataset(getRequestMeta(context).requestId), filter)
+      })
+      .get('/openings', async context => {
+        const filter = readFilter(context.query) ?? {}
+        context.set.headers['cache-control'] = PUBLIC_CACHE
+        return openingsDto(await publicDataset(getRequestMeta(context).requestId), filter)
+      })
+      .get('/space', async context => {
+        const filter = readFilter(context.query) ?? {}
+        const piece = typeof context.query.piece === 'string' && /^[pnbrqk]$/.test(context.query.piece) ? (context.query.piece as 'p') : undefined
+        const side = context.query.side === 'opponent' ? 'opponent' : 'player'
+        const orientation = context.query.orientation === 'absolute' ? 'absolute' : 'player'
+        context.set.headers['cache-control'] = PUBLIC_CACHE
+        return spaceDto(
+          await publicDataset(getRequestMeta(context).requestId),
+          piece ? { piece, side, orientation } : { side, orientation },
+          filter
+        )
+      })
+      .get('/endgames', async context => {
+        context.set.headers['cache-control'] = PUBLIC_CACHE
+        return endgamesDto(await publicDataset(getRequestMeta(context).requestId), readFilter(context.query) ?? {})
+      })
+      .get('/discoveries', async context => {
+        context.set.headers['cache-control'] = PUBLIC_CACHE
+        return discoveriesDto(await publicDataset(getRequestMeta(context).requestId), readFilter(context.query) ?? {})
+      })
+      .get('/training', async context => {
+        context.set.headers['cache-control'] = PUBLIC_CACHE
+        return trainingDto(await publicDataset(getRequestMeta(context).requestId))
+      })
+      .get('/journey', async context => {
+        context.set.headers['cache-control'] = PUBLIC_CACHE
+        return journeyDto(await publicDataset(getRequestMeta(context).requestId))
+      })
+      .get('/gallery', async context => {
+        context.set.headers['cache-control'] = PUBLIC_CACHE
+        return galleryDto(await publicDataset(getRequestMeta(context).requestId))
+      })
+      // Owner routes: admin session only, private and never cached.
+      .group('/owner', owner =>
+        owner
+          .onBeforeHandle(context => {
+            context.set.headers['cache-control'] = PRIVATE_CACHE
+            if (!isAdmin(context)) {
+              context.set.status = 403
+              return demoAccessDeniedResponse
+            }
+            if (!store) {
+              context.set.status = 503
+              return notConfigured
+            }
+            return undefined
+          })
+          .get('/settings', async () => (store ? store.getSettings() : notConfigured))
+          .put('/settings', async context => {
+            const parsed = chessSettingsInputSchema.safeParse(context.body)
+            if (!parsed.success || !store) {
+              context.set.status = 400
+              return invalid(getRequestMeta(context).requestId, 'Invalid settings')
+            }
+            return store.saveSettings(parsed.data)
+          })
+          .put('/publication', async context => {
+            const parsed = chessPublicationInputSchema.safeParse(context.body)
+            if (!parsed.success || !store) {
+              context.set.status = 400
+              return invalid(getRequestMeta(context).requestId, 'Invalid publication toggle')
+            }
+            return store.setPublication(parsed.data.enabled)
+          })
+          .get('/journal', async () => ({ items: store ? await store.listJournal() : [] }))
+          .post('/journal', async context => {
+            const parsed = chessJournalInputSchema.safeParse(context.body)
+            if (!parsed.success || !store) {
+              context.set.status = 400
+              return invalid(getRequestMeta(context).requestId, 'Invalid journal entry')
+            }
+            context.set.status = 201
+            return store.addJournal(parsed.data)
+          })
+          .delete('/journal/:entryId', async context => {
+            const deleted = store ? await store.deleteJournal(context.params.entryId) : false
+            if (!deleted) context.set.status = 404
+            return { ok: deleted }
+          })
+          .get('/training', async context => {
+            const dataset = (store ? await store.loadOwnerDataset() : null) ?? (await publicDataset(getRequestMeta(context).requestId))
+            const exercises = buildExercises(dataset.views)
+            const cards = new Map((store ? await store.listTrainingCards() : []).map(card => [card.exerciseId, card]))
+            return {
+              provenance: dataset.provenance,
+              due: dueExercises(exercises, cards, today()).map(e => ({ id: e.id, gameId: e.gameId, ply: e.ply, fen: e.fen, motif: e.motif, difficulty: e.difficulty, solutionSan: e.solutionSan })),
+              mastery: mastery(exercises, cards),
+            }
+          })
+          .post('/training/review', async context => {
+            const parsed = chessTrainingReviewSchema.safeParse(context.body)
+            if (!parsed.success || !store) {
+              context.set.status = 400
+              return invalid(getRequestMeta(context).requestId, 'Invalid review')
+            }
+            const cards = new Map((await store.listTrainingCards()).map(card => [card.exerciseId, card]))
+            const day = today()
+            const card = review(cards.get(parsed.data.exerciseId) ?? newCard(parsed.data.exerciseId, day), parsed.data.grade, day)
+            await store.saveTrainingCard(card)
+            return card
+          })
+          .post('/analysis-requests', async context => {
+            const parsed = chessAnalysisRequestSchema.safeParse(context.body)
+            if (!parsed.success || !store) {
+              context.set.status = 400
+              return invalid(getRequestMeta(context).requestId, 'Invalid analysis request')
+            }
+            const result = await store.requestAnalysis(parsed.data.gameId, parsed.data.depth)
+            if (result.status === 'game_not_found') context.set.status = 404
+            else context.set.status = 202
+            return result
+          })
+          .get('/coach', async context => {
+            const dataset = (store ? await store.loadOwnerDataset() : null) ?? (await publicDataset(getRequestMeta(context).requestId))
+            return { provenance: dataset.provenance, llm: 'disabled' as const, answers: answerAll(dataset.views) }
+          })
+      )
+  )
+}

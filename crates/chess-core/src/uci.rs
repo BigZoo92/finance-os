@@ -70,6 +70,8 @@ pub struct Line {
     pub wdl: Option<Wdl>,
     /// Principal variation in standard UCI, validated move by move.
     pub pv: Vec<String>,
+    /// The same PV in SAN, for display.
+    pub pv_san: Vec<String>,
     /// True when the engine PV contained a move that is illegal in our model.
     pub pv_truncated: bool,
 }
@@ -155,6 +157,24 @@ pub fn validate_pv(board: &Board, pv: &[&str]) -> (Vec<String>, bool) {
         current.play_unchecked(mv);
     }
     (legal, false)
+}
+
+/// SAN of a PV already validated by [`validate_pv`] (stops at the first move
+/// that does not parse, which cannot happen for a validated PV).
+pub fn pv_to_san(board: &Board, pv: &[String]) -> Vec<String> {
+    let mut current = board.clone();
+    let mut sans = Vec::with_capacity(pv.len());
+    for text in pv {
+        let Ok(mv) = util::parse_uci_move(&current, text) else {
+            break;
+        };
+        if !current.is_legal(mv) {
+            break;
+        }
+        sans.push(util::display_san_move(&current, mv).to_string());
+        current.play_unchecked(mv);
+    }
+    sans
 }
 
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
@@ -444,12 +464,14 @@ fn absorb_info(
         return;
     };
     let (pv, pv_truncated) = validate_pv(board, &info.pv);
+    let pv_san = pv_to_san(board, &pv);
     *slot = Some(Line {
         rank,
         depth: info.depth.unwrap_or(0),
         score,
         wdl: info.wdl.map(|(w, d, l)| normalize_wdl(w, d, l, stm)),
         pv,
+        pv_san,
         pv_truncated,
     });
 }

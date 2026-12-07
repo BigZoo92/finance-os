@@ -294,6 +294,7 @@ fn analyze_node(
         let mut result = searcher.search(&fen, budget, multipv, timeout)?;
         for line in &mut result.lines {
             line.pv.truncate(pv_limit);
+            line.pv_san.truncate(pv_limit);
         }
         PositionAnalysis {
             ply: node.ply,

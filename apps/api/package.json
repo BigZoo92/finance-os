@@ -17,6 +17,7 @@
     "@finance-os/ai": "workspace:*",
     "@finance-os/api-contract": "workspace:*",
     "@finance-os/broker": "workspace:*",
+    "@finance-os/chess": "workspace:*",
     "@finance-os/db": "workspace:*",
     "@finance-os/env": "workspace:*",
     "@finance-os/external-investments": "workspace:*",

@@ -178,7 +178,12 @@ fn play_game(
         }
         let low_time = remaining < base_ms / 10;
         if low_time {
-            spent = spent.min(remaining / 6 + 200);
+            // The showcase player manages a low clock less safely than the opponents.
+            spent = if player_turn {
+                spent.min(remaining / 3 + 300)
+            } else {
+                spent.min(remaining / 6 + 200)
+            };
         }
 
         // Error model.
@@ -209,8 +214,7 @@ fn play_game(
         };
 
         if spent >= clock[side_index] {
-            clocks.push(0);
-            sans.push(util::display_san_move(&board, chosen).to_string());
+            // Flag fall while thinking: the move is never played.
             let winner_white = side == Color::Black;
             return Ok(Played {
                 sans,
@@ -224,13 +228,18 @@ fn play_game(
         sans.push(util::display_san_move(&board, chosen).to_string());
         board.play_unchecked(chosen);
 
-        // Resignation when clearly lost for two own moves (after the opening).
-        losing_streak[side_index] = if best_cp < -700 {
+        // Resignation (sometimes) when clearly lost for three own moves after the opening;
+        // otherwise the game is played out, often to mate.
+        losing_streak[side_index] = if best_cp < -900 {
             losing_streak[side_index] + 1
         } else {
             0
         };
-        if ply > 20 && losing_streak[side_index] >= 2 && board.status() == GameStatus::Ongoing {
+        if ply > 20
+            && losing_streak[side_index] >= 3
+            && rng.unit() < 0.35
+            && board.status() == GameStatus::Ongoing
+        {
             let winner_white = side == Color::Black;
             return Ok(Played {
                 sans,
