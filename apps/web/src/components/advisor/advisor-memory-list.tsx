@@ -30,8 +30,8 @@ const memoryRow = cva({
     textAlign: 'left',
     outlineStyle: 'none',
     transitionProperty: 'colors',
-    transitionDuration: '150ms',
-    transitionTimingFunction: 'default',
+    transitionDuration: 'fast',
+    transitionTimingFunction: 'outQuart',
     _focusVisible: {
       boxShadow: 'inset 0 0 0 2px color-mix(in srgb, {colors.ring} 70%, transparent)',
     },

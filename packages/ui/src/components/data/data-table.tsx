@@ -16,8 +16,8 @@ const dataTableBody = cva({
 const dataTableRow = cva({
   base: {
     transitionProperty: 'colors',
-    transitionDuration: '150ms',
-    transitionTimingFunction: 'default',
+    transitionDuration: 'fast',
+    transitionTimingFunction: 'outQuart',
     _hover: { bg: 'surface.1' },
     _focusWithin: { bg: 'surface.1' },
   },

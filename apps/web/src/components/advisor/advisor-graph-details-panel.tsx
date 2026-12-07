@@ -109,8 +109,8 @@ const actionButton = cva({
     fontSize: '11px',
     fontWeight: 'medium',
     transitionProperty: 'colors',
-    transitionDuration: '150ms',
-    transitionTimingFunction: 'default',
+    transitionDuration: 'fast',
+    transitionTimingFunction: 'outQuart',
     _disabled: { cursor: 'not-allowed', opacity: '0.4' },
   },
   variants: {
@@ -181,8 +181,8 @@ const neighborRow = cva({
     textAlign: 'left',
     fontSize: '11px',
     transitionProperty: 'colors',
-    transitionDuration: '150ms',
-    transitionTimingFunction: 'default',
+    transitionDuration: 'fast',
+    transitionTimingFunction: 'outQuart',
   },
   variants: {
     example: {

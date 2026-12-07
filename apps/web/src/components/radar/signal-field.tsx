@@ -41,7 +41,12 @@ const fieldCanvas = cva({
   base: { position: 'absolute', inset: '0', overflow: 'visible' },
   variants: {
     animated: {
-      true: { animation: 'fadeIn 500ms ease' },
+      // Data must read immediately: a short token-based fade, skipped under reduced motion.
+      true: {
+        animationName: 'fadeIn',
+        animationDuration: 'normal',
+        animationTimingFunction: 'outQuart',
+      },
       false: {},
     },
   },
@@ -61,8 +66,8 @@ const axisLabel = css({ fill: 'foreground/30', fontFamily: 'mono', fontSize: '9p
 
 const fadeGroup = css({
   transitionProperty: 'opacity',
-  transitionDuration: '150ms',
-  transitionTimingFunction: 'default',
+  transitionDuration: 'fast',
+  transitionTimingFunction: 'outQuart',
   _motionReduce: { transitionProperty: 'none' },
 })
 

@@ -118,8 +118,8 @@ const suggestionButton = css({
   textStyle: 'sm',
   color: 'foreground',
   transitionProperty: 'colors',
-  transitionDuration: '150ms',
-  transitionTimingFunction: 'default',
+  transitionDuration: 'fast',
+  transitionTimingFunction: 'outQuart',
   _hover: { borderColor: 'primary/35', bg: 'primary/5' },
   _focusVisible: {
     outlineStyle: 'none',

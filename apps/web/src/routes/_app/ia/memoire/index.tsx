@@ -320,8 +320,8 @@ const lensButton = cva({
     px: '3',
     textStyle: 'xs',
     transitionProperty: 'colors',
-    transitionDuration: '150ms',
-    transitionTimingFunction: 'default',
+    transitionDuration: 'fast',
+    transitionTimingFunction: 'outQuart',
   },
   variants: {
     active: {
@@ -608,8 +608,8 @@ const toggleButton = cva({
     py: '2',
     textStyle: 'xs',
     transitionProperty: 'colors',
-    transitionDuration: '150ms',
-    transitionTimingFunction: 'default',
+    transitionDuration: 'fast',
+    transitionTimingFunction: 'outQuart',
     _disabled: { cursor: 'not-allowed', opacity: '0.45' },
   },
   variants: {

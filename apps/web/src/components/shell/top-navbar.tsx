@@ -37,8 +37,8 @@ const navItem = cva({
     px: '0.5',
     textStyle: 'sm',
     transitionProperty: 'colors',
-    transitionDuration: '150ms',
-    transitionTimingFunction: 'default',
+    transitionDuration: 'fast',
+    transitionTimingFunction: 'outQuart',
     outlineStyle: 'none',
     _focusVisible: {
       boxShadow:
@@ -229,8 +229,8 @@ const dropdownItem = cva({
     borderWidth: '1px',
     p: '3',
     transitionProperty: 'colors',
-    transitionDuration: '150ms',
-    transitionTimingFunction: 'default',
+    transitionDuration: 'fast',
+    transitionTimingFunction: 'outQuart',
     outlineStyle: 'none',
     _focusVisible: { boxShadow: '0 0 0 2px color-mix(in srgb, {colors.ring} 70%, transparent)' },
   },

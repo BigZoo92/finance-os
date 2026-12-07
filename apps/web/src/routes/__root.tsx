@@ -77,8 +77,8 @@ const errorHomeLink = css({
   textStyle: 'sm',
   fontWeight: 'medium',
   transitionProperty: 'colors',
-  transitionDuration: '150ms',
-  transitionTimingFunction: 'default',
+  transitionDuration: 'fast',
+  transitionTimingFunction: 'outQuart',
   _hover: { bg: 'accent' },
   _focusVisible: { outlineStyle: 'none', boxShadow: '0 0 0 2px {colors.ring}' },
 })

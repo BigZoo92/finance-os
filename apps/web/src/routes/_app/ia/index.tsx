@@ -127,8 +127,8 @@ const historySummary = css({
 const historyChevron = css({
   color: 'muted.foreground',
   transitionProperty: 'transform, translate, scale, rotate',
-  transitionDuration: '150ms',
-  transitionTimingFunction: 'default',
+  transitionDuration: 'fast',
+  transitionTimingFunction: 'outQuart',
   '[data-group=disclosure][open] &': { rotate: '180deg' },
   _motionReduce: { transitionProperty: 'none' },
 })
@@ -161,8 +161,8 @@ const actionRowButton = css({
   textAlign: 'left',
   outlineStyle: 'none',
   transitionProperty: 'colors',
-  transitionDuration: '150ms',
-  transitionTimingFunction: 'default',
+  transitionDuration: 'fast',
+  transitionTimingFunction: 'outQuart',
   _hover: { bg: 'accent/25' },
   _focusVisible: {
     boxShadow: 'inset 0 0 0 2px color-mix(in srgb, {colors.ring} 70%, transparent)',
@@ -196,8 +196,8 @@ const rowChevron = cva({
   base: {
     color: 'muted.foreground',
     transitionProperty: 'transform, translate, scale, rotate',
-    transitionDuration: '150ms',
-    transitionTimingFunction: 'default',
+    transitionDuration: 'fast',
+    transitionTimingFunction: 'outQuart',
     _motionReduce: { transitionProperty: 'none' },
   },
   variants: {

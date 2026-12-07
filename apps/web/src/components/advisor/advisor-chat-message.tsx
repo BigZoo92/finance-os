@@ -79,8 +79,8 @@ const disclosureSummary = css({
   color: 'muted.foreground',
   outlineStyle: 'none',
   transitionProperty: 'colors',
-  transitionDuration: '150ms',
-  transitionTimingFunction: 'default',
+  transitionDuration: 'fast',
+  transitionTimingFunction: 'outQuart',
   _hover: { color: 'foreground' },
   _focusVisible: { boxShadow: '0 0 0 2px color-mix(in srgb, {colors.ring} 70%, transparent)' },
   '&::-webkit-details-marker': { display: 'none' },
@@ -89,8 +89,8 @@ const disclosureSummary = css({
 // The chevron follows the open state of its `<details>` group.
 const disclosureChevron = css({
   transitionProperty: 'transform, translate, scale, rotate',
-  transitionDuration: '150ms',
-  transitionTimingFunction: 'default',
+  transitionDuration: 'fast',
+  transitionTimingFunction: 'outQuart',
   '[data-group=disclosure][open] &': { rotate: '180deg' },
   _motionReduce: { transitionProperty: 'none' },
 })

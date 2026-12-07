@@ -257,8 +257,8 @@ const passwordToggle = css({
   rounded: 'control',
   color: 'foreground/50',
   transitionProperty: 'color, transform',
-  transitionDuration: '150ms',
-  transitionTimingFunction: 'default',
+  transitionDuration: 'fast',
+  transitionTimingFunction: 'outQuart',
   _hover: { color: 'foreground' },
   _focusVisible: {
     outlineStyle: 'none',

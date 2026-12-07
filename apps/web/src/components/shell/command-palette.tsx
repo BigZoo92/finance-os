@@ -109,8 +109,8 @@ const paletteItem = css({
   letterSpacing: 'normal',
   color: 'foreground/80',
   transitionProperty: 'colors',
-  transitionDuration: '150ms',
-  transitionTimingFunction: 'default',
+  transitionDuration: 'fast',
+  transitionTimingFunction: 'outQuart',
   '&[data-selected=true]': { bg: 'primary/12', color: 'foreground' },
 })
 
@@ -120,8 +120,8 @@ const enterHint = css({
   color: 'muted.foreground/50',
   opacity: '0',
   transitionProperty: 'opacity',
-  transitionDuration: '150ms',
-  transitionTimingFunction: 'default',
+  transitionDuration: 'fast',
+  transitionTimingFunction: 'outQuart',
   '[data-group=palette-item][data-selected=true] &': { opacity: '1' },
 })
 
@@ -240,8 +240,8 @@ const paletteTrigger = css({
   textStyle: 'xs',
   color: 'muted.foreground/70',
   transitionProperty: 'colors',
-  transitionDuration: '150ms',
-  transitionTimingFunction: 'default',
+  transitionDuration: 'fast',
+  transitionTimingFunction: 'outQuart',
   _hover: { borderColor: 'primary/30', color: 'foreground' },
 })
 

@@ -66,13 +66,13 @@ export const financeOsPreset = definePreset({
           outQuart: { value: 'cubic-bezier(0.25, 1, 0.5, 1)' },
           inOutQuart: { value: 'cubic-bezier(0.76, 0, 0.24, 1)' },
         },
-        // Canonical functional range is 120 to 180 ms.
+        // Motion roles (DESIGN.md Motion): fast = hover and press feedback, normal = state
+        // changes and small overlays entering, enter = sheets and drawers entering. Exits use the
+        // next shorter role so leaving is always quicker than arriving.
         durations: {
           fast: { value: '120ms' },
           normal: { value: '180ms' },
-          slow: { value: '350ms' },
           enter: { value: '280ms' },
-          exit: { value: '180ms' },
         },
         // Restrained neutral shadows, no brand glow.
         shadows: {
@@ -129,7 +129,7 @@ export const financeOsPreset = definePreset({
           accent: { DEFAULT: color('#f3e3d0', '#3a2f22'), foreground: color('#3a2a1a', '#f6f1e6') },
           // Coral, genuine error states only.
           destructive: {
-            DEFAULT: color('#b23e2c', '#e0685a'),
+            DEFAULT: color('#b23e2c', '#e8775f'),
             foreground: color('#fbf5ec', '#241512'),
           },
           // Contour lines at ~16%.
@@ -137,8 +137,11 @@ export const financeOsPreset = definePreset({
           input: color('#221e1738', '#f6f1e638'),
           ring: color('#de5e1e', '#f97a3c'),
           // Financial semantics: never the brand color.
-          positive: color('#1c8a52', '#4cbb82'),
-          negative: color('#b23e2c', '#e0685a'),
+          // CVD-safe pair (DESIGN.md Financial semantics): gains lean blue-green, losses stay
+          // brick red, so deuteranopia still separates them (delta E 14.8 light, 12.8 dark) and
+          // both pass WCAG AA as text on canvas and cards.
+          positive: color('#00778a', '#36a6b8'),
+          negative: color('#b23e2c', '#e8775f'),
           warning: color('#a97614', '#d9a441'),
           // Canonical support accents.
           teal: color('#3e8578', '#6fb5aa'),

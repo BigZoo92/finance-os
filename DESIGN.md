@@ -329,6 +329,8 @@ Not from excessive card framing.
 
 Financial meaning must never be encoded by brand color alone.
 
+The semantic pair is chosen for color-vision deficiency, not only for convention: `positive` is a blue-green (#00778a light, #36a6b8 dark) and `negative` a brick red (#b23e2c light, #e8775f dark). Deuteranopia collapses red and green, so a classic green and red pair (the previous #1c8a52 and #b23e2c) differed by only delta E 5.1 for those readers; the blue-green and brick pair keeps delta E 14.8 (light) and 12.8 (dark), and both colors pass WCAG AA as text on canvas and cards. Alternatives that were measured and rejected: a magenta or crimson negative (worse, delta E 0.2 to 3.7, because bluish reds join the blue side) and a lightness-only split (passes light, fails dark). Color is still never alone: amounts and changes carry an explicit + or − sign.
+
 Use semantic treatment consistently:
 
 ### Positive
@@ -553,7 +555,18 @@ Most Finance-OS interactions should be:
 - subtle
 - functional
 
-Prefer opacity and transform where possible.
+Prefer opacity and transform where possible. Never animate `width`, `height` or layout on a recurring element: a progress fill scales on X.
+
+| Token | Value | Use |
+|---|---|---|
+| `durations.fast` | 120 ms | hover, press, focus, tooltip, emphasis; exits of small overlays |
+| `durations.normal` | 180 ms | state changes, popover and select entering, data fade-in, exits of drawers |
+| `durations.enter` | 280 ms | drawers and sheets entering |
+| `easings.outQuart` | cubic-bezier(0.25, 1, 0.5, 1) | default for UI: entering, hover, state |
+| `easings.outExpo` | cubic-bezier(0.16, 1, 0.3, 1) | sheets and drawers sliding in |
+| `easings.inOutQuart` | cubic-bezier(0.76, 0, 0.24, 1) | sheets and drawers sliding out |
+
+Leaving is always quicker than arriving. Keyboard-driven changes are instant; hover may ease. Values come from these tokens only: `scripts/motion-tokens.test.mjs` fails on a literal duration or easing in `apps/web` and `packages/ui`. Ambient loops (skeleton shimmer) are the only reviewed exception.
 
 Avoid:
 

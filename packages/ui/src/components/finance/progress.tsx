@@ -30,10 +30,14 @@ const progressTrack = css({
 const progressFill = cva({
   base: {
     h: 'full',
+    w: 'full',
     rounded: '2px',
-    transitionProperty: 'width',
-    transitionDuration: '200ms',
-    transitionTimingFunction: 'default',
+    // A composited scale instead of animating width: no layout work on every frame.
+    transformOrigin: 'left',
+    transitionProperty: 'transform',
+    transitionDuration: 'normal',
+    transitionTimingFunction: 'outQuart',
+    _motionReduce: { transition: 'none' },
   },
   variants: {
     tone: {
@@ -106,7 +110,7 @@ function Progress({
         className={progressTrack}
       >
         {percent !== null && (
-          <div className={progressFill({ tone })} style={{ width: `${percent}%` }} />
+          <div className={progressFill({ tone })} style={{ transform: `scaleX(${percent / 100})` }} />
         )}
       </div>
       {showValue && (

@@ -99,7 +99,7 @@ const riskList = css({ borderLeftWidth: '2px', borderColor: 'warning', pl: '4' }
 const busy = css({
   opacity: '0.6',
   transitionProperty: 'opacity',
-  transitionDuration: '150ms',
+  transitionDuration: 'fast',
   _motionReduce: { transitionProperty: 'none' },
 })
 
