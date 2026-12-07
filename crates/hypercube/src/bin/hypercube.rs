@@ -15,7 +15,7 @@ use std::process::ExitCode;
 use std::time::Instant;
 
 use hypercube::safety;
-use hypercube::{parallel, reference, CubeInput, CubeResult};
+use hypercube::{CubeInput, CubeResult, parallel, reference};
 use serde::Serialize;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -59,7 +59,13 @@ struct Output {
 }
 
 fn parse_args() -> Result<Options, String> {
-    let mut options = Options { mode: Mode::Parallel, input: "-".into(), output: "-".into(), repeat: 1, threads: None };
+    let mut options = Options {
+        mode: Mode::Parallel,
+        input: "-".into(),
+        output: "-".into(),
+        repeat: 1,
+        threads: None,
+    };
     let mut args = std::env::args().skip(1);
     while let Some(flag) = args.next() {
         let mut value = || args.next().ok_or(format!("{flag} needs a value"));
@@ -93,7 +99,9 @@ fn parse_args() -> Result<Options, String> {
 fn read_input(path: &str) -> Result<String, String> {
     let mut text = String::new();
     if path == "-" {
-        std::io::stdin().read_to_string(&mut text).map_err(|error| error.to_string())?;
+        std::io::stdin()
+            .read_to_string(&mut text)
+            .map_err(|error| error.to_string())?;
     } else {
         text = std::fs::read_to_string(path).map_err(|error| format!("{path}: {error}"))?;
     }
@@ -102,7 +110,9 @@ fn read_input(path: &str) -> Result<String, String> {
 
 /// Loads `returnsFile` (raw little-endian f64, layout [s][h][i]) when given.
 fn load_returns(input: &mut CubeInput) -> Result<(), String> {
-    let Some(path) = input.returns_file.take() else { return Ok(()) };
+    let Some(path) = input.returns_file.take() else {
+        return Ok(());
+    };
     if !input.returns.is_empty() {
         return Err("give either returns or returnsFile, not both".into());
     }
@@ -117,7 +127,10 @@ fn load_returns(input: &mut CubeInput) -> Result<(), String> {
     Ok(())
 }
 
-fn timed(repeat: usize, run: impl Fn() -> Result<CubeResult, String>) -> Result<(Vec<f64>, CubeResult), String> {
+fn timed(
+    repeat: usize,
+    run: impl Fn() -> Result<CubeResult, String>,
+) -> Result<(Vec<f64>, CubeResult), String> {
     let mut times = Vec::with_capacity(repeat);
     let mut last = None;
     for _ in 0..repeat {
@@ -139,12 +152,17 @@ fn run() -> Result<(), String> {
     }
     let parse_start = Instant::now();
     let text = read_input(&options.input)?;
-    let mut input: CubeInput = serde_json::from_str(&text).map_err(|error| format!("invalid input JSON: {error}"))?;
+    let mut input: CubeInput =
+        serde_json::from_str(&text).map_err(|error| format!("invalid input JSON: {error}"))?;
     drop(text);
     load_returns(&mut input)?;
     let parse_ms = parse_start.elapsed().as_secs_f64() * 1e3;
 
-    let mut timings = Timings { parse_ms, reference_ms: Vec::new(), parallel_ms: Vec::new() };
+    let mut timings = Timings {
+        parse_ms,
+        reference_ms: Vec::new(),
+        parallel_ms: Vec::new(),
+    };
     let mut reference_result = None;
     let mut parallel_result = None;
     if options.mode != Mode::Parallel {
@@ -179,10 +197,13 @@ fn run() -> Result<(), String> {
     let json = serde_json::to_string(&output).map_err(|error| error.to_string())?;
     if options.output == "-" {
         let mut stdout = std::io::stdout().lock();
-        stdout.write_all(json.as_bytes()).map_err(|error| error.to_string())?;
+        stdout
+            .write_all(json.as_bytes())
+            .map_err(|error| error.to_string())?;
         stdout.write_all(b"\n").map_err(|error| error.to_string())?;
     } else {
-        std::fs::write(&options.output, json).map_err(|error| format!("{}: {error}", options.output))?;
+        std::fs::write(&options.output, json)
+            .map_err(|error| format!("{}: {error}", options.output))?;
     }
     Ok(())
 }

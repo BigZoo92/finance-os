@@ -120,8 +120,18 @@ pub fn parse_cents(text: &str) -> Result<i128, String> {
     Ok(if negative { -value } else { value })
 }
 
-fn violation(code: ViolationCode, account: Option<usize>, instrument: Option<usize>, detail: String) -> Violation {
-    Violation { code, account, instrument, detail }
+fn violation(
+    code: ViolationCode,
+    account: Option<usize>,
+    instrument: Option<usize>,
+    detail: String,
+) -> Violation {
+    Violation {
+        code,
+        account,
+        instrument,
+        detail,
+    }
 }
 
 /// Parsed, validated limits shared by every candidate.
@@ -153,10 +163,16 @@ fn parse_limits(input: &SafetyInput) -> Result<Limits, String> {
         if value < 0 {
             return Err("holdingsBefore values must be ≥ 0.".into());
         }
-        let slot = holdings.entry((holding.account, holding.instrument)).or_insert(0i128);
+        let slot = holdings
+            .entry((holding.account, holding.instrument))
+            .or_insert(0i128);
         *slot = slot.checked_add(value).ok_or("holdingsBefore overflow.")?;
     }
-    Ok(Limits { cash, envelope, holdings })
+    Ok(Limits {
+        cash,
+        envelope,
+        holdings,
+    })
 }
 
 fn check_candidate(limits: &Limits, candidate: &SafetyCandidate) -> Verdict {
@@ -242,7 +258,11 @@ fn check_candidate(limits: &Limits, candidate: &SafetyCandidate) -> Verdict {
             }
         }
         for (&(account, instrument), delta) in &deltas {
-            let before = limits.holdings.get(&(account, instrument)).copied().unwrap_or(0);
+            let before = limits
+                .holdings
+                .get(&(account, instrument))
+                .copied()
+                .unwrap_or(0);
             match delta.and_then(|change| before.checked_add(change)) {
                 Some(after) if after < 0 => violations.push(violation(
                     ViolationCode::NegativePosition,
@@ -259,22 +279,29 @@ fn check_candidate(limits: &Limits, candidate: &SafetyCandidate) -> Verdict {
                 )),
             }
         }
-        if let Some(total) = gross {
-            if total > limits.envelope {
-                violations.push(violation(
-                    ViolationCode::CapitalEnvelopeExceeded,
-                    None,
-                    None,
-                    format!("gross buys {total} > capital envelope {} (cents)", limits.envelope),
-                ));
-            }
+        if let Some(total) = gross
+            && total > limits.envelope
+        {
+            violations.push(violation(
+                ViolationCode::CapitalEnvelopeExceeded,
+                None,
+                None,
+                format!(
+                    "gross buys {total} > capital envelope {} (cents)",
+                    limits.envelope
+                ),
+            ));
         }
     }
 
     Verdict {
         label: candidate.label.clone(),
         passed: violations.is_empty(),
-        gross_buys_cents: if overflow { None } else { gross.map(|value| value.to_string()) },
+        gross_buys_cents: if overflow {
+            None
+        } else {
+            gross.map(|value| value.to_string())
+        },
         violations,
     }
 }
@@ -282,14 +309,24 @@ fn check_candidate(limits: &Limits, candidate: &SafetyCandidate) -> Verdict {
 /// Checks every candidate; `Err` only when the limits themselves are malformed.
 pub fn check(input: &SafetyInput) -> Result<Vec<Verdict>, String> {
     let limits = parse_limits(input)?;
-    Ok(input.candidates.iter().map(|candidate| check_candidate(&limits, candidate)).collect())
+    Ok(input
+        .candidates
+        .iter()
+        .map(|candidate| check_candidate(&limits, candidate))
+        .collect())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn order(account: usize, instrument: usize, side: Side, amount: &str, fee: Option<&str>) -> OrderCents {
+    fn order(
+        account: usize,
+        instrument: usize,
+        side: Side,
+        amount: &str,
+        fee: Option<&str>,
+    ) -> OrderCents {
         OrderCents {
             account,
             instrument,
@@ -299,7 +336,12 @@ mod tests {
         }
     }
 
-    fn input(cash: &[&str], envelope: &str, holdings: &[(usize, usize, &str)], orders: Vec<OrderCents>) -> SafetyInput {
+    fn input(
+        cash: &[&str],
+        envelope: &str,
+        holdings: &[(usize, usize, &str)],
+        orders: Vec<OrderCents>,
+    ) -> SafetyInput {
         SafetyInput {
             available_cash_cents: cash.iter().map(|value| value.to_string()).collect(),
             capital_envelope_cents: envelope.into(),
@@ -311,12 +353,19 @@ mod tests {
                     value_cents: value.to_string(),
                 })
                 .collect(),
-            candidates: vec![SafetyCandidate { label: "C".into(), orders }],
+            candidates: vec![SafetyCandidate {
+                label: "C".into(),
+                orders,
+            }],
         }
     }
 
     fn codes(input: &SafetyInput) -> Vec<ViolationCode> {
-        check(input).unwrap()[0].violations.iter().map(|v| v.code).collect()
+        check(input).unwrap()[0]
+            .violations
+            .iter()
+            .map(|v| v.code)
+            .collect()
     }
 
     #[test]
@@ -324,8 +373,24 @@ mod tests {
         assert_eq!(parse_cents("0"), Ok(0));
         assert_eq!(parse_cents("123456"), Ok(123_456));
         assert_eq!(parse_cents("-5"), Ok(-5));
-        assert_eq!(parse_cents("170141183460469231731687303715884105727"), Ok(i128::MAX));
-        for bad in ["", "-", "1.5", "1e3", "+5", " 5", "5 ", "05", "-0", "١٢", "0x10", "170141183460469231731687303715884105728"] {
+        assert_eq!(
+            parse_cents("170141183460469231731687303715884105727"),
+            Ok(i128::MAX)
+        );
+        for bad in [
+            "",
+            "-",
+            "1.5",
+            "1e3",
+            "+5",
+            " 5",
+            "5 ",
+            "05",
+            "-0",
+            "١٢",
+            "0x10",
+            "170141183460469231731687303715884105728",
+        ] {
             assert!(parse_cents(bad).is_err(), "{bad:?} must be rejected");
         }
     }
@@ -333,9 +398,19 @@ mod tests {
     #[test]
     fn cash_bound_is_inclusive_and_exact_beyond_f64_precision() {
         // 2^53 + 1 is not representable as an f64; integers keep it exact.
-        let exact = input(&["9007199254740993"], "9007199254740993", &[], vec![order(0, 0, Side::Buy, "9007199254740993", None)]);
+        let exact = input(
+            &["9007199254740993"],
+            "9007199254740993",
+            &[],
+            vec![order(0, 0, Side::Buy, "9007199254740993", None)],
+        );
         assert!(codes(&exact).is_empty());
-        let over = input(&["9007199254740993"], "99999999999999999", &[], vec![order(0, 0, Side::Buy, "9007199254740992", Some("2"))]);
+        let over = input(
+            &["9007199254740993"],
+            "99999999999999999",
+            &[],
+            vec![order(0, 0, Side::Buy, "9007199254740992", Some("2"))],
+        );
         assert_eq!(codes(&over), vec![ViolationCode::CashExceeded]);
     }
 
@@ -345,28 +420,52 @@ mod tests {
             &["1000", "0"],
             "100000",
             &[(0, 1, "5000")],
-            vec![order(0, 1, Side::Sell, "5000", Some("10")), order(0, 2, Side::Buy, "995", None)],
+            vec![
+                order(0, 1, Side::Sell, "5000", Some("10")),
+                order(0, 2, Side::Buy, "995", None),
+            ],
         );
         assert_eq!(codes(&case), vec![ViolationCode::CashExceeded]);
         let ok = input(
             &["1000", "0"],
             "100000",
             &[(0, 1, "5000")],
-            vec![order(0, 1, Side::Sell, "5000", Some("10")), order(0, 2, Side::Buy, "990", None)],
+            vec![
+                order(0, 1, Side::Sell, "5000", Some("10")),
+                order(0, 2, Side::Buy, "990", None),
+            ],
         );
         assert!(codes(&ok).is_empty());
     }
 
     #[test]
     fn rejects_negative_positions() {
-        let oversold = input(&["0"], "0", &[(0, 3, "700")], vec![order(0, 3, Side::Sell, "701", None)]);
+        let oversold = input(
+            &["0"],
+            "0",
+            &[(0, 3, "700")],
+            vec![order(0, 3, Side::Sell, "701", None)],
+        );
         assert_eq!(codes(&oversold), vec![ViolationCode::NegativePosition]);
-        let exact = input(&["0"], "0", &[(0, 3, "700")], vec![order(0, 3, Side::Sell, "700", None)]);
+        let exact = input(
+            &["0"],
+            "0",
+            &[(0, 3, "700")],
+            vec![order(0, 3, Side::Sell, "700", None)],
+        );
         assert!(codes(&exact).is_empty());
         let naked = input(&["0"], "0", &[], vec![order(0, 4, Side::Sell, "1", None)]);
         assert_eq!(codes(&naked), vec![ViolationCode::NegativePosition]);
         // Buying then selling the same line nets within the candidate.
-        let netted = input(&["500"], "500", &[], vec![order(0, 5, Side::Buy, "500", None), order(0, 5, Side::Sell, "500", None)]);
+        let netted = input(
+            &["500"],
+            "500",
+            &[],
+            vec![
+                order(0, 5, Side::Buy, "500", None),
+                order(0, 5, Side::Sell, "500", None),
+            ],
+        );
         assert!(codes(&netted).is_empty());
     }
 
@@ -376,7 +475,10 @@ mod tests {
             &["600", "600"],
             "1000",
             &[],
-            vec![order(0, 0, Side::Buy, "500", None), order(1, 0, Side::Buy, "501", None)],
+            vec![
+                order(0, 0, Side::Buy, "500", None),
+                order(1, 0, Side::Buy, "501", None),
+            ],
         );
         assert_eq!(codes(&case), vec![ViolationCode::CapitalEnvelopeExceeded]);
         let verdict = &check(&case).unwrap()[0];
@@ -411,7 +513,15 @@ mod tests {
     #[test]
     fn overflow_is_detected_never_wrapped() {
         let max = i128::MAX.to_string();
-        let case = input(&[&max], &max, &[], vec![order(0, 0, Side::Buy, &max, None), order(0, 1, Side::Buy, "1", None)]);
+        let case = input(
+            &[&max],
+            &max,
+            &[],
+            vec![
+                order(0, 0, Side::Buy, &max, None),
+                order(0, 1, Side::Buy, "1", None),
+            ],
+        );
         assert_eq!(codes(&case), vec![ViolationCode::ArithmeticOverflow]);
         assert_eq!(check(&case).unwrap()[0].gross_buys_cents, None);
     }

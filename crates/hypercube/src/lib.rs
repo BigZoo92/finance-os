@@ -20,6 +20,7 @@ pub mod reference;
 pub mod safety;
 
 pub use model::{
-    validate, Account, Candidate, CubeInput, CubeResult, Horizon, Position, Utility,
-    CVAR_TAIL_DIVISOR, MAX_RELATIVE_RISK_AVERSION, SCENARIO_CUBE_VERSION, WEALTH_FLOOR_FRACTION,
+    Account, CVAR_TAIL_DIVISOR, Candidate, CubeInput, CubeResult, Horizon,
+    MAX_RELATIVE_RISK_AVERSION, Position, SCENARIO_CUBE_VERSION, Utility, WEALTH_FLOOR_FRACTION,
+    validate,
 };
