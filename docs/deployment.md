@@ -4,15 +4,13 @@
 
 Production uses immutable GHCR images orchestrated by Dokploy from `docker-compose.prod.yml`.
 
-`.github/workflows/release.yml` publishes seven images:
+`.github/workflows/release.yml` publishes five images:
 
 - `finance-os-web`
 - `finance-os-api`
 - `finance-os-worker`
 - `finance-os-knowledge-service`
 - `finance-os-quant-service`
-- `finance-os-ops-alerts` (Go, `infra/docker/ops-alerts/go`)
-- `finance-os-collector` (Go, `apps/collector`)
 
 The exact repository prefix comes from `GHCR_IMAGE_NAME`; tags are a release tag and a commit SHA. Do not use mutable `latest` deployment semantics.
 
@@ -25,19 +23,12 @@ Health contracts:
 - web: `/healthz`
 - API: `/health`
 - worker: heartbeat file shared with healthcheck and ops-alerts
-- collector: `/collector healthcheck` (Compose health check)
 - internal Python services: their Compose health checks
-
-### Collector
-
-The `collector` Compose service (image `${GHCR_IMAGE_NAME}-collector:${APP_IMAGE_TAG}`, built by the `build_and_push_collector` release job) fetches Chess.com, Riot and Data Dragon documents into `ingest_raw_document` ([apps/collector/README.md](../apps/collector/README.md)). It stays on the internal network, runs read-only with every capability dropped, starts after `migrate`, and stays idle until `COLLECTOR_ENABLED=true` and a provider is configured. Provider keys (`RIOT_API_KEY`) and the Chess.com contact (`CHESSCOM_CONTACT`) live only in its environment.
-
-Security finding 11: the collector currently connects with the shared `DATABASE_URL`. Give it a dedicated least-privilege PostgreSQL role instead, limited to the `ingest_*` tables: `SELECT` on `ingest_target`, `SELECT` and `INSERT` on `ingest_raw_document`, `SELECT`, `INSERT` and `UPDATE` on `ingest_cursor` (its cursor upsert), `USAGE` on the `ingest_raw_document` id sequence, and nothing on any other table. A compromised collector then cannot read financial data or sessions.
 
 ## Normal release
 
 1. CI (`.github/workflows/ci.yml`) blocks the merge and the release on: the secret scan, root tooling, skills/docs drift, lint, format, types, unit tests, the migration journal (drift check and a fresh PostgreSQL apply), the named gates (PIT and leakage canaries, security, SSR privacy, graph reconstruction, decision replay, forecast scoring, simulation invariants, operations), the integration job on PostgreSQL 16 and Neo4j 5.26 (db, API and worker integration suites, leakage canaries through the databases, graph rebuild, restore drill), Python checks, builds, the client bundle denylist and budget, E2E demo flows, and the Docker build smoke. Branch protection requires the single `CI gate` check, which passes only when all of them passed; the optional Rust `Hypercube` job never blocks.
-2. Release builds and optionally pushes all seven images.
+2. Release builds and optionally pushes all five images.
 3. The workflow updates Dokploy Compose and `APP_IMAGE_TAG`.
 4. Dokploy pulls immutable images and restarts the stack.
 5. The workflow verifies the persisted tag; operators run post-deploy probes.
@@ -63,7 +54,7 @@ For routing/proxy changes also exercise `pnpm smoke:api` locally against the int
 
 1. Confirm the deployed `APP_IMAGE_TAG` and commit SHA.
 2. Check web `/healthz` and the proxied API health path.
-3. Confirm API, worker heartbeat, PostgreSQL, Redis, knowledge, quant, Neo4j, Qdrant, collector, and ops-alerts health (`ops-alerts` is the Go image with its own healthcheck; `ops-alerts-bun-rollback` stays at 0 replicas, see [ops-alerts (Go)](../infra/docker/ops-alerts/go/README.md#migration-the-next-release-deploys-it)).
+3. Confirm API, worker heartbeat, PostgreSQL, Redis, knowledge, quant, Neo4j, Qdrant, and ops-alerts health (`ops-alerts` is the Go image with its own healthcheck; `ops-alerts-bun-rollback` stays at 0 replicas, see [ops-alerts (Go)](../infra/docker/ops-alerts/go/README.md#migration-the-next-release-deploys-it)).
 4. Open demo mode first; it must work even if providers are unavailable.
 5. In admin mode inspect provider diagnostics and data quality before running manual refresh, then `/ops/production-health` (WAL archiving active, backups recorded) and `/dashboard/execution/paper/status` (environment `simulation` unless paper was deliberately configured; `live: does_not_exist`).
 6. Run `pnpm smoke:prod --base https://<host>/api` with credentials supplied through the documented environment contract. The base is the API behind the web edge; the web `/health` and `/version` probes run against the host root.

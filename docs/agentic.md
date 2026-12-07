@@ -56,15 +56,9 @@ The skill listing is the most expensive part of the session prefix, so specialis
 | IBKR, Binance | `finance-os-external-investments` | `finance-os-security-review` |
 | Advisor, LLM, knowledge graph | `finance-os-advisor-knowledge` | |
 | CI, Docker, Dokploy | `finance-os-deploy` | |
-| `apps/collector` (Go ingestion into `ingest_*`) | `finance-os-worker-ingestion` | `finance-os-observability-ops`, `finance-os-security-review`, `finance-os-deploy` |
-| `crates/chess-core` (Rust PGN, rules, Stockfish UCI) | `finance-os-change-verification` | `finance-os-security-review` |
-| `packages/home`, `packages/rift`, `packages/chess` (domain logic, public and owner DTOs) | `finance-os-core`, `finance-os-engineering-optimization` | `api-and-interface-design`, `finance-os-security-review` |
-| `packages/integrations` (provider reliability, repair) | `finance-os-observability-ops` | `finance-os-core`, `finance-os-security-review` |
 | TypeScript, React, Bun, Effect quality | `finance-os-engineering-optimization` | `api-and-interface-design`, `source-driven-development` |
 | Unfamiliar flow, impact, rename | `gitnexus-workflow` | |
 | Final verification, review | `finance-os-change-verification` | |
-
-Personal global skills live outside this repository, so `scripts/agent-routing.test.mjs` cannot resolve them and they stay out of the table: `go-engineering` for `apps/collector`, `rust-engineering` for `crates/chess-core`, `typescript-effect` for Effect services and provider clients in `apps/api` and `packages/*`, and `dataviz` for any chart or data visualization (domain scenes included). Invoke them alongside the entry skill of the matching row.
 
 User-only skills (the model cannot call them; run them yourself): `/improve-codebase-architecture`, `/ask-emil`, `/learn-taste`, `/pick-ui-library`, `/prototype`, `/review-animations`, `/write-swift`, `/animate-expo`, `/ask-sonner`.
 
