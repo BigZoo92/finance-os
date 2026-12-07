@@ -10,6 +10,15 @@ describe('buildFinanceHubSignal', () => {
     expect(buildFinanceHubSignal(undefined)).toBeNull()
   })
 
+  it('never counts the safe-mode mock connections as the owner banks', () => {
+    expect(
+      buildFinanceHubSignal({
+        connections: [connection('reconnect_required'), connection('error')],
+        fallback: 'safe_mode',
+      })
+    ).toEqual({ label: 'Synchro bancaire en mode sûr', tone: 'warning' })
+  })
+
   it('flags a missing bank connection', () => {
     expect(buildFinanceHubSignal({ connections: [] })).toEqual({
       label: 'Aucune banque connectée',
