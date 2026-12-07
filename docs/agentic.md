@@ -68,7 +68,7 @@ User-only skills (the model cannot call them; run them yourself): `/improve-code
 
 `node scripts/quiet.mjs -- <command>` is the hook-free equivalent of Context Mode: the full output goes to `.tmp/quiet/`, and the agent gets the exit code, failure lines (listed only on failure or with `--match`), the tail, and the log path. `CLAUDE.md` imports `AGENTS.md` so the shared invariants are part of the cached prefix instead of a tool read in every session; nested `AGENTS.md` files load only when work reaches their directory.
 
-`node scripts/agent-benchmark.mjs run --cwd <checkout> --label <name>` runs five read-only scenarios (bug, UI, multi-package, ingestion, review) through `claude -p --output-format json` and records tokens, cache reads, turns and cost per run; `summary` aggregates and prints the grading rubric. Compare two checkouts of the same commit that differ only in agent configuration. It spends real tokens, so run it deliberately.
+`node scripts/agent-benchmark.mjs` compares the same code under two agent configurations: `prepare --base main` creates two worktrees at HEAD (one with the base agent configuration) and indexes both with GitNexus; `plan` prints the protocol and the maximum spend; `run` executes three read-only scenarios per configuration (tools limited to Read, Grep, Glob and GitNexus reads, 12 turns, a per-session budget) and records tokens, cache, turns, tool calls, cost, duration and the full answer; `summary` averages successful runs only. It spends real tokens: run it deliberately.
 
 ## GitNexus
 
