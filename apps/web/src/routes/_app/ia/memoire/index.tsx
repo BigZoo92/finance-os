@@ -72,7 +72,11 @@ import {
   writePersistedPins,
 } from '@/features/advisor-graph-pins'
 import { validateAdvisorGraphSearch } from '@/features/advisor-graph-search-params'
-import { advisorGraphAsOf, advisorGraphTimeline } from '@/features/advisor-graph-timeline'
+import {
+  advisorGraphAsOf,
+  advisorGraphTimeline,
+  resolveAsOfDay,
+} from '@/features/advisor-graph-timeline'
 import {
   deriveVisibleAdvisorGraph,
   searchVisibleAdvisorGraph,
@@ -953,9 +957,10 @@ function AdvisorMemoryPage() {
     () => advisorGraphTimeline(graphWithoutHiddenExamples),
     [graphWithoutHiddenExamples]
   )
+  const effectiveAsOfDay = resolveAsOfDay(memoryDays, asOfDay)
   const graphAsOf = useMemo(
-    () => advisorGraphAsOf(graphWithoutHiddenExamples, asOfDay),
-    [graphWithoutHiddenExamples, asOfDay]
+    () => advisorGraphAsOf(graphWithoutHiddenExamples, effectiveAsOfDay),
+    [graphWithoutHiddenExamples, effectiveAsOfDay]
   )
 
   const filteredGraph = useMemo<AdvisorGraph>(() => {
@@ -1184,6 +1189,7 @@ function AdvisorMemoryPage() {
     setActiveTourId(null)
     setSearchTerm('')
     setSearchOpen(false)
+    setAsOfDay(null)
     clearPath()
     cameraApiRef.current?.resetView()
   }
@@ -1350,7 +1356,9 @@ function AdvisorMemoryPage() {
             onToggleView={() => setView(previous => (previous === 'graph' ? 'list' : 'graph'))}
             onResetView={() => cameraApiRef.current?.fitView()}
             onEnterImmersive={() => setIsImmersive(true)}
-            timeline={<MemoryTimeline days={memoryDays} value={asOfDay} onChange={setAsOfDay} />}
+            timeline={
+              <MemoryTimeline days={memoryDays} value={effectiveAsOfDay} onChange={setAsOfDay} />
+            }
           />
         </styled.div>
       </section>

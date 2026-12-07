@@ -30,11 +30,15 @@ export const createConnectionSync =
     keyPrefix: string
     ttlSeconds: number
     log: Log
-    syncLocked: (params: ConnectionSyncParams) => Promise<void>
+    /** Calls `onRunRecorded` once the sync run row exists, so lease logs can name it. */
+    syncLocked: (
+      params: ConnectionSyncParams,
+      onRunRecorded: (syncId: string) => void
+    ) => Promise<void>
   }) =>
   async (params: ConnectionSyncParams) => {
     const { connectionId, requestId } = params
-    const context = { connectionId, requestId: requestId ?? 'n/a' }
+    const context: Record<string, string> = { connectionId, requestId: requestId ?? 'n/a' }
     const outcome = await withRedisLock(
       {
         client: redis,
@@ -42,7 +46,10 @@ export const createConnectionSync =
         ttlSeconds,
         log: event => log({ ...event, ...context }),
       },
-      () => syncLocked(params)
+      () =>
+        syncLocked(params, syncId => {
+          context.syncId = syncId
+        })
     )
     if (outcome.status === 'skipped') {
       log({

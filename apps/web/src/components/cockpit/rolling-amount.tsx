@@ -3,8 +3,10 @@
  * everything else is static. Motion only says "this moved since you last looked".
  *
  * - Never on the server-rendered first paint (that would flash new, old, new): the roll only
- *   happens when the cockpit mounts on the client (in-app navigation), compared with the value
- *   stored at the previous visit.
+ *   happens when the cockpit mounts again on the client (in-app navigation), compared with the
+ *   value seen at the previous visit in this tab.
+ * - That value lives in memory only, never in browser storage: a real balance must not outlive
+ *   the session, and a reload never rolls anyway.
  * - Tabular figures, so a rolling digit never shifts the layout; reduced motion (CSS) shows the
  *   value at once; the full amount is announced once, the animated digits are aria-hidden.
  */
@@ -15,10 +17,10 @@ import { formatAmount } from '@finance-os/ui/lib/format'
 import { financialFigures } from '@finance-os/ui/lib/typography'
 import { type ComponentProps, useEffect, useState } from 'react'
 
-const STORAGE_KEY = 'finance-os:cockpit:available-last-seen'
-
 // False during the hydration render of the server HTML, true for any later client mount.
 let clientMounted = false
+// The amount shown at the previous cockpit visit in this tab.
+let lastSeen: string | null = null
 
 /** Indexes of digits that differ between two formatted amounts of the same shape. */
 export const changedDigitIndexes = (from: string | null, to: string): number[] => {
@@ -28,14 +30,6 @@ export const changedDigitIndexes = (from: string | null, to: string): number[] =
     if (from[index] !== to[index] && /\d/.test(to[index] ?? '')) indexes.push(index)
   }
   return indexes
-}
-
-const readLastSeen = () => {
-  try {
-    return window.localStorage.getItem(STORAGE_KEY)
-  } catch {
-    return null
-  }
 }
 
 const figures = css(financialFigures, { display: 'block', lineHeight: '1.1' })
@@ -57,20 +51,22 @@ type RollingAmountProps = { value: number | null | undefined } & Omit<
 
 export function RollingAmount({ value, className, ...style }: RollingAmountProps) {
   const text = formatAmount(value)
-  const [from] = useState<string | null>(() => (clientMounted ? readLastSeen() : null))
+  const [from] = useState<string | null>(() => (clientMounted ? lastSeen : null))
 
   useEffect(() => {
     clientMounted = true
-    if (text === null) return
-    try {
-      window.localStorage.setItem(STORAGE_KEY, text)
-    } catch {
-      // Storage may be blocked; the amount still renders, only the roll is skipped next time.
-    }
+    if (text !== null) lastSeen = text
   }, [text])
 
   if (text === null) {
-    return <Amount value={value} {...(className !== undefined ? { className } : {})} {...style} />
+    return (
+      <Amount
+        value={value}
+        display="block"
+        {...(className !== undefined ? { className } : {})}
+        {...style}
+      />
+    )
   }
   const root = cx(figures, className)
   const changed = changedDigitIndexes(from, text)

@@ -221,6 +221,22 @@ test('a locked community skill linked anywhere else is still rejected', async t 
   assert.deepEqual(events, ['sync', 'sync'])
 })
 
+test('a locked name linked under .agents/skills itself is rejected', async t => {
+  if (process.platform === 'win32') return t.skip('npx skills links are POSIX symlinks')
+  const fixture = await makeFixture()
+  const outsideRoot = await mkdtemp(join(tmpdir(), 'finance-os-gitnexus-outside-'))
+  t.after(() => rm(fixture.repoRoot, { recursive: true, force: true }))
+  t.after(() => rm(outsideRoot, { recursive: true, force: true }))
+  await writeFile(join(outsideRoot, 'SKILL.md'), '---\nname: animate\n---\n')
+  await mkdir(join(fixture.repoRoot, '.agents', 'skills'), { recursive: true })
+  await symlink(outsideRoot, join(fixture.repoRoot, '.agents', 'skills', 'animate'), 'dir')
+  await linkLockedSkill({ fixture, name: 'animate', target: '../../.agents/skills/animate' })
+
+  assert.throws(() => runFixture(fixture), /must not contain links/)
+  const events = (await readFile(join(fixture.repoRoot, 'events.log'), 'utf8')).trim().split('\n')
+  assert.deepEqual(events, ['sync', 'sync'])
+})
+
 test('instruction paths must be physical regular files before any command runs', async t => {
   const fixture = await makeFixture()
   t.after(() => rm(fixture.repoRoot, { recursive: true, force: true }))

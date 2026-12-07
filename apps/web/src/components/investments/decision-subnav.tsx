@@ -75,11 +75,15 @@ const link = css({
   sm: { minH: '10' },
 })
 
-// Keeps the current tab visible on a narrow screen, without animating or moving the page.
+// Keeps the current tab visible on a narrow screen: scrolls the tab row only, horizontally and
+// without animation. scrollIntoView would also scroll the page when the row is off screen.
 const revealCurrent = (element: HTMLAnchorElement | null) => {
-  if (typeof element?.scrollIntoView === 'function') {
-    element.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-  }
+  const row = element?.closest('ul')
+  if (!element || !row) return
+  const tab = element.getBoundingClientRect()
+  const visible = row.getBoundingClientRect()
+  if (tab.left < visible.left) row.scrollLeft += tab.left - visible.left
+  else if (tab.right > visible.right) row.scrollLeft += tab.right - visible.right
 }
 
 export function DecisionSubnav({ current }: { current: DecisionPage }) {
@@ -94,8 +98,9 @@ export function DecisionSubnav({ current }: { current: DecisionPage }) {
               // Exact matching: /investissements is a prefix of every sub-page, so a prefix match
               // marked Décision as current on all of them (two active tabs).
               activeOptions={{ exact: true }}
-              aria-current={item.page === current ? 'page' : undefined}
-              ref={item.page === current ? revealCurrent : undefined}
+              {...(item.page === current
+                ? { 'aria-current': 'page' as const, ref: revealCurrent }
+                : {})}
             >
               {item.label}
             </Link>

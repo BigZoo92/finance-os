@@ -2,6 +2,9 @@ import type { AdvisorGraph } from './advisor-graph-data'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
+/** Fewer observation days than this is not a history worth scrubbing. */
+export const MIN_TIMELINE_DAYS = 3
+
 const dayOf = (observedAt: string | undefined): number | null => {
   if (observedAt === undefined) return null
   const time = Date.parse(observedAt)
@@ -35,3 +38,10 @@ export const advisorGraphAsOf = (graph: AdvisorGraph, day: number | null): Advis
   )
   return { nodes, links, meta: { ...graph.meta, nodeCount: nodes.length, linkCount: links.length } }
 }
+
+/**
+ * The cursor actually applied: a stored day survives only while it is still one of the days and
+ * the timeline is shown, so a vanished control can never keep part of the memory hidden.
+ */
+export const resolveAsOfDay = (days: readonly number[], day: number | null): number | null =>
+  day !== null && days.length >= MIN_TIMELINE_DAYS && days.includes(day) ? day : null

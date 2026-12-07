@@ -575,9 +575,11 @@ describe('Advisor narrative when the language model is down', () => {
       narrator: failingNarrator,
     })
 
+    // Only the error class reaches the caller (for a log line), never the model message.
     expect(await useCases.writeNarrative('demo-2026-10')).toEqual({
       ok: false,
       code: 'NARRATOR_UNAVAILABLE',
+      errorName: 'Error',
     })
   })
 
@@ -595,6 +597,7 @@ describe('Advisor narrative when the language model is down', () => {
             writeNarrative: async () => ({
               ok: false as const,
               code: 'NARRATOR_UNAVAILABLE' as const,
+              errorName: 'TimeoutError',
             }),
           },
           lab: strict<LabUseCases>('lab', {}),

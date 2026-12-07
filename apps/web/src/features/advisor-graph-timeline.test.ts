@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AdvisorGraph } from './advisor-graph-data'
-import { advisorGraphAsOf, advisorGraphTimeline } from './advisor-graph-timeline'
+import { advisorGraphAsOf, advisorGraphTimeline, resolveAsOfDay } from './advisor-graph-timeline'
 
 const graph: AdvisorGraph = {
   nodes: [
@@ -43,5 +43,15 @@ describe('advisor graph timeline', () => {
 
   it('returns the graph untouched without a cursor', () => {
     expect(advisorGraphAsOf(graph, null)).toBe(graph)
+  })
+})
+
+describe('resolveAsOfDay', () => {
+  const days = [1, 2, 3].map(index => index * 86_400_000)
+  it('keeps a cursor only while its day exists and there is a history to scrub', () => {
+    expect(resolveAsOfDay(days, days[0] ?? null)).toBe(days[0])
+    expect(resolveAsOfDay(days, 42)).toBeNull()
+    expect(resolveAsOfDay(days.slice(0, 2), days[0] ?? null)).toBeNull()
+    expect(resolveAsOfDay(days, null)).toBeNull()
   })
 })

@@ -16,6 +16,7 @@ import {
   requireAdminOrServiceAccess,
 } from '../../../auth/guard'
 import { hasServiceAccess } from '../../../auth/service-routes'
+import { logApiEvent } from '../../../observability/logger'
 import type { IntelligenceUseCases } from '../domain/intelligence/create-intelligence-use-cases'
 import {
   getDemoEpisodeList,
@@ -126,6 +127,14 @@ export const createIntelligenceRoute = ({
             const result = await useCases.writeNarrative(context.params.episodeId)
             if (!result.ok) {
               // NARRATOR_UNAVAILABLE: the language model is down; the decision stays readable.
+              if (result.code === 'NARRATOR_UNAVAILABLE') {
+                logApiEvent({
+                  level: 'warn',
+                  msg: 'intelligence narrator unavailable',
+                  requestId,
+                  errorName: result.errorName,
+                })
+              }
               context.set.status =
                 result.code === 'NOT_FOUND'
                   ? 404

@@ -266,8 +266,8 @@ export const selectBandOutliers = (series: FieldSeries[], band: FieldBandPoint[]
   const above: Array<{ id: string; distance: number }> = []
   const below: Array<{ id: string; distance: number }> = []
   for (const item of series) {
-    // Band is sorted by day: the last point at or before the series end.
-    let at = band[0]
+    // Band is sorted by day: the last point at or before the series end (none: no verdict).
+    let at: FieldBandPoint | undefined
     for (const point of band) if (point.t <= item.endT) at = point
     if (!at) continue
     const margin = outlierMargin(at.p75 - at.p25)

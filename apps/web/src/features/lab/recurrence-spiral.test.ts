@@ -85,6 +85,8 @@ describe('recurrence, not one-offs', () => {
     const month = cycleConcentration(flows, 'month')
     expect(month.topSlots).toEqual([5])
     expect(month.share).toBeCloseTo(200 / 5_200)
+    // The even spread is measured over the days actually reported (one), not over three.
+    expect(month.evenShare).toBeCloseTo(1 / 31)
   })
 
   it('places the same day number at the same angle in months of different length', () => {

@@ -4,7 +4,12 @@ import { createConnectionSync } from './connection-sync'
 
 const KEY = 'test:connection-lock:'
 
-const setup = (syncLocked: (params: { connectionId: string }) => Promise<void>) => {
+const setup = (
+  syncLocked: (
+    params: { connectionId: string },
+    onRunRecorded: (syncId: string) => void
+  ) => Promise<void>
+) => {
   const redis = createInMemoryRedisClient()
   const logs: Array<Record<string, unknown>> = []
   const syncConnection = createConnectionSync({
@@ -58,5 +63,18 @@ describe('createConnectionSync', () => {
       'recordSyncRunStarted failed'
     )
     expect(await redis.client.get(`${KEY}c1`)).toBeNull()
+  })
+
+  it('names the sync run when the lease release goes wrong', async () => {
+    const { redis, logs, syncConnection } = setup(async (_params, onRunRecorded) => {
+      onRunRecorded('run-42')
+      // The lease expired mid-run and another worker took it.
+      await redis.client.set(`${KEY}c1`, 'someone-else')
+    })
+
+    await syncConnection({ connectionId: 'c1' })
+
+    const release = logs.find(event => event.level === 'warn')
+    expect(release).toMatchObject({ connectionId: 'c1', syncId: 'run-42' })
   })
 })

@@ -155,7 +155,8 @@ export const cycleConcentration = (
     .slice(0, top)
   return {
     share: total > 0 ? ranked.reduce((sum, s) => sum + s.recurring, 0) / total : 0,
-    evenShare: Math.min(1, top / slotCount),
+    // Baseline for the days the headline names: as many days, evenly spread.
+    evenShare: Math.min(1, ranked.length / slotCount),
     topSlots: ranked.map(s => s.slot),
     cycles: marks.length ? (marks.at(-1)?.turn ?? 0) + 1 : 0,
     slots,

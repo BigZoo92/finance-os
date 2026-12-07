@@ -5,6 +5,7 @@
  */
 import { css } from '@finance-os/styled-system/css'
 import { useId } from 'react'
+import { MIN_TIMELINE_DAYS } from '@/features/advisor-graph-timeline'
 
 const dayLabel = new Intl.DateTimeFormat('fr-FR', {
   day: 'numeric',
@@ -39,8 +40,7 @@ export function MemoryTimeline({
   onChange: (day: number | null) => void
 }) {
   const id = useId()
-  // Fewer than three dates is not a history worth scrubbing.
-  if (days.length < 3) return null
+  if (days.length < MIN_TIMELINE_DAYS) return null
   const last = days.length - 1
   const index = value === null ? last : Math.max(0, days.indexOf(value))
   const label = memoryTimelineLabel(value)

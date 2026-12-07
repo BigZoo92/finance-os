@@ -923,13 +923,17 @@ const discoverSiblingPowensConnections = async (params: {
   }
 }
 
-const syncLockedConnection = async (params: ConnectionSyncParams) => {
+const syncLockedConnection = async (
+  params: ConnectionSyncParams,
+  onRunRecorded: (syncId: string) => void
+) => {
   const { connectionId, requestId, fullResync } = params
   const syncStart = new Date()
   const runId = await recordSyncRunStarted({
     connectionId,
     ...(requestId !== undefined ? { requestId } : {}),
   })
+  onRunRecorded(String(runId))
   let connectionProvider = 'powens'
   let connectionSource = 'banking'
   let providerConnectionId = connectionId

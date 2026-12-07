@@ -88,11 +88,14 @@ const readExternalSkillNames = repoRoot => {
 }
 
 const isLockedExternalLink = ({ fullPath, name, root, repoRoot, externalSkills }) => {
+  // Only `.claude/skills/<name>` may be a link; the install it points to must be a real directory.
+  if (resolve(root) !== resolve(repoRoot, '.claude', 'skills')) return false
   if (resolve(join(root, name)) !== resolve(fullPath) || !externalSkills.has(name)) return false
+  const installed = resolve(repoRoot, '.agents', 'skills', name)
   try {
-    const target = realpathSync(fullPath)
-    const expected = realpathSync(resolve(repoRoot, '.agents', 'skills', name))
-    return pathKey(target) === pathKey(expected)
+    const installedStats = lstatSync(installed)
+    if (installedStats.isSymbolicLink() || !installedStats.isDirectory()) return false
+    return pathKey(realpathSync(fullPath)) === pathKey(realpathSync(installed))
   } catch (error) {
     if (error?.code === 'ENOENT' || error?.code === 'ENOTDIR') return false
     throw error
