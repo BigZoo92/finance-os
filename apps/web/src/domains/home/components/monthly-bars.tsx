@@ -70,7 +70,7 @@ export function MonthlyBars({ months }: { months: readonly HomeMonth[] }) {
         <text x={0} y={MARGIN.top - 2} className={axisText}>
           kWh
         </text>
-        {visible.map(month => {
+        {visible.map((month, index) => {
           const x0 = x(month.month) ?? 0
           const barTop = y(month.energyWh)
           const barHeight = Math.max(0, HEIGHT - MARGIN.bottom - barTop)
@@ -87,9 +87,12 @@ export function MonthlyBars({ months }: { months: readonly HomeMonth[] }) {
                   className={bar({ complete: month.complete, dimmed: activeMonth !== null && activeMonth !== month.month })}
                 />
               ) : null}
-              <text x={x0 + x.bandwidth() / 2} y={HEIGHT - 6} textAnchor="middle" className={axisText}>
-                {formatMonthShort(month.month).replace('.', '')}
-              </text>
+              {/* Narrow screens label every other month so labels never collide. */}
+              {x.bandwidth() >= 26 || (visible.length - 1 - index) % 2 === 0 ? (
+                <text x={x0 + x.bandwidth() / 2} y={HEIGHT - 6} textAnchor="middle" className={axisText}>
+                  {formatMonthShort(month.month).replace('.', '')}
+                </text>
+              ) : null}
             </g>
           )
         })}

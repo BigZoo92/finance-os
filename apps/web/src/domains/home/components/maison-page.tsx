@@ -48,7 +48,8 @@ const strip = css({
   display: 'flex',
   flexWrap: 'wrap',
   alignItems: 'center',
-  gap: '2 5',
+  rowGap: '2',
+  columnGap: '5',
   borderYWidth: '1px',
   borderColor: 'border/60',
   py: '3',
@@ -58,6 +59,7 @@ const strip = css({
 const stripValue = css({ color: 'foreground', fontVariantNumeric: 'tabular-nums' })
 const table = css({
   w: 'full',
+  minW: '520px',
   fontSize: 'sm',
   borderCollapse: 'collapse',
   '& th, & td': { py: '1.5', pr: '3', textAlign: 'left', borderBottomWidth: '1px', borderColor: 'border/50' },

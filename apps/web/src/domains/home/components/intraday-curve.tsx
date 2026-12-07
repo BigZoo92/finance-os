@@ -18,13 +18,13 @@ const MARGIN = { top: 16, right: 8, bottom: 22, left: 48 }
 
 const areaFill = css({ fill: 'domain.accent/18' })
 const lineStroke = css({ fill: 'none', stroke: 'domain.accent', strokeWidth: '2' })
-const offPeakBand = css({ fill: 'surface.2' })
+const offPeakBand = css({ fill: 'foreground/6' })
 const gridLine = css({ stroke: 'border/60', strokeWidth: '1' })
 const crosshair = css({ stroke: 'foreground/40', strokeWidth: '1' })
 const axisText = css({ fill: 'muted.foreground', fontFamily: 'mono', fontSize: '10px' })
 const readout = css({ minH: '5', mt: '2', fontSize: 'xs', color: 'muted.foreground', fontVariantNumeric: 'tabular-nums' })
 const legend = css({ display: 'flex', gap: '4', mt: '2', fontSize: 'xs', color: 'muted.foreground', alignItems: 'center' })
-const legendSwatch = css({ display: 'inline-block', w: '3', h: '2.5', bg: 'surface.2', borderWidth: '1px', borderColor: 'border', mr: '1.5' })
+const legendSwatch = css({ display: 'inline-block', w: '3', h: '2.5', bg: 'foreground/6', borderWidth: '1px', borderColor: 'border', mr: '1.5' })
 
 export function IntradayCurve({ intraday }: { intraday: HomeIntraday }) {
   const containerRef = useRef<HTMLElement | null>(null)

@@ -90,11 +90,12 @@ export function EnergyHeatmap({ days }: { days: readonly HomeDailyPoint[] }) {
 
   return (
     <figure>
-      <styled.div overflowX="auto" pb="1">
+      {/* Right-to-left scroll origin: on narrow screens the most recent weeks show first. */}
+      <styled.div overflowX="auto" pb="1" direction="rtl">
         <svg
           viewBox={`0 0 ${width} ${height}`}
-          width={width}
-          height={height}
+          width="100%"
+          className={css({ direction: 'ltr', minW: '640px', display: 'block' })}
           role="img"
           aria-label="Consommation quotidienne sur un an, du plus clair au plus foncé"
           onPointerLeave={() => setActive(null)}

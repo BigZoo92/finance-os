@@ -16,7 +16,7 @@ import { formatDayShort, formatEuros } from '../view-model'
  * versions. Each change invalidates the overview so costs follow.
  */
 
-const table = css({ w: 'full', fontSize: 'sm', borderCollapse: 'collapse', '& th, & td': { py: '2', pr: '3', textAlign: 'left', borderBottomWidth: '1px', borderColor: 'border/50' }, '& th': { textStyle: 'microLabel', color: 'muted.foreground', fontWeight: 'normal' } })
+const table = css({ w: 'full', minW: '560px', fontSize: 'sm', borderCollapse: 'collapse', '& th, & td': { py: '2', pr: '3', textAlign: 'left', borderBottomWidth: '1px', borderColor: 'border/50' }, '& th': { textStyle: 'microLabel', color: 'muted.foreground', fontWeight: 'normal' }, '& td:first-of-type': { minW: '48' } })
 const numeric = css({ fontFamily: 'mono', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' })
 const fieldGrid = css({ display: 'grid', gap: '3', gridTemplateColumns: '1fr', sm: { gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }, mt: '4' })
 const label = css({ display: 'grid', gap: '1', fontSize: 'xs', color: 'muted.foreground' })
