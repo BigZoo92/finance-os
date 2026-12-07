@@ -2,7 +2,7 @@
 
 ## Status (read this block alone to resume)
 
-- **State**: mission incomplete. Wave 1 merged (6 agents) and wired; migrations 0054-0058 generated (f250b067). Wave 2 running: integration QA, chess 3D, security review, docs and handoff, skills coverage.
+- **State**: mission incomplete. Wave 1 merged and wired; migrations 0054-0059. Wave 2 merged: security review + fixes + re-check, skills coverage, docs/ADRs/graphs/guide, integration QA. Running: E2E/visual QA, chess 3D. Full workspace suite green on the integrated branch (about 3,970 tests, 0 failures; typecheck and lint clean) at ce631ad2.
 - **Branch**: `feat/bigzoo-os-grand-transformation` from `main` 03a045fc. Agent branches merge into it; nothing is pushed.
 - **Contract**: `contract.md` v1. **Requirements**: `requirements.md`.
 - **Resume**: `git log --oneline main..feat/bigzoo-os-grand-transformation`, then this block, then the open tasks below. Run git outside the sandbox (xcode-select stub).
@@ -62,6 +62,9 @@ flowchart TD
 
 ## Decisions
 
+- Bundle budgets are route-scoped (integration QA 5061e4fc): shell 348.9 kB, Finance 771.8 kB, Maison 30.8 kB, Rift 324.4 kB, Chess 29.4 kB gzip, each budget at measurement + 5%. Accepted: Finance grew 53.7 kB, of which 43.9 kB is the lazy Mémoire graph now sharing a full `three.module` chunk with Rift (fiber keeps every three export); the Finance initial route did not take three.js. Follow-up option: give Mémoire its own tree-shaken three import.
+- Security re-check residuals fixed by the lead: repair gate rejects non-canonical paths (42f351e0); a poison Chess.com archive no longer blocks normalization (00d9d6c3 rebased into the QA merge, reporting in ce631ad2).
+
 - Finance Mémoire keeps its pre-existing lazy three.js import (dynamic, three core only): allowed explicitly by the bundle isolation check.
 - Baseline e2e failure (not ours): `ui3-core-finance` expects a disabled "Ajouter un objectif" on /objectifs, not rendered in demo since d50e2d55.
 - QA wave must run `finance-os-ui-review`, `finance-os-browser-qa`, `accessibility-engineering`, `impeccable` on the shell (platform skipped them).
@@ -97,6 +100,8 @@ Fixes merged (3452c516): 1-6, 8-10 with red-to-green tests; migration 0059 `rift
 | Client bundle budget fails: 1273.9 kB gzip total vs 1095 kB, because the total counts lazy Rift and Chess route chunks | CI `check:bundle-budget` red | wave 2: route-scoped budgets (shell, Finance, Maison unchanged; separate domain budgets) |
 | Migrations not applied to a real PostgreSQL (no Docker or Postgres here) | SQL stores untested | CI integration job; owner staging |
 | Rift: no Duo Constellation page, owner LLM storyteller not built (optional) | L-22, L-24 partial | wave 2 or later |
+| Security P2 residuals: Riot key type gated per run, not per stored record; published owner Riot ID plus match start times can re-identify matches; Rift query keys lack the scope | public Rift privacy | after E2E merge: coarsen `startedAt` in published DTOs, publish only records collected under a production key, scope rift keys |
+| `.env.example` not updated (every agent and the lead were denied reading it) | example config | owner adds the names listed in `docs/configuration.md` |
 | `gh` unauthenticated, no push authorized | no PR | owner pushes |
 
 ## Cost log
