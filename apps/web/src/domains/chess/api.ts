@@ -1,9 +1,4 @@
 import type {
-  ChessGameDetailDto,
-  ChessGameSummaryDto,
-  ChessOverviewDto,
-} from '@finance-os/chess/contracts'
-import type {
   discoveriesDto,
   endgamesDto,
   galleryDto,
@@ -13,7 +8,13 @@ import type {
   openingsDto,
   spaceDto,
   trainingDto,
+  transferReport,
 } from '@finance-os/chess'
+import type {
+  ChessGameDetailDto,
+  ChessGameSummaryDto,
+  ChessOverviewDto,
+} from '@finance-os/chess/contracts'
 import { queryOptions } from '@tanstack/react-query'
 import { apiFetch } from '@/lib/api'
 import { type ChessSearch, toQueryString } from './search'
@@ -35,7 +36,17 @@ export type ChessDiscoveries = Payload<typeof discoveriesDto>
 export type ChessTraining = Payload<typeof trainingDto>
 export type ChessJourney = Payload<typeof journeyDto>
 export type ChessGallery = Payload<typeof galleryDto>
-export type ChessGameList = { provenance: 'published' | 'showcase'; total: number; items: ChessGameSummaryDto[] }
+export type ChessTransferRow = ReturnType<typeof transferReport>[number]
+export type ChessOwnerTraining = {
+  provenance: string
+  mastery: { total: number; mastered: number; share: number | null }
+  transfer?: ChessTransferRow[]
+}
+export type ChessGameList = {
+  provenance: 'published' | 'showcase'
+  total: number
+  items: ChessGameSummaryDto[]
+}
 
 const STALE = 5 * 60_000
 
@@ -68,9 +79,12 @@ export const chessQueries = {
     queryOptions({
       queryKey: ['chess', 'owner', 'settings'],
       queryFn: () =>
-        apiFetch<{ chesscomUsername: string | null; syncEnabled: boolean; publicationEnabled: boolean; timezone: string }>(
-          '/chess/owner/settings'
-        ),
+        apiFetch<{
+          chesscomUsername: string | null
+          syncEnabled: boolean
+          publicationEnabled: boolean
+          timezone: string
+        }>('/chess/owner/settings'),
       staleTime: 0,
     }),
   ownerCoach: () =>
@@ -80,30 +94,74 @@ export const chessQueries = {
         apiFetch<{
           provenance: string
           llm: 'disabled'
-          answers: { id: string; question: string; answer: string; evidence: { gameId: string; ply?: number }[]; n: number; limits: string }[]
+          answers: {
+            id: string
+            question: string
+            answer: string
+            evidence: { gameId: string; ply?: number }[]
+            n: number
+            limits: string
+          }[]
         }>('/chess/owner/coach'),
       staleTime: STALE,
+    }),
+  /** Owner training state; `transfer` appears once the API ships transferReport (C-21). */
+  ownerTraining: () =>
+    queryOptions({
+      queryKey: ['chess', 'owner', 'training'],
+      queryFn: () => apiFetch<ChessOwnerTraining>('/chess/owner/training'),
+      staleTime: 0,
     }),
   ownerJournal: () =>
     queryOptions({
       queryKey: ['chess', 'owner', 'journal'],
       queryFn: () =>
-        apiFetch<{ items: { id: string; entryDate: string; gameId: string | null; note: string; tags: string[] }[] }>(
-          '/chess/owner/journal'
-        ),
+        apiFetch<{
+          items: {
+            id: string
+            entryDate: string
+            gameId: string | null
+            note: string
+            tags: string[]
+          }[]
+        }>('/chess/owner/journal'),
       staleTime: 0,
     }),
 }
 
 export const chessMutations = {
-  saveSettings: (body: { chesscomUsername: string | null; syncEnabled: boolean; timezone: string }) =>
-    apiFetch('/chess/owner/settings', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }),
+  saveSettings: (body: {
+    chesscomUsername: string | null
+    syncEnabled: boolean
+    timezone: string
+  }) =>
+    apiFetch('/chess/owner/settings', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    }),
   setPublication: (enabled: boolean) =>
-    apiFetch('/chess/owner/publication', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ enabled }) }),
+    apiFetch('/chess/owner/publication', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ enabled }),
+    }),
   addJournal: (body: { entryDate: string; gameId: string | null; note: string; tags: string[] }) =>
-    apiFetch('/chess/owner/journal', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }),
+    apiFetch('/chess/owner/journal', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    }),
   reviewExercise: (exerciseId: string, grade: number) =>
-    apiFetch('/chess/owner/training/review', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ exerciseId, grade }) }),
+    apiFetch('/chess/owner/training/review', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ exerciseId, grade }),
+    }),
   requestAnalysis: (gameId: string, depth: 'fast' | 'deep') =>
-    apiFetch('/chess/owner/analysis-requests', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ gameId, depth }) }),
+    apiFetch('/chess/owner/analysis-requests', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ gameId, depth }),
+    }),
 }

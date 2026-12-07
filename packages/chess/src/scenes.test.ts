@@ -17,7 +17,7 @@ describe('DNA periods (C-07 time scrubber)', () => {
   it('groups dated games by month, in order, with the nine dimensions', () => {
     const periods = dnaPeriods(views)
     expect(periods.length).toBeGreaterThanOrEqual(2)
-    expect(periods.map(p => p.id)).toEqual([...periods.map(p => p.id)].sort())
+    expect(periods.map(p => p.id)).toEqual(periods.map(p => p.id).sort())
     for (const period of periods) {
       expect(period.id).toMatch(/^\d{4}-\d{2}$/)
       expect(period.games).toBeGreaterThanOrEqual(5)

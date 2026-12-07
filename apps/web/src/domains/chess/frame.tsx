@@ -12,6 +12,7 @@ export const CHESS_SECTIONS = [
   { to: '/chess/mind-lab', label: 'Mind Lab' },
   { to: '/chess/ouvertures', label: 'Ouvertures' },
   { to: '/chess/parties', label: 'Parties' },
+  { to: '/chess/jumeau', label: 'Jumeau' },
   { to: '/chess/espace', label: 'Espace' },
   { to: '/chess/finales', label: 'Finales' },
   { to: '/chess/decouvertes', label: 'Découvertes' },
@@ -21,9 +22,22 @@ export const CHESS_SECTIONS = [
   { to: '/chess/reglages', label: 'Réglages' },
 ] as const
 
-const root = css({ display: 'grid', gap: '4', maxW: '6xl', mx: 'auto', w: 'full', px: { base: '4', md: '8' }, py: { base: '6', md: '10' } })
+const root = css({
+  display: 'grid',
+  gap: '4',
+  maxW: '6xl',
+  mx: 'auto',
+  w: 'full',
+  px: { base: '4', md: '8' },
+  py: { base: '6', md: '10' },
+})
 const eyebrow = css({ textStyle: 'eyebrow', color: 'domain.accent', letterSpacing: '0.18em' })
-const title = css({ fontSize: { base: '3xl', md: '5xl' }, fontWeight: 'medium', letterSpacing: '-0.02em', lineHeight: '1' })
+const title = css({
+  fontSize: { base: '3xl', md: '5xl' },
+  fontWeight: 'medium',
+  letterSpacing: '-0.02em',
+  lineHeight: '1',
+})
 const notice = css({ textStyle: 'xs', color: 'muted.foreground' })
 const nav = css({
   display: 'flex',
@@ -61,13 +75,31 @@ export function ChessFrame({
     <div className={root} data-domain="chess">
       <header className={css({ display: 'grid', gap: '3' })}>
         <span className={eyebrow}>CHESS LAB</span>
-        <div className={css({ display: 'flex', alignItems: 'end', justifyContent: 'space-between', gap: '4', flexWrap: 'wrap' })}>
+        <div
+          className={css({
+            display: 'flex',
+            alignItems: 'end',
+            justifyContent: 'space-between',
+            gap: '4',
+            flexWrap: 'wrap',
+          })}
+        >
           <h1 className={title}>{heading}</h1>
           {provenance === null ? null : (
-            <ProvenanceBadge provenance={provenance === 'published' ? 'public' : provenance === 'private' ? 'private' : 'showcase'} />
+            <ProvenanceBadge
+              provenance={
+                provenance === 'published'
+                  ? 'public'
+                  : provenance === 'private'
+                    ? 'private'
+                    : 'showcase'
+              }
+            />
           )}
         </div>
-        <p className={notice}>Laboratoire indépendant, sans lien avec Chess.com. Parties terminées uniquement.</p>
+        <p className={notice}>
+          Laboratoire indépendant, sans lien avec Chess.com. Parties terminées uniquement.
+        </p>
       </header>
       <nav aria-label="Sections CHESS LAB" className={nav}>
         {CHESS_SECTIONS.map(section => (
@@ -83,13 +115,21 @@ export function ChessFrame({
 }
 
 function FilterBar({ search, to }: { search: ChessSearch; to: string }) {
-  const groups: { key: 'timeClass' | 'color' | 'outcome'; labels: Record<string, string>; values: string[] }[] = [
+  const groups: {
+    key: 'timeClass' | 'color' | 'outcome'
+    labels: Record<string, string>
+    values: string[]
+  }[] = [
     { key: 'timeClass', labels: TIME_CLASS_LABELS, values: ['bullet', 'blitz', 'rapid'] },
     { key: 'color', labels: COLOR_LABELS, values: ['white', 'black'] },
     { key: 'outcome', labels: OUTCOME_LABELS, values: ['win', 'draw', 'loss'] },
   ]
   return (
-    <div role="group" aria-label="Filtres croisés" className={css({ display: 'flex', flexWrap: 'wrap', gap: '4' })}>
+    <div
+      role="group"
+      aria-label="Filtres croisés"
+      className={css({ display: 'flex', flexWrap: 'wrap', gap: '4' })}
+    >
       {groups.map(group => (
         <div key={group.key} className={chips}>
           {group.values.map(value => {
@@ -98,7 +138,14 @@ function FilterBar({ search, to }: { search: ChessSearch; to: string }) {
             if (active) delete next[group.key]
             else Object.assign(next, { [group.key]: value })
             return (
-              <Link key={value} to={to} search={next} className={chip} data-status={active ? 'active' : undefined} aria-pressed={active}>
+              <Link
+                key={value}
+                to={to}
+                search={next}
+                className={chip}
+                data-status={active ? 'active' : undefined}
+                aria-pressed={active}
+              >
                 {group.labels[value] ?? value}
               </Link>
             )

@@ -110,7 +110,7 @@ export const speedVsQuality = (views: readonly ChessGameView[]): SpeedQualityBin
   const moves = views.flatMap(view =>
     view.moves.flatMap((move, index) => {
       if (!move.isPlayer || move.spentMs === null || move.esLoss === null) return []
-      const previousOwn = view.moves.slice(0, index).findLast(m => m.color === move.color)
+      const previousOwn = view.moves.slice(0, index).reverse().find(m => m.color === move.color)
       const before = previousOwn?.clockMs ?? (view.baseSeconds === null ? null : view.baseSeconds * 1000)
       if (before === null || before <= 0) return []
       return [{ share: move.spentMs / before, loss: move.esLoss, blunder: move.moveClass === 'blunder' }]
