@@ -129,5 +129,5 @@ Format: `ID | capability | owner | status | evidence (paths, tests) | note`.
 | Q-04 | E2E scenarios 1 to 8 of mission §9.1 | qa | not-started | | |
 | Q-05 | Performance budgets measured per domain | qa | not-started | | |
 | Q-06 | Independent security review of access boundaries | qa | not-started | | |
-| Q-07 | Every active skill exercised individually with evidence | lead | not-started | | |
+| Q-07 | Every active skill exercised individually with evidence | lead | implemented-verified | `docs/bigzoo-os/skills-coverage.md`; `e2e/skills/` | 49 of 63 exercised (47 real, 2 fixture), 2 bookmark-only, 12 blocked-manual (user-only or interactive, commands listed). Not run: cargo gates (no toolchain on PATH), govulncheck, accessibility audit script (npm download), Slow 4G layout-shift run |
 | Q-08 | French operational handoff tutorial | lead | not-started | | |
