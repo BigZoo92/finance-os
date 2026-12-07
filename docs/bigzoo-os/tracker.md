@@ -2,7 +2,7 @@
 
 ## Status (read this block alone to resume)
 
-- **State**: mission incomplete. Wave 1 merged and wired; migrations 0054-0059. Wave 2 merged: security review + fixes + re-check, skills coverage, docs/ADRs/graphs/guide, integration QA. Chess 3D merged (ad0a3f5a, patches 0b417f6a). Rift privacy residuals merged (12c8487b, migration 0060 a60da9f8). Running: E2E/visual QA only. Full workspace suite green on the integrated branch (about 3,970 tests, 0 failures; typecheck and lint clean) at ce631ad2.
+- **State**: mission incomplete. Wave 1 merged and wired; migrations 0054-0059. Wave 2 merged: security review + fixes + re-check, skills coverage, docs/ADRs/graphs/guide, integration QA. Chess 3D merged (ad0a3f5a, patches 0b417f6a). Rift privacy residuals merged (12c8487b, migration 0060 a60da9f8). E2E/visual QA merged (9718d3b9). Wave 3 running: Chess/Maison polish fixes, Rift cache scope and design convergence. Then: final docs pass, full checks, handoff. Full workspace suite green on the integrated branch (about 3,970 tests, 0 failures; typecheck and lint clean) at ce631ad2.
 - **Branch**: `feat/bigzoo-os-grand-transformation` from `main` 03a045fc. Agent branches merge into it; nothing is pushed.
 - **Contract**: `contract.md` v1. **Requirements**: `requirements.md`.
 - **Resume**: `git log --oneline main..feat/bigzoo-os-grand-transformation`, then this block, then the open tasks below. Run git outside the sandbox (xcode-select stub).
@@ -104,6 +104,10 @@ Fixes merged (3452c516): 1-6, 8-10 with red-to-green tests; migration 0059 `rift
 | Riot key type is not stamped per raw document: a production → development → production key sequence publishes records fetched during the middle development run | public Rift | collector stamps keyType per document; until then do not switch back to a development key after enabling publication |
 | `.env.example` not updated (every agent and the lead were denied reading it) | example config | owner adds the names listed in `docs/configuration.md` |
 | `gh` unauthenticated, no push authorized | no PR | owner pushes |
+
+## Vault (Obsidian) proposals awaiting owner authorization
+
+The auto-mode classifier denied editing active convention notes; proposed changes: in `Active/polyglot-language-choice-*`, replace the "Future Enedis/Linky collector" row (Go collector built for Chess.com, Riot, Data Dragon: 72 vs 222 MiB RSS, p95 0.35 vs 1.13 ms, throughput 15% below TS; Enedis stays TS + Effect at 1 to 2 calls a day) and the "Future Chess PGN parser" row (Rust `crates/chess-core`, 17x faster than chess.js on parse + replay, cozy-chess MIT, Stockfish as a separate GPL process); in `Mission-BigZoo-OS-2026-12-07.md`, point to this tracker.
 
 ## Cost log
 
