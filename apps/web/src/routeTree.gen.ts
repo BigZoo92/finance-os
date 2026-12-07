@@ -27,6 +27,7 @@ import { Route as AppObjectifsRouteImport } from './routes/_app/objectifs'
 import { Route as AppOrchestrationRouteImport } from './routes/_app/orchestration'
 import { Route as AppPatrimoineRouteImport } from './routes/_app/patrimoine'
 import { Route as AppRadarRouteImport } from './routes/_app/radar'
+import { Route as AppRiftRouteRouteImport } from './routes/_app/rift/route'
 import { Route as AppSanteRouteImport } from './routes/_app/sante'
 import { Route as AppSocialIntelligenceRouteImport } from './routes/_app/social-intelligence'
 import { Route as ApiSplatRouteImport } from './routes/api/$'
@@ -58,6 +59,17 @@ import { Route as AppInvestissementsRapportRouteImport } from './routes/_app/inv
 import { Route as AppInvestissementsReglagesRouteImport } from './routes/_app/investissements/reglages'
 import { Route as AppInvestissementsSimulationRouteImport } from './routes/_app/investissements/simulation'
 import { Route as AppMaisonIndexRouteImport } from './routes/_app/maison/index'
+import { Route as AppRiftIndexRouteImport } from './routes/_app/rift/index'
+import { Route as AppRiftDecouvertesRouteImport } from './routes/_app/rift/decouvertes'
+import { Route as AppRiftIdentiteRouteImport } from './routes/_app/rift/identite'
+import { Route as AppRiftInfiniRouteImport } from './routes/_app/rift/infini'
+import { Route as AppRiftLabRouteImport } from './routes/_app/rift/lab'
+import { Route as AppRiftLegalRouteImport } from './routes/_app/rift/legal'
+import { Route as AppRiftMetaRouteImport } from './routes/_app/rift/meta'
+import { Route as AppRiftMultiversRouteImport } from './routes/_app/rift/multivers'
+import { Route as AppRiftMuseeRouteImport } from './routes/_app/rift/musee'
+import { Route as AppRiftProgressionRouteImport } from './routes/_app/rift/progression'
+import { Route as AppRiftReglagesRouteImport } from './routes/_app/rift/reglages'
 import { Route as AppSignauxIndexRouteImport } from './routes/_app/signaux/index'
 import { Route as AppSignauxMarchesRouteImport } from './routes/_app/signaux/marches'
 import { Route as AppSignauxSocialRouteImport } from './routes/_app/signaux/social'
@@ -65,6 +77,10 @@ import { Route as AppSignauxXTwitterRouteImport } from './routes/_app/signaux/x-
 import { Route as AppChessPartiesGameIdRouteImport } from './routes/_app/chess/parties.$gameId'
 import { Route as AppIaMemoireIndexRouteImport } from './routes/_app/ia/memoire/index'
 import { Route as AppIaMemoireGraphRouteImport } from './routes/_app/ia/memoire/graph'
+import { Route as AppRiftChampionsIndexRouteImport } from './routes/_app/rift/champions/index'
+import { Route as AppRiftChampionsChampionIdRouteImport } from './routes/_app/rift/champions/$championId'
+import { Route as AppRiftPartiesIndexRouteImport } from './routes/_app/rift/parties/index'
+import { Route as AppRiftPartiesMatchIdRouteImport } from './routes/_app/rift/parties/$matchId'
 
 const AppRoute = AppRouteImport.update({
   id: '/_app',
@@ -153,6 +169,11 @@ const AppPatrimoineRoute = AppPatrimoineRouteImport.update({
 const AppRadarRoute = AppRadarRouteImport.update({
   id: '/radar',
   path: '/radar',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppRiftRouteRoute = AppRiftRouteRouteImport.update({
+  id: '/rift',
+  path: '/rift',
   getParentRoute: () => AppRoute,
 } as any)
 const AppSanteRoute = AppSanteRouteImport.update({
@@ -316,6 +337,61 @@ const AppMaisonIndexRoute = AppMaisonIndexRouteImport.update({
   path: '/maison/',
   getParentRoute: () => AppRoute,
 } as any)
+const AppRiftIndexRoute = AppRiftIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppRiftRouteRoute,
+} as any)
+const AppRiftDecouvertesRoute = AppRiftDecouvertesRouteImport.update({
+  id: '/decouvertes',
+  path: '/decouvertes',
+  getParentRoute: () => AppRiftRouteRoute,
+} as any)
+const AppRiftIdentiteRoute = AppRiftIdentiteRouteImport.update({
+  id: '/identite',
+  path: '/identite',
+  getParentRoute: () => AppRiftRouteRoute,
+} as any)
+const AppRiftInfiniRoute = AppRiftInfiniRouteImport.update({
+  id: '/infini',
+  path: '/infini',
+  getParentRoute: () => AppRiftRouteRoute,
+} as any)
+const AppRiftLabRoute = AppRiftLabRouteImport.update({
+  id: '/lab',
+  path: '/lab',
+  getParentRoute: () => AppRiftRouteRoute,
+} as any)
+const AppRiftLegalRoute = AppRiftLegalRouteImport.update({
+  id: '/legal',
+  path: '/legal',
+  getParentRoute: () => AppRiftRouteRoute,
+} as any)
+const AppRiftMetaRoute = AppRiftMetaRouteImport.update({
+  id: '/meta',
+  path: '/meta',
+  getParentRoute: () => AppRiftRouteRoute,
+} as any)
+const AppRiftMultiversRoute = AppRiftMultiversRouteImport.update({
+  id: '/multivers',
+  path: '/multivers',
+  getParentRoute: () => AppRiftRouteRoute,
+} as any)
+const AppRiftMuseeRoute = AppRiftMuseeRouteImport.update({
+  id: '/musee',
+  path: '/musee',
+  getParentRoute: () => AppRiftRouteRoute,
+} as any)
+const AppRiftProgressionRoute = AppRiftProgressionRouteImport.update({
+  id: '/progression',
+  path: '/progression',
+  getParentRoute: () => AppRiftRouteRoute,
+} as any)
+const AppRiftReglagesRoute = AppRiftReglagesRouteImport.update({
+  id: '/reglages',
+  path: '/reglages',
+  getParentRoute: () => AppRiftRouteRoute,
+} as any)
 const AppSignauxIndexRoute = AppSignauxIndexRouteImport.update({
   id: '/signaux/',
   path: '/signaux/',
@@ -351,6 +427,27 @@ const AppIaMemoireGraphRoute = AppIaMemoireGraphRouteImport.update({
   path: '/ia/memoire/graph',
   getParentRoute: () => AppRoute,
 } as any)
+const AppRiftChampionsIndexRoute = AppRiftChampionsIndexRouteImport.update({
+  id: '/champions/',
+  path: '/champions/',
+  getParentRoute: () => AppRiftRouteRoute,
+} as any)
+const AppRiftChampionsChampionIdRoute =
+  AppRiftChampionsChampionIdRouteImport.update({
+    id: '/champions/$championId',
+    path: '/champions/$championId',
+    getParentRoute: () => AppRiftRouteRoute,
+  } as any)
+const AppRiftPartiesIndexRoute = AppRiftPartiesIndexRouteImport.update({
+  id: '/parties/',
+  path: '/parties/',
+  getParentRoute: () => AppRiftRouteRoute,
+} as any)
+const AppRiftPartiesMatchIdRoute = AppRiftPartiesMatchIdRouteImport.update({
+  id: '/parties/$matchId',
+  path: '/parties/$matchId',
+  getParentRoute: () => AppRiftRouteRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
@@ -359,6 +456,7 @@ export interface FileRoutesByFullPath {
   '/login': typeof LoginRoute
   '/transactions': typeof TransactionsRoute
   '/version': typeof VersionRoute
+  '/rift': typeof AppRiftRouteRouteWithChildren
   '/actualites': typeof AppActualitesRoute
   '/couts': typeof AppCoutsRoute
   '/depenses': typeof AppDepensesRoute
@@ -396,6 +494,16 @@ export interface FileRoutesByFullPath {
   '/investissements/rapport': typeof AppInvestissementsRapportRoute
   '/investissements/reglages': typeof AppInvestissementsReglagesRoute
   '/investissements/simulation': typeof AppInvestissementsSimulationRoute
+  '/rift/decouvertes': typeof AppRiftDecouvertesRoute
+  '/rift/identite': typeof AppRiftIdentiteRoute
+  '/rift/infini': typeof AppRiftInfiniRoute
+  '/rift/lab': typeof AppRiftLabRoute
+  '/rift/legal': typeof AppRiftLegalRoute
+  '/rift/meta': typeof AppRiftMetaRoute
+  '/rift/multivers': typeof AppRiftMultiversRoute
+  '/rift/musee': typeof AppRiftMuseeRoute
+  '/rift/progression': typeof AppRiftProgressionRoute
+  '/rift/reglages': typeof AppRiftReglagesRoute
   '/signaux/marches': typeof AppSignauxMarchesRoute
   '/signaux/social': typeof AppSignauxSocialRoute
   '/signaux/x-twitter': typeof AppSignauxXTwitterRoute
@@ -404,10 +512,15 @@ export interface FileRoutesByFullPath {
   '/ia/': typeof AppIaIndexRoute
   '/investissements/': typeof AppInvestissementsIndexRoute
   '/maison/': typeof AppMaisonIndexRoute
+  '/rift/': typeof AppRiftIndexRoute
   '/signaux/': typeof AppSignauxIndexRoute
   '/chess/parties/$gameId': typeof AppChessPartiesGameIdRoute
   '/ia/memoire/graph': typeof AppIaMemoireGraphRoute
+  '/rift/champions/$championId': typeof AppRiftChampionsChampionIdRoute
+  '/rift/parties/$matchId': typeof AppRiftPartiesMatchIdRoute
   '/ia/memoire/': typeof AppIaMemoireIndexRoute
+  '/rift/champions/': typeof AppRiftChampionsIndexRoute
+  '/rift/parties/': typeof AppRiftPartiesIndexRoute
 }
 export interface FileRoutesByTo {
   '/health': typeof HealthRoute
@@ -453,6 +566,16 @@ export interface FileRoutesByTo {
   '/investissements/rapport': typeof AppInvestissementsRapportRoute
   '/investissements/reglages': typeof AppInvestissementsReglagesRoute
   '/investissements/simulation': typeof AppInvestissementsSimulationRoute
+  '/rift/decouvertes': typeof AppRiftDecouvertesRoute
+  '/rift/identite': typeof AppRiftIdentiteRoute
+  '/rift/infini': typeof AppRiftInfiniRoute
+  '/rift/lab': typeof AppRiftLabRoute
+  '/rift/legal': typeof AppRiftLegalRoute
+  '/rift/meta': typeof AppRiftMetaRoute
+  '/rift/multivers': typeof AppRiftMultiversRoute
+  '/rift/musee': typeof AppRiftMuseeRoute
+  '/rift/progression': typeof AppRiftProgressionRoute
+  '/rift/reglages': typeof AppRiftReglagesRoute
   '/signaux/marches': typeof AppSignauxMarchesRoute
   '/signaux/social': typeof AppSignauxSocialRoute
   '/signaux/x-twitter': typeof AppSignauxXTwitterRoute
@@ -461,10 +584,15 @@ export interface FileRoutesByTo {
   '/ia': typeof AppIaIndexRoute
   '/investissements': typeof AppInvestissementsIndexRoute
   '/maison': typeof AppMaisonIndexRoute
+  '/rift': typeof AppRiftIndexRoute
   '/signaux': typeof AppSignauxIndexRoute
   '/chess/parties/$gameId': typeof AppChessPartiesGameIdRoute
   '/ia/memoire/graph': typeof AppIaMemoireGraphRoute
+  '/rift/champions/$championId': typeof AppRiftChampionsChampionIdRoute
+  '/rift/parties/$matchId': typeof AppRiftPartiesMatchIdRoute
   '/ia/memoire': typeof AppIaMemoireIndexRoute
+  '/rift/champions': typeof AppRiftChampionsIndexRoute
+  '/rift/parties': typeof AppRiftPartiesIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -474,6 +602,7 @@ export interface FileRoutesById {
   '/login': typeof LoginRoute
   '/transactions': typeof TransactionsRoute
   '/version': typeof VersionRoute
+  '/_app/rift': typeof AppRiftRouteRouteWithChildren
   '/_app/actualites': typeof AppActualitesRoute
   '/_app/couts': typeof AppCoutsRoute
   '/_app/depenses': typeof AppDepensesRoute
@@ -512,6 +641,16 @@ export interface FileRoutesById {
   '/_app/investissements/rapport': typeof AppInvestissementsRapportRoute
   '/_app/investissements/reglages': typeof AppInvestissementsReglagesRoute
   '/_app/investissements/simulation': typeof AppInvestissementsSimulationRoute
+  '/_app/rift/decouvertes': typeof AppRiftDecouvertesRoute
+  '/_app/rift/identite': typeof AppRiftIdentiteRoute
+  '/_app/rift/infini': typeof AppRiftInfiniRoute
+  '/_app/rift/lab': typeof AppRiftLabRoute
+  '/_app/rift/legal': typeof AppRiftLegalRoute
+  '/_app/rift/meta': typeof AppRiftMetaRoute
+  '/_app/rift/multivers': typeof AppRiftMultiversRoute
+  '/_app/rift/musee': typeof AppRiftMuseeRoute
+  '/_app/rift/progression': typeof AppRiftProgressionRoute
+  '/_app/rift/reglages': typeof AppRiftReglagesRoute
   '/_app/signaux/marches': typeof AppSignauxMarchesRoute
   '/_app/signaux/social': typeof AppSignauxSocialRoute
   '/_app/signaux/x-twitter': typeof AppSignauxXTwitterRoute
@@ -520,10 +659,15 @@ export interface FileRoutesById {
   '/_app/ia/': typeof AppIaIndexRoute
   '/_app/investissements/': typeof AppInvestissementsIndexRoute
   '/_app/maison/': typeof AppMaisonIndexRoute
+  '/_app/rift/': typeof AppRiftIndexRoute
   '/_app/signaux/': typeof AppSignauxIndexRoute
   '/_app/chess/parties/$gameId': typeof AppChessPartiesGameIdRoute
   '/_app/ia/memoire/graph': typeof AppIaMemoireGraphRoute
+  '/_app/rift/champions/$championId': typeof AppRiftChampionsChampionIdRoute
+  '/_app/rift/parties/$matchId': typeof AppRiftPartiesMatchIdRoute
   '/_app/ia/memoire/': typeof AppIaMemoireIndexRoute
+  '/_app/rift/champions/': typeof AppRiftChampionsIndexRoute
+  '/_app/rift/parties/': typeof AppRiftPartiesIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -534,6 +678,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/transactions'
     | '/version'
+    | '/rift'
     | '/actualites'
     | '/couts'
     | '/depenses'
@@ -571,6 +716,16 @@ export interface FileRouteTypes {
     | '/investissements/rapport'
     | '/investissements/reglages'
     | '/investissements/simulation'
+    | '/rift/decouvertes'
+    | '/rift/identite'
+    | '/rift/infini'
+    | '/rift/lab'
+    | '/rift/legal'
+    | '/rift/meta'
+    | '/rift/multivers'
+    | '/rift/musee'
+    | '/rift/progression'
+    | '/rift/reglages'
     | '/signaux/marches'
     | '/signaux/social'
     | '/signaux/x-twitter'
@@ -579,10 +734,15 @@ export interface FileRouteTypes {
     | '/ia/'
     | '/investissements/'
     | '/maison/'
+    | '/rift/'
     | '/signaux/'
     | '/chess/parties/$gameId'
     | '/ia/memoire/graph'
+    | '/rift/champions/$championId'
+    | '/rift/parties/$matchId'
     | '/ia/memoire/'
+    | '/rift/champions/'
+    | '/rift/parties/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/health'
@@ -628,6 +788,16 @@ export interface FileRouteTypes {
     | '/investissements/rapport'
     | '/investissements/reglages'
     | '/investissements/simulation'
+    | '/rift/decouvertes'
+    | '/rift/identite'
+    | '/rift/infini'
+    | '/rift/lab'
+    | '/rift/legal'
+    | '/rift/meta'
+    | '/rift/multivers'
+    | '/rift/musee'
+    | '/rift/progression'
+    | '/rift/reglages'
     | '/signaux/marches'
     | '/signaux/social'
     | '/signaux/x-twitter'
@@ -636,10 +806,15 @@ export interface FileRouteTypes {
     | '/ia'
     | '/investissements'
     | '/maison'
+    | '/rift'
     | '/signaux'
     | '/chess/parties/$gameId'
     | '/ia/memoire/graph'
+    | '/rift/champions/$championId'
+    | '/rift/parties/$matchId'
     | '/ia/memoire'
+    | '/rift/champions'
+    | '/rift/parties'
   id:
     | '__root__'
     | '/_app'
@@ -648,6 +823,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/transactions'
     | '/version'
+    | '/_app/rift'
     | '/_app/actualites'
     | '/_app/couts'
     | '/_app/depenses'
@@ -686,6 +862,16 @@ export interface FileRouteTypes {
     | '/_app/investissements/rapport'
     | '/_app/investissements/reglages'
     | '/_app/investissements/simulation'
+    | '/_app/rift/decouvertes'
+    | '/_app/rift/identite'
+    | '/_app/rift/infini'
+    | '/_app/rift/lab'
+    | '/_app/rift/legal'
+    | '/_app/rift/meta'
+    | '/_app/rift/multivers'
+    | '/_app/rift/musee'
+    | '/_app/rift/progression'
+    | '/_app/rift/reglages'
     | '/_app/signaux/marches'
     | '/_app/signaux/social'
     | '/_app/signaux/x-twitter'
@@ -694,10 +880,15 @@ export interface FileRouteTypes {
     | '/_app/ia/'
     | '/_app/investissements/'
     | '/_app/maison/'
+    | '/_app/rift/'
     | '/_app/signaux/'
     | '/_app/chess/parties/$gameId'
     | '/_app/ia/memoire/graph'
+    | '/_app/rift/champions/$championId'
+    | '/_app/rift/parties/$matchId'
     | '/_app/ia/memoire/'
+    | '/_app/rift/champions/'
+    | '/_app/rift/parties/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -837,6 +1028,13 @@ declare module '@tanstack/react-router' {
       path: '/radar'
       fullPath: '/radar'
       preLoaderRoute: typeof AppRadarRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/rift': {
+      id: '/_app/rift'
+      path: '/rift'
+      fullPath: '/rift'
+      preLoaderRoute: typeof AppRiftRouteRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/sante': {
@@ -1056,6 +1254,83 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppMaisonIndexRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/rift/': {
+      id: '/_app/rift/'
+      path: '/'
+      fullPath: '/rift/'
+      preLoaderRoute: typeof AppRiftIndexRouteImport
+      parentRoute: typeof AppRiftRouteRoute
+    }
+    '/_app/rift/decouvertes': {
+      id: '/_app/rift/decouvertes'
+      path: '/decouvertes'
+      fullPath: '/rift/decouvertes'
+      preLoaderRoute: typeof AppRiftDecouvertesRouteImport
+      parentRoute: typeof AppRiftRouteRoute
+    }
+    '/_app/rift/identite': {
+      id: '/_app/rift/identite'
+      path: '/identite'
+      fullPath: '/rift/identite'
+      preLoaderRoute: typeof AppRiftIdentiteRouteImport
+      parentRoute: typeof AppRiftRouteRoute
+    }
+    '/_app/rift/infini': {
+      id: '/_app/rift/infini'
+      path: '/infini'
+      fullPath: '/rift/infini'
+      preLoaderRoute: typeof AppRiftInfiniRouteImport
+      parentRoute: typeof AppRiftRouteRoute
+    }
+    '/_app/rift/lab': {
+      id: '/_app/rift/lab'
+      path: '/lab'
+      fullPath: '/rift/lab'
+      preLoaderRoute: typeof AppRiftLabRouteImport
+      parentRoute: typeof AppRiftRouteRoute
+    }
+    '/_app/rift/legal': {
+      id: '/_app/rift/legal'
+      path: '/legal'
+      fullPath: '/rift/legal'
+      preLoaderRoute: typeof AppRiftLegalRouteImport
+      parentRoute: typeof AppRiftRouteRoute
+    }
+    '/_app/rift/meta': {
+      id: '/_app/rift/meta'
+      path: '/meta'
+      fullPath: '/rift/meta'
+      preLoaderRoute: typeof AppRiftMetaRouteImport
+      parentRoute: typeof AppRiftRouteRoute
+    }
+    '/_app/rift/multivers': {
+      id: '/_app/rift/multivers'
+      path: '/multivers'
+      fullPath: '/rift/multivers'
+      preLoaderRoute: typeof AppRiftMultiversRouteImport
+      parentRoute: typeof AppRiftRouteRoute
+    }
+    '/_app/rift/musee': {
+      id: '/_app/rift/musee'
+      path: '/musee'
+      fullPath: '/rift/musee'
+      preLoaderRoute: typeof AppRiftMuseeRouteImport
+      parentRoute: typeof AppRiftRouteRoute
+    }
+    '/_app/rift/progression': {
+      id: '/_app/rift/progression'
+      path: '/progression'
+      fullPath: '/rift/progression'
+      preLoaderRoute: typeof AppRiftProgressionRouteImport
+      parentRoute: typeof AppRiftRouteRoute
+    }
+    '/_app/rift/reglages': {
+      id: '/_app/rift/reglages'
+      path: '/reglages'
+      fullPath: '/rift/reglages'
+      preLoaderRoute: typeof AppRiftReglagesRouteImport
+      parentRoute: typeof AppRiftRouteRoute
+    }
     '/_app/signaux/': {
       id: '/_app/signaux/'
       path: '/signaux'
@@ -1105,8 +1380,76 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppIaMemoireGraphRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/rift/champions/': {
+      id: '/_app/rift/champions/'
+      path: '/champions'
+      fullPath: '/rift/champions/'
+      preLoaderRoute: typeof AppRiftChampionsIndexRouteImport
+      parentRoute: typeof AppRiftRouteRoute
+    }
+    '/_app/rift/champions/$championId': {
+      id: '/_app/rift/champions/$championId'
+      path: '/champions/$championId'
+      fullPath: '/rift/champions/$championId'
+      preLoaderRoute: typeof AppRiftChampionsChampionIdRouteImport
+      parentRoute: typeof AppRiftRouteRoute
+    }
+    '/_app/rift/parties/': {
+      id: '/_app/rift/parties/'
+      path: '/parties'
+      fullPath: '/rift/parties/'
+      preLoaderRoute: typeof AppRiftPartiesIndexRouteImport
+      parentRoute: typeof AppRiftRouteRoute
+    }
+    '/_app/rift/parties/$matchId': {
+      id: '/_app/rift/parties/$matchId'
+      path: '/parties/$matchId'
+      fullPath: '/rift/parties/$matchId'
+      preLoaderRoute: typeof AppRiftPartiesMatchIdRouteImport
+      parentRoute: typeof AppRiftRouteRoute
+    }
   }
 }
+
+interface AppRiftRouteRouteChildren {
+  AppRiftDecouvertesRoute: typeof AppRiftDecouvertesRoute
+  AppRiftIdentiteRoute: typeof AppRiftIdentiteRoute
+  AppRiftInfiniRoute: typeof AppRiftInfiniRoute
+  AppRiftLabRoute: typeof AppRiftLabRoute
+  AppRiftLegalRoute: typeof AppRiftLegalRoute
+  AppRiftMetaRoute: typeof AppRiftMetaRoute
+  AppRiftMultiversRoute: typeof AppRiftMultiversRoute
+  AppRiftMuseeRoute: typeof AppRiftMuseeRoute
+  AppRiftProgressionRoute: typeof AppRiftProgressionRoute
+  AppRiftReglagesRoute: typeof AppRiftReglagesRoute
+  AppRiftIndexRoute: typeof AppRiftIndexRoute
+  AppRiftChampionsChampionIdRoute: typeof AppRiftChampionsChampionIdRoute
+  AppRiftPartiesMatchIdRoute: typeof AppRiftPartiesMatchIdRoute
+  AppRiftChampionsIndexRoute: typeof AppRiftChampionsIndexRoute
+  AppRiftPartiesIndexRoute: typeof AppRiftPartiesIndexRoute
+}
+
+const AppRiftRouteRouteChildren: AppRiftRouteRouteChildren = {
+  AppRiftDecouvertesRoute: AppRiftDecouvertesRoute,
+  AppRiftIdentiteRoute: AppRiftIdentiteRoute,
+  AppRiftInfiniRoute: AppRiftInfiniRoute,
+  AppRiftLabRoute: AppRiftLabRoute,
+  AppRiftLegalRoute: AppRiftLegalRoute,
+  AppRiftMetaRoute: AppRiftMetaRoute,
+  AppRiftMultiversRoute: AppRiftMultiversRoute,
+  AppRiftMuseeRoute: AppRiftMuseeRoute,
+  AppRiftProgressionRoute: AppRiftProgressionRoute,
+  AppRiftReglagesRoute: AppRiftReglagesRoute,
+  AppRiftIndexRoute: AppRiftIndexRoute,
+  AppRiftChampionsChampionIdRoute: AppRiftChampionsChampionIdRoute,
+  AppRiftPartiesMatchIdRoute: AppRiftPartiesMatchIdRoute,
+  AppRiftChampionsIndexRoute: AppRiftChampionsIndexRoute,
+  AppRiftPartiesIndexRoute: AppRiftPartiesIndexRoute,
+}
+
+const AppRiftRouteRouteWithChildren = AppRiftRouteRoute._addFileChildren(
+  AppRiftRouteRouteChildren,
+)
 
 interface AppChessPartiesRouteChildren {
   AppChessPartiesGameIdRoute: typeof AppChessPartiesGameIdRoute
@@ -1121,6 +1464,7 @@ const AppChessPartiesRouteWithChildren = AppChessPartiesRoute._addFileChildren(
 )
 
 interface AppRouteChildren {
+  AppRiftRouteRoute: typeof AppRiftRouteRouteWithChildren
   AppActualitesRoute: typeof AppActualitesRoute
   AppCoutsRoute: typeof AppCoutsRoute
   AppDepensesRoute: typeof AppDepensesRoute
@@ -1171,6 +1515,7 @@ interface AppRouteChildren {
 }
 
 const AppRouteChildren: AppRouteChildren = {
+  AppRiftRouteRoute: AppRiftRouteRouteWithChildren,
   AppActualitesRoute: AppActualitesRoute,
   AppCoutsRoute: AppCoutsRoute,
   AppDepensesRoute: AppDepensesRoute,

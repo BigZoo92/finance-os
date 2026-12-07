@@ -23,6 +23,7 @@
     "@finance-os/prelude": "workspace:*",
     "@finance-os/provider-runtime": "workspace:*",
     "@finance-os/redis": "workspace:*",
+    "@finance-os/rift": "workspace:*",
     "drizzle-orm": "catalog:",
     "effect": "catalog:"
   },

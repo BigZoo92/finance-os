@@ -98,6 +98,7 @@ import { shouldRunReconnectRecoverySync } from './reconnect-recovery'
 import { createWorkerReliability } from './reliability/create-reliability-runtime'
 import { powensRunReport } from './reliability/finance-adapters'
 import { runReliabilityPass, startReliabilityLoop } from './reliability/reliability-loop'
+import { startRiftNormalizer } from './rift/register'
 import { startSocialSignalScheduler, triggerSocialSignalIngest } from './social-signal-scheduler'
 import { detectSyncIntegrityIssues } from './sync-integrity-checks'
 import {
@@ -1860,6 +1861,7 @@ const startXDailySyncSchedulerInstance = () => {
 // BigZoo-OS Maison: electricity sync (Conso API). Inactive without HOME_CONSO_API_TOKEN and PRM.
 let homeEnergyScheduler: { stop: () => void } | null = null
 let chessScheduler: ReturnType<typeof startChessScheduler> = null
+let riftNormalizer: ReturnType<typeof startRiftNormalizer> = null
 const startHomeEnergySchedulerInstance = () => {
   const job = createHomeEnergyJob({
     env,
@@ -2147,6 +2149,11 @@ const start = async () => {
   startAttentionScheduler()
   startXDailySyncSchedulerInstance()
   startHomeEnergySchedulerInstance()
+  riftNormalizer = startRiftNormalizer({
+    db: dbClient.db,
+    enabled: env.RIFT_NORMALIZER_ENABLED,
+    log: logWorkerEvent,
+  })
   chessScheduler = startChessScheduler({
     db: dbClient.db,
     chessCoreBin: env.CHESS_CORE_BIN,
@@ -2243,6 +2250,8 @@ const shutdown = async (signal: string) => {
     xDailySyncSchedulerTimer = null
   }
 
+  if (riftNormalizer) clearInterval(riftNormalizer)
+  riftNormalizer = null
   chessScheduler?.stop()
   chessScheduler = null
   homeEnergyScheduler?.stop()

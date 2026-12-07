@@ -4,6 +4,7 @@ import { config } from 'dotenv'
 import { z } from 'zod'
 import { chessWorkerEnvShape } from './chess'
 import { homeApiEnvShape, homeWorkerEnvShape } from './home'
+import { riftWorkerEnvShape } from './rift'
 
 let rootEnvLoaded = false
 
@@ -1357,4 +1358,5 @@ export const getWorkerEnv = () =>
     ...powensShape,
     ...homeWorkerEnvShape,
     ...chessWorkerEnvShape,
+    ...riftWorkerEnvShape,
   })

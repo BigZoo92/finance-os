@@ -503,7 +503,7 @@ const registerAppRoutes = (app: Elysia) => {
       })
     )
     .use(createHomeRoutes({ db, env }))
-    .use(createRiftRoutes())
+    .use(createRiftRoutes({ db }))
     .use(createChessRoutes({ store: createChessSqlStore(db) }))
     .use(
       createDebugRoutes({
