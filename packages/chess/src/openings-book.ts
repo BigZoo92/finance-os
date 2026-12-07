@@ -15,7 +15,11 @@ const BOOK: readonly BookEntry[] = [
   { moves: ['e2e4', 'e7e5', 'g1f3', 'b8c6', 'f1c4'], name: 'Partie italienne', family: 'e4 e5' },
   { moves: ['e2e4', 'e7e5', 'g1f3', 'b8c6', 'f1b5'], name: 'Partie espagnole', family: 'e4 e5' },
   { moves: ['e2e4', 'c7c5'], name: 'Défense sicilienne', family: 'Sicilienne' },
-  { moves: ['e2e4', 'c7c5', 'g1f3', 'd7d6', 'd2d4', 'c5d4', 'f3d4'], name: 'Sicilienne ouverte', family: 'Sicilienne' },
+  {
+    moves: ['e2e4', 'c7c5', 'g1f3', 'd7d6', 'd2d4', 'c5d4', 'f3d4'],
+    name: 'Sicilienne ouverte',
+    family: 'Sicilienne',
+  },
   { moves: ['e2e4', 'c7c6'], name: 'Défense Caro-Kann', family: 'Caro-Kann' },
   { moves: ['e2e4', 'e7e6'], name: 'Défense française', family: 'Française' },
   { moves: ['e2e4', 'd7d5'], name: 'Défense scandinave', family: 'Scandinave' },
@@ -33,7 +37,12 @@ const BOOK: readonly BookEntry[] = [
 const fromEcoUrl = (url: string): string | null => {
   const slug = url.split('/').at(-1)
   if (!slug) return null
-  return slug.replaceAll('-', ' ').replace(/\s+\d.*$/, '').trim() || null
+  return (
+    slug
+      .replaceAll('-', ' ')
+      .replace(/\s+\d.*$/, '')
+      .trim() || null
+  )
 }
 
 export const identifyOpening = (
@@ -49,7 +58,8 @@ export const identifyOpening = (
   }
   const tagged = tags.Opening ?? (tags.ECOUrl ? fromEcoUrl(tags.ECOUrl) : null)
   const key = ucis.slice(0, 6).join(' ')
-  if (tagged) return { name: tagged, family: best?.family ?? tagged.split(' ').slice(0, 2).join(' '), key }
+  if (tagged)
+    return { name: tagged, family: best?.family ?? tagged.split(' ').slice(0, 2).join(' '), key }
   if (best) return { name: best.name, family: best.family, key }
   return { name: 'Ouverture non répertoriée', family: 'Autres', key }
 }

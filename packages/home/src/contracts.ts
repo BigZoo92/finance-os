@@ -113,14 +113,26 @@ export const tariffInputSchema = z
   })
   .superRefine((value, ctx) => {
     if (value.option === 'base' && value.basePriceMicroEurPerKwh === null) {
-      ctx.addIssue({ code: 'custom', path: ['basePriceMicroEurPerKwh'], message: 'required for base' })
+      ctx.addIssue({
+        code: 'custom',
+        path: ['basePriceMicroEurPerKwh'],
+        message: 'required for base',
+      })
     }
     if (value.option === 'hphc') {
       if (value.peakPriceMicroEurPerKwh === null) {
-        ctx.addIssue({ code: 'custom', path: ['peakPriceMicroEurPerKwh'], message: 'required for hphc' })
+        ctx.addIssue({
+          code: 'custom',
+          path: ['peakPriceMicroEurPerKwh'],
+          message: 'required for hphc',
+        })
       }
       if (value.offPeakPriceMicroEurPerKwh === null) {
-        ctx.addIssue({ code: 'custom', path: ['offPeakPriceMicroEurPerKwh'], message: 'required for hphc' })
+        ctx.addIssue({
+          code: 'custom',
+          path: ['offPeakPriceMicroEurPerKwh'],
+          message: 'required for hphc',
+        })
       }
       if (value.offPeakWindows.length === 0) {
         ctx.addIssue({ code: 'custom', path: ['offPeakWindows'], message: 'at least one window' })

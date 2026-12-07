@@ -25,7 +25,12 @@ export const milestones = (views: readonly ChessGameView[]): Milestone[] => {
     const rating = view.playerRating
     if (rating === null) continue
     const hundred = Math.floor(rating / 100) * 100
-    if (rating > best && hundred > Math.floor(best / 100) * 100 && Number.isFinite(best) && !crossed.has(hundred)) {
+    if (
+      rating > best &&
+      hundred > Math.floor(best / 100) * 100 &&
+      Number.isFinite(best) &&
+      !crossed.has(hundred)
+    ) {
       crossed.add(hundred)
       result.push({ gameId: view.id, date: view.date, label: `Cap des ${hundred} franchi` })
     }
@@ -77,9 +82,10 @@ export const retrospectives = (views: readonly ChessGameView[]) => {
         accuracy: mean(list.map(v => gameAccuracy(v)).filter((v): v is number => v !== null)),
         ratingStart: rated[0]?.playerRating ?? null,
         ratingEnd: rated.at(-1)?.playerRating ?? null,
-        topOpening: [...new Set(list.map(v => v.opening.name))]
-          .map(name => ({ name, n: list.filter(v => v.opening.name === name).length }))
-          .sort((a, b) => b.n - a.n)[0]?.name ?? null,
+        topOpening:
+          [...new Set(list.map(v => v.opening.name))]
+            .map(name => ({ name, n: list.filter(v => v.opening.name === name).length }))
+            .sort((a, b) => b.n - a.n)[0]?.name ?? null,
       }
     })
 }

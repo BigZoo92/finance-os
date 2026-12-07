@@ -50,7 +50,10 @@ export const buildOpeningUniverse = (
     parents: Set<string>
   }
   const nodes = new Map<string, Acc>()
-  const edges = new Map<string, { from: string; to: string; san: string; byPlayer: boolean; games: Set<string> }>()
+  const edges = new Map<
+    string,
+    { from: string; to: string; san: string; byPlayer: boolean; games: Set<string> }
+  >()
   const touch = (key: string, d: number) => {
     const existing = nodes.get(key)
     if (existing) return existing

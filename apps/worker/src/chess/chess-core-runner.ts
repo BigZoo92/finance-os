@@ -22,7 +22,10 @@ export interface ChessCoreRunnerShape {
   ) => Effect.Effect<string, ChessCoreError>
 }
 
-export class ChessCoreRunner extends Context.Tag('ChessCoreRunner')<ChessCoreRunner, ChessCoreRunnerShape>() {}
+export class ChessCoreRunner extends Context.Tag('ChessCoreRunner')<
+  ChessCoreRunner,
+  ChessCoreRunnerShape
+>() {}
 
 export const runProcess = (
   binary: string,
@@ -37,18 +40,32 @@ export const runProcess = (
     let stderrFirstLine = ''
     child.stdout.on('data', (chunk: Buffer) => out.push(chunk))
     child.stderr.on('data', (chunk: Buffer) => {
-      if (!stderrFirstLine) stderrFirstLine = chunk.toString('utf8').split('\n')[0]?.slice(0, 200) ?? ''
+      if (!stderrFirstLine)
+        stderrFirstLine = chunk.toString('utf8').split('\n')[0]?.slice(0, 200) ?? ''
     })
     child.on('error', error => {
       if (settled) return
       settled = true
-      resume(Effect.fail(new ChessCoreError({ reason: 'spawn', exitCode: null, detail: error.message.slice(0, 200) })))
+      resume(
+        Effect.fail(
+          new ChessCoreError({
+            reason: 'spawn',
+            exitCode: null,
+            detail: error.message.slice(0, 200),
+          })
+        )
+      )
     })
     child.on('close', code => {
       if (settled) return
       settled = true
       if (code === 0) resume(Effect.succeed(Buffer.concat(out).toString('utf8')))
-      else resume(Effect.fail(new ChessCoreError({ reason: 'exit', exitCode: code, detail: stderrFirstLine })))
+      else
+        resume(
+          Effect.fail(
+            new ChessCoreError({ reason: 'exit', exitCode: code, detail: stderrFirstLine })
+          )
+        )
     })
     child.stdin.on('error', () => {
       // The process may exit before reading all input; the close handler reports it.
@@ -66,7 +83,8 @@ export const runProcess = (
   }).pipe(
     Effect.timeoutFail({
       duration: timeout,
-      onTimeout: () => new ChessCoreError({ reason: 'timeout', exitCode: null, detail: 'chess-core timed out' }),
+      onTimeout: () =>
+        new ChessCoreError({ reason: 'timeout', exitCode: null, detail: 'chess-core timed out' }),
     })
   )
 

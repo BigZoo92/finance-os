@@ -63,11 +63,17 @@ describe('estimateDayCost', () => {
       fallbackOffPeakShareBp: 5_000,
       subscriptionMicroEurPerMonth: 0,
     }
-    const measured = estimateDayCost({ day: '2026-01-10', energyWh: 10_000, offPeakShare: { num: 1, den: 4 } }, hphc)
+    const measured = estimateDayCost(
+      { day: '2026-01-10', energyWh: 10_000, offPeakShare: { num: 1, den: 4 } },
+      hphc
+    )
     // 7,5 kWh × 0,25 + 2,5 kWh × 0,15 = 1,875 + 0,375 = 2,25 €.
     expect(nanoToMicro(measured.totalNano)).toBe(2_250_000)
     expect(measured.splitAssumed).toBe(false)
-    const assumed = estimateDayCost({ day: '2026-01-10', energyWh: 10_000, offPeakShare: null }, hphc)
+    const assumed = estimateDayCost(
+      { day: '2026-01-10', energyWh: 10_000, offPeakShare: null },
+      hphc
+    )
     expect(nanoToMicro(assumed.totalNano)).toBe(2_000_000)
     expect(assumed.splitAssumed).toBe(true)
   })
@@ -96,9 +102,13 @@ describe('tariff versions', () => {
 
   it('validates owner input per option', () => {
     expect(tariffInputSchema.safeParse(base).success).toBe(true)
-    expect(tariffInputSchema.safeParse({ ...base, basePriceMicroEurPerKwh: null }).success).toBe(false)
+    expect(tariffInputSchema.safeParse({ ...base, basePriceMicroEurPerKwh: null }).success).toBe(
+      false
+    )
     expect(tariffInputSchema.safeParse({ ...base, option: 'hphc' }).success).toBe(false)
-    expect(tariffInputSchema.safeParse({ ...base, basePriceMicroEurPerKwh: 0.2 }).success).toBe(false)
+    expect(tariffInputSchema.safeParse({ ...base, basePriceMicroEurPerKwh: 0.2 }).success).toBe(
+      false
+    )
   })
 })
 

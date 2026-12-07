@@ -12,14 +12,18 @@ export const HOME_HISTORY_DAYS = 400
 
 export const homeQueryKeys = {
   all: ['home'] as const,
-  overview: (mode: AuthMode | undefined) => ['home', 'overview', mode ?? 'pending', HOME_HISTORY_DAYS] as const,
+  overview: (mode: AuthMode | undefined) =>
+    ['home', 'overview', mode ?? 'pending', HOME_HISTORY_DAYS] as const,
   tariffs: (mode: AuthMode | undefined) => ['home', 'tariffs', mode ?? 'pending'] as const,
 }
 
 export const homeOverviewQueryOptions = ({ mode }: { mode?: AuthMode }) =>
   queryOptions({
     queryKey: homeQueryKeys.overview(mode),
-    queryFn: () => (mode === 'demo' ? buildDemoHomeOverview(HOME_HISTORY_DAYS) : fetchHomeOverview(HOME_HISTORY_DAYS)),
+    queryFn: () =>
+      mode === 'demo'
+        ? buildDemoHomeOverview(HOME_HISTORY_DAYS)
+        : fetchHomeOverview(HOME_HISTORY_DAYS),
     enabled: mode !== undefined,
     // Enedis publishes once a day: a minute of staleness is plenty for the owner.
     staleTime: mode === 'demo' ? Number.POSITIVE_INFINITY : 60_000,

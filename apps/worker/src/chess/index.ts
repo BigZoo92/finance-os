@@ -23,10 +23,17 @@ export const startChessScheduler = ({
   readonly chessCoreBin: string | undefined
   readonly enginePath: string | undefined
   readonly intervalMs?: number
-  readonly log: (event: { level: 'info' | 'warn' | 'error'; msg: string; [key: string]: unknown }) => void
+  readonly log: (event: {
+    level: 'info' | 'warn' | 'error'
+    msg: string
+    [key: string]: unknown
+  }) => void
 }) => {
   if (!chessCoreBin || !enginePath) {
-    log({ level: 'info', msg: 'chess scheduler disabled: CHESS_CORE_BIN or CHESS_ENGINE_PATH not set' })
+    log({
+      level: 'info',
+      msg: 'chess scheduler disabled: CHESS_CORE_BIN or CHESS_ENGINE_PATH not set',
+    })
     return null
   }
   const store = createChessWorkerSqlStore(db)
@@ -38,9 +45,19 @@ export const startChessScheduler = ({
     running = true
     try {
       const result = await Effect.runPromise(chessTick(store, config).pipe(Effect.provide(layer)))
-      log({ level: 'info', msg: 'chess tick', documents: result.normalized.documents, games: result.normalized.games, analyses: result.analyses.length })
+      log({
+        level: 'info',
+        msg: 'chess tick',
+        documents: result.normalized.documents,
+        games: result.normalized.games,
+        analyses: result.analyses.length,
+      })
     } catch (error) {
-      log({ level: 'warn', msg: 'chess tick failed', errName: error instanceof Error ? error.name : 'unknown' })
+      log({
+        level: 'warn',
+        msg: 'chess tick failed',
+        errName: error instanceof Error ? error.name : 'unknown',
+      })
     } finally {
       running = false
     }

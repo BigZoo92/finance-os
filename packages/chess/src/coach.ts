@@ -23,7 +23,10 @@ export type CoachQuestionId =
   | 'progress'
   | 'focus'
 
-export const COACH_QUESTIONS: readonly { readonly id: CoachQuestionId; readonly question: string }[] = [
+export const COACH_QUESTIONS: readonly {
+  readonly id: CoachQuestionId
+  readonly question: string
+}[] = [
   { id: 'recurring-mistakes', question: 'Quelles erreurs reviennent le plus ?' },
   { id: 'best-moment', question: 'À quel moment de la journée je joue le mieux ?' },
   { id: 'weakest-opening', question: 'Quelle ouverture me réussit le moins ?' },
@@ -51,7 +54,10 @@ export interface CoachAnswer {
 
 const pct = (value: number) => `${Math.round(value * 100)} %`
 
-export const answerQuestion = (views: readonly ChessGameView[], id: CoachQuestionId): CoachAnswer => {
+export const answerQuestion = (
+  views: readonly ChessGameView[],
+  id: CoachQuestionId
+): CoachAnswer => {
   const question = COACH_QUESTIONS.find(q => q.id === id)?.question ?? id
   const base = { id, question, source: 'computed' as const }
   switch (id) {
@@ -59,23 +65,45 @@ export const answerQuestion = (views: readonly ChessGameView[], id: CoachQuestio
       const pieces = museumPieces(views)
       const graph = recurringMistakeGraph(pieces)
       const top = [...graph.nodes].sort((a, b) => b.count - a.count).slice(0, 2)
-      if (top.length === 0) return { ...base, answer: 'Aucune erreur analysée pour l’instant.', evidence: [], n: 0, limits: 'Il faut des parties analysées par le moteur.' }
+      if (top.length === 0)
+        return {
+          ...base,
+          answer: 'Aucune erreur analysée pour l’instant.',
+          evidence: [],
+          n: 0,
+          limits: 'Il faut des parties analysées par le moteur.',
+        }
       return {
         ...base,
         answer: `Motif le plus fréquent : ${top[0]?.label} (${top[0]?.count} fois)${top[1] ? `, puis ${top[1].label} (${top[1].count})` : ''}.`,
-        evidence: pieces.filter(p => p.motif === top[0]?.motif).slice(0, 5).map(p => ({ gameId: p.gameId, ply: p.ply })),
+        evidence: pieces
+          .filter(p => p.motif === top[0]?.motif)
+          .slice(0, 5)
+          .map(p => ({ gameId: p.gameId, ply: p.ply })),
         n: pieces.length,
         limits: 'Motifs classés par heuristiques sur la meilleure réponse moteur.',
       }
     }
     case 'best-moment': {
       const rows = circadianProfile(views).filter(r => r.adjustedAccuracy !== null && r.n >= 5)
-      const best = [...rows].sort((a, b) => (b.adjustedAccuracy ?? 0) - (a.adjustedAccuracy ?? 0))[0]
-      if (!best) return { ...base, answer: 'Pas assez de parties par créneau horaire.', evidence: [], n: 0, limits: 'Au moins 5 parties par créneau.' }
+      const best = [...rows].sort(
+        (a, b) => (b.adjustedAccuracy ?? 0) - (a.adjustedAccuracy ?? 0)
+      )[0]
+      if (!best)
+        return {
+          ...base,
+          answer: 'Pas assez de parties par créneau horaire.',
+          evidence: [],
+          n: 0,
+          limits: 'Au moins 5 parties par créneau.',
+        }
       return {
         ...base,
         answer: `Créneau le plus précis : ${best.label} (précision ajustée ${best.adjustedAccuracy?.toFixed(1)} sur ${best.n} parties).`,
-        evidence: views.filter(v => v.hourUtc !== null && best.hours.includes(v.hourUtc)).slice(0, 5).map(v => ({ gameId: v.id })),
+        evidence: views
+          .filter(v => v.hourUtc !== null && best.hours.includes(v.hourUtc))
+          .slice(0, 5)
+          .map(v => ({ gameId: v.id })),
         n: best.n,
         limits: 'Heures UTC. Ajusté sur la cadence, pas sur la fatigue ni l’adversaire.',
       }
@@ -89,7 +117,14 @@ export const answerQuestion = (views: readonly ChessGameView[], id: CoachQuestio
         .filter(f => f.list.length >= 4 && f.summary.score !== null)
         .sort((a, b) => (a.summary.score ?? 0) - (b.summary.score ?? 0))
       const worst = families[0]
-      if (!worst) return { ...base, answer: 'Aucune ouverture jouée au moins 4 fois.', evidence: [], n: 0, limits: 'Seuil de 4 parties par ouverture.' }
+      if (!worst)
+        return {
+          ...base,
+          answer: 'Aucune ouverture jouée au moins 4 fois.',
+          evidence: [],
+          n: 0,
+          limits: 'Seuil de 4 parties par ouverture.',
+        }
       return {
         ...base,
         answer: `${worst.name} : score ${pct(worst.summary.score ?? 0)} sur ${worst.list.length} parties.`,
@@ -100,7 +135,9 @@ export const answerQuestion = (views: readonly ChessGameView[], id: CoachQuestio
     }
     case 'clock': {
       const clock = computeDna(views).find(d => d.id === 'clock')
-      const flagged = views.filter(v => v.outcome === 'loss' && (v.terminationText ?? '').includes('on time'))
+      const flagged = views.filter(
+        v => v.outcome === 'loss' && (v.terminationText ?? '').includes('on time')
+      )
       return {
         ...base,
         answer:
@@ -116,7 +153,10 @@ export const answerQuestion = (views: readonly ChessGameView[], id: CoachQuestio
       const dimension = computeDna(views).find(d => d.id === 'conversion')
       return {
         ...base,
-        answer: dimension?.value == null ? 'Trop peu de positions gagnantes pour conclure.' : `${dimension.value.toFixed(0)} % des positions gagnantes (espérance ≥ 85 %) ont été converties.`,
+        answer:
+          dimension?.value == null
+            ? 'Trop peu de positions gagnantes pour conclure.'
+            : `${dimension.value.toFixed(0)} % des positions gagnantes (espérance ≥ 85 %) ont été converties.`,
         evidence: (dimension?.evidenceGameIds ?? []).slice(0, 5).map(gameId => ({ gameId })),
         n: dimension?.n ?? 0,
         limits: dimension?.limits ?? '',
@@ -140,17 +180,29 @@ export const answerQuestion = (views: readonly ChessGameView[], id: CoachQuestio
       const months = retrospectives(views).filter(m => m.accuracy !== null)
       const first = months[0]
       const last = months.at(-1)
-      if (!first || !last || first === last) return { ...base, answer: 'Il faut au moins deux mois de parties.', evidence: [], n: months.length, limits: '' }
+      if (!first || !last || first === last)
+        return {
+          ...base,
+          answer: 'Il faut au moins deux mois de parties.',
+          evidence: [],
+          n: months.length,
+          limits: '',
+        }
       return {
         ...base,
         answer: `Précision ${first.accuracy?.toFixed(1)} en ${first.month}, ${last.accuracy?.toFixed(1)} en ${last.month}. Classement ${first.ratingStart ?? '?'} puis ${last.ratingEnd ?? '?'}.`,
-        evidence: views.filter(v => v.date?.startsWith(last.month)).slice(0, 5).map(v => ({ gameId: v.id })),
+        evidence: views
+          .filter(v => v.date?.startsWith(last.month))
+          .slice(0, 5)
+          .map(v => ({ gameId: v.id })),
         n: views.length,
         limits: 'Moyennes mensuelles, sensibles au nombre de parties du mois.',
       }
     }
     case 'focus': {
-      const dims = computeDna(views).filter(d => d.value !== null).sort((a, b) => (a.value ?? 0) - (b.value ?? 0))
+      const dims = computeDna(views)
+        .filter(d => d.value !== null)
+        .sort((a, b) => (a.value ?? 0) - (b.value ?? 0))
       const weakest = dims[0]
       const pieces = museumPieces(applyFilter(views, {}))
       const motif = recurringMistakeGraph(pieces).nodes.sort((a, b) => b.count - a.count)[0]
@@ -167,7 +219,8 @@ export const answerQuestion = (views: readonly ChessGameView[], id: CoachQuestio
   }
 }
 
-export const answerAll = (views: readonly ChessGameView[]) => COACH_QUESTIONS.map(q => answerQuestion(views, q.id))
+export const answerAll = (views: readonly ChessGameView[]) =>
+  COACH_QUESTIONS.map(q => answerQuestion(views, q.id))
 
 export const bestGames = (views: readonly ChessGameView[], limit = 5) =>
   [...views]

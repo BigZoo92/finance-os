@@ -39,7 +39,11 @@ export const loadShowcaseDataset = (): ChessDataset => {
   const views = games.map(game =>
     buildGameView({ game, analysis: byIndex.get(game.index) ?? null, player: SHOWCASE_PLAYER })
   )
-  const last = views.map(v => v.playedAt ?? '').sort().at(-1) ?? '1970-01-01T00:00:00Z'
+  const last =
+    views
+      .map(v => v.playedAt ?? '')
+      .sort()
+      .at(-1) ?? '1970-01-01T00:00:00Z'
   cached = { provenance: 'showcase', player: SHOWCASE_PLAYER, generatedAt: last, views }
   return cached
 }

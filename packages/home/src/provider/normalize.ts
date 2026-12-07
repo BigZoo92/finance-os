@@ -72,7 +72,9 @@ export const parseEnergyWh = (raw: string | number, unit: string): number | null
 
 const pickConsumption = <T extends { grandeurMetier?: string | undefined; unite: string }>(
   grandeur: readonly T[]
-): T | undefined => grandeur.find(g => g.grandeurMetier === 'CONS') ?? (grandeur.length === 1 ? grandeur[0] : undefined)
+): T | undefined =>
+  grandeur.find(g => g.grandeurMetier === 'CONS') ??
+  (grandeur.length === 1 ? grandeur[0] : undefined)
 
 export const normalizeDailyConsumption = (
   body: ConsoDailyResponse,
@@ -89,7 +91,10 @@ export const normalizeDailyConsumption = (
   }
   if (series.unite !== 'Wh' && series.unite !== 'kWh') {
     return Either.left(
-      new SchemaChanged({ message: 'daily response uses an unexpected unit', issues: [`unite:${series.unite.slice(0, 8)}`] })
+      new SchemaChanged({
+        message: 'daily response uses an unexpected unit',
+        issues: [`unite:${series.unite.slice(0, 8)}`],
+      })
     )
   }
 
@@ -152,7 +157,10 @@ export const normalizeLoadCurve = (
   }
   if (series.unite !== 'W') {
     return Either.left(
-      new SchemaChanged({ message: 'load curve uses an unexpected unit', issues: [`unite:${series.unite.slice(0, 8)}`] })
+      new SchemaChanged({
+        message: 'load curve uses an unexpected unit',
+        issues: [`unite:${series.unite.slice(0, 8)}`],
+      })
     )
   }
 

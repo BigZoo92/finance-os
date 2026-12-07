@@ -21,7 +21,8 @@ export interface ModelGate {
   readonly reason: string
 }
 
-const points = (view: ChessGameView) => (view.outcome === 'win' ? 1 : view.outcome === 'draw' ? 0.5 : 0)
+const points = (view: ChessGameView) =>
+  view.outcome === 'win' ? 1 : view.outcome === 'draw' ? 0.5 : 0
 const eloExpectation = (view: ChessGameView) =>
   view.playerRating === null || view.opponentRating === null
     ? null
@@ -43,7 +44,9 @@ export const evaluateFormModel = (views: readonly ChessGameView[]): ModelGate =>
   const rows: Row[] = []
   sorted.forEach((view, index) => {
     const elo = eloExpectation(view)
-    const previous = accuracies.slice(Math.max(0, index - 5), index).filter((a): a is number => a !== null)
+    const previous = accuracies
+      .slice(Math.max(0, index - 5), index)
+      .filter((a): a is number => a !== null)
     if (elo === null || previous.length < 3) return
     rows.push({ y: points(view), elo, form: ((mean(previous) ?? overall) - overall) / 100 })
   })
@@ -51,7 +54,15 @@ export const evaluateFormModel = (views: readonly ChessGameView[]): ModelGate =>
   const train = rows.slice(0, cut)
   const test = rows.slice(cut)
   if (train.length < 20 || test.length < 15) {
-    return { status: 'insufficient', trainGames: train.length, testGames: test.length, brierBaseline: null, brierModel: null, coefficient: null, reason: 'Pas assez de parties pour une validation temporelle.' }
+    return {
+      status: 'insufficient',
+      trainGames: train.length,
+      testGames: test.length,
+      brierBaseline: null,
+      brierModel: null,
+      coefficient: null,
+      reason: 'Pas assez de parties pour une validation temporelle.',
+    }
   }
   let bestBeta = 0
   let bestScore = brier(train, 0)

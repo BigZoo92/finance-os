@@ -25,6 +25,10 @@ export const Route = createFileRoute('/_app/maison/')({
 function MaisonRoute() {
   const authQuery = useQuery(authMeQueryOptions())
   const mode: AuthMode | undefined =
-    authQuery.data?.mode === 'admin' ? 'admin' : authQuery.data?.mode === 'demo' ? 'demo' : undefined
+    authQuery.data?.mode === 'admin'
+      ? 'admin'
+      : authQuery.data?.mode === 'demo'
+        ? 'demo'
+        : undefined
   return <MaisonPage mode={mode} />
 }

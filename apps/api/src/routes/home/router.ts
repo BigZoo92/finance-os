@@ -15,7 +15,11 @@ import { evaluateManualRefresh } from '@finance-os/home/sync'
 import { Elysia } from 'elysia'
 import { getAuth, getRequestMeta } from '../../auth/context'
 import { demoAccessDeniedResponse } from '../../auth/guard'
-import { createHomeApiRepository, type HomeApiRepository, type HomeProviderStateView } from './repository'
+import {
+  createHomeApiRepository,
+  type HomeApiRepository,
+  type HomeProviderStateView,
+} from './repository'
 
 /**
  * Home domain routes (BigZoo-OS contract v1). Visitors get deterministic demo
@@ -105,7 +109,12 @@ export const createHomeRoutes = (deps: HomeRoutesDependencies) => {
     })
     .get('/status', async context => {
       if (!isOwner(context)) {
-        return { ok: true as const, domain: 'home' as const, scope: 'visitor' as const, provenance: 'demo' as const }
+        return {
+          ok: true as const,
+          domain: 'home' as const,
+          scope: 'visitor' as const,
+          provenance: 'demo' as const,
+        }
       }
       try {
         const state = await ownerRepository().readProviderState()
@@ -172,7 +181,10 @@ export const createHomeRoutes = (deps: HomeRoutesDependencies) => {
           code: 'INVALID_TARIFF' as const,
           message: 'Tariff input is invalid',
           retryable: false,
-          issues: parsed.error.issues.map(issue => ({ path: issue.path.join('.'), message: issue.message })),
+          issues: parsed.error.issues.map(issue => ({
+            path: issue.path.join('.'),
+            message: issue.message,
+          })),
         }
       }
       try {
@@ -193,14 +205,24 @@ export const createHomeRoutes = (deps: HomeRoutesDependencies) => {
       const id = Number.parseInt(context.params.id, 10)
       if (!Number.isSafeInteger(id) || id <= 0) {
         context.set.status = 400
-        return { ok: false as const, code: 'INVALID_TARIFF_ID' as const, message: 'Invalid id', retryable: false }
+        return {
+          ok: false as const,
+          code: 'INVALID_TARIFF_ID' as const,
+          message: 'Invalid id',
+          retryable: false,
+        }
       }
       try {
         const repo = ownerRepository()
         const retired = await repo.retireTariffVersion(id, new Date(now()))
         if (!retired) {
           context.set.status = 404
-          return { ok: false as const, code: 'TARIFF_NOT_FOUND' as const, message: 'Tariff not found', retryable: false }
+          return {
+            ok: false as const,
+            code: 'TARIFF_NOT_FOUND' as const,
+            message: 'Tariff not found',
+            retryable: false,
+          }
         }
         return { provenance: 'private' as const, versions: await repo.listTariffs() }
       } catch {
@@ -221,7 +243,8 @@ export const createHomeRoutes = (deps: HomeRoutesDependencies) => {
         const refresh = integration.manualRefresh
         if (!refresh.allowed) {
           context.set.status = refresh.reason === 'not_configured' ? 409 : 429
-          const status = refresh.reason === 'not_configured' ? 'not_configured' : (refresh.reason ?? 'cooldown')
+          const status =
+            refresh.reason === 'not_configured' ? 'not_configured' : (refresh.reason ?? 'cooldown')
           return {
             ok: false,
             status: status === 'demo' ? 'not_configured' : status,
@@ -230,7 +253,11 @@ export const createHomeRoutes = (deps: HomeRoutesDependencies) => {
         }
         await repo.requestManualRefresh(new Date(nowMs))
         context.set.status = 202
-        return { ok: true, status: 'queued', nextAllowedAt: new Date(nowMs + cooldownMs).toISOString() } satisfies HomeRefreshResponse
+        return {
+          ok: true,
+          status: 'queued',
+          nextAllowedAt: new Date(nowMs + cooldownMs).toISOString(),
+        } satisfies HomeRefreshResponse
       } catch {
         context.set.status = 503
         return unavailable(getRequestMeta(context).requestId)

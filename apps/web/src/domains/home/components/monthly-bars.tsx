@@ -4,7 +4,13 @@ import { max } from 'd3-array'
 import { scaleBand, scaleLinear } from 'd3-scale'
 import { useRef, useState } from 'react'
 import { useElementWidth } from '@/lib/use-element-width'
-import { formatChangeBp, formatEuros, formatKwhCompact, formatMonthLong, formatMonthShort } from '../view-model'
+import {
+  formatChangeBp,
+  formatEuros,
+  formatKwhCompact,
+  formatMonthLong,
+  formatMonthShort,
+} from '../view-model'
 
 /**
  * Monthly totals, one series (the Home accent). A partial month is drawn
@@ -23,11 +29,22 @@ const bar = cva({
 })
 const gridLine = css({ stroke: 'border/60', strokeWidth: '1' })
 const axisText = css({ fill: 'muted.foreground', fontFamily: 'mono', fontSize: '10px' })
-const readout = css({ minH: '5', mt: '2', fontSize: 'xs', color: 'muted.foreground', fontVariantNumeric: 'tabular-nums' })
+const readout = css({
+  minH: '5',
+  mt: '2',
+  fontSize: 'xs',
+  color: 'muted.foreground',
+  fontVariantNumeric: 'tabular-nums',
+})
 
 const describe = (month: HomeMonth) => {
-  const partial = month.complete ? '' : ` (partiel, ${month.daysMeasured} jours sur ${month.daysInMonth})`
-  const mom = month.momChangeBp === null ? '' : `, moyenne/jour ${formatChangeBp(month.momChangeBp)} vs mois précédent`
+  const partial = month.complete
+    ? ''
+    : ` (partiel, ${month.daysMeasured} jours sur ${month.daysInMonth})`
+  const mom =
+    month.momChangeBp === null
+      ? ''
+      : `, moyenne/jour ${formatChangeBp(month.momChangeBp)} vs mois précédent`
   const cost = month.costMicroEur === null ? '' : `, ${formatEuros(month.costMicroEur)} estimés`
   return `${formatMonthLong(month.month)} : ${formatKwhCompact(month.energyWh)}${partial}${mom}${cost}`
 }
@@ -61,7 +78,13 @@ export function MonthlyBars({ months }: { months: readonly HomeMonth[] }) {
       >
         {y.ticks(3).map(tick => (
           <g key={tick}>
-            <line x1={MARGIN.left} x2={chartWidth - MARGIN.right} y1={y(tick)} y2={y(tick)} className={gridLine} />
+            <line
+              x1={MARGIN.left}
+              x2={chartWidth - MARGIN.right}
+              y1={y(tick)}
+              y2={y(tick)}
+              className={gridLine}
+            />
             <text x={MARGIN.left - 6} y={y(tick) + 3} textAnchor="end" className={axisText}>
               {Math.round(tick / 1000)}
             </text>
@@ -80,16 +103,30 @@ export function MonthlyBars({ months }: { months: readonly HomeMonth[] }) {
           return (
             <g key={month.month} onPointerEnter={() => setActiveMonth(month.month)}>
               {/* Hit target taller than the mark. */}
-              <rect x={x0} y={MARGIN.top} width={x.bandwidth()} height={HEIGHT - MARGIN.top - MARGIN.bottom} fill="transparent" />
+              <rect
+                x={x0}
+                y={MARGIN.top}
+                width={x.bandwidth()}
+                height={HEIGHT - MARGIN.top - MARGIN.bottom}
+                fill="transparent"
+              />
               {barHeight > 0 ? (
                 <path
                   d={path}
-                  className={bar({ complete: month.complete, dimmed: activeMonth !== null && activeMonth !== month.month })}
+                  className={bar({
+                    complete: month.complete,
+                    dimmed: activeMonth !== null && activeMonth !== month.month,
+                  })}
                 />
               ) : null}
               {/* Narrow screens label every other month so labels never collide. */}
               {x.bandwidth() >= 26 || (visible.length - 1 - index) % 2 === 0 ? (
-                <text x={x0 + x.bandwidth() / 2} y={HEIGHT - 6} textAnchor="middle" className={axisText}>
+                <text
+                  x={x0 + x.bandwidth() / 2}
+                  y={HEIGHT - 6}
+                  textAnchor="middle"
+                  className={axisText}
+                >
                   {formatMonthShort(month.month).replace('.', '')}
                 </text>
               ) : null}

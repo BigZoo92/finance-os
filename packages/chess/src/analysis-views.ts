@@ -25,7 +25,16 @@ export const criticalPoints = (view: ChessGameView, threshold = 0.15): CriticalP
     const playerAfter = move.isPlayer ? move.esAfter : 1 - move.esAfter
     const swing = playerAfter - playerBefore
     if (Math.abs(swing) < threshold) return []
-    return [{ gameId: view.id, ply: move.ply, san: move.san, isPlayer: move.isPlayer, swing, fenBefore: move.fenBefore }]
+    return [
+      {
+        gameId: view.id,
+        ply: move.ply,
+        san: move.san,
+        isPlayer: move.isPlayer,
+        swing,
+        fenBefore: move.fenBefore,
+      },
+    ]
   })
 
 export interface MultiverseBranch {

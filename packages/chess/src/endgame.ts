@@ -18,7 +18,8 @@ export const ENDGAME_PHASE = 6
 
 export const endgameFamily = (fen: string): string => {
   const placement = fen.split(' ')[0] ?? ''
-  const count = (letter: string) => placement.split('').filter(c => c.toLowerCase() === letter).length
+  const count = (letter: string) =>
+    placement.split('').filter(c => c.toLowerCase() === letter).length
   const queens = count('q')
   const rooks = count('r')
   const minors = count('b') + count('n')
@@ -31,7 +32,9 @@ export const endgameFamily = (fen: string): string => {
 }
 
 const materialBalance = (features: PositionFeatures | null, side: 'white' | 'black') =>
-  features === null ? null : features[side].material - features[side === 'white' ? 'black' : 'white'].material
+  features === null
+    ? null
+    : features[side].material - features[side === 'white' ? 'black' : 'white'].material
 
 export const endgameLab = (views: readonly ChessGameView[]) => {
   const rows = views.flatMap(view => {
@@ -62,7 +65,10 @@ export const endgameLab = (views: readonly ChessGameView[]) => {
         n: list.length,
         accuracy: mean(list.map(r => r.accuracy).filter((v): v is number => v !== null)),
         winningEntries: winning.length,
-        conversionRate: winning.length === 0 ? null : winning.filter(r => r.outcome === 'win').length / winning.length,
+        conversionRate:
+          winning.length === 0
+            ? null
+            : winning.filter(r => r.outcome === 'win').length / winning.length,
       }
     }),
   }

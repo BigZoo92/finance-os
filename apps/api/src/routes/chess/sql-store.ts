@@ -35,7 +35,9 @@ const toJournal = (row: Record<string, unknown>): ChessJournalEntryView => ({
 
 export const createChessSqlStore = (db: SqlExecutor): ChessOwnerStore => {
   const loadDataset = async (publishedOnly: boolean): Promise<ChessDataset | null> => {
-    const settings = toSettings((await db.execute(sql`select * from chess_settings where id = 1`))[0])
+    const settings = toSettings(
+      (await db.execute(sql`select * from chess_settings where id = 1`))[0]
+    )
     if (publishedOnly && !settings.publicationEnabled) return null
     const rows = await db.execute(sql`
       select g.record as game, g.player_username, a.record as analysis
@@ -49,13 +51,20 @@ export const createChessSqlStore = (db: SqlExecutor): ChessOwnerStore => {
       buildGameView({
         game: row.game as ChessGameRecord,
         analysis: (row.analysis as ChessAnalysisRecord | null) ?? null,
-        player: typeof row.player_username === 'string' ? row.player_username : (settings.chesscomUsername ?? ''),
+        player:
+          typeof row.player_username === 'string'
+            ? row.player_username
+            : (settings.chesscomUsername ?? ''),
       })
     )
     return {
       provenance: 'published',
       player: settings.chesscomUsername ?? '',
-      generatedAt: views.map(v => v.playedAt ?? '').sort().at(-1) ?? new Date(0).toISOString(),
+      generatedAt:
+        views
+          .map(v => v.playedAt ?? '')
+          .sort()
+          .at(-1) ?? new Date(0).toISOString(),
       views,
     }
   }
@@ -93,7 +102,9 @@ export const createChessSqlStore = (db: SqlExecutor): ChessOwnerStore => {
     loadPublishedDataset: () => loadDataset(true),
     loadOwnerDataset: () => loadDataset(false),
     async listJournal() {
-      const rows = await db.execute(sql`select * from chess_journal_entry order by entry_date desc, id desc limit 200`)
+      const rows = await db.execute(
+        sql`select * from chess_journal_entry order by entry_date desc, id desc limit 200`
+      )
       return rows.map(toJournal)
     },
     async addJournal(input) {
@@ -107,7 +118,9 @@ export const createChessSqlStore = (db: SqlExecutor): ChessOwnerStore => {
     },
     async deleteJournal(id) {
       if (!/^\d+$/.test(id)) return false
-      const rows = await db.execute(sql`delete from chess_journal_entry where id = ${Number(id)} returning id`)
+      const rows = await db.execute(
+        sql`delete from chess_journal_entry where id = ${Number(id)} returning id`
+      )
       return rows.length > 0
     },
     async listTrainingCards() {
@@ -121,7 +134,9 @@ export const createChessSqlStore = (db: SqlExecutor): ChessOwnerStore => {
         on conflict (exercise_id) do update set state = excluded.state, due_on = excluded.due_on, updated_at = now()`)
     },
     async requestAnalysis(gameId, depth) {
-      const game = (await db.execute(sql`select id from chess_game where source_game_id = ${gameId}`))[0]
+      const game = (
+        await db.execute(sql`select id from chess_game where source_game_id = ${gameId}`)
+      )[0]
       if (!game) return { status: 'game_not_found' }
       const inserted = await db.execute(sql`
         insert into chess_analysis_job (game_id, depth, priority, requested_by)

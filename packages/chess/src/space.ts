@@ -16,21 +16,34 @@ export const squareIndex = (square: string): number => {
   return rank * 8 + file
 }
 
-const orient = (index: number, flip: boolean) => (flip ? (7 - Math.floor(index / 8)) * 8 + (index % 8) : index)
+const orient = (index: number, flip: boolean) =>
+  flip ? (7 - Math.floor(index / 8)) * 8 + (index % 8) : index
 
 export interface GhostBoard {
   /** Destination visits per square. */
   readonly heat: readonly number[]
   /** Top trajectories from → to with counts. */
-  readonly trajectories: readonly { readonly from: number; readonly to: number; readonly count: number }[]
+  readonly trajectories: readonly {
+    readonly from: number
+    readonly to: number
+    readonly count: number
+  }[]
   /** Mean displacement vector (files, ranks) of moves starting on each square. */
-  readonly flow: readonly ({ readonly dx: number; readonly dy: number; readonly n: number } | null)[]
+  readonly flow: readonly ({
+    readonly dx: number
+    readonly dy: number
+    readonly n: number
+  } | null)[]
   readonly moves: number
 }
 
 export const ghostBoard = (
   views: readonly ChessGameView[],
-  options: { readonly piece?: PieceChar; readonly orientation?: Orientation; readonly side?: 'player' | 'opponent' } = {}
+  options: {
+    readonly piece?: PieceChar
+    readonly orientation?: Orientation
+    readonly side?: 'player' | 'opponent'
+  } = {}
 ): GhostBoard => {
   const heat = Array.from({ length: 64 }, () => 0)
   const flowAcc = Array.from({ length: 64 }, () => ({ dx: 0, dy: 0, n: 0 }))
@@ -64,7 +77,9 @@ export const ghostBoard = (
       })
       .sort((a, b) => b.count - a.count)
       .slice(0, 40),
-    flow: flowAcc.map(cell => (cell.n === 0 ? null : { dx: cell.dx / cell.n, dy: cell.dy / cell.n, n: cell.n })),
+    flow: flowAcc.map(cell =>
+      cell.n === 0 ? null : { dx: cell.dx / cell.n, dy: cell.dy / cell.n, n: cell.n }
+    ),
   }
 }
 
@@ -108,7 +123,10 @@ export interface TerrainCell {
  */
 export const tiltTerrain = (
   views: readonly ChessGameView[],
-  sessions: ReadonlyMap<string, { readonly indexInSession: number; readonly lossStreakBefore: number }>
+  sessions: ReadonlyMap<
+    string,
+    { readonly indexInSession: number; readonly lossStreakBefore: number }
+  >
 ): TerrainCell[] => {
   const cells: TerrainCell[] = []
   for (let y = 0; y < 4; y += 1) {

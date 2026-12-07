@@ -88,6 +88,8 @@ export const nearestTwins = (index: readonly TwinEntry[], query: TwinEntry, k = 
     .map(entry => ({ entry, distance: distance(entry.vector, query.vector) }))
     .sort(
       (a, b) =>
-        a.distance - b.distance || a.entry.gameId.localeCompare(b.entry.gameId) || a.entry.ply - b.entry.ply
+        a.distance - b.distance ||
+        a.entry.gameId.localeCompare(b.entry.gameId) ||
+        a.entry.ply - b.entry.ply
     )
     .slice(0, k)
