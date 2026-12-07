@@ -55,6 +55,19 @@ x-resource-ops-alerts: &resource-ops-alerts
       reservations:
         memory: 16M
 
+# collector (Go): Chess.com, Riot and Data Dragon into ingest_raw_document (apps/collector/README.md).
+# Idle and healthy until COLLECTOR_ENABLED=true and a provider is configured.
+x-resource-collector: &resource-collector
+  deploy:
+    replicas: ${COLLECTOR_REPLICAS:-1}
+    resources:
+      limits:
+        cpus: '0.25'
+        memory: 192M
+        pids: 32
+      reservations:
+        memory: 32M
+
 x-resource-knowledge-service: &resource-knowledge-service
   deploy:
     resources:
@@ -652,6 +665,47 @@ services:
       timeout: 5s
       retries: 10
       start_period: 40s
+    security_opt:
+      - no-new-privileges:true
+
+  collector:
+    <<: *resource-collector
+    image: ${GHCR_IMAGE_NAME:?GHCR_IMAGE_NAME is required}-collector:${APP_IMAGE_TAG:?APP_IMAGE_TAG is required}
+    pull_policy: always
+    restart: unless-stopped
+    logging: *default-logging
+    init: true
+    read_only: true
+    cap_drop:
+      - ALL
+    command: ['serve']
+    healthcheck:
+      test: ['CMD', '/collector', 'healthcheck']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    environment:
+      TZ: ${TZ:-UTC}
+      GOMEMLIMIT: 160MiB
+      DATABASE_URL: ${DATABASE_URL:-}
+      COLLECTOR_ENABLED: ${COLLECTOR_ENABLED:-false}
+      COLLECTOR_CHESSCOM_ENABLED: ${COLLECTOR_CHESSCOM_ENABLED:-}
+      COLLECTOR_RIOT_ENABLED: ${COLLECTOR_RIOT_ENABLED:-}
+      COLLECTOR_DDRAGON_ENABLED: ${COLLECTOR_DDRAGON_ENABLED:-}
+      COLLECTOR_LOG_LEVEL: ${COLLECTOR_LOG_LEVEL:-info}
+      COLLECTOR_MAX_BODY_BYTES: ${COLLECTOR_MAX_BODY_BYTES:-16777216}
+      CHESSCOM_CONTACT: ${CHESSCOM_CONTACT:-}
+      RIOT_API_KEY: ${RIOT_API_KEY:-}
+      RIOT_API_KEY_TYPE: ${RIOT_API_KEY_TYPE:-development}
+      RIOT_COHORT_ENABLED: ${RIOT_COHORT_ENABLED:-false}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+    networks:
+      - finance_os_internal
     security_opt:
       - no-new-privileges:true
 

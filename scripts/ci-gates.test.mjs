@@ -54,6 +54,7 @@ test('merge and deploy are blocked on every required gate', () => {
   const gate = workflow.jobs['ci-gate']
   assert.equal(gate.if, 'always()')
   assert.deepEqual([...gate.needs].sort(), [
+    'collector-go',
     'docker-build-smoke',
     'e2e-smoke',
     'integration',
@@ -62,6 +63,8 @@ test('merge and deploy are blocked on every required gate', () => {
   ])
   // ops-alerts runs the Go binary in production: its job is required, never optional.
   assert.equal(workflow.jobs['ops-alerts-go']['continue-on-error'], undefined)
+  // The Go collector ships to production too: its job is required.
+  assert.equal(workflow.jobs['collector-go']['continue-on-error'], undefined)
   // The optional Rust experiment never blocks a merge or a release.
   assert.equal(workflow.jobs.hypercube['continue-on-error'], true)
   assert.ok(!gate.needs.includes('hypercube'))

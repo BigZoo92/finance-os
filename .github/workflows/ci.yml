@@ -360,11 +360,42 @@ jobs:
       - name: Image builds for the VPS platform
         run: docker build --platform linux/amd64 -t ops-alerts:ci .
 
+  collector-go:
+    name: collector (Go)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/collector
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: apps/collector/go.mod
+          cache: false
+
+      - name: Format, vet, race tests, module hygiene
+        run: |
+          test -z "$(gofmt -l .)"
+          go vet ./...
+          go test -race ./...
+          go mod verify
+          go mod tidy -diff
+
+      - name: Vulnerabilities
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.1.4 ./...
+
+      - name: Image builds for the VPS platform
+        run: docker build --platform linux/amd64 -t collector:ci .
+
   ci-gate:
     name: CI gate
     runs-on: ubuntu-latest
     if: always()
-    needs: [validate, integration, e2e-smoke, docker-build-smoke, ops-alerts-go]
+    needs: [validate, integration, e2e-smoke, docker-build-smoke, ops-alerts-go, collector-go]
     steps:
       - name: Every required job passed
         env:
