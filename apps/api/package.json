@@ -21,6 +21,7 @@
     "@finance-os/env": "workspace:*",
     "@finance-os/external-investments": "workspace:*",
     "@finance-os/finance-engine": "workspace:*",
+    "@finance-os/integrations": "workspace:*",
     "@finance-os/powens": "workspace:*",
     "@finance-os/prelude": "workspace:*",
     "@finance-os/provider-contract": "workspace:*",
@@ -28,6 +29,7 @@
     "@finance-os/redis": "workspace:*",
     "cheerio": "^1.2.0",
     "drizzle-orm": "catalog:",
+    "effect": "catalog:",
     "elysia": "1.4.30",
     "fast-xml-parser": "^5.5.11"
   },

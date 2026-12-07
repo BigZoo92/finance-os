@@ -1,0 +1,22 @@
+{
+  "name": "@finance-os/integrations",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./demo": "./src/demo.ts",
+    "./drizzle-store": "./src/store/drizzle-store.ts",
+    "./repair": "./src/repair/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
+    "test": "bun test src"
+  },
+  "dependencies": {
+    "@finance-os/db": "workspace:*",
+    "@finance-os/provider-runtime": "workspace:*",
+    "drizzle-orm": "catalog:",
+    "effect": "catalog:"
+  }
+}

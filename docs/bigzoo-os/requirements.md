@@ -41,19 +41,19 @@ Format: `ID | capability | owner | status | evidence (paths, tests) | note`.
 
 | ID | Capability | Owner | Status | Evidence | Note |
 |---|---|---|---|---|---|
-| R-01 | Provider state model with hysteresis (healthy, delayed, degraded, unavailable, auth required, disabled, broken) | reliability | not-started | | |
-| R-02 | Execution history, incidents, dedupe, cooldown, recovery | reliability | not-started | | |
-| R-03 | Discord: reuse existing webhook, incident events, aggregation, redaction, bounded retry | reliability | not-started | | |
-| R-04 | Ops dashboard for integrations health (admin only) | reliability | not-started | | |
-| R-05 | Incident classification (transient vs repairable vs config/consent) | reliability | not-started | | |
-| R-06 | Sanitized evidence bundle, prompt-injection safe | reliability | not-started | | |
-| R-07 | Codex mode A (no API key): task artefact, issue/PR preparation, notification | reliability | not-started | | |
-| R-08 | Codex mode B (subscription runner) evaluated against official docs, disabled unless proven | reliability | not-started | | |
-| R-09 | Codex mode C (paid API) opt-in with budgets, disabled by default | reliability | not-started | | |
-| R-10 | Deterministic risk policy gate, independent checks, auto-merge opt-in, rollback prepared | reliability | not-started | | |
-| R-11 | Kill switches, one repair per fingerprint, no recursion, audit history | reliability | not-started | | |
-| R-12 | Synthetic end-to-end repair test (dangerous patch blocked, CI fail, kill switch) | reliability | not-started | | |
-| R-13 | Adapt Riot, Chess.com, Enedis to the shared runtime | reliability + domains | not-started | | |
+| R-01 | Provider state model with hysteresis (healthy, delayed, degraded, unavailable, auth required, disabled, broken) | reliability | implemented-fixture-verified | `packages/integrations/src/state.ts`, `state.test.ts`, `providers.ts` | Live once migration 0054 and the worker wiring patch land |
+| R-02 | Execution history, incidents, dedupe, cooldown, recovery | reliability | implemented-fixture-verified | `incidents.ts`, `runtime.ts`, `store/drizzle-store.ts`, `e2e.test.ts` | Drizzle store typechecked, not run against PostgreSQL |
+| R-03 | Discord: reuse existing webhook, incident events, aggregation, redaction, bounded retry | reliability | implemented-fixture-verified | `notify/notices.ts`, `runtime.ts#publishNotice`, `apps/worker/src/reliability/reliability.test.ts` | Dry run by default; live mode reuses the `discord_system` relay and `DISCORD_WEBHOOK_SYSTEM_URL` |
+| R-04 | Ops dashboard for integrations health (admin only) | reliability | implemented-fixture-verified | `apps/api/src/routes/ops/reliability.ts` + test, `apps/web/src/components/reliability/reliability-panel.tsx`, `features/reliability/view-model.test.ts` | Not checked in a browser |
+| R-05 | Incident classification (transient vs repairable vs config/consent) | reliability | implemented-verified | `provider-runtime/src/run-report.ts` + test, `incidents.ts#isRepairable` |  |
+| R-06 | Sanitized evidence bundle, prompt-injection safe | reliability | implemented-verified | `evidence.ts`, `repair/task.ts`, injection assertions in `e2e.test.ts` and `units.test.ts` |  |
+| R-07 | Codex mode A (no API key): task artefact, issue/PR preparation, notification | reliability | implemented-verified | `repair/executors.ts#createTaskArtefactExecutor`, `infra/repair/dry-run.ts` | Zero cost, no key |
+| R-08 | Codex mode B (subscription runner) evaluated against official docs, disabled unless proven | reliability | implemented-fixture-verified | `repair/executors.ts#createSubscriptionRunnerExecutor`, `docs/bigzoo-os/reliability.md` (Codex research) | Off by default, refused in CI and containers; docs allow ChatGPT auth only on trusted private runners |
+| R-09 | Codex mode C (paid API) opt-in with budgets, disabled by default | reliability | implemented-fixture-verified | `repair/executors.ts#createPaidApiExecutor`, budget test in `units.test.ts` | Off by default, no client wired |
+| R-10 | Deterministic risk policy gate, independent checks, auto-merge opt-in, rollback prepared | reliability | implemented-verified | `repair/policy-gate.ts`, `infra/repair/gate.ts`, `orchestrator.ts` (`submitCiResult`, `recordDeployValidation`) | Workflow example `infra/repair/codex-repair.example.yml` not placed |
+| R-11 | Kill switches, one repair per fingerprint, no recursion, audit history | reliability | implemented-verified | `repair/orchestrator.ts`, `repair_*` tables, `e2e.test.ts` |  |
+| R-12 | Synthetic end-to-end repair test (dangerous patch blocked, CI fail, kill switch) | reliability | implemented-verified | `packages/integrations/src/e2e.test.ts` | bun test, no network |
+| R-13 | Adapt Riot, Chess.com, Enedis to the shared runtime | reliability + domains | in-progress | `toProviderRunReport`, `apps/worker/src/reliability/finance-adapters.ts`, registry entries for enedis, chesscom, riot | Domain and collector `recordRun` calls pending (patch in the reliability report) |
 
 ## Rift (L) — annex B
 
