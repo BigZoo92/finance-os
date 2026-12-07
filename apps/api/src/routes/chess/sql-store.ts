@@ -28,7 +28,7 @@ const toJournal = (row: Record<string, unknown>): ChessJournalEntryView => ({
   id: String(row.id),
   entryDate: iso(row.entry_date)?.slice(0, 10) ?? '',
   gameId: (row.game_source_id as string | null) ?? null,
-  note: String(row.note ?? ''),
+  note: typeof row.note === 'string' ? row.note : '',
   tags: Array.isArray(row.tags) ? (row.tags as string[]) : [],
   createdAt: iso(row.created_at) ?? '',
 })
@@ -49,7 +49,7 @@ export const createChessSqlStore = (db: SqlExecutor): ChessOwnerStore => {
       buildGameView({
         game: row.game as ChessGameRecord,
         analysis: (row.analysis as ChessAnalysisRecord | null) ?? null,
-        player: String(row.player_username ?? settings.chesscomUsername ?? ''),
+        player: typeof row.player_username === 'string' ? row.player_username : (settings.chesscomUsername ?? ''),
       })
     )
     return {
@@ -131,7 +131,7 @@ export const createChessSqlStore = (db: SqlExecutor): ChessOwnerStore => {
       if (inserted[0]) return { status: 'queued', jobId: String(inserted[0].id) }
       const open = await db.execute(sql`select id from chess_analysis_job
         where game_id = ${game.id} and depth = ${depth} and status in ('queued', 'running')`)
-      return { status: 'already_queued', jobId: String(open[0]?.id ?? '') }
+      return { status: 'already_queued', jobId: open[0] ? String(Number(open[0].id)) : '' }
     },
   }
 }

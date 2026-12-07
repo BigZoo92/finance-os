@@ -130,7 +130,7 @@ export const pawnSkeletons = (views: readonly ChessGameView[], ply = 20) => {
     const move = view.moves.find(m => m.ply === ply)
     if (!move) continue
     const rows = (move.fen.split(' ')[0] ?? '').split('/').map(row =>
-      [...row.replace(/\d/g, d => '.'.repeat(Number(d)))].map(c => (c === 'P' || c === 'p' ? c : '.')).join('')
+      row.replace(/\d/g, d => '.'.repeat(Number(d))).split('').map(c => (c === 'P' || c === 'p' ? c : '.')).join('')
     )
     const skeleton = rows.join('/')
     counts.set(skeleton, [...(counts.get(skeleton) ?? []), view.id])

@@ -32,7 +32,7 @@ export const ghostBoard = (
   views: readonly ChessGameView[],
   options: { readonly piece?: PieceChar; readonly orientation?: Orientation; readonly side?: 'player' | 'opponent' } = {}
 ): GhostBoard => {
-  const heat = new Array<number>(64).fill(0)
+  const heat = Array.from({ length: 64 }, () => 0)
   const flowAcc = Array.from({ length: 64 }, () => ({ dx: 0, dy: 0, n: 0 }))
   const paths = new Map<string, number>()
   let count = 0

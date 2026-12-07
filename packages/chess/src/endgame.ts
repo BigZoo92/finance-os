@@ -18,7 +18,7 @@ export const ENDGAME_PHASE = 6
 
 export const endgameFamily = (fen: string): string => {
   const placement = fen.split(' ')[0] ?? ''
-  const count = (letter: string) => [...placement].filter(c => c.toLowerCase() === letter).length
+  const count = (letter: string) => placement.split('').filter(c => c.toLowerCase() === letter).length
   const queens = count('q')
   const rooks = count('r')
   const minors = count('b') + count('n')

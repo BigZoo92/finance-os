@@ -103,7 +103,7 @@ export const compareMeans = (a: readonly number[], b: readonly number[]): Compar
 export const benjaminiHochberg = (pValues: readonly number[]): number[] => {
   const n = pValues.length
   const order = pValues.map((p, index) => ({ p, index })).sort((x, y) => x.p - y.p)
-  const adjusted = new Array<number>(n).fill(1)
+  const adjusted = Array.from({ length: n }, () => 1)
   let running = 1
   for (let rank = n; rank >= 1; rank -= 1) {
     const item = order[rank - 1]

@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process'
-import { Context, Data, Duration, Effect, Layer } from 'effect'
+import { Context, Data, type Duration, Effect, Layer } from 'effect'
 
 /**
  * Runs the `chess-core` CLI (Rust) as a child process: JSON Lines on stdin,
