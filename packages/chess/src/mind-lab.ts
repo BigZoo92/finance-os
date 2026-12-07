@@ -59,7 +59,8 @@ export const tiltIndicator = (views: readonly ChessGameView[]): TiltIndicator =>
   )
   return {
     comparison,
-    riskIndex: comparison === null ? null : Math.max(0, Math.min(100, 50 - comparison.difference * 2.5)),
+    riskIndex:
+      comparison === null ? null : Math.max(0, Math.min(100, 50 - comparison.difference * 2.5)),
     afterLossGameIds: afterLoss.map(s => s.view.id),
     limits:
       'Parties d’une même session non indépendantes. Le niveau de l’adversaire et la cadence peuvent confondre l’effet.',
@@ -78,9 +79,12 @@ export const enduranceCurve = (views: readonly ChessGameView[]): EnduranceRow[] 
   const all = samples(views)
   const rows: EnduranceRow[] = []
   for (let index = 0; index < 5; index += 1) {
-    const bucket = all.filter(s => (index === 4 ? s.indexInSession >= 4 : s.indexInSession === index))
+    const bucket = all.filter(s =>
+      index === 4 ? s.indexInSession >= 4 : s.indexInSession === index
+    )
     const bySession = new Map<string, number[]>()
-    for (const s of bucket) bySession.set(s.sessionId, [...(bySession.get(s.sessionId) ?? []), s.accuracy])
+    for (const s of bucket)
+      bySession.set(s.sessionId, [...(bySession.get(s.sessionId) ?? []), s.accuracy])
     rows.push({
       indexInSession: index,
       n: bucket.length,
@@ -110,10 +114,16 @@ export const speedVsQuality = (views: readonly ChessGameView[]): SpeedQualityBin
   const moves = views.flatMap(view =>
     view.moves.flatMap((move, index) => {
       if (!move.isPlayer || move.spentMs === null || move.esLoss === null) return []
-      const previousOwn = view.moves.slice(0, index).findLast(m => m.color === move.color)
-      const before = previousOwn?.clockMs ?? (view.baseSeconds === null ? null : view.baseSeconds * 1000)
+      const previousOwn = view.moves
+        .slice(0, index)
+        .reverse()
+        .find(m => m.color === move.color)
+      const before =
+        previousOwn?.clockMs ?? (view.baseSeconds === null ? null : view.baseSeconds * 1000)
       if (before === null || before <= 0) return []
-      return [{ share: move.spentMs / before, loss: move.esLoss, blunder: move.moveClass === 'blunder' }]
+      return [
+        { share: move.spentMs / before, loss: move.esLoss, blunder: move.moveClass === 'blunder' },
+      ]
     })
   )
   let lower = 0
@@ -131,14 +141,19 @@ export const speedVsQuality = (views: readonly ChessGameView[]): SpeedQualityBin
 
 /** Risk when leading, balanced or trailing (mover-perspective ES before the move). */
 export const riskBySituation = (views: readonly ChessGameView[]) => {
-  const moves = views.flatMap(view => view.moves.filter(m => m.isPlayer && m.esBefore !== null && m.esLoss !== null))
+  const moves = views.flatMap(view =>
+    view.moves.filter(m => m.isPlayer && m.esBefore !== null && m.esLoss !== null)
+  )
   const bucket = (label: string, test: (es: number) => boolean) => {
     const selected = moves.filter(m => test(m.esBefore ?? 0.5))
     return {
       label,
       n: selected.length,
       meanLoss: mean(selected.map(m => m.esLoss ?? 0)),
-      forcingRate: selected.length === 0 ? null : selected.filter(m => m.check || m.capture !== null).length / selected.length,
+      forcingRate:
+        selected.length === 0
+          ? null
+          : selected.filter(m => m.check || m.capture !== null).length / selected.length,
     }
   }
   return [
