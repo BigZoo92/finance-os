@@ -66,6 +66,10 @@ flowchart TD
 - Baseline e2e failure (not ours): `ui3-core-finance` expects a disabled "Ajouter un objectif" on /objectifs, not rendered in demo since d50e2d55.
 - QA wave must run `finance-os-ui-review`, `finance-os-browser-qa`, `accessibility-engineering`, `impeccable` on the shell (platform skipped them).
 
+## Security review (wave 2, independent, read-only)
+
+No P0. P1: repair policy gate relabel/rename bypass; example workflow runs the candidate's own gate; unbounded anonymous chess dataset rebuild; Rift publication not gated on a production key. P2: owner preferences under a public cache header, `/ops/reliability` no-store at API, Rift keys without scope and session-expiry cache, duo consent race, real Riot match ids in public DTOs, unbounded child stdout, collector on the app DB role. Fixes 1-10 assigned to a dedicated fix agent; the reviewer re-checks them. Finding 11 (dedicated collector DB role) goes to the deployment docs.
+
 ## Blockers and external actions
 
 | Blocker | Impact | Next action |
