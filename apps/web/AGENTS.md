@@ -10,7 +10,7 @@ Scope: `apps/web/**`.
 - Demo fixtures are deterministic and provider/DB-free. Admin mutations are explicit, guarded, invalidate affected queries, and expose safe retry states.
 - IBKR/Binance UI is status-and-sync only; no credential types, masked references, forms, or credential mutations.
 - Read `DESIGN.md`; use existing tokens/surfaces, `.font-financial`, semantic signal colors, complete states, responsive/accessibility behavior, and reduced motion.
-- Navigation lives in `src/components/shell/nav-items.ts`; the command palette derives from it. New shell pages belong under `src/routes/_app/`.
+- Navigation: `src/domains/nav.ts` is the canonical per-domain registry read by the navbar, mobile nav and command palette; Finance groups are defined in `src/components/shell/nav-items.ts`, which it composes. New shell pages belong under `src/routes/_app/`.
 - Use the current D3 components for charts; do not add a competing chart/UI system.
 
 Update `docs/product.md` for route structure and `docs/integrations.md` for news/provider behavior.
