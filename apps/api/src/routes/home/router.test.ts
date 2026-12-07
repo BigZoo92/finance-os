@@ -65,7 +65,11 @@ const fakeRepository = (state: HomeProviderStateView | null = ownerState()) => {
   return { repository, calls }
 }
 
-const app = (mode: 'admin' | 'demo', repository: HomeApiRepository) =>
+const app = (
+  mode: 'admin' | 'demo',
+  repository: HomeApiRepository,
+  log: HomeRoutesDependencies['log'] = () => {}
+) =>
   new Elysia()
     .derive(() => ({
       auth: { mode } as const,
@@ -78,6 +82,7 @@ const app = (mode: 'admin' | 'demo', repository: HomeApiRepository) =>
         env: { HOME_MANUAL_REFRESH_COOLDOWN_SECONDS: 3_600 },
         repository,
         now: () => NOW,
+        log,
       })
     )
 
@@ -251,6 +256,55 @@ describe('home routes, owner (admin)', () => {
       retryable: true,
       requestId: 'req-home-test',
     })
+  })
+
+  it('logs every owner storage failure with the request id and error class only', async () => {
+    const fail = async () => {
+      throw new Error('password=hunter2 connection refused')
+    }
+    const broken: HomeApiRepository = {
+      ...fakeRepository().repository,
+      readProviderState: fail,
+      listTariffs: fail,
+      createTariffVersion: fail,
+      retireTariffVersion: fail,
+    }
+    const events: Record<string, unknown>[] = []
+    const owner = app('admin', broken, event => {
+      events.push(event)
+    })
+    const requests = [
+      request('/home/status'),
+      request('/home/energy/overview'),
+      request('/home/tariffs'),
+      request('/home/tariffs', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(validTariff),
+      }),
+      request('/home/tariffs/1', { method: 'DELETE' }),
+      request('/home/energy/refresh', { method: 'POST' }),
+    ]
+    const responses: Response[] = []
+    for (const next of requests) responses.push(await owner.handle(next))
+    expect(responses.map(response => response.status)).toEqual([503, 503, 503, 503, 503, 503])
+    expect(events.map(event => event.operation)).toEqual([
+      'status',
+      'overview',
+      'tariffs.list',
+      'tariffs.create',
+      'tariffs.retire',
+      'refresh',
+    ])
+    for (const event of events) {
+      expect(event).toMatchObject({
+        level: 'warn',
+        msg: 'home owner operation failed',
+        requestId: 'req-home-test',
+        errName: 'Error',
+      })
+    }
+    expect(JSON.stringify(events)).not.toContain('hunter2')
   })
 
   it('exposes the typed provider health on status', async () => {

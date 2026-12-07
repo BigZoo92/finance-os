@@ -15,6 +15,7 @@ import { evaluateManualRefresh } from '@finance-os/home/sync'
 import { Elysia } from 'elysia'
 import { getAuth, getRequestMeta } from '../../auth/context'
 import { demoAccessDeniedResponse } from '../../auth/guard'
+import { logApiEvent } from '../../observability/logger'
 import {
   createHomeApiRepository,
   type HomeApiRepository,
@@ -36,6 +37,8 @@ export type HomeRoutesDependencies = {
   /** Test seam; defaults to the Drizzle repository over `db`. */
   repository?: HomeApiRepository
   now?: () => number
+  /** Test seam; defaults to the API JSON logger. */
+  log?: typeof logApiEvent
 }
 
 const MIN_HISTORY_DAYS = 30
@@ -102,6 +105,25 @@ export const createHomeRoutes = (deps: HomeRoutesDependencies) => {
   const now = deps.now ?? (() => Date.now())
   const cooldownMs = deps.env.HOME_MANUAL_REFRESH_COOLDOWN_SECONDS * 1000
   const isOwner = (context: object) => getAuth(context).mode === 'admin'
+  const log = deps.log ?? logApiEvent
+
+  /** Owner storage failure: logged with the request id and error class only, then a safe 503. */
+  const ownerFailure = (
+    context: { set: { status?: number | string } },
+    operation: string,
+    error: unknown
+  ) => {
+    const { requestId } = getRequestMeta(context)
+    log({
+      level: 'warn',
+      msg: 'home owner operation failed',
+      operation,
+      requestId,
+      errName: error instanceof Error ? error.name : typeof error,
+    })
+    context.set.status = 503
+    return unavailable(requestId)
+  }
 
   return new Elysia({ prefix: '/home' })
     .onBeforeHandle(({ set }) => {
@@ -125,9 +147,8 @@ export const createHomeRoutes = (deps: HomeRoutesDependencies) => {
           provenance: 'private' as const,
           health: deriveHomeProviderHealth(state, now()),
         }
-      } catch {
-        context.set.status = 503
-        return unavailable(getRequestMeta(context).requestId)
+      } catch (error) {
+        return ownerFailure(context, 'status', error)
       }
     })
     .get('/energy/overview', async context => {
@@ -154,18 +175,16 @@ export const createHomeRoutes = (deps: HomeRoutesDependencies) => {
           tariffs,
           historyDays,
         })
-      } catch {
-        context.set.status = 503
-        return unavailable(getRequestMeta(context).requestId)
+      } catch (error) {
+        return ownerFailure(context, 'overview', error)
       }
     })
     .get('/tariffs', async context => {
       if (!isOwner(context)) return buildDemoTariffList()
       try {
         return { provenance: 'private' as const, versions: await ownerRepository().listTariffs() }
-      } catch {
-        context.set.status = 503
-        return unavailable(getRequestMeta(context).requestId)
+      } catch (error) {
+        return ownerFailure(context, 'tariffs.list', error)
       }
     })
     .post('/tariffs', async context => {
@@ -192,9 +211,8 @@ export const createHomeRoutes = (deps: HomeRoutesDependencies) => {
         await repo.createTariffVersion(parsed.data, new Date(now()))
         context.set.status = 201
         return { provenance: 'private' as const, versions: await repo.listTariffs() }
-      } catch {
-        context.set.status = 503
-        return unavailable(getRequestMeta(context).requestId)
+      } catch (error) {
+        return ownerFailure(context, 'tariffs.create', error)
       }
     })
     .delete('/tariffs/:id', async context => {
@@ -225,9 +243,8 @@ export const createHomeRoutes = (deps: HomeRoutesDependencies) => {
           }
         }
         return { provenance: 'private' as const, versions: await repo.listTariffs() }
-      } catch {
-        context.set.status = 503
-        return unavailable(getRequestMeta(context).requestId)
+      } catch (error) {
+        return ownerFailure(context, 'tariffs.retire', error)
       }
     })
     .post('/energy/refresh', async context => {
@@ -258,9 +275,8 @@ export const createHomeRoutes = (deps: HomeRoutesDependencies) => {
           status: 'queued',
           nextAllowedAt: new Date(nowMs + cooldownMs).toISOString(),
         } satisfies HomeRefreshResponse
-      } catch {
-        context.set.status = 503
-        return unavailable(getRequestMeta(context).requestId)
+      } catch (error) {
+        return ownerFailure(context, 'refresh', error)
       }
     })
 }
