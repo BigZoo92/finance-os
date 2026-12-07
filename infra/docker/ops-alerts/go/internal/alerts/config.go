@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 )
@@ -150,7 +151,7 @@ func PostWebhook(ctx context.Context, client *http.Client, url string, headers m
 	}
 	response, err := client.Do(request)
 	if err != nil {
-		return fmt.Errorf("post webhook: %w", err)
+		return fmt.Errorf("post webhook: %w", WithoutURL(err))
 	}
 	defer response.Body.Close()
 	_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, 1<<16))
@@ -158,4 +159,14 @@ func PostWebhook(ctx context.Context, client *http.Client, url string, headers m
 		return fmt.Errorf("webhook returned %d", response.StatusCode)
 	}
 	return nil
+}
+
+// WithoutURL drops the request URL that net/http puts in transport errors. A webhook URL
+// carries its secret token in the path (Discord), so it must never reach a log line.
+func WithoutURL(err error) error {
+	var urlError *url.Error
+	if errors.As(err, &urlError) {
+		return urlError.Err
+	}
+	return err
 }

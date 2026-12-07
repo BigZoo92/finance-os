@@ -241,3 +241,20 @@ func TestDisabledMonitorIdlesUntilCancelled(t *testing.T) {
 		}
 	})
 }
+
+// A webhook URL carries its token in the path (Discord): a transport error must never
+// put that URL in the logs.
+func TestDeliveryErrorNeverLogsTheWebhookURL(t *testing.T) {
+	f := newFixture(t, func(c *alerts.Config) {
+		c.WorkerHeartbeatFile = "/missing"
+		c.WebhookURL = "http://127.0.0.1:9/api/webhooks/123/s3cr3t-token"
+	})
+	f.monitor.RunOnce(context.Background())
+	logs := f.logs.String() + f.errs.String()
+	if !strings.Contains(logs, "alert delivery failed") {
+		t.Fatalf("expected a delivery failure, logs: %s", logs)
+	}
+	if strings.Contains(logs, "s3cr3t-token") || strings.Contains(logs, "/api/webhooks/") {
+		t.Fatalf("webhook URL leaked into logs: %s", logs)
+	}
+}
