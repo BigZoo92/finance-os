@@ -90,3 +90,7 @@ Premature abstraction, memoization, or manual chunking; speculative plugin/exten
 ## Verification
 
 Optimization follows task scope. Verify each improvement like any behavior change: nearest tests, package typecheck/lint, build when bundling behavior changed, and before/after evidence for tuning claims. Domain, security, design, and verification skills stay authoritative; this skill chooses efficient implementations inside their boundaries.
+
+## Specialists
+
+Invoke by name when the task needs their depth: `api-and-interface-design` (public interfaces, module boundaries, contracts), `source-driven-development` (verify a version-sensitive API against official docs before using it), and the user-only `/improve-codebase-architecture` for a deliberate architecture review.

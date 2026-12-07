@@ -23,6 +23,9 @@
     "find-animation-opportunities": "name-only",
     "write-swift": "user-invocable-only",
     "animate-expo": "user-invocable-only",
-    "ask-sonner": "user-invocable-only"
+    "ask-sonner": "user-invocable-only",
+    "api-and-interface-design": "name-only",
+    "source-driven-development": "name-only",
+    "accessibility-engineering": "name-only"
   }
 }
