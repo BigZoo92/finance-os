@@ -94,9 +94,8 @@ export const riftMatchParticipant = pgTable(
 )
 
 export const riftTimeline = pgTable('rift_timeline', {
-  matchId: text('match_id')
-    .primaryKey()
-    .references(() => riftMatch.matchId, { onDelete: 'cascade' }),
+  // No foreign key: a timeline document may arrive before its match document.
+  matchId: text('match_id').primaryKey(),
   /** Normalized `RiftTimeline` (one frame per minute plus kept events). */
   payload: jsonb('payload').notNull(),
   sourceDocumentId: bigint('source_document_id', { mode: 'number' }),
