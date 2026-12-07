@@ -1,7 +1,42 @@
 {
-  "$comment": "Measured on 2026-10-22 after the AlphaFabric decision surfaces (Investments v2 plan and comparison, the Performance dashboard with its three SVG charts, the report lines: +3 lazy chunks, +78 kB raw, +22 kB gzip over alphafabric/v1 at 3301 kB raw): 85 JS chunks, 1006 kB gzip (3378 kB raw), CSS 22 kB gzip, largest chunk (3D knowledge graph runtime, lazy) 346 kB gzip, as check-bundle-budget reports them. Budgets keep ~10% headroom on JS gzip; raise them in the change that explains the growth.",
-  "jsGzipBytes": 1095000,
-  "jsRawBytes": 3750000,
+  "$comment": "Route-scoped budgets (scripts/check-bundle-budget.mjs, gzip level 9 bytes). Measured 2026-12-07 on feat/bigzoo-os-grand-transformation, budgets = measurement + 5% rounded up. Reference main 03a045fc (all chunks were Finance then): shell 328570 B gzip, finance 718053, core 1050817 (old total budget 1095000). Growth on this branch: shell +19288 (domain shell, switcher, palette, brand), finance +53714 of which +43880 is the lazy Memoire graph now sharing a full three.module chunk with RIFT//OS scenes (@react-three/fiber keeps every three export), the rest is the /finance cockpit route and the reliability panel. Raise a budget only in the change that explains the growth.",
   "cssGzipBytes": 40000,
-  "largestJsChunkGzipBytes": 390000
+  "scopes": {
+    "core": {
+      "$comment": "113 chunks, 1138753 B gzip, 3798339 B raw; largest = lazy knowledge-graph runtime 217365 B, the historical 390000 cap is kept.",
+      "jsGzipBytes": 1196000,
+      "jsRawBytes": 3989000,
+      "largestJsChunkGzipBytes": 390000
+    },
+    "shell": {
+      "$comment": "44 chunks, 347858 B gzip, 1099100 B raw, largest entry 195129 B.",
+      "jsGzipBytes": 366000,
+      "jsRawBytes": 1155000,
+      "largestJsChunkGzipBytes": 205000
+    },
+    "finance": {
+      "$comment": "67 chunks, 771767 B gzip, 2631075 B raw, largest lazy knowledge-graph runtime 217365 B (historical 390000 cap kept).",
+      "jsGzipBytes": 811000,
+      "jsRawBytes": 2763000,
+      "largestJsChunkGzipBytes": 390000
+    },
+    "maison": {
+      "$comment": "11 chunks, 30824 B gzip, 80955 B raw, largest route chunk 14934 B.",
+      "jsGzipBytes": 33000,
+      "jsRawBytes": 86000,
+      "largestJsChunkGzipBytes": 16000
+    },
+    "rift": {
+      "$comment": "29 chunks, 324395 B gzip, 1140252 B raw, largest three.module 180934 B (shared with the Memoire graph).",
+      "jsGzipBytes": 341000,
+      "jsRawBytes": 1198000,
+      "largestJsChunkGzipBytes": 190000
+    },
+    "chess": {
+      "$comment": "15 chunks, 29366 B gzip, 67602 B raw, largest 6030 B (2D only; a three.js scene must raise this in its own change).",
+      "jsGzipBytes": 31000,
+      "jsRawBytes": 71000,
+      "largestJsChunkGzipBytes": 7000
+    }
+  }
 }
