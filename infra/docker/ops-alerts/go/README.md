@@ -1,6 +1,6 @@
-# ops-alerts — Go pilot
+# ops-alerts (Go)
 
-**Status: pilot.** Production still runs `../monitor.mjs` inside the API image (`docker-compose.prod.yml`, service `ops-alerts`). This module is a behavior-preserving Go port that can replace it when the switch is decided.
+**Status: production.** `docker-compose.prod.yml` runs this binary as the `ops-alerts` service (image `<GHCR_IMAGE_NAME>-ops-alerts:<APP_IMAGE_TAG>`, published by `release.yml`). The previous Bun monitor (`../monitor.mjs` in the API image) stays as the `ops-alerts-bun-rollback` service, at 0 replicas, until it is retired.
 
 ## Why this workload
 
@@ -39,34 +39,58 @@ gofmt -l .            # must print nothing
 go vet ./...
 go test -race ./...
 go run golang.org/x/vuln/cmd/govulncheck@v1.1.4 ./...
-pnpm exec moon run ops-alerts-go:test   # from the repo root, same checks through Moon
+node --test ../equivalence.test.mjs   # from the repo root: node --test infra/docker/ops-alerts/equivalence.test.mjs
+pnpm exec moon run ops-alerts-go:test   # from the repo root, the same checks through Moon
 ```
 
-CI runs these checks in the optional `ops-alerts-go` job; it never gates a merge.
+## Gates
 
-## Switch-over gate
+- The **required** `ops-alerts (Go)` CI job runs gofmt, vet, race tests, govulncheck, the Node monitor tests, the Node/Go equivalence test and a `linux/amd64` image build. It is in the CI gate.
+- `moon ci` also runs the format, vet and test tasks whenever the module is affected.
+- `release.yml` publishes the image (`build_and_push_ops_alerts`, `linux/amd64`) only after the reusable CI run passes, and `sync_dokploy` waits for it.
 
-`../equivalence.test.mjs` runs the real Node monitor and the real Go binary against the same fake probe and webhook servers, through a failure phase (5xx burst, failed health check, missing heartbeat) and a recovery phase. It requires the same webhook calls in the same order, with the same headers and payloads, after normalizing only timestamps, ephemeral ports and paths, and measured ages. A mutated summary in the port makes it fail. It also checks that the webhook secret header never reaches the logs.
+## Equivalence
 
-```sh
-node --test infra/docker/ops-alerts/equivalence.test.mjs   # needs Go; skipped without it
-```
+`../equivalence.test.mjs` runs the real Node monitor and the real Go binary against the same fake probe and webhook servers, through a failure phase (5xx burst, failed health check, missing heartbeat) and a recovery phase.
+- It requires the same webhook calls (order, headers, payloads), normalizing only timestamps, ephemeral ports and paths, and measured ages.
+- It checks that the webhook secret header never reaches the logs.
+- A mutated summary in the port makes it fail.
 
-## Switching production (prepared, not done: a deliberate decision)
+## Runtime contract
 
-Prepared and verified on 2026-12-07: equivalence 3 runs out of 3, Go gates green, `govulncheck` clean, image built locally (15.2 MB, `nonroot`, entrypoint `/ops-alerts`), override rendered with `docker compose config`.
+- **Platform:** `linux/amd64` (the VPS, like every other Finance-OS image). The Dockerfile cross-compiles from any build host, using `BUILDPLATFORM` and `TARGETARCH`.
+- **User:** distroless `nonroot` (uid 65532). The rootfs is read-only, with `cap_drop: ALL`, `no-new-privileges` and `init` (signals forwarded). The only writable path is the `/tmp` tmpfs.
+- **Worker heartbeat:** the worker writes epoch milliseconds atomically, in mode **0644**, in a **0755** directory (`apps/worker/src/heartbeat-file.ts`, `infra/docker/Dockerfile`). ops-alerts mounts that volume read-only.
+  - "Others: read" on that single file is the narrowest grant that works without sharing a uid or gid, and the content is only a timestamp.
+  - If the file is unreadable, the log says so once (`worker heartbeat file is not readable by the ops-alerts user`) and `worker_stalled` still fires.
+- **Healthcheck:** each loop writes `/tmp/ops-alerts-alive`. `/ops-alerts healthcheck` fails when that mark is older than two poll intervals plus one minute (three minutes when alerting is disabled). It needs no shell.
+- **Shutdown:** SIGTERM cancels the loop and any delivery in flight, then the process exits 0 in under a second (measured).
+- **Memory:** 11 MiB peak RSS, 5 MiB idle. The limit is 64M and 32 pids (the Bun monitor had 256M).
+- **Observability:** JSON lines on stdout and stderr with the Node keys (`ts`, `level`, `msg`, `service`). Delivery failures are logged without the webhook URL.
 
-1. **Publish the image.** Add a job to `.github/workflows/release.yml` next to the API image, same metadata step, with `context: infra/docker/ops-alerts/go`, `file: infra/docker/ops-alerts/go/Dockerfile` and the `-ops-alerts` image suffix. Nothing is published until that job exists.
-2. **Switch.** Deploy with the override layered on the production file: `-f docker-compose.prod.yml -f infra/docker/ops-alerts/go/compose.switch.yml`. It changes only the image, drops the `bun` command and lowers the limits to 64M and 32 pids. Environment, read-only mounts, read-only rootfs, `cap_drop: ALL`, `no-new-privileges` and `init` are inherited.
-3. **Watch for one day.**
-   - The start line `ops alert monitor started` appears, with the same JSON keys (`service`, `level`, `ts`, `msg`).
-   - No `worker_stalled` alert fires right after the start. The Go image runs as uid 65532 and reads the heartbeat written by the worker (uid `app`). That works today because the folder is 0755 and the file 0644 (Node defaults); a stricter umask on the worker would break it.
-   - Memory stays far below 64M (`docker stats`).
+## Migration (the next release deploys it)
 
-**Security review (switch delta).**
-- Smaller attack surface: distroless static image, no shell or package manager, standard library only, non-root.
-- Same network reach: the internal network only.
-- Same secrets: the webhook URL and headers come from the environment and are never logged, which the equivalence test asserts.
-- Volumes stay read-only. Disk usage comes from `statfs`, so no process is spawned.
+Verified locally on 2026-12-07, with placeholders only, no `.env`:
+- `docker compose config` renders in default and rollback modes;
+- the image builds and runs for `linux/amd64`;
+- an integration stack had the real image, nonroot, read-only rootfs, a heartbeat written with umask 077, and a fake webhook:
+  - the service became healthy;
+  - the 0-replica service did not start;
+  - the webhook received the alerts with the authentication header;
+  - a 0600 heartbeat was named once in the logs;
+  - SIGTERM gave exit 0 in under a second.
 
-**Rollback** (one step, no data involved). Deploy again without the override file: the service returns to the API image and `bun infra/docker/ops-alerts/monitor.mjs`. Both implementations read the same environment and keep their alert state in memory only. A rollback can re-send an open alert once, as any restart does today.
+After the release is deployed:
+
+1. `docker ps --filter name=ops-alerts`: only `ops-alerts` is running, and it is `(healthy)`. `ops-alerts-bun-rollback` is absent.
+2. `docker logs --since 10m <ops-alerts container>`: the line `ops alert monitor started` is there, and `not readable` and `alert delivery failed` are absent.
+3. `docker stats --no-stream <ops-alerts container>`: memory is a few MiB.
+4. Optionally, to check that Discord delivery works end to end, stop the worker for 3 minutes. A `worker_stalled` alert arrives, then its resolution once the worker is restarted.
+
+**Rollback** (no rebuild, no code change):
+1. In the Dokploy environment, set `OPS_ALERTS_GO_REPLICAS=0` and `OPS_ALERTS_BUN_REPLICAS=1`, then redeploy. The Bun monitor runs from the API image of the same tag, with the same environment and mounts.
+2. To return to Go, remove both variables (defaults are 1 and 0) and redeploy.
+
+Never set both to 1: every alert would be sent twice. Alert state is kept in memory only, so a switch can resend an open alert once, as any restart does.
+
+Retiring the Bun monitor later means deleting the `ops-alerts-bun-rollback` service. The equivalence test should then compare the port against `parity/cases.json` only.

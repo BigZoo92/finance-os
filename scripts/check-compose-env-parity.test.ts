@@ -54,6 +54,18 @@ describe('docker-compose.prod.yml env parity', () => {
     expect(missing).toEqual([])
   })
 
+  it('reads a service declared with a YAML anchor (the Bun rollback reuses ops-alerts)', () => {
+    const yaml = `services:
+  ops-alerts: &ops-alerts-service
+    image: img
+    environment:
+      ALERTS_ENABLED: "true"
+  ops-alerts-bun-rollback:
+    <<: *ops-alerts-service
+`
+    expect([...extractServiceEnvKeys(yaml, 'ops-alerts')]).toEqual(['ALERTS_ENABLED'])
+  })
+
   it('web container does NOT receive any backend secret', () => {
     const yaml = readFileSync(COMPOSE_PATH, 'utf8')
     const keys = extractServiceEnvKeys(yaml, 'web')

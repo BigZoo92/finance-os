@@ -54,7 +54,7 @@ For routing/proxy changes also exercise `pnpm smoke:api` locally against the int
 
 1. Confirm the deployed `APP_IMAGE_TAG` and commit SHA.
 2. Check web `/healthz` and the proxied API health path.
-3. Confirm API, worker heartbeat, PostgreSQL, Redis, knowledge, quant, Neo4j, Qdrant, and ops-alerts health.
+3. Confirm API, worker heartbeat, PostgreSQL, Redis, knowledge, quant, Neo4j, Qdrant, and ops-alerts health (`ops-alerts` is the Go image with its own healthcheck; `ops-alerts-bun-rollback` stays at 0 replicas, see [ops-alerts (Go)](../infra/docker/ops-alerts/go/README.md#migration-the-next-release-deploys-it)).
 4. Open demo mode first; it must work even if providers are unavailable.
 5. In admin mode inspect provider diagnostics and data quality before running manual refresh, then `/ops/production-health` (WAL archiving active, backups recorded) and `/dashboard/execution/paper/status` (environment `simulation` unless paper was deliberately configured; `live: does_not_exist`).
 6. Run `pnpm smoke:prod --base https://<host>/api` with credentials supplied through the documented environment contract. The base is the API behind the web edge; the web `/health` and `/version` probes run against the host root.

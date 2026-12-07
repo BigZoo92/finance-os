@@ -62,8 +62,8 @@ export const extractServiceEnvKeys = (composeYaml: string, service: ServiceName)
   let envBaseIndent = -1
 
   for (const line of lines) {
-    // Top-level service header: 2 spaces + `<name>:`
-    const serviceHeaderMatch = line.match(/^ {2}([a-zA-Z0-9_-]+):\s*$/)
+    // Top-level service header: 2 spaces + `<name>:`, optionally anchored (`<name>: &anchor`)
+    const serviceHeaderMatch = line.match(/^ {2}([a-zA-Z0-9_-]+):\s*(?:&[a-zA-Z0-9_-]+\s*)?$/)
     if (serviceHeaderMatch) {
       insideService = serviceHeaderMatch[1] === service
       insideEnv = false

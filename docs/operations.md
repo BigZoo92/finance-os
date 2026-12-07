@@ -44,7 +44,7 @@ For Powens reconnect, use the signed connect flow. For IBKR/Binance, rotate serv
 - Deduplicate by fingerprint, suppress during cooldown, and prefer state transitions.
 - Digest order: priority, score, owner, next step; collapse informational tails.
 
-Monitor changes require `node --test infra/docker/ops-alerts/monitor.test.mjs`.
+Monitor changes require `node --test infra/docker/ops-alerts/monitor.test.mjs` and, for the production Go binary, the checks in [ops-alerts (Go)](../infra/docker/ops-alerts/go/README.md#gates). Its rollback to the Bun monitor is a two-variable switch ([Rollback](../infra/docker/ops-alerts/go/README.md#migration-the-next-release-deploys-it)).
 
 ## Incident triage
 

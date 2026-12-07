@@ -60,6 +60,13 @@ jobs:
       - name: Setup uv
         uses: astral-sh/setup-uv@v7
 
+      # moon ci runs the ops-alerts Go tasks when they are affected.
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: infra/docker/ops-alerts/go/go.mod
+          cache: false
+
       - name: Secret scan (tracked files)
         run: node scripts/check-secrets.mjs
 
@@ -311,13 +318,12 @@ jobs:
         working-directory: crates/hypercube
         run: cargo clippy --locked --all-targets -- -D warnings
 
-  # Optional: the Go port of the ops-alerts monitor (pilot). Production still runs
-  # monitor.mjs; this job never gates a merge (continue-on-error, not in the CI gate).
+  # Required: ops-alerts runs the Go binary in production. This job gates every merge and,
+  # through the reusable CI call in release.yml, every image publication.
   ops-alerts-go:
-    name: ops-alerts Go pilot (optional)
+    name: ops-alerts (Go)
     runs-on: ubuntu-latest
-    timeout-minutes: 10
-    continue-on-error: true
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: infra/docker/ops-alerts/go
@@ -331,6 +337,11 @@ jobs:
           go-version-file: infra/docker/ops-alerts/go/go.mod
           cache: false
 
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+
       - name: Format, vet, race tests
         run: |
           test -z "$(gofmt -l .)"
@@ -340,15 +351,20 @@ jobs:
       - name: Vulnerabilities
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.1.4 ./...
 
-      - name: Same webhook calls as the Node monitor
+      - name: Same webhook calls as the Bun rollback monitor
         working-directory: .
-        run: node --test infra/docker/ops-alerts/equivalence.test.mjs
+        run: |
+          node --test infra/docker/ops-alerts/monitor.test.mjs
+          node --test infra/docker/ops-alerts/equivalence.test.mjs
+
+      - name: Image builds for the VPS platform
+        run: docker build --platform linux/amd64 -t ops-alerts:ci .
 
   ci-gate:
     name: CI gate
     runs-on: ubuntu-latest
     if: always()
-    needs: [validate, integration, e2e-smoke, docker-build-smoke]
+    needs: [validate, integration, e2e-smoke, docker-build-smoke, ops-alerts-go]
     steps:
       - name: Every required job passed
         env:

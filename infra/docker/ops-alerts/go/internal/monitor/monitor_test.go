@@ -258,3 +258,83 @@ func TestDeliveryErrorNeverLogsTheWebhookURL(t *testing.T) {
 		t.Fatalf("webhook URL leaked into logs: %s", logs)
 	}
 }
+
+// The Go image runs as uid 65532 and reads a file the worker owns: a permission error must
+// say so once (it is a deployment fault), while the alert itself stays the Node one.
+func TestUnreadableHeartbeatIsNamedOnceAndStillAlerts(t *testing.T) {
+	f := newFixture(t, nil)
+	f.monitor.deps.ReadFile = func(string) ([]byte, error) { return nil, os.ErrPermission }
+
+	f.monitor.RunOnce(context.Background())
+	f.monitor.RunOnce(context.Background())
+
+	logs := f.logs.String() + f.errs.String()
+	if got := strings.Count(logs, "worker heartbeat file is not readable"); got != 1 {
+		t.Fatalf("permission log count = %d, logs: %s", got, logs)
+	}
+	if !strings.Contains(strings.Join(f.hook.received(), "|"), "[TRIGGERED] worker_stalled") {
+		t.Fatalf("worker_stalled not raised: %v", f.hook.received())
+	}
+}
+
+func TestEveryIterationMarksTheMonitorAlive(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var marks int
+		config := alerts.Config{Enabled: true, PollInterval: time.Minute, FiveXxThreshold: 3, HealthFailureThreshold: 2, WorkerHeartbeatFile: "/hb", WorkerStaleAfterMs: 1e12}
+		m := New(config, Deps{
+			Now:      time.Now,
+			ReadFile: func(string) ([]byte, error) { return []byte("0"), nil },
+			Disk:     func(string) DiskUsage { return DiskUsage{FreePercent: 50} },
+			Logger:   NewLogger(io.Discard, io.Discard),
+			Alive:    func(time.Time) { marks++ },
+		})
+		ctx, cancel := context.WithCancel(context.Background())
+		done := make(chan error)
+		go func() { done <- m.Run(ctx) }()
+		time.Sleep(150 * time.Second) // iterations at 0, 60 s and 120 s
+		synctest.Wait()
+		cancel()
+		<-done
+		if marks != 3 {
+			t.Fatalf("alive marks = %d, want 3", marks)
+		}
+	})
+}
+
+func TestDisabledMonitorStillMarksItselfAlive(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var marks int
+		m := New(alerts.Config{}, Deps{Logger: NewLogger(io.Discard, io.Discard), Alive: func(time.Time) { marks++ }})
+		ctx, cancel := context.WithCancel(context.Background())
+		done := make(chan error)
+		go func() { done <- m.Run(ctx) }()
+		time.Sleep(90 * time.Second) // at start, then every minute
+		synctest.Wait()
+		cancel()
+		<-done
+		if marks != 2 {
+			t.Fatalf("alive marks = %d, want 2", marks)
+		}
+	})
+}
+
+func TestCheckAlive(t *testing.T) {
+	now := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
+	read := func(value string, err error) func(string) ([]byte, error) {
+		return func(string) ([]byte, error) { return []byte(value), err }
+	}
+	fresh := itoa(now.Add(-30 * time.Second).UnixMilli())
+	stale := itoa(now.Add(-5 * time.Minute).UnixMilli())
+	if err := CheckAlive(read(fresh, nil), now, "/tmp/alive", 2*time.Minute); err != nil {
+		t.Errorf("fresh: %v", err)
+	}
+	if err := CheckAlive(read(stale, nil), now, "/tmp/alive", 2*time.Minute); err == nil {
+		t.Error("stale mark accepted")
+	}
+	if err := CheckAlive(read("", os.ErrNotExist), now, "/tmp/alive", 2*time.Minute); err == nil {
+		t.Error("missing mark accepted")
+	}
+	if err := CheckAlive(read("garbage", nil), now, "/tmp/alive", 2*time.Minute); err == nil {
+		t.Error("invalid mark accepted")
+	}
+}
