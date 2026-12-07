@@ -1,6 +1,8 @@
-# Finance-OS Design
+# BigZoo-OS Design
 
 ## Status
+
+BigZoo-OS is the product: a personal OS with four domains (Finance, Maison, RIFT//OS, CHESS LAB) behind one hub. Finance, formerly the whole product under the name Finance-OS, is the financial domain; where this document says Finance-OS it describes the Finance domain and the shared system it created. Command Pixel V1 is the locked and canonical design for every domain; domains add an accent through tokens (see Domains), never a second system.
 
 Finance-OS Command Pixel V1 is the locked and canonical product design.
 
@@ -219,7 +221,9 @@ Do not use brackets, terminal syntax, or developer-style labels in primary navig
 
 ## Desktop navigation
 
-Canonical destinations:
+The navbar reads left to right: the BigZoo-OS mark and name (link to the hub at `/`), the universe switcher (current domain with its accent pixel, a floating list of the hub and the four domains with their scope: Démo, Public or Privé), then the current domain's sub-navigation from `apps/web/src/domains/nav.ts`. The hub has no sub-navigation. Maison, RIFT//OS and CHESS LAB start with their base link; their owners request entries from the platform owner.
+
+Canonical Finance destinations (the cockpit lives at `/finance`):
 
 ### Cockpit
 
@@ -257,7 +261,9 @@ Do not invent additional primary navigation without an explicit product decision
 
 ## Mobile navigation
 
-Canonical primary destinations:
+The top row shows the mark, BigZoo-OS, the current domain, the user menu, and on Finance and Maison visitor routes the `Mode démo` badge. The bottom tabs belong to the current domain; on the hub they are the four domains. More (Plus) always starts with the Univers section (hub and domains), then the domain's sections.
+
+Canonical Finance primary destinations:
 
 - Cockpit
 - Dépenses
@@ -326,6 +332,49 @@ Separation should come from:
 - contrast
 
 Not from excessive card framing.
+
+## Domains
+
+BigZoo-OS shares one design system. A domain only changes its accent; surfaces, text, borders, radii, type and the financial semantics stay global.
+
+### Accent tokens
+
+`domain.accent`, `domain.accentForeground` and `domain.accentMuted` (`packages/styled-system/src/preset.ts`, `DOMAIN_PALETTES`). The shell sets `data-domain` on the shell root and on `<body>` (portals) from the matched route's `staticData.domain`; Panda conditions (`_domainHome`, `_domainHomeDark` and so on) swap the CSS variables. No React context, no re-render. Any subtree can set its own `data-domain` (hub territories, the universe switcher, the brand pixels). Without an attribute (hub, login) the values are Finance's.
+
+| Domain | Direction | accent light / dark | accentForeground light / dark | accentMuted light / dark |
+|---|---|---|---|---|
+| Finance | Soft Orange (= `primary`) | `#de5e1e` / `#f97a3c` | `#1a1209` / `#241c10` | `#f3e3d0` / `#3a2f22` |
+| Maison | jade and sage | `#1d7558` / `#4fc49b` | `#f4fbf6` / `#0e1f18` | `#e1eee5` / `#203a30` |
+| RIFT//OS | observatory starlight blue | `#3d55d6` / `#8ea4ff` | `#f5f7ff` / `#0f1430` | `#e4e7f7` / `#272c48` |
+| CHESS LAB | brass on obsidian and ivory | `#7d6024` / `#d8b770` | `#fffaf0` / `#1a160e` | `#efe6cf` / `#3a3222` |
+
+Contrast (WCAG 2.x, checked by `packages/ui/src/lib/domain-contrast.test.ts`), light / dark:
+
+| Domain | accent on canvas | accent on card | text on accent | foreground on muted |
+|---|---|---|---|---|
+| Finance | 3.20 / 6.08 | 3.51 / 5.55 | 5.05 / 6.31 | 13.20 / 11.58 |
+| Maison | 4.91 / 7.49 | 5.38 / 6.84 | 5.34 / 7.90 | 13.87 / 10.91 |
+| RIFT//OS | 5.29 / 6.87 | 5.80 / 6.28 | 5.66 / 7.66 | 13.48 / 12.11 |
+| CHESS LAB | 5.14 / 8.43 | 5.63 / 7.71 | 5.65 / 9.38 | 13.34 / 11.24 |
+
+Rules:
+
+- `domain.accent` is an indicator and fill color: active underline, icon tile frame, pixels, dots, focus wash. It reaches 3:1 everywhere. Maison, RIFT//OS and CHESS LAB accents also reach 4.5:1 and may color short text; Finance light keeps the signal orange and stays an indicator.
+- Text on an accent fill uses `domain.accentForeground`. Body text on `domain.accentMuted` uses `foreground`.
+- The accent never carries a financial meaning. Positive, negative and warning keep their tokens in every domain.
+- Scene palettes (3D, canvas, data art) stay local to the domain folder and do not leak into global tokens.
+
+### Hub
+
+`/` is the BigZoo-OS hub, the daily entry. It is an atlas: four territories in one framed grid that meet at the mark. Each territory carries its index, base path, scope (Démo, Public, or Privé for the owner), a 7 by 7 pixel glyph in its accent, its name in Geist Pixel (the rare pixel accent), a one-line description and, for the owner, cheap existing signals only. A faint accent wash rises from the far corner and strengthens on hover. No loader, no empty future modules, no marketing copy.
+
+### Provenance and demo
+
+`apps/web/src/domains/shared/provenance.tsx`: `ProvenanceBadge` (fictive data has a dashed frame, public a plain frame, private an accent frame), `DemoModeBadge`, `NotConfiguredState`. The shell renders `DemoModeBadge` on Finance and Maison routes for a visitor session, desktop and mobile; RIFT//OS, CHESS LAB and the hub say `Visiteur` because a visitor sees public data there.
+
+### Layouts
+
+Route `staticData.layout`: `standard` (1240px container) or `immersive` (full-bleed main, the navbar floats over the canvas, the mobile top row floats over it too). An immersive scene still provides a 2D accessible alternative and honors reduced motion.
 
 ## Financial semantics
 

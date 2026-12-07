@@ -1,6 +1,15 @@
-# Finance-OS
+# BigZoo-OS
 
-Finance-OS is a strictly personal, single-user finance cockpit. It combines deterministic financial calculations, read-only provider ingestion, operational diagnostics, and an advisory AI layer. It never executes trades, transfers, withdrawals, or automatic rebalancing.
+BigZoo-OS is a strictly personal, single-user OS with four domains behind one hub (`/`):
+
+| Domain | Web | Visitor without a session | Owner |
+|---|---|---|---|
+| Finance | `/finance` (cockpit) and the existing Finance routes | deterministic demo fixtures | live data |
+| Maison | `/maison` | demo fixtures | electricity data and integrations |
+| RIFT//OS | `/rift` | public showcase | League of Legends analytics |
+| CHESS LAB | `/chess` | public showcase | personal chess lab |
+
+Finance, the original product, combines deterministic financial calculations, read-only provider ingestion, operational diagnostics, and an advisory AI layer. It never executes trades, transfers, withdrawals, or automatic rebalancing. Internal identifiers keep the `finance-os` name (`@finance-os/*` packages, images, cookies, database); see `docs/bigzoo-os/rename-plan.md` before renaming anything.
 
 ## Runtime modes
 

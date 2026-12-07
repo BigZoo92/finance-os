@@ -8,19 +8,19 @@ Format: `ID | capability | owner | status | evidence (paths, tests) | note`.
 
 | ID | Capability | Owner | Status | Evidence | Note |
 |---|---|---|---|---|---|
-| P-01 | BigZoo-OS rebrand (title, metadata, manifest, README, nav) without blind identifier replacement | platform | not-started | | |
-| P-02 | Hub at `/` with domain map, Finance cockpit at `/finance`, old URLs preserved | platform | not-started | | |
-| P-03 | Domain registry, domain-aware shell, desktop and mobile nav, palette, breadcrumbs | platform | not-started | | |
-| P-04 | Domain accent tokens (Finance orange, Home green/teal, Rift, Chess) with contrast proof, light and dark | platform | not-started | | |
-| P-05 | Persistent `Mode démo` / `Données fictives` badge on all demo routes, deep links and exports | platform | not-started | | |
-| P-06 | Provenance labels public / privé / démo, `Non configuré` state | platform | not-started | | |
+| P-01 | BigZoo-OS rebrand (title, metadata, manifest, README, nav) without blind identifier replacement | platform | implemented-verified | `components/brand/brand.ts`, `brand-mark.tsx`, `__root.tsx`, `login.tsx`, `public/manifest.json`, README, DESIGN.md; e2e `bigzoo-shell.spec.ts` (titles, login heading) | Internal identifiers unchanged; production title default `VITE_APP_TITLE=finance-os` in release.yml and compose needs the lead patch |
+| P-02 | Hub at `/` with domain map, Finance cockpit at `/finance`, old URLs preserved | platform | implemented-verified | `routes/_app/index.tsx` (hub), `routes/_app/finance/index.tsx`; `-route-domains.test.ts`; e2e `bigzoo-shell`, `shell-qa`, `ui3-core-finance`, `csp`, `demo-smoke`, `ui7-global-qa` | Owner signals: Finance Powens status only (existing read); other domains add theirs later |
+| P-03 | Domain registry, domain-aware shell, desktop and mobile nav, palette, breadcrumbs | platform | implemented-verified | `domains/registry.ts` (resolveRouteDomain/Layout), `domains/nav.ts`, `components/shell/*` (switcher, palette, mobile Univers); `nav.test.ts`, `command-palette.test.ts`, `-_app.test.tsx`; e2e switcher | Breadcrumb: mobile top row shows BigZoo-OS / domain |
+| P-04 | Domain accent tokens (Finance orange, Home green/teal, Rift, Chess) with contrast proof, light and dark | platform | implemented-verified | `packages/styled-system/src/preset.ts` (DOMAIN_PALETTES, `_domain*` conditions); `packages/ui/src/lib/domain-contrast.test.ts` (34 checks); DESIGN.md Domains | Finance light accent 3.20:1 on canvas: indicator only (unchanged primary) |
+| P-05 | Persistent `Mode démo` / `Données fictives` badge on all demo routes, deep links and exports | platform | implemented-verified | Shell `ModeBadge` and `MobileTopBar` render `DemoModeBadge` on finance/home routes for visitors; e2e `bigzoo-shell` (desktop and mobile, /finance and /depenses deep links), `admin-live` (absent for owner) | Exports: no export surface in platform scope |
+| P-06 | Provenance labels public / privé / démo, `Non configuré` state | platform | implemented-verified | `domains/shared/provenance.tsx` (stable props), `domain-scope.ts`; hub and switcher scope labels; `nav.test.ts` |  |
 | P-07 | Server-derived access contexts (demo, public, owner), allowlist DTOs, cache separation | lead + domains | not-started | | |
-| P-08 | Immersive layout option for full-bleed scenes | platform | not-started | | |
-| P-09 | Bundle isolation: no three / chess libs in shell, Finance or Home chunks (enforced check) | platform | not-started | | |
-| P-10 | Repo rename plan `bigzoo-os` (remote, GHCR, CI, Dokploy, callbacks, volumes) | lead | not-started | | |
+| P-08 | Immersive layout option for full-bleed scenes | platform | implemented-verified | `routes/_app.tsx` (`data-layout`, immersive main), `top-navbar.tsx`, `mobile-nav.tsx` (floating bars); `-_app.test.tsx` | Visual check pending a first immersive route (rift or chess) |
+| P-09 | Bundle isolation: no three / chess libs in shell, Finance or Home chunks (enforced check) | platform | implemented-verified | `scripts/check-client-bundle.mjs` (TanStack Start manifest + chunk graph), `check-client-bundle.test.mjs` (positive and negative); passes on the current build | Pre-existing exception: lazy three core of the Finance Mémoire graph (dynamic import only) |
+| P-10 | Repo rename plan `bigzoo-os` (remote, GHCR, CI, Dokploy, callbacks, volumes) | lead | in-progress | `docs/bigzoo-os/rename-plan.md` (inventory, automatic vs owner steps, rollback) | Plan written by platform; execution is the owner |
 | P-11 | Dependency graph visualizations (packages, tasks, runtime) and boundary enforcement for new domains | lead | not-started | | |
 | P-12 | BigZoo Atlas (optional bonus), Evidence Lens, Insight-to-Action, Data Art Gallery | platform + domains | not-started | | optional |
-| P-13 | Login reachable without walls, logout and back navigation reveal nothing private | platform | not-started | | |
+| P-13 | Login reachable without walls, logout and back navigation reveal nothing private | platform | implemented-verified | Hub `Se connecter` link (e2e `bigzoo-shell`); `domains/shared/auth-transition.ts` + test (all non-auth queries cleared, loaders re-run on logout) |  |
 
 ## Home (H) — annex A §7 §8
 
