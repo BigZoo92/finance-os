@@ -48,7 +48,10 @@ export interface ChessWorkerStore {
   /** Atomically moves the best queued job to `running` (null when the queue is empty). */
   readonly claimNextJob: () => Promise<ChessJob | null>
   readonly isCancelled: (jobId: number) => Promise<boolean>
-  readonly completeJob: (jobId: number, analysis: { engineName: string; planKey: string; record: unknown }) => Promise<void>
+  readonly completeJob: (
+    jobId: number,
+    analysis: { engineName: string; planKey: string; record: unknown }
+  ) => Promise<void>
   readonly failJob: (jobId: number, errorCode: string, retry: boolean) => Promise<void>
 }
 
@@ -76,7 +79,9 @@ export const defaultChessWorkerConfig = (enginePath: string): ChessWorkerConfig 
 })
 
 const planKey = (config: ChessWorkerConfig, depth: 'fast' | 'deep') =>
-  depth === 'fast' ? `fast=nodes:${config.fastNodes}` : `fast=nodes:${config.fastNodes}|deep=nodes:${config.deepNodes}x3`
+  depth === 'fast'
+    ? `fast=nodes:${config.fastNodes}`
+    : `fast=nodes:${config.fastNodes}|deep=nodes:${config.deepNodes}x3`
 
 export const normalizeDocuments = (store: ChessWorkerStore, limit = 20) =>
   Effect.gen(function* () {
@@ -90,14 +95,24 @@ export const normalizeDocuments = (store: ChessWorkerStore, limit = 20) =>
       const archive = extractArchiveGames(document.payload)
       skipped += archive.skipped
       if (archive.games.length > 0) {
-        const output = yield* runner.run(['parse', '--features'], archive.games.map(g => g.pgn).join('\n\n'), Duration.seconds(60))
+        const output = yield* runner.run(
+          ['parse', '--features'],
+          archive.games.map(g => g.pgn).join('\n\n'),
+          Duration.seconds(60)
+        )
         let records = parseJsonLines<ChessGameRecord | { kind: 'error' }>(output)
         if (records.length !== archive.games.length) {
           // A malformed PGN merged or split chunks: parse game by game to keep the mapping exact.
           records = []
           for (const game of archive.games) {
-            const single = yield* runner.run(['parse', '--features'], game.pgn, Duration.seconds(10))
-            records.push(parseJsonLines<ChessGameRecord | { kind: 'error' }>(single)[0] ?? { kind: 'error' })
+            const single = yield* runner.run(
+              ['parse', '--features'],
+              game.pgn,
+              Duration.seconds(10)
+            )
+            records.push(
+              parseJsonLines<ChessGameRecord | { kind: 'error' }>(single)[0] ?? { kind: 'error' }
+            )
           }
         }
         for (const [index, game] of archive.games.entries()) {
@@ -149,25 +164,42 @@ export const analyzeNext = (store: ChessWorkerStore, config: ChessWorkerConfig) 
       '--max-deep',
       job.depth === 'deep' ? '12' : '0',
     ]
-    const outcome = yield* runner.run(args, `${JSON.stringify(job.record)}\n`, config.jobTimeout).pipe(Effect.either)
+    const outcome = yield* runner
+      .run(args, `${JSON.stringify(job.record)}\n`, config.jobTimeout)
+      .pipe(Effect.either)
     if (outcome._tag === 'Left') {
-      const retry = job.attempts + 1 < config.maxAttempts && outcome.left.reason !== 'spawn'
-      yield* Effect.promise(() => store.failJob(job.id, `CHESS_CORE_${outcome.left.reason.toUpperCase()}`, retry))
+      // A missing binary or an output past the cap fails the same way on every attempt.
+      const permanent =
+        outcome.left.reason === 'spawn' || outcome.left.reason === 'output_too_large'
+      const retry = job.attempts + 1 < config.maxAttempts && !permanent
+      yield* Effect.promise(() =>
+        store.failJob(job.id, `CHESS_CORE_${outcome.left.reason.toUpperCase()}`, retry)
+      )
       return 'failed' as const
     }
-    const record = parseJsonLines<{ kind: string; engine: { name: string } }>(outcome.right).find(r => r.kind === 'analysis')
+    const record = parseJsonLines<{ kind: string; engine: { name: string } }>(outcome.right).find(
+      r => r.kind === 'analysis'
+    )
     if (!record) {
       yield* Effect.promise(() => store.failJob(job.id, 'CHESS_CORE_EMPTY_OUTPUT', false))
       return 'failed' as const
     }
     yield* Effect.promise(() =>
-      store.completeJob(job.id, { engineName: record.engine.name, planKey: planKey(config, job.depth), record })
+      store.completeJob(job.id, {
+        engineName: record.engine.name,
+        planKey: planKey(config, job.depth),
+        record,
+      })
     )
     return 'done' as const
   })
 
 /** One scheduler tick: normalize, then analyze jobs until the queue or the budget is exhausted. */
-export const chessTick = (store: ChessWorkerStore, config: ChessWorkerConfig, now: () => number = Date.now) =>
+export const chessTick = (
+  store: ChessWorkerStore,
+  config: ChessWorkerConfig,
+  now: () => number = Date.now
+) =>
   Effect.gen(function* () {
     const normalized = yield* normalizeDocuments(store)
     const started = now()
@@ -181,4 +213,5 @@ export const chessTick = (store: ChessWorkerStore, config: ChessWorkerConfig, no
   })
 
 /** Startup: jobs left `running` by a stopped worker go back to the queue. */
-export const resumeChessQueue = (store: ChessWorkerStore) => Effect.promise(() => store.requeueRunning())
+export const resumeChessQueue = (store: ChessWorkerStore) =>
+  Effect.promise(() => store.requeueRunning())
