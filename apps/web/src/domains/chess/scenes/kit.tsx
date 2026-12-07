@@ -3,8 +3,8 @@
  * - Rendering is on demand (frameloop "demand"): a frame is drawn after an
  *   interaction or a data change only. Source:
  *   https://r3f.docs.pmnd.rs/advanced/scaling-performance#on-demand-rendering
- * - Adaptive quality: the pixel ratio drops while the camera moves (R3F
- *   performance regression) and on slow first frames, then recovers.
+ * - Adaptive quality: the pixel ratio drops to half while the camera moves (R3F
+ *   performance regression) and recovers 250 ms after the motion stops.
  * - GPU resources created imperatively go through `useDisposeOnUnmount`, which
  *   disposes them when replaced or unmounted; declarative geometries and materials are disposed by R3F.
  * - The camera never moves on its own: only drag, wheel, keys or an explicit
@@ -74,7 +74,12 @@ function Orbit({
   minDistance: number
   maxDistance: number
 }) {
-  const { gl, camera, invalidate, performance } = useThree()
+  // Narrow selectors: the performance object is replaced on every regression, so
+  // depending on it would rebind the listeners (and drop a drag) mid-gesture.
+  const gl = useThree(state => state.gl)
+  const camera = useThree(state => state.camera)
+  const invalidate = useThree(state => state.invalidate)
+  const regress = useThree(state => state.performance.regress)
   const spherical = useRef(new Spherical(initial.distance, initial.phi, initial.theta))
   const target = useRef(new Vector3(...(initial.target ?? [0, 0, 0])))
   const tween = useRef<{
@@ -101,13 +106,13 @@ function Orbit({
       const s = spherical.current
       s.theta -= dTheta
       s.phi = Math.max(0.15, Math.min(Math.PI / 2 - 0.02, s.phi - dPhi))
-      performance.regress()
+      regress()
       apply()
     }
     const zoom = (factor: number) => {
       const s = spherical.current
       s.radius = Math.max(minDistance, Math.min(maxDistance, s.radius * factor))
-      performance.regress()
+      regress()
       apply()
     }
     const down = (event: PointerEvent) => {
@@ -156,7 +161,7 @@ function Orbit({
       element.removeEventListener('wheel', wheel)
       keyTarget.removeEventListener('keydown', key)
     }
-  }, [gl, performance, minDistance, maxDistance, apply])
+  }, [gl, regress, minDistance, maxDistance, apply])
 
   useEffect(() => {
     if (!focus) return
