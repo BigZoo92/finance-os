@@ -30,6 +30,26 @@ Health contracts:
 - collector: `/collector healthcheck` (GET `/healthz` on its internal port); `/readyz` lists provider states. It starts after `migrate` and stays healthy while idle (`COLLECTOR_ENABLED=false`)
 - internal Python services: their Compose health checks
 
+### Collector service
+
+- Image: job `build_and_push_collector` in `release.yml` builds `apps/collector/Dockerfile` (context `apps/collector`, `linux/amd64`, distroless static, non-root) into `<GHCR_IMAGE_NAME>-collector`, tagged with the release tag and the commit SHA like every other image; `sync_dokploy` waits for it. CI job `collector-go` builds the same Dockerfile on every pull request.
+- Compose: service `collector` in `docker-compose.prod.yml`, command `serve`, `restart: unless-stopped`, read-only root filesystem, `cap_drop: ALL`, `no-new-privileges`, no published port, internal network `finance_os_internal` only, limits 0.25 CPU, 192 MiB and 32 pids (`GOMEMLIMIT=160MiB`), replicas from `COLLECTOR_REPLICAS` (default 1). It depends on `migrate` (completed) and `postgres` (healthy).
+- Environment: `DATABASE_URL`, `COLLECTOR_ENABLED` (default `false`), the per-provider switches, `CHESSCOM_CONTACT`, `RIOT_API_KEY` (secret, this service only), `RIOT_API_KEY_TYPE`, `RIOT_COHORT_ENABLED`, `COLLECTOR_LOG_LEVEL`, `COLLECTOR_MAX_BODY_BYTES`; the rest keeps the binary defaults ([Configuration](configuration.md#bigzoo-os-domains)).
+
+Recommended before enabling the collector (security review finding 11): give it a dedicated least-privilege PostgreSQL role instead of the application `DATABASE_URL`, so a compromised collector cannot read or change Finance data. The privileges match the queries in `apps/collector/internal/pgstore/pgstore.go`; `ingest_cursor` needs `UPDATE` because cursors are upserted (`ON CONFLICT … DO UPDATE`). Run once as the database owner, with the password typed at the `psql` prompt (`\password bigzoo_collector`), never in a file or command line:
+
+```sql
+CREATE ROLE bigzoo_collector LOGIN;
+GRANT CONNECT ON DATABASE finance_os TO bigzoo_collector;
+GRANT USAGE ON SCHEMA public TO bigzoo_collector;
+GRANT SELECT ON ingest_target TO bigzoo_collector;
+GRANT SELECT, INSERT, UPDATE ON ingest_cursor TO bigzoo_collector;
+GRANT SELECT, INSERT ON ingest_raw_document TO bigzoo_collector;
+GRANT USAGE ON SEQUENCE ingest_raw_document_id_seq TO bigzoo_collector;
+```
+
+Then point the collector's `DATABASE_URL` (a separate Dokploy value, not the shared one) at that role. Today Compose passes the shared `${DATABASE_URL}` to the collector, so this needs a dedicated variable in `docker-compose.prod.yml` (lead-owned; not done). Not verified: the grants were not applied to a real PostgreSQL in this session; check with `collector run --once` and `/readyz` after the change. Rollback: point `DATABASE_URL` back to the shared value; `DROP ROLE bigzoo_collector` only after revoking its grants.
+
 ## Normal release
 
 1. CI (`.github/workflows/ci.yml`) blocks the merge and the release on: the secret scan, root tooling, skills/docs drift, lint, format, types, unit tests, the migration journal (drift check and a fresh PostgreSQL apply), the named gates (PIT and leakage canaries, security, SSR privacy, graph reconstruction, decision replay, forecast scoring, simulation invariants, operations), the integration job on PostgreSQL 16 and Neo4j 5.26 (db, API and worker integration suites, leakage canaries through the databases, graph rebuild, restore drill), Python checks, builds, the client bundle denylist and budget, E2E demo flows, the Docker build smoke, and the polyglot jobs `ops-alerts-go`, `collector-go` (gofmt, vet, race tests, module hygiene, govulncheck, image build) and `chess-core` (Rust fmt, clippy, tests, release build). Branch protection requires the single `CI gate` check, which passes only when all of them passed; the optional Rust `Hypercube` job never blocks. The job graph is in [BigZoo-OS graphs](bigzoo-os/graphs/generated.md#ci-job-graph-needs).
