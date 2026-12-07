@@ -148,6 +148,13 @@ export const riftOwnerSettings = pgTable(
      * Written once when publication is first enabled; never sent to a client.
      */
     publicIdSalt: text('public_id_salt'),
+    /**
+     * Start of the production-key collector run seen when publication was first enabled
+     * (`run:last` report `startedAt`). Visitors only see records whose source document was
+     * fetched at or after it; earlier (development/personal key) history stays owner-only.
+     * Set once (never moved earlier); disabling publication keeps it. Migration 0060.
+     */
+    productionKeySince: timestamp('production_key_since', { withTimezone: true }),
     insightPreferences: jsonb('insight_preferences')
       .$type<{ mutedCategories: string[]; minStrength: 'low' | 'medium' | 'high' }>()
       .notNull()

@@ -2,8 +2,9 @@ import { createHmac, randomBytes } from 'node:crypto'
 /**
  * Source resolution for RIFT//OS read routes (contract §2):
  * - admin with collected data: the owner's private view (`private`, no-store);
- * - visitor with publication enabled, collected data and a production Riot key on the
- *   last collector run: `published`;
+ * - visitor with publication enabled, a production Riot key on the last collector run and
+ *   a recorded production-key start: `published`, built only from records fetched since
+ *   that start (dev/personal-key history stays owner-only);
  * - otherwise the synthetic showcase (`showcase`).
  * Fail soft: a store failure degrades to the showcase, never to an error page.
  */
@@ -37,8 +38,8 @@ const PUBLICATION_TTL_MS = 30_000
 
 type OwnerCache = {
   records: OwnerRecords | null
-  /** Keyed by `private` or `published:<salt fingerprint>`. */
-  views: Map<string, RiftViews>
+  /** Keyed by `private` or `published:<salt fingerprint>:<since>`; null when nothing is publishable. */
+  views: Map<string, RiftViews | null>
 }
 
 /**
@@ -105,8 +106,37 @@ const PREVIEW_SALT = randomBytes(32).toString('base64url')
 
 export const isPublishable = (
   state: PublicationState
-): state is PublicationState & { publicIdSalt: string } =>
-  state.enabled && state.riotKeyType === PUBLIC_RIOT_KEY_TYPE && state.publicIdSalt !== null
+): state is PublicationState & { publicIdSalt: string; productionKeySince: string } =>
+  state.enabled &&
+  state.riotKeyType === PUBLIC_RIOT_KEY_TYPE &&
+  state.publicIdSalt !== null &&
+  state.productionKeySince !== null
+
+/**
+ * Contract §9 per record, not per run: keep only records whose source document was
+ * fetched at or after `since` (the production-key start). A record with no source
+ * document stays owner-only. Every published aggregate is computed from this subset.
+ */
+export const productionEraRecords = (records: OwnerRecords, since: string): OwnerRecords => {
+  const cutoff = Date.parse(since)
+  const eligible = (at: string | undefined) => at !== undefined && Date.parse(at) >= cutoff
+  const fetched = records.sourceFetchedAt
+  const matches = records.matches.filter(match => eligible(fetched.matches.get(match.matchId)))
+  const kept = new Set(matches.map(match => match.matchId))
+  return {
+    ...records,
+    ranks: records.ranks.filter(rank => eligible(fetched.ranks.get(rank.queueType))),
+    masteries: records.masteries.filter(mastery =>
+      eligible(fetched.masteries.get(mastery.championId))
+    ),
+    matches,
+    timelines: new Map(
+      [...records.timelines].filter(
+        ([matchId]) => kept.has(matchId) && eligible(fetched.timelines.get(matchId))
+      )
+    ),
+  }
+}
 
 export const createRiftResolver = (options: { now?: () => number } = {}) => {
   const now = options.now ?? Date.now
@@ -126,19 +156,35 @@ export const createRiftResolver = (options: { now?: () => number } = {}) => {
 
   const privateViews = (records: OwnerRecords, entry: OwnerCache) => {
     const existing = entry.views.get('private')
-    if (existing) return existing
+    if (existing != null) return existing
     const views = createRiftViews(datasetFromRecords(records), 'private')
     entry.views.set('private', views)
     return views
   }
 
-  /** Published views never carry a real Riot match id (see `publicMatchId`). */
-  const publishedViews = (records: OwnerRecords, entry: OwnerCache, salt: string) => {
-    const key = `published:${publicMatchId(salt, 'views-cache-key')}`
+  /**
+   * Published views never carry a real Riot match id (see `publicMatchId`) and, given a
+   * production-key start, only records collected since then. Null when nothing remains.
+   */
+  const publishedViews = (
+    records: OwnerRecords,
+    entry: OwnerCache,
+    salt: string,
+    since: string | null
+  ) => {
+    const key = `published:${publicMatchId(salt, 'views-cache-key')}:${since ?? 'all'}`
     const existing = entry.views.get(key)
-    if (existing) return existing
-    const pseudonymized = pseudonymizeMatchIds(records, matchId => publicMatchId(salt, matchId))
-    const views = createRiftViews(datasetFromRecords(pseudonymized), 'published')
+    if (existing !== undefined) return existing
+    const scoped = since === null ? records : productionEraRecords(records, since)
+    const views =
+      scoped.matches.length === 0
+        ? null
+        : createRiftViews(
+            datasetFromRecords(
+              pseudonymizeMatchIds(scoped, matchId => publicMatchId(salt, matchId))
+            ),
+            'published'
+          )
     entry.views.set(key, views)
     return views
   }
@@ -169,22 +215,27 @@ export const createRiftResolver = (options: { now?: () => number } = {}) => {
       const state = yield* publication.get
       if (!isPublishable(state)) return showcase(false)
       const entry = yield* loadOwner
-      if (entry.records && entry.records.matches.length > 0) {
-        return {
-          views: publishedViews(entry.records, entry, state.publicIdSalt),
-          provenance: 'published',
-          degraded: false,
-        } satisfies ResolvedViews
-      }
-      return showcase(false)
+      const views = entry.records
+        ? publishedViews(entry.records, entry, state.publicIdSalt, state.productionKeySince)
+        : null
+      return views
+        ? ({ views, provenance: 'published', degraded: false } satisfies ResolvedViews)
+        : showcase(false)
     }).pipe(Effect.catchTag('RiftStoreError', () => Effect.succeed(showcase(true))))
 
-  /** Owner preview of what visitors would see once publication is enabled. */
+  /**
+   * Owner preview of what visitors would see once publication is enabled: limited to the
+   * production era when it is known (stored, or the last run used a production key);
+   * otherwise a format preview of every record (owner-only, never served to visitors).
+   */
   const preview = Effect.gen(function* () {
     const entry = yield* loadOwner
     if (!entry.records || entry.records.matches.length === 0) return null
     const state = yield* publication.get
-    return publishedViews(entry.records, entry, state.publicIdSalt ?? PREVIEW_SALT)
+    const since =
+      state.productionKeySince ??
+      (state.riotKeyType === PUBLIC_RIOT_KEY_TYPE ? state.riotRunStartedAt : null)
+    return publishedViews(entry.records, entry, state.publicIdSalt ?? PREVIEW_SALT, since)
   })
 
   return {

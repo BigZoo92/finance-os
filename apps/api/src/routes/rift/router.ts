@@ -315,15 +315,18 @@ export const createRiftRoutes = (deps: Deps = {}) => {
             context,
             input.error.issues.map(issue => issue.message)
           )
+        let productionKeySince: string | null = null
         if (input.data.enabled) {
           // Contract §9: a development or personal Riot key never powers a public feature.
+          // The production run's start time bounds what is published (records fetched since).
           const state = await owner(
             context,
             'publication.read',
             Effect.flatMap(RiftStore, store => store.getPublicationState)
           )
           if ('ok' in state) return state
-          if (state.riotKeyType !== PUBLIC_RIOT_KEY_TYPE) {
+          productionKeySince = state.riotRunStartedAt
+          if (state.riotKeyType !== PUBLIC_RIOT_KEY_TYPE || productionKeySince === null) {
             context.set.status = 409
             return {
               ...errorBody(
@@ -346,9 +349,12 @@ export const createRiftRoutes = (deps: Deps = {}) => {
           'publication.write',
           // The installation salt of the opaque public match ids exists before anything is published.
           Effect.flatMap(RiftStore, store =>
-            input.data.enabled
-              ? Effect.zipRight(store.ensurePublicIdSalt, store.setPublication(true))
-              : store.setPublication(false)
+            productionKeySince === null
+              ? store.setPublication({ enabled: false })
+              : Effect.zipRight(
+                  store.ensurePublicIdSalt,
+                  store.setPublication({ enabled: true, productionKeySince })
+                )
           ).pipe(
             invalidateAfterWrite,
             Effect.as({ ok: true as const, enabled: input.data.enabled })

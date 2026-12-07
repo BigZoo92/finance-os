@@ -74,6 +74,78 @@ describe('public allowlist projections', () => {
   })
 })
 
+describe('published projections do not pin a match in time', () => {
+  const showcase = getShowcaseDataset()
+  const records = {
+    account: showcase.account,
+    ranks: showcase.ranks,
+    masteries: showcase.masteries,
+    matches: showcase.matches.slice(0, 60),
+    timelines: showcase.timelines,
+    consentedDuoPuuids: showcase.consentedDuoPuuids,
+  }
+  const viewsOf = (provenance: 'published' | 'private') => {
+    const built = createRiftViews(datasetFromRecords(records), provenance)
+    const matchId = built.games({ limit: 1 }).items[0]!.matchId
+    return {
+      built,
+      payloads: [
+        built.overview(),
+        built.games({ limit: 100 }),
+        built.game(matchId, 10),
+        built.identity(),
+        built.champions(),
+        built.champion(103),
+        built.meta({}),
+        built.patches(),
+        built.discoveries(),
+        built.progression(),
+        built.museum(),
+        built.lab(),
+        built.similar(matchId),
+        built.duo(),
+      ],
+    }
+  }
+  const exactStart = new Set(records.matches.map(match => match.startedAt))
+
+  it('carry calendar days only, never a time of day', () => {
+    const text = JSON.stringify(viewsOf('published').payloads)
+    expect(text).not.toMatch(/\d{4}-\d{2}-\d{2}T\d{2}/)
+    expect(text).toMatch(/"startedAt":"\d{4}-\d{2}-\d{2}"/)
+    expect(text).toMatch(/"lastPlayTime":"\d{4}-\d{2}-\d{2}"/)
+  })
+
+  it('carry durations in whole minutes, never exact seconds', () => {
+    const { built } = viewsOf('published')
+    for (const game of built.games({ limit: 100 }).items) {
+      expect(Number.isInteger(game.durationMin)).toBe(true)
+    }
+    const detail = built.game(built.games({ limit: 1 }).items[0]!.matchId, 10)
+    expect(detail?.replay?.durationS ?? 0).toBeGreaterThan(0)
+    expect((detail?.replay?.durationS ?? 1) % 60).toBe(0)
+    const durationRecords = built
+      .museum()
+      .records.filter(item => item.id === 'longest' || item.id === 'fastest-win')
+    expect(durationRecords.length).toBe(2)
+    for (const record of durationRecords) expect(record.value).toMatch(/ min 00$/)
+  })
+
+  it('keep the chronological order of games within a day', () => {
+    const published = viewsOf('published').built.games({ limit: 100 }).items
+    const exact = viewsOf('private').built.games({ limit: 100 }).items
+    expect(published.map(game => game.kills)).toEqual(exact.map(game => game.kills))
+  })
+
+  it('leave the owner private view exact', () => {
+    const { built } = viewsOf('private')
+    for (const game of built.games({ limit: 100 }).items) {
+      expect(exactStart.has(game.startedAt)).toBe(true)
+    }
+    expect(JSON.stringify(built.overview())).toMatch(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/)
+  })
+})
+
 describe('owner dataset from records', () => {
   it('builds an owner dataset whose population excludes the owner and keeps the same views', () => {
     const showcase = getShowcaseDataset()
