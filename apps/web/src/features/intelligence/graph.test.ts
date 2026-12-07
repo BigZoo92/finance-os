@@ -120,6 +120,15 @@ describe('entity names', () => {
     expect(nameOf({ type: 'Thesis', id: 'th-1' })).toBe('th-1')
   })
 
+  it('reads a meta-comparison candidate as its kind, resource and tranche, never a raw id', () => {
+    expect(nameOf({ type: 'Recommendation', id: 'demo-2026-10:meta:STAGED_PLAN:surplus:0' })).toBe(
+      'Plan étalé, surplus, tranche 1, décision demo-2026-10'
+    )
+    expect(nameOf({ type: 'Recommendation', id: 'demo-2026-10:meta:KEEP_CASH:surplus:2' })).toBe(
+      'Garder les liquidités, surplus, tranche 3, décision demo-2026-10'
+    )
+  })
+
   it('reads a recommendation as its action and what it concerns', () => {
     expect(
       nameOf({ type: 'Recommendation', id: 'demo-2026-10:MOVE:demo-crypto:crypto:USDX' })

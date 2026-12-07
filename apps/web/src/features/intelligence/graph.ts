@@ -7,6 +7,7 @@ import type {
 } from '@finance-os/api-contract/intelligence'
 import type { BadgeVariant, StatusTone } from '@finance-os/ui/components'
 import { ApiRequestError } from '@/lib/api'
+import { shadowKindLabel } from './alpha'
 import { ACTION_LABEL, formatDecimal, VENUE_STATUS_VIEW, WRAPPER_LABEL } from './labels'
 import { ASSET_CLASS_LABEL } from './settings'
 
@@ -242,6 +243,21 @@ export const createEntityNamer = (entities: readonly IndexedEntity[] | undefined
 
   const recommendationName = (id: string) => {
     const [episodeId = '', action, accountId, ...rest] = id.split(':')
+    // Meta-comparison candidates: episode:meta:KIND:resource:index (decision engine contract).
+    if (action === 'meta' && accountId) {
+      const [resource, index] = rest
+      const where =
+        resource === 'surplus'
+          ? 'surplus'
+          : resource
+            ? (nameOf('Line', resource) ?? resource)
+            : null
+      const tranche =
+        index !== undefined && /^\d+$/.test(index) ? `tranche ${Number(index) + 1}` : null
+      return [shadowKindLabel(accountId), where, tranche, `décision ${shortId(episodeId)}`]
+        .filter(Boolean)
+        .join(', ')
+    }
     if (!isAction(action)) return `Recommandation ${shortId(id)}`
     const remainder = rest.join(':')
     const instrument = instruments
