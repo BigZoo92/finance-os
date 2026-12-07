@@ -76,7 +76,9 @@ export const DEFAULT_INTEGRATION_POLICIES: ReadonlyArray<IntegrationPolicy> = [
     label: 'IBKR Flex',
     domain: 'finance',
     delayedAfterMinutes: 48 * HOUR,
-    adapterPaths: ['packages/external-investments/src/ibkr/'],
+    // Read-only finance boundary: an incident is reported, never auto-repaired.
+    repairEligible: false,
+    adapterPaths: [],
   },
   {
     ...base,
@@ -84,7 +86,9 @@ export const DEFAULT_INTEGRATION_POLICIES: ReadonlyArray<IntegrationPolicy> = [
     label: 'Binance (lecture)',
     domain: 'finance',
     delayedAfterMinutes: 48 * HOUR,
-    adapterPaths: ['packages/external-investments/src/binance/'],
+    // Read-only finance boundary (signed GET allowlist): never auto-repaired.
+    repairEligible: false,
+    adapterPaths: [],
   },
   {
     ...base,
