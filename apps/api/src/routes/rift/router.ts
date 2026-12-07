@@ -88,10 +88,15 @@ export const createRiftRoutes = (deps: Deps = {}) => {
   const modeOf = (context: object) =>
     getAuth(context).mode === 'admin' ? ('admin' as const) : ('demo' as const)
 
-  /** Resolve the source, set cache headers, and log a degraded resolution. */
+  /**
+   * Resolve the source, set cache headers, and log a degraded resolution. A response
+   * is publicly cacheable only when it carries no owner field: private provenance or
+   * `ownerFields` (owner preferences merged in) makes it `private, no-store`.
+   */
   const read = async <T>(
     context: { set: { headers: Record<string, string | number>; status?: number | string } },
-    build: (resolved: ResolvedViews) => T | null
+    build: (resolved: ResolvedViews) => T | null,
+    options: { readonly ownerFields?: boolean } = {}
   ) => {
     const result = await run(resolver.resolve(modeOf(context)))
     const resolved = result._tag === 'Right' ? result.right : null
@@ -107,7 +112,9 @@ export const createRiftRoutes = (deps: Deps = {}) => {
       })
     }
     context.set.headers['cache-control'] =
-      resolved.provenance === 'private' ? PRIVATE_CACHE : PUBLIC_CACHE
+      resolved.provenance === 'private' || options.ownerFields === true
+        ? PRIVATE_CACHE
+        : PUBLIC_CACHE
     context.set.headers.vary = 'cookie'
     const body = build(resolved)
     if (body === null) {
@@ -218,7 +225,9 @@ export const createRiftRoutes = (deps: Deps = {}) => {
                 result._tag === 'Right' ? result.right.preferences : undefined
               )
             : undefined
-        return read(context, ({ views }) => views.discoveries(preferences))
+        return read(context, ({ views }) => views.discoveries(preferences), {
+          ownerFields: preferences !== undefined,
+        })
       })
       .get('/coach', context =>
         read(context, ({ views }) => {

@@ -323,6 +323,23 @@ describe('publication requires a Riot production key (contract §9)', () => {
   })
 })
 
+describe('cache headers follow owner fields', () => {
+  it('never lets a response carrying owner preferences be publicly cached (showcase fallback)', async () => {
+    // Admin without collected data: provenance falls back to showcase, but the
+    // discoveries are filtered by the owner's private preferences.
+    const response = await get(createApp('admin', createStore().store), '/rift/discoveries')
+    expect(response.status).toBe(200)
+    expect((await response.json()).provenance).toBe('showcase')
+    expect(response.headers.get('cache-control')).toBe('private, no-store')
+    expect(response.headers.get('vary')).toContain('cookie')
+  })
+
+  it('keeps visitor discoveries cacheable', async () => {
+    const response = await get(createApp('demo', createStore().store), '/rift/discoveries')
+    expect(response.headers.get('cache-control')).toContain('public')
+  })
+})
+
 describe('anonymous load is memoized', () => {
   const countingStore = () => {
     const { store } = createStore({ owner: ownerRecords, publication: true })
