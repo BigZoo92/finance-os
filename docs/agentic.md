@@ -46,7 +46,7 @@ The skill listing is the most expensive part of the session prefix, so specialis
 |---|---|---|
 | Auth, routes, env, logging, external calls | `finance-os-core`, `finance-os-web-auth` | `finance-os-security-review` |
 | `apps/web` routes, loaders, queries | `finance-os-web-stack` | `finance-os-engineering-optimization` |
-| UI layout, tokens, styling (`apps/web`, `packages/ui`, `packages/styled-system`) | `finance-os-command-pixel`, `panda-css` | `ui-sdk`, `impeccable`, `finance-os-icon-system` |
+| UI layout, tokens, styling (`apps/web`, `packages/ui`, `packages/styled-system`) | `finance-os-command-pixel`, `panda-css` | `impeccable`, `finance-os-icon-system` |
 | Motion | `finance-os-ui-motion` | `animate`, `choreograph`, `gestures`, `animation-performance`, `fix-layout-shift`, `improve-animations`, `find-animation-opportunities`, `remove-animations`, `animation-vocabulary`, `apple-design` |
 | UI review and browser QA | `finance-os-ui-review`, `finance-os-browser-qa` | `emil-design-eng`, `make-interfaces-feel-better`, `break-ui`, `mobile-native`, `accessibility-engineering` |
 | Showroom or creative lab (isolated, never the cockpit) | `finance-os-command-pixel` | `design-taste-frontend`, `stageshow`, `papercraft` |

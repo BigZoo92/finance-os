@@ -206,13 +206,6 @@
       "source": "benjitaylor/skills",
       "sourceType": "github"
     },
-    "ui-sdk": {
-      "commit": "0bb3e628d3175bd6a6b41bdadb85ea48f01486dc",
-      "computedHash": "1528778f4a86bf0550a44ccb18d69b2ecbbaef0f6ca528e5a23bbd77f2a7c87e",
-      "skillPath": "packages/core/skills/ui-sdk/SKILL.md",
-      "source": "vercel-labs/ui",
-      "sourceType": "github"
-    },
     "write-swift": {
       "commit": "f2a50de0df80919bea4a498af1c7d2b38bce5ebf",
       "computedHash": "8e4baab8638930f60e44545f9cc2ec61b0ee18b1b9b18aafe29ebc0bdd6972b8",

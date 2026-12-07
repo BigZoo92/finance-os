@@ -32,4 +32,4 @@ Do not introduce generic rounded-card walls, glassy purple AI styling, a permane
 
 ## Specialists and exploration
 
-Command Pixel stays canonical. Use `ui-sdk` for `@ui-sdk/*` components and agent tools, `panda-css` for styling mechanics. Landing-page or showroom explorations (`design-taste-frontend`, `stageshow`, `papercraft`, `hallmark`) are isolated experiments invoked by name; they never restyle the cockpit.
+Command Pixel stays canonical. Use `panda-css` for styling mechanics; primitives come from `@finance-os/ui`. Landing-page or showroom explorations (`design-taste-frontend`, `stageshow`, `papercraft`, `hallmark`) are isolated experiments invoked by name; they never restyle the cockpit.
