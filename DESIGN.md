@@ -154,6 +154,8 @@ Never use:
 
 Do not use decorative punctuation as a metadata separator.
 
+The oxlint rule `finance-os/ui-copy-punctuation` enforces this in JSX text, user-facing attributes and string literals rendered as children. Copy defined in `.ts` constants is not inspected; review it by hand.
+
 Prefer:
 
 - spacing

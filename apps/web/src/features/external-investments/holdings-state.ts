@@ -1,7 +1,7 @@
 import type { ExternalInvestmentConnection, ExternalInvestmentProvider } from './types'
 
 /** Shown when a provider's last sync worked but reported no holdings. */
-export const EXTERNAL_PROVIDER_NO_HOLDINGS_DETAIL = 'Connexion opérationnelle · aucun avoir détecté'
+export const EXTERNAL_PROVIDER_NO_HOLDINGS_DETAIL = 'Connexion opérationnelle, aucun avoir détecté'
 
 const asRecord = (value: unknown): Record<string, unknown> =>
   value && typeof value === 'object' ? (value as Record<string, unknown>) : {}

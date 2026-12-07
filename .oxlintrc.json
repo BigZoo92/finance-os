@@ -17,6 +17,8 @@
     "promise",
     "node"
   ],
+  // Repository rules for mechanical DESIGN.md decisions (scripts/oxlint).
+  "jsPlugins": ["./scripts/oxlint/finance-os-plugin.mjs"],
   "categories": {
     "correctness": "error",
     "suspicious": "error"
@@ -96,9 +98,17 @@
   },
   "overrides": [
     {
+      // DESIGN.md forbidden characters in rendered UI copy.
+      "files": ["apps/web/src/**/*.tsx", "packages/ui/src/**/*.tsx"],
+      "rules": {
+        "finance-os/ui-copy-punctuation": "error"
+      }
+    },
+    {
       "files": ["**/*.test.ts", "**/*.test.tsx", "**/*.test.mjs", "**/test-support/**", "e2e/**"],
       "rules": {
         // Tests assert forbidden or malformed inputs on purpose.
+        "finance-os/ui-copy-punctuation": "off",
         "typescript/no-explicit-any": "off",
         // `node:test`'s `test()` promises are owned by the runner; awaiting a
         // synchronous helper in a test is harmless; fixtures stringify loosely

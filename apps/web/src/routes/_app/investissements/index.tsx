@@ -807,7 +807,7 @@ function InvestissementsPage() {
               <li key={item.provider}>
                 <Status
                   tone="neutral"
-                  label={`${item.label} · ${EXTERNAL_PROVIDER_NO_HOLDINGS_DETAIL}`}
+                  label={`${item.label}: ${EXTERNAL_PROVIDER_NO_HOLDINGS_DETAIL}`}
                 />
               </li>
             ))}
