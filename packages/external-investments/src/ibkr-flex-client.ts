@@ -141,6 +141,8 @@ export type IbkrFlexClientConfig = {
   statementMaxAttempts?: number
   /** Injectable for tests; must reject when `signal` aborts. */
   sleep?: Sleep
+  /** Clock for the statement wait budget; injected by tests. */
+  now?: () => number
   fetchImpl?: ExternalInvestmentFetch
   /** Transport retry policy for each Flex request (the GetStatement readiness loop is separate). */
   retry?: ProviderRetryPolicy
@@ -247,6 +249,7 @@ export const createIbkrFlexClient = ({
   statementRetryDelayMs = DEFAULT_IBKR_FLEX_STATEMENT_POLL_INTERVAL_MS,
   statementMaxAttempts = Number.POSITIVE_INFINITY,
   sleep = abortableSleep,
+  now = Date.now,
   fetchImpl = fetch,
   retry,
   signal,
@@ -351,11 +354,14 @@ export const createIbkrFlexClient = ({
   }
 
   const getStatementWithRaw = async (referenceCode: string) => {
+    // The budget covers the pauses between polls and the time spent inside the requests
+    // (including their inner transport retries), so slow answers cannot stretch the wait.
     let waitedMs = 0
     let nextDelayMs = statementRetryDelayMs
     // effect-policy: readiness-poll. Waits for IBKR to finish building the statement (1019 "not ready"
     // answers) within statementWaitMs; each request already goes through runProviderOperationOrThrow.
     for (let attempt = 1; ; attempt += 1) {
+      const requestStartedAt = now()
       try {
         const body = await fetchFlexBody(
           buildIbkrUrl({
@@ -382,6 +388,7 @@ export const createIbkrFlexClient = ({
         if (!(error instanceof ExternalInvestmentProviderError) || !error.retryable) {
           throw error
         }
+        waitedMs += Math.max(0, now() - requestStartedAt)
         const pauseMs = Math.min(
           error.code === 'PROVIDER_RATE_LIMITED'
             ? Math.max(nextDelayMs, STATEMENT_RATE_LIMIT_PAUSE_MS)

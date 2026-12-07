@@ -59,6 +59,8 @@ const createClient = (
     retry: { maxAttempts: 1, baseDelayMs: 0, maxDelayMs: 0 },
     fetchImpl,
     sleep,
+    // A frozen clock: the fake server answers instantly, so only pauses consume the budget.
+    now: () => 0,
     ...extra,
   })
 
@@ -180,5 +182,32 @@ describe('IBKR Flex GetStatement wait', () => {
     ).rejects.toMatchObject({ code: 'PROVIDER_STATEMENT_NOT_READY' })
     expect(server.getStatementCalls()).toBe(2)
     expect(pauses).toEqual([5000])
+  })
+})
+
+describe('statement wait budget (wall clock)', () => {
+  // Regression: the budget only summed the pauses, so slow GetStatement calls (and their
+  // inner transport retries) let the wait run far past statementWaitMs.
+  it('counts the time spent in requests, not only the pauses', async () => {
+    let clock = 0
+    const fetchImpl: ExternalInvestmentFetch = async input => {
+      if (String(input).includes('/SendRequest')) return new Response(REFERENCE)
+      clock += 400
+      return new Response(IN_PROGRESS)
+    }
+    const sleep: Sleep = async ms => {
+      clock += ms
+    }
+    const client = createClient(fetchImpl, sleep, {
+      statementWaitMs: 1000,
+      statementRetryDelayMs: 100,
+      now: () => clock,
+    })
+
+    const error = await client.getStatement('REF123').catch(caught => caught)
+
+    expect(error).toBeInstanceOf(ExternalInvestmentProviderError)
+    // At most one request may still be in flight when the budget runs out.
+    expect(clock).toBeLessThanOrEqual(1000 + 400)
   })
 })
