@@ -9,7 +9,7 @@ import { SceneFrame } from '@/domains/rift/scenes/scene-frame'
 import { RIFT_SECTIONS } from '@/domains/rift/view-models'
 
 export const Route = createFileRoute('/_app/rift/infini')({
-  staticData: { domain: 'rift', layout: 'immersive' },
+  staticData: { domain: 'rift' },
   component: InfiniteRiftPage,
 })
 
@@ -93,7 +93,7 @@ function InfiniteRiftPage() {
         >
           Salle suivante
         </Button>
-        <Button type="button" size="sm" onClick={() => current && open(current.id)}>
+        <Button type="button" size="sm" variant="accent" onClick={() => current && open(current.id)}>
           Entrer
         </Button>
       </styled.div>

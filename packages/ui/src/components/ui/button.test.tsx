@@ -37,4 +37,11 @@ describe('Button', () => {
     expect(buttonVariants({ variant: 'ghost', size: 'icon' })).toContain('c_muted.foreground')
     expect(buttonVariants({ variant: 'ghost', size: 'icon' })).toContain('size_9')
   })
+
+  it('fills the accent variant with the current domain accent, not the Finance primary', () => {
+    const classes = buttonVariants({ variant: 'accent' })
+    expect(classes).toContain('bg_domain.accent')
+    expect(classes).toContain('c_domain.accentForeground')
+    expect(classes).not.toContain('bg_primary')
+  })
 })

@@ -42,6 +42,18 @@ const buttonRecipe = cva({
           filter: 'brightness(1.06)',
         },
       },
+      // Primary action in the current domain accent (BigZoo-OS `[data-domain]`); Finance
+      // resolves to the same signal orange as `default`.
+      accent: {
+        bg: 'domain.accent',
+        color: 'domain.accentForeground',
+        boxShadow: '0 1px 2px oklch(0 0 0 / 18%), inset 0 1px 0 oklch(1 0 0 / 18%)',
+        _hover: {
+          boxShadow:
+            '0 6px 18px -4px oklch(from {colors.domain.accent} l c h / 45%), inset 0 1px 0 oklch(1 0 0 / 22%)',
+          filter: 'brightness(1.06)',
+        },
+      },
       destructive: {
         bg: 'destructive',
         color: 'white',
