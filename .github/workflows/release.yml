@@ -239,6 +239,57 @@ jobs:
           cache-from: type=gha,scope=release-quant-service
           cache-to: type=gha,mode=max,scope=release-quant-service
 
+  # ops-alerts (Go). Publication waits for `prepare`, which waits for the reusable CI run where
+  # the required `ops-alerts-go` job (gofmt, vet, race tests, govulncheck, Node/Go equivalence)
+  # must pass. linux/amd64 like every other image deployed to the VPS.
+  build_and_push_ops_alerts:
+    name: Build and publish ops-alerts image
+    runs-on: ubuntu-latest
+    needs: prepare
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE_NAME: ${{ needs.prepare.outputs.image_base }}-ops-alerts
+      RELEASE_TAG: ${{ needs.prepare.outputs.release_tag }}
+      SHA_TAG: ${{ needs.prepare.outputs.sha_tag }}
+      PUSH_IMAGES: ${{ needs.prepare.outputs.push_images }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        if: env.PUSH_IMAGES == 'true'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: Docker metadata (ops-alerts)
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.IMAGE_NAME }}
+          tags: |
+            type=raw,value=${{ env.RELEASE_TAG }}
+            type=raw,value=${{ env.SHA_TAG }}
+
+      - name: Build and push ops-alerts
+        uses: docker/build-push-action@v6
+        with:
+          context: infra/docker/ops-alerts/go
+          file: infra/docker/ops-alerts/go/Dockerfile
+          platforms: linux/amd64
+          push: ${{ env.PUSH_IMAGES == 'true' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=release-ops-alerts
+          cache-to: type=gha,mode=max,scope=release-ops-alerts
+
   sync_dokploy:
     name: Sync Dokploy compose and env
     runs-on: ubuntu-latest
@@ -247,6 +298,7 @@ jobs:
       - build_and_push
       - build_and_push_knowledge_service
       - build_and_push_quant_service
+      - build_and_push_ops_alerts
     if: needs.prepare.outputs.trigger_deploy == 'true'
     environment:
       name: production

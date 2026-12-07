@@ -150,6 +150,7 @@ RUN addgroup -S app && adduser -S app -G app
 RUN mkdir -p /var/run/finance-os \
     && touch /var/run/finance-os/.keep \
     && chown -R app:app /var/run/finance-os \
+    && chmod 0755 /var/run/finance-os \
     && mkdir -p /var/lib/finance-os/registers \
     && chown -R app:app /var/lib/finance-os
 COPY --from=bundle-worker --chown=app:app /app/node_modules ./node_modules

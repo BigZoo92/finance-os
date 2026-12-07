@@ -5,28 +5,29 @@ layer: 'application'
 stack: 'infrastructure'
 
 project:
-  title: 'ops-alerts (Go pilot)'
-  description: 'Go port of the ops-alerts monitor, tested against the Node library through parity/cases.json.'
+  title: 'ops-alerts (Go)'
+  description: 'Production ops-alerts monitor (Go), tested against the Node library through parity/cases.json and the Node/Go equivalence test.'
 
-# System Go toolchain (go.mod pins the language version). runInCI: false keeps the
-# pilot out of the required `moon ci` gate; the optional `ops-alerts-go` CI job runs it.
+# System Go toolchain (go.mod pins the language version; CI installs it with setup-go).
+# Production component: the tasks run in `moon ci` for affected changes, and the required
+# `ops-alerts-go` CI job runs them on every change before an image can be published.
 tasks:
   format-check:
     command: 'test -z "$(gofmt -l .)"'
     toolchains: ['system']
     options:
       shell: true
-      runInCI: false
+      runInCI: true
     inputs: ['**/*.go', 'go.mod']
   lint:
     command: 'go vet ./...'
     toolchains: ['system']
     options:
-      runInCI: false
+      runInCI: true
     inputs: ['**/*.go', 'go.mod']
   test:
     command: 'go test -race ./...'
     toolchains: ['system']
     options:
-      runInCI: false
+      runInCI: true
     inputs: ['**/*.go', 'go.mod', '/infra/docker/ops-alerts/parity/cases.json']

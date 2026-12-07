@@ -57,8 +57,11 @@ test('merge and deploy are blocked on every required gate', () => {
     'docker-build-smoke',
     'e2e-smoke',
     'integration',
+    'ops-alerts-go',
     'validate',
   ])
+  // ops-alerts runs the Go binary in production: its job is required, never optional.
+  assert.equal(workflow.jobs['ops-alerts-go']['continue-on-error'], undefined)
   // The optional Rust experiment never blocks a merge or a release.
   assert.equal(workflow.jobs.hypercube['continue-on-error'], true)
   assert.ok(!gate.needs.includes('hypercube'))
@@ -66,6 +69,9 @@ test('merge and deploy are blocked on every required gate', () => {
   // The release deploys nothing unless this workflow passed.
   assert.equal(release.jobs.ci.uses, './.github/workflows/ci.yml')
   assert.equal(release.jobs.prepare.needs, 'ci')
+  // The Go image is published after CI and deployed only once published.
+  assert.equal(release.jobs.build_and_push_ops_alerts.needs, 'prepare')
+  assert.ok(release.jobs.sync_dokploy.needs.includes('build_and_push_ops_alerts'))
 })
 
 test('the integration job has PostgreSQL 16 and Neo4j 5.26 with throwaway credentials', () => {

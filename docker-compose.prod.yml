@@ -41,15 +41,19 @@ x-resource-worker: &resource-worker
       reservations:
         memory: 256M
 
+# ops-alerts runs the Go binary (measured: 11 MiB peak RSS, 5 MiB idle). The Bun monitor stays
+# as a rollback service with 0 replicas; OPS_ALERTS_GO_REPLICAS / OPS_ALERTS_BUN_REPLICAS switch
+# between them (infra/docker/ops-alerts/go/README.md). Never run both: alerts would double.
 x-resource-ops-alerts: &resource-ops-alerts
   deploy:
+    replicas: ${OPS_ALERTS_GO_REPLICAS:-1}
     resources:
       limits:
         cpus: '0.25'
-        memory: 256M
-        pids: 128
-      reservations:
         memory: 64M
+        pids: 32
+      reservations:
+        memory: 16M
 
 x-resource-knowledge-service: &resource-knowledge-service
   deploy:
@@ -651,9 +655,9 @@ services:
     security_opt:
       - no-new-privileges:true
 
-  ops-alerts:
+  ops-alerts: &ops-alerts-service
     <<: *resource-ops-alerts
-    image: ${GHCR_IMAGE_NAME:?GHCR_IMAGE_NAME is required}-api:${APP_IMAGE_TAG:?APP_IMAGE_TAG is required}
+    image: ${GHCR_IMAGE_NAME:?GHCR_IMAGE_NAME is required}-ops-alerts:${APP_IMAGE_TAG:?APP_IMAGE_TAG is required}
     pull_policy: always
     restart: unless-stopped
     logging: *default-logging
@@ -663,7 +667,13 @@ services:
       - /tmp:rw,nosuid,nodev,size=64m
     cap_drop:
       - ALL
-    command: ['bun', 'infra/docker/ops-alerts/monitor.mjs']
+    # Distroless image: the binary is its own healthcheck (its loop marks /tmp/ops-alerts-alive).
+    healthcheck:
+      test: ['CMD', '/ops-alerts', 'healthcheck']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
     environment:
       NODE_ENV: production
       TZ: ${TZ:-UTC}
@@ -705,6 +715,24 @@ services:
       - postgres_wal_archive:/mnt/wal-archive:ro
     security_opt:
       - no-new-privileges:true
+
+  # Rollback only: the previous Bun monitor from the API image, same environment and mounts.
+  # Off by default; see the replicas switch above x-resource-ops-alerts.
+  ops-alerts-bun-rollback:
+    <<: *ops-alerts-service
+    image: ${GHCR_IMAGE_NAME:?GHCR_IMAGE_NAME is required}-api:${APP_IMAGE_TAG:?APP_IMAGE_TAG is required}
+    command: ['bun', 'infra/docker/ops-alerts/monitor.mjs']
+    healthcheck:
+      disable: true
+    deploy:
+      replicas: ${OPS_ALERTS_BUN_REPLICAS:-0}
+      resources:
+        limits:
+          cpus: '0.25'
+          memory: 256M
+          pids: 128
+        reservations:
+          memory: 64M
 
   knowledge-service-storage-init:
     image: ${GHCR_IMAGE_NAME:?GHCR_IMAGE_NAME is required}-knowledge-service:${APP_IMAGE_TAG:?APP_IMAGE_TAG is required}

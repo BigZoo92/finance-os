@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto'
-import { writeFile } from 'node:fs/promises'
 import { createServer, type Server } from 'node:http'
 import { createDbClient, schema } from '@finance-os/db'
 import { createDecisionRepository } from '@finance-os/db/decision'
@@ -42,6 +41,7 @@ import { env } from './env'
 import { createExternalInvestmentsSyncWorker } from './external-investments-sync'
 import { buildWorkerFeatureFlagsAudit } from './feature-flags-audit'
 import { startForecastJobs } from './forecasts/job'
+import { writeHeartbeatFile } from './heartbeat-file'
 import {
   startDecisionCycleScheduler,
   triggerDecisionCycle,
@@ -340,7 +340,7 @@ const toErrorFingerprint = (message: string) => {
 
 const updateHeartbeatFile = async () => {
   try {
-    await writeFile(WORKER_HEALTHCHECK_FILE, String(Date.now()), 'utf8')
+    await writeHeartbeatFile(WORKER_HEALTHCHECK_FILE, Date.now())
   } catch (error) {
     logWorkerEvent({
       level: 'error',

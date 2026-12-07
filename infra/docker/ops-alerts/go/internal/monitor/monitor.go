@@ -6,10 +6,13 @@ package monitor
 import (
 	"context"
 
+	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"math"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -30,6 +33,8 @@ type Deps struct {
 	ReadFile func(path string) ([]byte, error)
 	Disk     func(path string) DiskUsage
 	Logger   *slog.Logger
+	// Alive records loop progress for the container healthcheck (CheckAlive). Optional.
+	Alive func(now time.Time)
 }
 
 // Monitor owns the alert state between iterations. It is not safe for concurrent use:
@@ -40,6 +45,8 @@ type Monitor struct {
 	active         map[string]bool
 	fiveXxEvents   []int64
 	healthFailures map[string]int
+	// heartbeatDenied avoids repeating the permission log on every poll.
+	heartbeatDenied bool
 }
 
 // New returns a monitor with every alert resolved.
@@ -57,8 +64,15 @@ func New(config alerts.Config, deps Deps) *Monitor {
 func (m *Monitor) Run(ctx context.Context) error {
 	if !m.config.Enabled {
 		m.deps.Logger.Info("ops alerting disabled; monitor is idling")
-		<-ctx.Done()
-		return nil
+		// Still alive for the healthcheck: one mark per idle minute.
+		for {
+			m.markAlive()
+			select {
+			case <-ctx.Done():
+				return nil
+			case <-time.After(time.Minute):
+			}
+		}
 	}
 	m.deps.Logger.Info("ops alert monitor started",
 		"fiveXxThreshold", m.config.FiveXxThreshold,
@@ -71,12 +85,43 @@ func (m *Monitor) Run(ctx context.Context) error {
 	)
 	for {
 		m.RunOnce(ctx)
+		m.markAlive()
 		select {
 		case <-ctx.Done():
 			return nil
 		case <-time.After(m.config.PollInterval):
 		}
 	}
+}
+
+func (m *Monitor) markAlive() {
+	if m.deps.Alive != nil {
+		m.deps.Alive(m.now())
+	}
+}
+
+func (m *Monitor) now() time.Time {
+	if m.deps.Now != nil {
+		return m.deps.Now()
+	}
+	return time.Now()
+}
+
+// CheckAlive is the container healthcheck: the last loop mark at `path` must be younger
+// than maxAge. A stalled loop, a missing mark or garbage fails it.
+func CheckAlive(readFile func(string) ([]byte, error), now time.Time, path string, maxAge time.Duration) error {
+	raw, err := readFile(path)
+	if err != nil {
+		return fmt.Errorf("no alive mark at %s: %w", path, err)
+	}
+	marked, err := strconv.ParseInt(strings.TrimSpace(string(raw)), 10, 64)
+	if err != nil {
+		return fmt.Errorf("invalid alive mark at %s", path)
+	}
+	if age := now.Sub(time.UnixMilli(marked)); age > maxAge {
+		return fmt.Errorf("last loop %s ago (limit %s)", age.Round(time.Second), maxAge)
+	}
+	return nil
 }
 
 // RunOnce evaluates every alert family once, in the Node monitor's order.
@@ -203,8 +248,17 @@ func (m *Monitor) checkHealthchecks(ctx context.Context, now time.Time) {
 
 func (m *Monitor) checkWorkerHeartbeat(ctx context.Context, now time.Time) {
 	heartbeat := math.NaN()
-	if raw, err := m.deps.ReadFile(m.config.WorkerHeartbeatFile); err == nil {
+	raw, err := m.deps.ReadFile(m.config.WorkerHeartbeatFile)
+	switch {
+	case err == nil:
 		heartbeat = alerts.JSNumber(string(raw))
+		m.heartbeatDenied = false
+	case errors.Is(err, fs.ErrPermission) && !m.heartbeatDenied:
+		// A deployment fault, not a stalled worker: the file must stay 0644 in a 0755 directory
+		// (apps/worker/src/heartbeat-file.ts). The alert below still fires, as in Node.
+		m.heartbeatDenied = true
+		m.deps.Logger.Error("worker heartbeat file is not readable by the ops-alerts user",
+			"heartbeatFile", m.config.WorkerHeartbeatFile, "reason", "permission_denied")
 	}
 	outcome := alerts.EvaluateWorkerHeartbeat(float64(now.UnixMilli()), heartbeat, m.config.WorkerStaleAfterMs)
 	summary := "Heartbeat worker revenu a la normale"
