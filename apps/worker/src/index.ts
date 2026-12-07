@@ -23,7 +23,7 @@ import {
   serializePowensJob,
 } from '@finance-os/powens'
 import { buildRuntimeHealthWithFlags, resolveRuntimeVersion } from '@finance-os/prelude'
-import { acquireRedisLock, createRedisClient } from '@finance-os/redis'
+import { createRedisClient } from '@finance-os/redis'
 import { and, eq, inArray, isNull, ne, sql } from 'drizzle-orm'
 import {
   startDashboardAdvisorScheduler,
@@ -33,6 +33,7 @@ import {
   startAttentionRebuildScheduler,
   triggerAttentionRebuild,
 } from './attention-rebuild-scheduler'
+import { type ConnectionSyncParams, createConnectionSync } from './connection-sync'
 import {
   startDailyIntelligenceScheduler,
   triggerDailyIntelligenceRun,
@@ -486,13 +487,6 @@ const logPersistedSyncTransition = (params: {
   })
 }
 
-const acquireConnectionLock = (connectionId: string) =>
-  acquireRedisLock({
-    client: redisClient.client,
-    key: `${CONNECTION_LOCK_PREFIX}${connectionId}`,
-    ttlSeconds: LOCK_TTL_SECONDS,
-  })
-
 const dedupeRowsByKey = <T>(rows: T[], getKey: (row: T) => string): T[] => {
   if (rows.length <= 1) {
     return rows
@@ -929,30 +923,13 @@ const discoverSiblingPowensConnections = async (params: {
   }
 }
 
-const syncConnection = async (params: {
-  connectionId: string
-  requestId?: string
-  fullResync?: boolean
-}) => {
+const syncLockedConnection = async (params: ConnectionSyncParams) => {
   const { connectionId, requestId, fullResync } = params
-  const lock = await acquireConnectionLock(connectionId)
-  if (!lock) {
-    return
-  }
-
   const syncStart = new Date()
-  let runId: Awaited<ReturnType<typeof recordSyncRunStarted>>
-  try {
-    runId = await recordSyncRunStarted({
-      connectionId,
-      ...(requestId !== undefined ? { requestId } : {}),
-    })
-  } catch (error) {
-    // The lock is held but the try/finally below has not started yet: release it, or the
-    // syncs of this connection are skipped until the lock TTL expires.
-    await lock.release()
-    throw error
-  }
+  const runId = await recordSyncRunStarted({
+    connectionId,
+    ...(requestId !== undefined ? { requestId } : {}),
+  })
   let connectionProvider = 'powens'
   let connectionSource = 'banking'
   let providerConnectionId = connectionId
@@ -1431,20 +1408,17 @@ const syncConnection = async (params: {
       errMessage: errorMessage,
       failureStatus,
     })
-  } finally {
-    const released = await lock.release()
-    if (released !== 'released') {
-      logWorkerEvent({
-        level: 'warn',
-        msg: 'worker connection lock release skipped',
-        connectionId,
-        requestId: requestId ?? 'n/a',
-        syncId: runId,
-        releaseStatus: released,
-      })
-    }
   }
 }
+
+// Lock lifecycle (contention log, release on every exit) lives in connection-sync.ts.
+const syncConnection = createConnectionSync({
+  redis: redisClient.client,
+  keyPrefix: CONNECTION_LOCK_PREFIX,
+  ttlSeconds: LOCK_TTL_SECONDS,
+  log: logWorkerEvent,
+  syncLocked: syncLockedConnection,
+})
 
 const syncAllConnections = async (requestId?: string) => {
   const connections = await dbClient.db
