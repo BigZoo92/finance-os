@@ -1,0 +1,13 @@
+{
+  "id": "4",
+  "provider": "ddragon",
+  "resource_key": "ddragon:versions",
+  "fetched_at": "2026-12-07T06:00:00Z",
+  "http_status": 200,
+  "etag": "\"5e1a\"",
+  "last_modified": "Thu, 03 Dec 2026 18:00:00 GMT",
+  "content_sha256": "766fd7fa93fcd4fc6db65008bad7bf9818aebfb454dedea529c3d4ef7288c86b",
+  "payload": ["16.24.1", "16.23.1", "16.22.1"],
+  "schema_version": 1,
+  "processed_at": null
+}

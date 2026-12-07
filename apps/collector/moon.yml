@@ -1,0 +1,44 @@
+# yaml-language-server: $schema=https://moonrepo.dev/schemas/project.json
+id: 'collector'
+language: 'go'
+layer: 'application'
+stack: 'backend'
+tags: ['backend']
+
+project:
+  title: 'Collector (Go)'
+  description: 'Network collector: Chess.com PubAPI, Riot API and Data Dragon into ingest_* raw tables (contract §6), checked against contracts/ingest-*.'
+
+# System Go toolchain (go.mod pins the language version; CI installs it with setup-go).
+tasks:
+  format-check:
+    command: 'test -z "$(gofmt -l .)"'
+    toolchains: ['system']
+    options:
+      shell: true
+      runInCI: true
+    inputs: ['**/*.go', 'go.mod']
+  lint:
+    command: 'go vet ./...'
+    toolchains: ['system']
+    options:
+      runInCI: true
+    inputs: ['**/*.go', 'go.mod', 'go.sum']
+  test:
+    command: 'go test -race ./...'
+    toolchains: ['system']
+    options:
+      runInCI: true
+    inputs: ['**/*.go', 'go.mod', 'go.sum', '/contracts/ingest-*.schema.json', '/contracts/fixtures/ingest-*/**/*']
+  mod-check:
+    # Verifies module checksums and fails on go.mod/go.sum drift without rewriting them.
+    script: 'go mod verify && go mod tidy -diff'
+    toolchains: ['system']
+    options:
+      runInCI: true
+    inputs: ['**/*.go', 'go.mod', 'go.sum']
+  build:
+    command: 'go build -trimpath -o bin/collector ./cmd/collector'
+    toolchains: ['system']
+    inputs: ['**/*.go', 'go.mod', 'go.sum']
+    outputs: ['bin/collector']

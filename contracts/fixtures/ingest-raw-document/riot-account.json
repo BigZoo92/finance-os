@@ -1,0 +1,17 @@
+{
+  "id": "3",
+  "provider": "riot",
+  "resource_key": "riot:account:fixture-owner-puuid-000000000000000000000000000000000000000000000000000000",
+  "fetched_at": "2026-12-07T06:00:00Z",
+  "http_status": 200,
+  "etag": null,
+  "last_modified": null,
+  "content_sha256": "7c9fd62dacb5607b5a9f7d2c2104cb806d80ec6cfc38fc77af69810925b811ba",
+  "payload": {
+    "puuid": "fixture-owner-puuid-000000000000000000000000000000000000000000000000000000",
+    "gameName": "FixtureOwner",
+    "tagLine": "EUW"
+  },
+  "schema_version": 1,
+  "processed_at": null
+}

@@ -1,0 +1,7 @@
+{
+  "provider": "riot",
+  "target_key": "fixture-owner-puuid-000000000000000000000000000000000000000000000000000000",
+  "config": { "platform": "oc1", "region": "sea" },
+  "enabled": false,
+  "updated_at": "2026-12-07T06:00:00Z"
+}

@@ -1,0 +1,42 @@
+{
+  "id": "1",
+  "provider": "chesscom",
+  "resource_key": "chesscom:archive:fixture_player:2026-11",
+  "fetched_at": "2026-12-07T06:00:00Z",
+  "http_status": 200,
+  "etag": "W/\"a1b2c3\"",
+  "last_modified": "Sun, 06 Dec 2026 10:00:00 GMT",
+  "content_sha256": "13d22bd8cbafafcb0f976ff29c9cb8b13632e1fdeed87552acbfb4695189ce78",
+  "payload": {
+    "games": [
+      {
+        "url": "https://www.chess.com/game/live/100000000001",
+        "pgn": "[Event \"Live Chess\"]\n[Site \"Chess.com\"]\n[Date \"2026.11.30\"]\n[White \"fixture_player\"]\n[Black \"fixture_opponent\"]\n[Result \"1-0\"]\n[TimeControl \"600\"]\n\n1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 1-0\n",
+        "time_control": "600",
+        "end_time": 1796032800,
+        "rated": true,
+        "uuid": "00000000-0000-4000-8000-000000000001",
+        "initial_setup": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+        "fen": "r1bqkbnr/1ppp1ppp/p1n5/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 0 4",
+        "time_class": "rapid",
+        "rules": "chess",
+        "white": {
+          "rating": 1500,
+          "result": "win",
+          "@id": "https://api.chess.com/pub/player/fixture_player",
+          "username": "fixture_player",
+          "uuid": "00000000-0000-4000-8000-0000000000a1"
+        },
+        "black": {
+          "rating": 1490,
+          "result": "resigned",
+          "@id": "https://api.chess.com/pub/player/fixture_opponent",
+          "username": "fixture_opponent",
+          "uuid": "00000000-0000-4000-8000-0000000000b2"
+        }
+      }
+    ]
+  },
+  "schema_version": 1,
+  "processed_at": null
+}
