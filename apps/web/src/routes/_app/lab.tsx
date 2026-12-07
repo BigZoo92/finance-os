@@ -133,7 +133,7 @@ function CreativeLabPage() {
             <LegendSwatch color="negative" label="Sorties, vers l’intérieur" />
           </styled.div>
 
-          <RecurrenceSpiral flows={flows} period={period} />
+          <RecurrenceSpiral flows={flows} period={period} recurringSlots={concentration.topSlots} />
 
           <styled.details borderTopWidth="1px" borderColor="border" pt="4">
             <styled.summary

@@ -12,10 +12,7 @@ import type { DashboardAdvisorChatMessageResponse } from '@/features/dashboard-t
 const visuallyHidden = css({ srOnly: true })
 
 const eyebrow = css({
-  fontFamily: 'mono',
-  fontSize: '10px',
-  textTransform: 'uppercase',
-  letterSpacing: '0.16em',
+  textStyle: 'microLabel',
   color: 'muted.foreground',
 })
 

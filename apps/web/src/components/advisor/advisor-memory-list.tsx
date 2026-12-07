@@ -55,10 +55,7 @@ const memoryDot = cva({
 })
 
 const kindLabel = css({
-  fontFamily: 'mono',
-  fontSize: '10px',
-  textTransform: 'uppercase',
-  letterSpacing: '0.12em',
+  textStyle: 'microLabel',
   color: 'muted.foreground',
 })
 

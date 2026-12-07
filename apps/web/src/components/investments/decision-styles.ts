@@ -3,10 +3,7 @@ import { css } from '@finance-os/styled-system/css'
 /** Shared typography of the decision surfaces on the Investments page. */
 
 export const detailLabel = css({
-  fontFamily: 'mono',
-  fontSize: '10px',
-  textTransform: 'uppercase',
-  letterSpacing: '0.16em',
+  textStyle: 'microLabel',
   color: 'muted.foreground',
 })
 
@@ -17,6 +14,9 @@ export const subsectionTitle = css({ textStyle: 'md', fontWeight: 'semibold', co
 export const mutedText = css({ textStyle: 'sm', color: 'muted.foreground', lineHeight: 'relaxed' })
 
 export const bulletList = css({
+  // Readable measure: report bullets ran to about 150 characters per line on desktop.
+  maxW: '72ch',
+  textWrap: 'pretty',
   mt: '1.5',
   spaceY: '1.5',
   listStyleType: 'disc',

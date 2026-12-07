@@ -201,6 +201,27 @@ export const financeOsPreset = definePreset({
             letterSpacing: '-0.01em',
           },
         },
+        // Command Pixel labels (DESIGN.md Typography): one definition instead of copies that
+        // drifted between 9 and 11 px and 0.12 to 0.19em. eyebrow names a section; microLabel names
+        // a field, a detail or a small group.
+        eyebrow: {
+          value: {
+            fontFamily: 'mono',
+            fontSize: '11px',
+            lineHeight: '1.4',
+            textTransform: 'uppercase',
+            letterSpacing: '0.16em',
+          },
+        },
+        microLabel: {
+          value: {
+            fontFamily: 'mono',
+            fontSize: '10px',
+            lineHeight: '1.4',
+            textTransform: 'uppercase',
+            letterSpacing: '0.14em',
+          },
+        },
         // Tabular numerics in sans, for dashboards.
         tnum: { value: { fontFeatureSettings: '"tnum", "zero"' } },
       },

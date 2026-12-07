@@ -17,7 +17,7 @@ import {
   Input,
   Status,
 } from '@finance-os/ui/components'
-import { SearchPixelIcon } from '@finance-os/ui/icons/pixel'
+import { HashtagPixelIcon, SearchPixelIcon } from '@finance-os/ui/icons/pixel'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 import { useEffect, useRef, useState } from 'react'
@@ -203,6 +203,8 @@ function SocialIntelligencePage() {
   return (
     <div className={pageStack}>
       <PageHeader
+        icon={<HashtagPixelIcon size={13} />}
+        eyebrow="Radar"
         title="Social Intelligence"
         status={
           <styled.span fontFamily="mono" textStyle="xs" color="foreground/55">

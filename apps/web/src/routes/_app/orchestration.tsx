@@ -90,19 +90,13 @@ const demoNotice = css({
 const feedbackBar = css({ borderYWidth: '1px', borderColor: 'border/60', py: '3' })
 
 const groupTitle = css({
+  textStyle: 'microLabel',
   mb: '2',
-  fontFamily: 'mono',
-  fontSize: '10px',
-  textTransform: 'uppercase',
-  letterSpacing: '0.16em',
   color: 'muted.foreground',
 })
 
 const eyebrow = css({
-  fontFamily: 'mono',
-  fontSize: '10px',
-  textTransform: 'uppercase',
-  letterSpacing: '0.14em',
+  textStyle: 'microLabel',
   color: 'muted.foreground',
 })
 

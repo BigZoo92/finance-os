@@ -353,7 +353,14 @@ const lineGrid = css({
   md: { gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' },
 })
 
-const lineText = css({ mt: '2', textStyle: 'sm', color: 'foreground', lineHeight: 'relaxed' })
+const lineText = css({
+  mt: '2',
+  maxW: '72ch',
+  textWrap: 'pretty',
+  textStyle: 'sm',
+  color: 'foreground',
+  lineHeight: 'relaxed',
+})
 
 const numeric = css({ textStyle: 'financial' })
 

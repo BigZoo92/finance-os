@@ -100,10 +100,7 @@ const providerName = css({
 })
 
 const eyebrow = css({
-  fontFamily: 'mono',
-  fontSize: '10px',
-  textTransform: 'uppercase',
-  letterSpacing: '0.14em',
+  textStyle: 'microLabel',
   color: 'muted.foreground',
 })
 

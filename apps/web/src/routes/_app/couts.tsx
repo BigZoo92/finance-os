@@ -53,10 +53,7 @@ const demoNotice = css({
 })
 
 const eyebrow = css({
-  fontFamily: 'mono',
-  fontSize: '10px',
-  textTransform: 'uppercase',
-  letterSpacing: '0.16em',
+  textStyle: 'microLabel',
   color: 'muted.foreground',
 })
 
@@ -184,8 +181,10 @@ function CostsPage() {
                     value={total.value}
                     currency={total.currency}
                     decimals={total.currency === 'USD' ? 4 : 2}
-                    textStyle="3xl"
-                    fontWeight="semibold"
+                    // A zero total stays visible but secondary next to the real one.
+                    textStyle={total.value === 0 ? 'xl' : '3xl'}
+                    fontWeight={total.value === 0 ? 'medium' : 'semibold'}
+                    color={total.value === 0 ? 'muted.foreground' : 'foreground'}
                   />
                 ))
               ) : (

@@ -81,6 +81,8 @@ Light mode must be designed natively with warm cream foundations and graphite ty
 
 ## Typography lock
 
+Labels use two Panda text styles, never copies: `textStyle: eyebrow` (mono 11 px, uppercase, 0.16em) names a section, `textStyle: microLabel` (mono 10 px, 0.14em) names a field, a detail or a small group. Their color is `muted.foreground`, never a lighter alpha, so labels keep AA contrast in both themes.
+
 Use only the Geist family.
 
 ### Geist Sans

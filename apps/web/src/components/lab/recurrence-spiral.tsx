@@ -30,6 +30,7 @@ const IN_COLOR = token('colors.positive')
 const OUT_COLOR = token('colors.negative')
 const TRACK_COLOR = token('colors.border')
 const LABEL_COLOR = token('colors.muted.foreground')
+const SPOKE_COLOR = token('colors.primary')
 
 const WEEKDAYS = ['L', 'M', 'M', 'J', 'V', 'S', 'D']
 const MONTH_TICKS = [1, 8, 15, 22]
@@ -75,9 +76,11 @@ const formatDay = (date: string) =>
 export interface RecurrenceSpiralProps {
   flows: readonly DailyFlow[]
   period: CyclePeriod
+  /** Days of the cycle the headline names (day of month, or weekday 0 = Monday): drawn as spokes. */
+  recurringSlots?: readonly number[]
 }
 
-export function RecurrenceSpiral({ flows, period }: RecurrenceSpiralProps) {
+export function RecurrenceSpiral({ flows, period, recurringSlots = [] }: RecurrenceSpiralProps) {
   const titleId = useId()
   const descId = useId()
   const [active, setActive] = useState<number | null>(null)
@@ -184,6 +187,18 @@ export function RecurrenceSpiral({ flows, period }: RecurrenceSpiralProps) {
               >
                 {label}
               </text>
+            )
+          })}
+          {/* The headline's recurring days, drawn: a hairline spoke per day, behind the ticks. */}
+          {recurringSlots.map(slot => {
+            const angle =
+              period === 'week' ? (slot / 7) * 2 * Math.PI : ((slot - 1) / 31) * 2 * Math.PI
+            const end = polar(angle, OUTER + 2)
+            return (
+              <g key={`spoke-${slot}`} aria-hidden="true">
+                <line {...ray(angle, INNER - 12, OUTER + 2)} stroke={SPOKE_COLOR} strokeWidth={1} />
+                <circle cx={CENTER + end.x} cy={CENTER + end.y} r={3} fill={SPOKE_COLOR} />
+              </g>
             )
           })}
           <polyline points={track} fill="none" stroke={TRACK_COLOR} strokeWidth={1} />

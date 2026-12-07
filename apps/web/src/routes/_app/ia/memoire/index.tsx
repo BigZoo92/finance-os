@@ -2142,9 +2142,11 @@ function MemoryEmptyState({
         <styled.h1 mt="4" textStyle="lg" fontWeight="semibold" color="foreground">
           {pending ? 'Chargement de la mémoire' : 'Aucun souvenir avec ces filtres'}
         </styled.h1>
-        <styled.p mt="2" fontSize="sm" lineHeight="relaxed" color="muted.foreground">
-          {message}
-        </styled.p>
+        {pending ? null : (
+          <styled.p mt="2" fontSize="sm" lineHeight="relaxed" color="muted.foreground">
+            {message}
+          </styled.p>
+        )}
         {!pending ? (
           <button type="button" onClick={onOpenList} className={emptyAction}>
             Ouvrir la liste

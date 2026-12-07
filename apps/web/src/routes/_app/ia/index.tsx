@@ -83,10 +83,7 @@ const formatPercent = (value: number | null) =>
     : `${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 }).format(value)} %`
 
 const eyebrow = css({
-  fontFamily: 'mono',
-  fontSize: '10px',
-  textTransform: 'uppercase',
-  letterSpacing: '0.19em',
+  textStyle: 'microLabel',
   color: 'muted.foreground',
 })
 
@@ -219,10 +216,7 @@ const actionDetail = css({
 })
 
 const detailLabel = css({
-  fontFamily: 'mono',
-  fontSize: '9px',
-  textTransform: 'uppercase',
-  letterSpacing: '0.16em',
+  textStyle: 'microLabel',
   color: 'muted.foreground',
 })
 

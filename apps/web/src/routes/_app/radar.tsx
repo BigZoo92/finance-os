@@ -80,11 +80,8 @@ export const Route = createFileRoute('/_app/radar')({
 })
 
 const sectionTitle = css({
-  fontFamily: 'mono',
-  fontSize: '11px',
-  textTransform: 'uppercase',
-  letterSpacing: '0.16em',
-  color: 'foreground/55',
+  textStyle: 'eyebrow',
+  color: 'muted.foreground',
 })
 
 const mutedNote = css({ textStyle: 'sm', color: 'foreground/55' })

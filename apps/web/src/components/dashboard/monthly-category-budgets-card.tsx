@@ -54,10 +54,7 @@ const writeBudgets = (entries: BudgetEntry[]): string | null => {
 }
 
 const eyebrow = css({
-  fontFamily: 'mono',
-  fontSize: '11px',
-  textTransform: 'uppercase',
-  letterSpacing: '0.16em',
+  textStyle: 'eyebrow',
   color: 'muted.foreground',
 })
 

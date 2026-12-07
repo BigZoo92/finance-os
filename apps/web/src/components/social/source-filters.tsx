@@ -50,11 +50,8 @@ const toDraft = (filters: SocialFilters): FilterDraft => ({
 const EMPTY_DRAFT: FilterDraft = { platform: null, tag: null, status: null, group: null }
 
 const sectionLegend = css({
-  fontFamily: 'mono',
-  fontSize: '10px',
-  textTransform: 'uppercase',
-  letterSpacing: '0.12em',
-  color: 'foreground/45',
+  textStyle: 'microLabel',
+  color: 'muted.foreground',
 })
 
 // Active filters tint the outline trigger, merged through the `css` prop. The tint

@@ -1,4 +1,4 @@
-import { css } from '@finance-os/styled-system/css'
+import { css, cva } from '@finance-os/styled-system/css'
 import { styled } from '@finance-os/styled-system/jsx'
 import {
   Amount,
@@ -74,7 +74,21 @@ const dividedList = css({
   '& > :not(:last-child)': { borderBottomWidth: '1px', borderColor: 'border' },
 })
 
-const sectionTitle = css({ textStyle: 'lg', fontWeight: 'semibold' })
+// Same section rhythm as Cockpit and Dépenses: mono eyebrow, not a heading-sized title.
+const sectionTitle = css({ textStyle: 'eyebrow', color: 'muted.foreground' })
+
+// Same categorical colors and order as the cockpit "Répartition du patrimoine" bar.
+const bucketTone = cva({
+  base: {},
+  variants: {
+    tone: {
+      cash: { bg: 'primary' },
+      investment: { bg: 'warmAccent' },
+      manual: { bg: 'teal' },
+    },
+    shape: { bar: {}, dot: { boxSize: '2', rounded: 'tile', flexShrink: '0' } },
+  },
+})
 
 const sectionLead = css({ mt: '1', textStyle: 'sm', color: 'muted.foreground' })
 
@@ -209,34 +223,63 @@ function PatrimoinePage() {
         <div>
           <h2 className={sectionTitle}>Composition connue</h2>
           {summary ? (
-            <styled.div mt="3" className={dividedList}>
-              {model.buckets.map(bucket => (
-                <styled.div
-                  key={bucket.key}
-                  display="grid"
-                  gap="2"
-                  py="4"
-                  sm={{ gridTemplateColumns: 'minmax(0, 1fr) auto', alignItems: 'center' }}
-                >
-                  <div>
-                    <styled.p fontWeight="medium">{bucket.label}</styled.p>
-                    <p className={itemMeta}>
-                      {bucket.itemCount} actif{bucket.itemCount !== 1 ? 's' : ''}
-                      {bucket.unknownValueCount > 0
-                        ? `, ${bucket.unknownValueCount} sans conversion fiable`
-                        : ''}
-                    </p>
-                  </div>
-                  <Amount
-                    value={bucket.value}
-                    decimals={0}
-                    textStyle="lg"
-                    fontWeight="semibold"
-                    sm={{ textAlign: 'right' }}
-                  />
-                </styled.div>
-              ))}
-            </styled.div>
+            <>
+              {/* Part of the whole at a glance, the visual twin of the cockpit breakdown bar. */}
+              <styled.div
+                mt="4"
+                display="flex"
+                h="1.5"
+                gap="0.5"
+                overflow="hidden"
+                rounded="3px"
+                bg="foreground/9"
+                aria-hidden="true"
+              >
+                {model.buckets
+                  .filter(bucket => bucket.value !== null && bucket.value > 0)
+                  .map(bucket => (
+                    <span
+                      key={bucket.key}
+                      className={bucketTone({ tone: bucket.key, shape: 'bar' })}
+                      style={{ flexGrow: bucket.value ?? 0 }}
+                    />
+                  ))}
+              </styled.div>
+              <styled.div mt="3" className={dividedList}>
+                {model.buckets.map(bucket => (
+                  <styled.div
+                    key={bucket.key}
+                    display="grid"
+                    gap="2"
+                    py="4"
+                    sm={{ gridTemplateColumns: 'minmax(0, 1fr) auto', alignItems: 'center' }}
+                  >
+                    <div>
+                      <styled.p fontWeight="medium" display="flex" alignItems="center" gap="2">
+                        <span
+                          className={bucketTone({ tone: bucket.key, shape: 'dot' })}
+                          aria-hidden="true"
+                        />
+                        {bucket.label}
+                      </styled.p>
+                      <p className={itemMeta}>
+                        {bucket.itemCount} actif{bucket.itemCount !== 1 ? 's' : ''}
+                        {bucket.unknownValueCount > 0
+                          ? `, ${bucket.unknownValueCount} sans conversion fiable`
+                          : ''}
+                      </p>
+                    </div>
+                    <Amount
+                      value={bucket.value}
+                      decimals={0}
+                      textStyle="lg"
+                      fontWeight="semibold"
+                      sm={{ textAlign: 'right' }}
+                    />
+                  </styled.div>
+                ))}
+              </styled.div>
+            </>
           ) : (
             sectionFallback
           )}
