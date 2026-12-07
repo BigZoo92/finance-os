@@ -54,6 +54,53 @@ export interface ChessRouteDeps {
   /** Owner storage; absent when the database is not wired (owner routes answer 503). */
   readonly store?: ChessOwnerStore | null
   readonly today?: () => string
+  /** Monotonic-enough clock (ms) for the published-dataset memo; injected in tests. */
+  readonly now?: () => number
+}
+
+/** How long the published dataset is served without even checking its version. */
+const PUBLISHED_TTL_MS = 30_000
+
+type PublishedMemo = { readonly version: string | null; readonly dataset: ChessDataset | null; readonly checkedAt: number }
+
+/**
+ * Per-process memo of the published dataset. Anonymous reads hit the database at most
+ * once per TTL (a cheap version query) and rebuild the game views only when that version
+ * changes. Concurrent misses share one load (single flight). `invalidate` (publication or
+ * settings write) drops the memo and discards loads that started before it.
+ */
+const createPublishedMemo = (store: ChessOwnerStore, now: () => number) => {
+  let memo: PublishedMemo | null = null
+  let inflight: Promise<ChessDataset | null> | null = null
+  let generation = 0
+
+  const refresh = async (startedAt: number): Promise<ChessDataset | null> => {
+    const previous = memo
+    const version = await store.publishedVersion()
+    const dataset =
+      version === null ? null : previous && previous.version === version ? previous.dataset : await store.loadPublishedDataset()
+    if (startedAt === generation) memo = { version, dataset, checkedAt: now() }
+    return dataset
+  }
+
+  return {
+    get(): Promise<ChessDataset | null> {
+      if (memo && now() - memo.checkedAt < PUBLISHED_TTL_MS) return Promise.resolve(memo.dataset)
+      if (inflight) return inflight
+      const pending = refresh(generation)
+      const clear = () => {
+        if (inflight === pending) inflight = null
+      }
+      inflight = pending
+      pending.then(clear, clear)
+      return pending
+    },
+    invalidate() {
+      generation += 1
+      memo = null
+      inflight = null
+    },
+  }
 }
 
 const PUBLIC_CACHE = 'public, max-age=60'
@@ -89,20 +136,16 @@ export const createChessRoutes = (deps: ChessRouteDeps = {}) => {
   const loadShowcase = deps.loadShowcase ?? loadShowcaseDataset
   const store = deps.store ?? null
   const today = deps.today ?? (() => new Date().toISOString().slice(0, 10))
+  const publishedMemo = store ? createPublishedMemo(store, deps.now ?? Date.now) : null
 
   /** Published owner data when enabled, otherwise the synthetic showcase. Fail-soft. */
   const publicDataset = async (requestId: string): Promise<ChessDataset> => {
-    if (store) {
+    if (publishedMemo) {
       try {
-        const published = await store.loadPublishedDataset()
+        const published = await publishedMemo.get()
         if (published) return published
       } catch (error) {
-        logApiEvent({
-          level: 'warn',
-          msg: 'chess published dataset unavailable, serving showcase',
-          requestId,
-          ...toErrorLogFields({ error, includeStack: false }),
-        })
+        logApiEvent({ level: 'warn', msg: 'chess published dataset unavailable, serving showcase', requestId, ...toErrorLogFields({ error, includeStack: false }) })
       }
     }
     return loadShowcase()
@@ -145,13 +188,7 @@ export const createChessRoutes = (deps: ChessRouteDeps = {}) => {
         const detail = gameDetailDto(await publicDataset(requestId), context.params.gameId)
         if (!detail) {
           context.set.status = 404
-          return {
-            ok: false as const,
-            code: 'CHESS_GAME_NOT_FOUND' as const,
-            message: 'Game not found',
-            retryable: false,
-            requestId,
-          }
+          return { ok: false as const, code: 'CHESS_GAME_NOT_FOUND' as const, message: 'Game not found', retryable: false, requestId }
         }
         context.set.headers['cache-control'] = PUBLIC_CACHE
         return detail
@@ -162,13 +199,7 @@ export const createChessRoutes = (deps: ChessRouteDeps = {}) => {
         const view = dataset.views.find(v => v.id === context.params.gameId)
         if (!view) {
           context.set.status = 404
-          return {
-            ok: false as const,
-            code: 'CHESS_GAME_NOT_FOUND' as const,
-            message: 'Game not found',
-            retryable: false,
-            requestId,
-          }
+          return { ok: false as const, code: 'CHESS_GAME_NOT_FOUND' as const, message: 'Game not found', retryable: false, requestId }
         }
         context.set.headers['content-type'] = 'image/svg+xml; charset=utf-8'
         context.set.headers['cache-control'] = PUBLIC_CACHE
@@ -191,10 +222,7 @@ export const createChessRoutes = (deps: ChessRouteDeps = {}) => {
       })
       .get('/space', async context => {
         const filter = readFilter(context.query) ?? {}
-        const piece =
-          typeof context.query.piece === 'string' && /^[pnbrqk]$/.test(context.query.piece)
-            ? (context.query.piece as 'p')
-            : undefined
+        const piece = typeof context.query.piece === 'string' && /^[pnbrqk]$/.test(context.query.piece) ? (context.query.piece as 'p') : undefined
         const side = context.query.side === 'opponent' ? 'opponent' : 'player'
         const orientation = context.query.orientation === 'absolute' ? 'absolute' : 'player'
         context.set.headers['cache-control'] = PUBLIC_CACHE
@@ -206,17 +234,11 @@ export const createChessRoutes = (deps: ChessRouteDeps = {}) => {
       })
       .get('/endgames', async context => {
         context.set.headers['cache-control'] = PUBLIC_CACHE
-        return endgamesDto(
-          await publicDataset(getRequestMeta(context).requestId),
-          readFilter(context.query) ?? {}
-        )
+        return endgamesDto(await publicDataset(getRequestMeta(context).requestId), readFilter(context.query) ?? {})
       })
       .get('/discoveries', async context => {
         context.set.headers['cache-control'] = PUBLIC_CACHE
-        return discoveriesDto(
-          await publicDataset(getRequestMeta(context).requestId),
-          readFilter(context.query) ?? {}
-        )
+        return discoveriesDto(await publicDataset(getRequestMeta(context).requestId), readFilter(context.query) ?? {})
       })
       .get('/training', async context => {
         context.set.headers['cache-control'] = PUBLIC_CACHE
@@ -252,7 +274,9 @@ export const createChessRoutes = (deps: ChessRouteDeps = {}) => {
               context.set.status = 400
               return invalid(getRequestMeta(context).requestId, 'Invalid settings')
             }
-            return store.saveSettings(parsed.data)
+            const saved = await store.saveSettings(parsed.data)
+            publishedMemo?.invalidate()
+            return saved
           })
           .put('/publication', async context => {
             const parsed = chessPublicationInputSchema.safeParse(context.body)
@@ -260,7 +284,9 @@ export const createChessRoutes = (deps: ChessRouteDeps = {}) => {
               context.set.status = 400
               return invalid(getRequestMeta(context).requestId, 'Invalid publication toggle')
             }
-            return store.setPublication(parsed.data.enabled)
+            const saved = await store.setPublication(parsed.data.enabled)
+            publishedMemo?.invalidate()
+            return saved
           })
           .get('/journal', async () => ({ items: store ? await store.listJournal() : [] }))
           .post('/journal', async context => {
@@ -278,24 +304,12 @@ export const createChessRoutes = (deps: ChessRouteDeps = {}) => {
             return { ok: deleted }
           })
           .get('/training', async context => {
-            const dataset =
-              (store ? await store.loadOwnerDataset() : null) ??
-              (await publicDataset(getRequestMeta(context).requestId))
+            const dataset = (store ? await store.loadOwnerDataset() : null) ?? (await publicDataset(getRequestMeta(context).requestId))
             const exercises = buildExercises(dataset.views)
-            const cards = new Map(
-              (store ? await store.listTrainingCards() : []).map(card => [card.exerciseId, card])
-            )
+            const cards = new Map((store ? await store.listTrainingCards() : []).map(card => [card.exerciseId, card]))
             return {
               provenance: dataset.provenance,
-              due: dueExercises(exercises, cards, today()).map(e => ({
-                id: e.id,
-                gameId: e.gameId,
-                ply: e.ply,
-                fen: e.fen,
-                motif: e.motif,
-                difficulty: e.difficulty,
-                solutionSan: e.solutionSan,
-              })),
+              due: dueExercises(exercises, cards, today()).map(e => ({ id: e.id, gameId: e.gameId, ply: e.ply, fen: e.fen, motif: e.motif, difficulty: e.difficulty, solutionSan: e.solutionSan })),
               mastery: mastery(exercises, cards),
             }
           })
@@ -305,15 +319,9 @@ export const createChessRoutes = (deps: ChessRouteDeps = {}) => {
               context.set.status = 400
               return invalid(getRequestMeta(context).requestId, 'Invalid review')
             }
-            const cards = new Map(
-              (await store.listTrainingCards()).map(card => [card.exerciseId, card])
-            )
+            const cards = new Map((await store.listTrainingCards()).map(card => [card.exerciseId, card]))
             const day = today()
-            const card = review(
-              cards.get(parsed.data.exerciseId) ?? newCard(parsed.data.exerciseId, day),
-              parsed.data.grade,
-              day
-            )
+            const card = review(cards.get(parsed.data.exerciseId) ?? newCard(parsed.data.exerciseId, day), parsed.data.grade, day)
             await store.saveTrainingCard(card)
             return card
           })
@@ -329,14 +337,8 @@ export const createChessRoutes = (deps: ChessRouteDeps = {}) => {
             return result
           })
           .get('/coach', async context => {
-            const dataset =
-              (store ? await store.loadOwnerDataset() : null) ??
-              (await publicDataset(getRequestMeta(context).requestId))
-            return {
-              provenance: dataset.provenance,
-              llm: 'disabled' as const,
-              answers: answerAll(dataset.views),
-            }
+            const dataset = (store ? await store.loadOwnerDataset() : null) ?? (await publicDataset(getRequestMeta(context).requestId))
+            return { provenance: dataset.provenance, llm: 'disabled' as const, answers: answerAll(dataset.views) }
           })
       )
   )

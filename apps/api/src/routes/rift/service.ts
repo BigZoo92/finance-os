@@ -12,7 +12,7 @@ import {
   type RiftViews,
 } from '@finance-os/rift/dto'
 import { getShowcaseDataset } from '@finance-os/rift/showcase'
-import { Effect } from 'effect'
+import { Deferred, Effect, FiberId } from 'effect'
 import { type OwnerRecords, RiftStore } from './store'
 
 export type ResolvedViews = {
@@ -30,16 +30,76 @@ export const getShowcaseViews = () => {
 }
 
 const OWNER_TTL_MS = 5 * 60_000
+const PUBLICATION_TTL_MS = 30_000
 
 type OwnerCache = {
-  loadedAt: number
   records: OwnerRecords | null
   views: Map<'published' | 'private', RiftViews>
 }
 
+/**
+ * Per-process TTL memo with single flight: concurrent misses share one load, a
+ * failure is not memoized (the next request retries), and `invalidate` drops the
+ * value and discards loads that started before it (generation counter).
+ */
+export const createSingleFlightMemo = <A, E, R>(
+  load: Effect.Effect<A, E, R>,
+  ttlMs: number,
+  now: () => number
+) => {
+  let value: { readonly result: A; readonly at: number } | null = null
+  let pending: Deferred.Deferred<A, E> | null = null
+  let generation = 0
+
+  const get = Effect.suspend((): Effect.Effect<A, E, R> => {
+    if (value && now() - value.at < ttlMs) return Effect.succeed(value.result)
+    if (pending) return Deferred.await(pending)
+    const deferred = Deferred.unsafeMake<A, E>(FiberId.none)
+    const started = generation
+    pending = deferred
+    return load.pipe(
+      Effect.tap(result =>
+        Effect.sync(() => {
+          if (started === generation) value = { result, at: now() }
+        })
+      ),
+      Effect.onExit(exit =>
+        Deferred.done(deferred, exit).pipe(
+          Effect.andThen(
+            Effect.sync(() => {
+              if (pending === deferred) pending = null
+            })
+          )
+        )
+      )
+    )
+  })
+
+  return {
+    get,
+    invalidate: () => {
+      generation += 1
+      value = null
+      pending = null
+    },
+  }
+}
+
 export const createRiftResolver = (options: { now?: () => number } = {}) => {
   const now = options.now ?? Date.now
-  let cache: OwnerCache | null = null
+
+  const owner = createSingleFlightMemo(
+    Effect.flatMap(RiftStore, store => store.loadOwnerRecords).pipe(
+      Effect.map((records): OwnerCache => ({ records, views: new Map() }))
+    ),
+    OWNER_TTL_MS,
+    now
+  )
+  const publication = createSingleFlightMemo(
+    Effect.flatMap(RiftStore, store => store.getPublicationEnabled),
+    PUBLICATION_TTL_MS,
+    now
+  )
 
   const ownerViews = (
     records: OwnerRecords,
@@ -53,13 +113,7 @@ export const createRiftResolver = (options: { now?: () => number } = {}) => {
     return views
   }
 
-  const loadOwner = Effect.gen(function* () {
-    if (cache && now() - cache.loadedAt < OWNER_TTL_MS) return cache
-    const store = yield* RiftStore
-    const records = yield* store.loadOwnerRecords
-    cache = { loadedAt: now(), records, views: new Map() }
-    return cache
-  })
+  const loadOwner = owner.get
 
   const showcase = (degraded: boolean): ResolvedViews => ({
     views: getShowcaseViews(),
@@ -69,7 +123,6 @@ export const createRiftResolver = (options: { now?: () => number } = {}) => {
 
   const resolve = (mode: 'admin' | 'demo') =>
     Effect.gen(function* () {
-      const store = yield* RiftStore
       if (mode === 'admin') {
         const entry = yield* loadOwner
         if (entry.records && entry.records.matches.length > 0) {
@@ -81,7 +134,7 @@ export const createRiftResolver = (options: { now?: () => number } = {}) => {
         }
         return showcase(false)
       }
-      const published = yield* store.getPublicationEnabled
+      const published = yield* publication.get
       if (!published) return showcase(false)
       const entry = yield* loadOwner
       if (entry.records && entry.records.matches.length > 0) {
@@ -105,7 +158,8 @@ export const createRiftResolver = (options: { now?: () => number } = {}) => {
     resolve,
     preview,
     invalidate: () => {
-      cache = null
+      owner.invalidate()
+      publication.invalidate()
     },
   }
 }

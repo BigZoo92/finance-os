@@ -272,6 +272,61 @@ describe('rift owner routes', () => {
   })
 })
 
+describe('anonymous load is memoized', () => {
+  const countingStore = () => {
+    const { store } = createStore({ owner: ownerRecords, publication: true })
+    const counts = { publication: 0, owner: 0 }
+    const counting: RiftStoreShape = {
+      ...store,
+      getPublicationEnabled: Effect.suspend(() => {
+        counts.publication += 1
+        return store.getPublicationEnabled
+      }).pipe(Effect.delay('5 millis')),
+      loadOwnerRecords: Effect.suspend(() => {
+        counts.owner += 1
+        return store.loadOwnerRecords
+      }).pipe(Effect.delay('5 millis')),
+    }
+    return { store: counting, counts }
+  }
+
+  it('reads the publication flag and owner records once for concurrent visitors (single flight)', async () => {
+    const { store, counts } = countingStore()
+    const app = createApp('demo', store)
+    const bodies = await Promise.all(
+      Array.from({ length: 10 }, async () => (await get(app, '/rift/overview')).json())
+    )
+    expect(bodies.every(body => body.provenance === 'published')).toBe(true)
+    expect(counts).toEqual({ publication: 1, owner: 1 })
+    for (const path of ['/rift/games', '/rift/identity', '/rift/progression']) await get(app, path)
+    expect(counts).toEqual({ publication: 1, owner: 1 })
+  })
+
+  it('the publication PUT drops the memoized flag', async () => {
+    const { store, counts } = countingStore()
+    const shared = createRiftRoutes({ store })
+    const appAs = (mode: 'admin' | 'demo') =>
+      new Elysia()
+        .derive(() => ({
+          auth: { mode } as const,
+          internalAuth: { hasValidToken: false, tokenSource: null },
+          requestMeta: { requestId: 'req-rift', startedAtMs: 0 },
+        }))
+        .use(shared)
+    await appAs('demo').handle(new Request('http://finance-os.local/rift/overview'))
+    expect(counts.publication).toBe(1)
+    await appAs('admin').handle(
+      new Request('http://finance-os.local/rift/owner/publication', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ enabled: true }),
+      })
+    )
+    await appAs('demo').handle(new Request('http://finance-os.local/rift/overview'))
+    expect(counts.publication).toBe(2)
+  })
+})
+
 describe('network isolation', () => {
   it('never called fetch', () => {
     expect(fetchCalls).toBe(0)

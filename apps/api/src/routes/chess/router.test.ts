@@ -22,31 +22,19 @@ const createMemoryStore = (options: { published?: ChessDataset | null } = {}) =>
     getSettings: async () => settings,
     saveSettings: async input => {
       calls.push('saveSettings')
-      settings = {
-        ...settings,
-        chesscomUsername: input.chesscomUsername,
-        syncEnabled: input.syncEnabled,
-        timezone: input.timezone,
-      }
+      settings = { ...settings, chesscomUsername: input.chesscomUsername, syncEnabled: input.syncEnabled, timezone: input.timezone }
       return settings
     },
     setPublication: async enabled => {
       settings = { ...settings, publicationEnabled: enabled }
       return settings
     },
-    loadPublishedDataset: async () =>
-      settings.publicationEnabled ? (options.published ?? null) : null,
+    publishedVersion: async () => (settings.publicationEnabled && options.published ? 'v1' : null),
+    loadPublishedDataset: async () => (settings.publicationEnabled ? (options.published ?? null) : null),
     loadOwnerDataset: async () => options.published ?? null,
     listJournal: async () => journal,
     addJournal: async input => {
-      const entry = {
-        id: String(journal.length + 1),
-        entryDate: input.entryDate,
-        gameId: input.gameId,
-        note: input.note,
-        tags: input.tags,
-        createdAt: '2026-12-07T10:00:00.000Z',
-      }
+      const entry = { id: String(journal.length + 1), entryDate: input.entryDate, gameId: input.gameId, note: input.note, tags: input.tags, createdAt: '2026-12-07T10:00:00.000Z' }
       journal.push(entry)
       return entry
     },
@@ -70,24 +58,13 @@ const createMemoryStore = (options: { published?: ChessDataset | null } = {}) =>
 
 const createApp = (mode: 'admin' | 'demo', store?: ChessOwnerStore | null) =>
   new Elysia()
-    .derive(() => ({
-      auth: { mode } as const,
-      requestMeta: { requestId: 'req-chess-test', startedAtMs: 0 },
-    }))
-    .use(
-      createChessRoutes({
-        loadShowcase: () => showcase,
-        store: store ?? null,
-        today: () => '2026-12-07',
-      })
-    )
+    .derive(() => ({ auth: { mode } as const, requestMeta: { requestId: 'req-chess-test', startedAtMs: 0 } }))
+    .use(createChessRoutes({ loadShowcase: () => showcase, store: store ?? null, today: () => '2026-12-07' }))
 
 // biome-ignore lint: test payloads are read loosely
-const readJson = async (response: Response | Promise<Response>): Promise<any> =>
-  (await response).json()
+const readJson = async (response: Response | Promise<Response>): Promise<any> => (await response).json()
 
-const get = (app: ReturnType<typeof createApp>, path: string) =>
-  app.handle(new Request(`http://chess.local${path}`))
+const get = (app: ReturnType<typeof createApp>, path: string) => app.handle(new Request(`http://chess.local${path}`))
 const send = (app: ReturnType<typeof createApp>, method: string, path: string, body: unknown) =>
   app.handle(
     new Request(`http://chess.local${path}`, {
@@ -130,17 +107,7 @@ describe('chess public routes', () => {
 
   it('serves every section with provenance', async () => {
     const app = createApp('demo')
-    for (const path of [
-      'identity',
-      'mind',
-      'openings',
-      'space?piece=n',
-      'endgames',
-      'discoveries',
-      'training',
-      'journey',
-      'gallery',
-    ]) {
+    for (const path of ['identity', 'mind', 'openings', 'space?piece=n', 'endgames', 'discoveries', 'training', 'journey', 'gallery']) {
       const payload = await readJson(get(app, `/chess/${path}`))
       expect(payload.provenance).toBe('showcase')
     }
@@ -152,15 +119,15 @@ describe('chess public routes', () => {
     const app = createApp('demo', store)
     expect((await readJson(get(app, '/chess/overview'))).provenance).toBe('showcase')
     await store.setPublication(true)
-    expect((await readJson(get(app, '/chess/overview'))).provenance).toBe('published')
+    // The memo is per process: a direct store write shows on a fresh process (or after the
+    // TTL); the publication PUT invalidates it immediately (see the memo tests below).
+    expect((await readJson(get(createApp('demo', store), '/chess/overview'))).provenance).toBe('published')
+    expect((await readJson(get(app, '/chess/overview'))).provenance).toBe('showcase')
   })
 
   it('falls back to the showcase when published data fails', async () => {
     const { store } = createMemoryStore()
-    const failing: ChessOwnerStore = {
-      ...store,
-      loadPublishedDataset: async () => Promise.reject(new Error('db down')),
-    }
+    const failing: ChessOwnerStore = { ...store, loadPublishedDataset: async () => Promise.reject(new Error('db down')) }
     const payload = await readJson(get(createApp('demo', failing), '/chess/overview'))
     expect(payload.provenance).toBe('showcase')
   })
@@ -174,11 +141,7 @@ describe('chess owner routes', () => {
       get(app, '/chess/owner/settings'),
       get(app, '/chess/owner/journal'),
       get(app, '/chess/owner/coach'),
-      send(app, 'PUT', '/chess/owner/settings', {
-        chesscomUsername: 'someone',
-        syncEnabled: true,
-        timezone: 'UTC',
-      }),
+      send(app, 'PUT', '/chess/owner/settings', { chesscomUsername: 'someone', syncEnabled: true, timezone: 'UTC' }),
       send(app, 'POST', '/chess/owner/analysis-requests', { gameId: 'known', depth: 'fast' }),
     ]
     for (const response of await Promise.all(attempts)) {
@@ -198,52 +161,114 @@ describe('chess owner routes', () => {
   it('lets the owner manage settings, journal, training and analysis requests', async () => {
     const { store, calls } = createMemoryStore()
     const app = createApp('admin', store)
-    const settings = await send(app, 'PUT', '/chess/owner/settings', {
-      chesscomUsername: 'Owner_Name',
-      syncEnabled: true,
-      timezone: 'Europe/Paris',
-    })
+    const settings = await send(app, 'PUT', '/chess/owner/settings', { chesscomUsername: 'Owner_Name', syncEnabled: true, timezone: 'Europe/Paris' })
     expect(settings.status).toBe(200)
     expect(calls).toContain('saveSettings')
 
-    const created = await send(app, 'POST', '/chess/owner/journal', {
-      entryDate: '2026-12-01',
-      gameId: null,
-      note: 'Fatigué ce soir',
-      tags: ['fatigue'],
-    })
+    const created = await send(app, 'POST', '/chess/owner/journal', { entryDate: '2026-12-01', gameId: null, note: 'Fatigué ce soir', tags: ['fatigue'] })
     expect(created.status).toBe(201)
     const journal = await readJson(get(app, '/chess/owner/journal'))
     expect(journal.items).toHaveLength(1)
 
     const training = await readJson(get(app, '/chess/owner/training'))
     const exerciseId = training.due[0]?.id as string
-    const reviewed = await readJson(
-      send(app, 'POST', '/chess/owner/training/review', { exerciseId, grade: 5 })
-    )
+    const reviewed = await readJson(send(app, 'POST', '/chess/owner/training/review', { exerciseId, grade: 5 }))
     expect(reviewed.intervalDays).toBe(1)
 
-    const queued = await send(app, 'POST', '/chess/owner/analysis-requests', {
-      gameId: 'known',
-      depth: 'deep',
-    })
+    const queued = await send(app, 'POST', '/chess/owner/analysis-requests', { gameId: 'known', depth: 'deep' })
     expect(queued.status).toBe(202)
-    expect(
-      (
-        await send(app, 'POST', '/chess/owner/analysis-requests', {
-          gameId: 'other',
-          depth: 'fast',
-        })
-      ).status
-    ).toBe(404)
+    expect((await send(app, 'POST', '/chess/owner/analysis-requests', { gameId: 'other', depth: 'fast' })).status).toBe(404)
 
     const coach = await readJson(get(app, '/chess/owner/coach'))
     expect(coach.llm).toBe('disabled')
     expect(coach.answers.length).toBeGreaterThan(5)
 
     // The journal never leaks into public payloads.
-    const overview = await (await get(app, '/chess/overview')).text()
+    const overview = await (await get(app, "/chess/overview")).text()
     expect(overview).not.toContain('Fatigué ce soir')
+  })
+})
+
+describe('published dataset memo (anonymous load)', () => {
+  const published: ChessDataset = { ...showcase, provenance: 'published', player: 'owner' }
+
+  const createCountingApp = () => {
+    const { store } = createMemoryStore({ published })
+    let version = 'v1'
+    const counts = { version: 0, dataset: 0 }
+    const counting: ChessOwnerStore = {
+      ...store,
+      publishedVersion: async () => {
+        counts.version += 1
+        return (await store.getSettings()).publicationEnabled ? version : null
+      },
+      loadPublishedDataset: async () => {
+        counts.dataset += 1
+        await new Promise(resolve => setTimeout(resolve, 5))
+        return store.loadPublishedDataset()
+      },
+    }
+    let clock = 0
+    let mode: 'admin' | 'demo' = 'demo'
+    const app = new Elysia()
+      .derive(() => ({ auth: { mode }, requestMeta: { requestId: 'req-chess-memo', startedAtMs: 0 } }))
+      .use(createChessRoutes({ loadShowcase: () => showcase, store: counting, today: () => '2026-12-07', now: () => clock }))
+    return {
+      app,
+      store,
+      counts,
+      advance: (ms: number) => {
+        clock += ms
+      },
+      bump: () => {
+        version = `${version}+`
+      },
+      as: (next: 'admin' | 'demo') => {
+        mode = next
+      },
+    }
+  }
+
+  it('rebuilds the published dataset once for concurrent visitors (single flight) and serves the memo within the TTL', async () => {
+    const harness = createCountingApp()
+    await harness.store.setPublication(true)
+    const bodies = await Promise.all(Array.from({ length: 10 }, () => readJson(harness.app.handle(new Request('http://chess.local/chess/overview')))))
+    expect(bodies.every(body => body.provenance === 'published')).toBe(true)
+    expect(harness.counts).toEqual({ version: 1, dataset: 1 })
+    for (const path of ['games', 'identity', 'openings', 'gallery']) await harness.app.handle(new Request(`http://chess.local/chess/${path}`))
+    expect(harness.counts).toEqual({ version: 1, dataset: 1 })
+  })
+
+  it('after the TTL re-checks the cheap version and reloads only when it changed', async () => {
+    const harness = createCountingApp()
+    const overview = () => harness.app.handle(new Request('http://chess.local/chess/overview'))
+    await harness.store.setPublication(true)
+    await overview()
+    harness.advance(60_000)
+    await overview()
+    expect(harness.counts).toEqual({ version: 2, dataset: 1 })
+    harness.bump()
+    harness.advance(60_000)
+    await overview()
+    expect(harness.counts).toEqual({ version: 3, dataset: 2 })
+  })
+
+  it('the publication PUT invalidates the memo immediately', async () => {
+    const harness = createCountingApp()
+    const overview = () => readJson(harness.app.handle(new Request('http://chess.local/chess/overview')))
+    await harness.store.setPublication(true)
+    expect((await overview()).provenance).toBe('published')
+    harness.as('admin')
+    const put = await harness.app.handle(
+      new Request('http://chess.local/chess/owner/publication', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ enabled: false }),
+      })
+    )
+    expect(put.status).toBe(200)
+    harness.as('demo')
+    expect((await overview()).provenance).toBe('showcase')
   })
 })
 
@@ -252,19 +277,9 @@ describe('fair play (contract §9)', () => {
     const { store, calls } = createMemoryStore()
     const app = createApp('admin', store)
     for (const path of ['/chess/analyze', '/chess/engine', '/chess/positions/analyze']) {
-      expect(
-        (
-          await send(app, 'POST', path, {
-            fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
-          })
-        ).status
-      ).toBe(404)
+      expect((await send(app, 'POST', path, { fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1' })).status).toBe(404)
     }
-    const withFen = await send(app, 'POST', '/chess/owner/analysis-requests', {
-      gameId: 'known',
-      depth: 'fast',
-      fen: '8/8/8/8/8/8/8/8 w - - 0 1',
-    })
+    const withFen = await send(app, 'POST', '/chess/owner/analysis-requests', { gameId: 'known', depth: 'fast', fen: '8/8/8/8/8/8/8/8 w - - 0 1' })
     expect(withFen.status).toBe(400)
     expect(calls).toEqual([])
   })

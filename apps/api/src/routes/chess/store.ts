@@ -34,6 +34,12 @@ export interface ChessOwnerStore {
   /** Saves settings and mirrors the Chess.com target into `ingest_target` (collector input). */
   saveSettings(input: ChessSettingsInput): Promise<ChessSettingsView>
   setPublication(enabled: boolean): Promise<ChessSettingsView>
+  /**
+   * Cheap fingerprint of the published dataset (publication flag, game and analysis
+   * counts and latest timestamps), or null when publication is off. The routes reload
+   * `loadPublishedDataset` only when it changes.
+   */
+  publishedVersion(): Promise<string | null>
   /** Published owner data, or null when publication is off or nothing is stored. */
   loadPublishedDataset(): Promise<ChessDataset | null>
   /** All owner games (private scope), or null when nothing is stored. */
