@@ -311,6 +311,35 @@ jobs:
         working-directory: crates/hypercube
         run: cargo clippy --locked --all-targets -- -D warnings
 
+  # Optional: the Go port of the ops-alerts monitor (pilot). Production still runs
+  # monitor.mjs; this job never gates a merge (continue-on-error, not in the CI gate).
+  ops-alerts-go:
+    name: ops-alerts Go pilot (optional)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    continue-on-error: true
+    defaults:
+      run:
+        working-directory: infra/docker/ops-alerts/go
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: infra/docker/ops-alerts/go/go.mod
+          cache: false
+
+      - name: Format, vet, race tests
+        run: |
+          test -z "$(gofmt -l .)"
+          go vet ./...
+          go test -race ./...
+
+      - name: Vulnerabilities
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.1.4 ./...
+
   ci-gate:
     name: CI gate
     runs-on: ubuntu-latest

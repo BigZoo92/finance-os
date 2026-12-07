@@ -1,9 +1,7 @@
 {
   "permissions": {
     "defaultMode": "auto",
-    "allow": [
-      "*"
-    ]
+    "allow": ["*"]
   },
   "skillOverrides": {
     "design-taste-frontend": "name-only",

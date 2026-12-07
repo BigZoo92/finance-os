@@ -6,6 +6,7 @@ projects:
     - 'apps/*'
     - 'packages/*'
     - 'crates/*'
+    - 'infra/docker/ops-alerts/go'
   sources:
     root: '.'
 

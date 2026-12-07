@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import {
   buildAlertPayload,
@@ -15,6 +16,7 @@ import {
   postWebhook,
   register5xxEvent,
 } from './monitor-lib.mjs'
+import { renderParityCases } from './parity/generate.mjs'
 
 test('register5xxEvent tracks only 5xx responses inside the rolling window', () => {
   const windowMs = 60_000
@@ -255,5 +257,14 @@ test('postWebhook sends JSON with the configured headers and reports a non-2xx a
       fetchImpl: answer(500),
     }),
     /webhook returned 500/
+  )
+})
+
+test('parity/cases.json matches this library (the Go port is tested against it)', () => {
+  const committed = readFileSync(new URL('./parity/cases.json', import.meta.url), 'utf8')
+  assert.deepEqual(
+    JSON.parse(renderParityCases()),
+    JSON.parse(committed),
+    'regenerate: node infra/docker/ops-alerts/parity/generate.mjs > infra/docker/ops-alerts/parity/cases.json && pnpm exec oxfmt infra/docker/ops-alerts/parity/cases.json'
   )
 })
