@@ -97,6 +97,9 @@ jobs:
       - name: Moon graph and constraints
         run: pnpm moon:validate
 
+      - name: Package graph has no cycle and no cross-domain import
+        run: node docs/bigzoo-os/graphs/generate.mjs --check
+
       - name: Database schema check
         run: pnpm db:check
 
