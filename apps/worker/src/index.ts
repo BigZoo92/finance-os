@@ -941,10 +941,18 @@ const syncConnection = async (params: {
   }
 
   const syncStart = new Date()
-  const runId = await recordSyncRunStarted({
-    connectionId,
-    ...(requestId !== undefined ? { requestId } : {}),
-  })
+  let runId: Awaited<ReturnType<typeof recordSyncRunStarted>>
+  try {
+    runId = await recordSyncRunStarted({
+      connectionId,
+      ...(requestId !== undefined ? { requestId } : {}),
+    })
+  } catch (error) {
+    // The lock is held but the try/finally below has not started yet: release it, or the
+    // syncs of this connection are skipped until the lock TTL expires.
+    await lock.release()
+    throw error
+  }
   let connectionProvider = 'powens'
   let connectionSource = 'banking'
   let providerConnectionId = connectionId
