@@ -81,7 +81,7 @@ export function RollingAmount({ value, className, ...style }: RollingAmountProps
     <styled.span className={root} {...style}>
       <span className={visuallyHidden}>{text}</span>
       <span aria-hidden="true" data-rolling="true">
-        {[...text].map((char, index) =>
+        {text.split('').map((char, index) =>
           changed.includes(index) ? (
             // Stable key: the position in a fixed-shape string.
             <span key={index} className={digitWindow}>
