@@ -23,7 +23,7 @@ import {
   serializePowensJob,
 } from '@finance-os/powens'
 import { buildRuntimeHealthWithFlags, resolveRuntimeVersion } from '@finance-os/prelude'
-import { createRedisClient } from '@finance-os/redis'
+import { createRedisClient, withRedisLock } from '@finance-os/redis'
 import { and, eq, inArray, isNull, ne, sql } from 'drizzle-orm'
 import {
   startDashboardAdvisorScheduler,
@@ -43,6 +43,13 @@ import { createExternalInvestmentsSyncWorker } from './external-investments-sync
 import { buildWorkerFeatureFlagsAudit } from './feature-flags-audit'
 import { startForecastJobs } from './forecasts/job'
 import { writeHeartbeatFile } from './heartbeat-file'
+import {
+  createHomeEnergyJob,
+  HOME_ENERGY_LOCK_KEY,
+  HOME_ENERGY_LOCK_TTL_SECONDS,
+  startHomeEnergyScheduler,
+} from './home/home-energy-job'
+import { createHomeEnergyRepository } from './home/repository'
 import {
   startDecisionCycleScheduler,
   triggerDecisionCycle,
@@ -1849,6 +1856,31 @@ const startXDailySyncSchedulerInstance = () => {
   })
 }
 
+// BigZoo-OS Maison: electricity sync (Conso API). Inactive without HOME_CONSO_API_TOKEN and PRM.
+let homeEnergyScheduler: { stop: () => void } | null = null
+const startHomeEnergySchedulerInstance = () => {
+  const job = createHomeEnergyJob({
+    env,
+    repository: createHomeEnergyRepository(dbClient.db),
+    withLock: fn =>
+      withRedisLock(
+        {
+          client: redisClient.client,
+          key: HOME_ENERGY_LOCK_KEY,
+          ttlSeconds: HOME_ENERGY_LOCK_TTL_SECONDS,
+          log: logWorkerEvent,
+        },
+        fn
+      ),
+    log: logWorkerEvent,
+  })
+  homeEnergyScheduler = startHomeEnergyScheduler({
+    job,
+    intervalMs: env.HOME_SYNC_TICK_MS,
+    log: logWorkerEvent,
+  })
+}
+
 let forecastsJob: { stop: () => void } | null = null
 const startForecastsJob = async () => {
   if (!env.FORECASTS_ENABLED) {
@@ -2112,6 +2144,7 @@ const start = async () => {
   startSocialScheduler()
   startAttentionScheduler()
   startXDailySyncSchedulerInstance()
+  startHomeEnergySchedulerInstance()
   await startRegulatoryRegistersJob()
   await startForecastsJob()
   await startKnowledgePipelineJob()
@@ -2202,6 +2235,8 @@ const shutdown = async (signal: string) => {
     xDailySyncSchedulerTimer = null
   }
 
+  homeEnergyScheduler?.stop()
+  homeEnergyScheduler = null
   regulatoryRegistersJob?.stop()
   forecastsJob?.stop()
   forecastsJob = null

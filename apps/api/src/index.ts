@@ -501,7 +501,7 @@ const registerAppRoutes = (app: Elysia) => {
         envKillSwitches: envKillSwitchReader(process.env),
       })
     )
-    .use(createHomeRoutes())
+    .use(createHomeRoutes({ db, env }))
     .use(createRiftRoutes())
     .use(createChessRoutes())
     .use(

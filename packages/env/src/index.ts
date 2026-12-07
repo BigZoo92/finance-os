@@ -2,6 +2,7 @@ import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { config } from 'dotenv'
 import { z } from 'zod'
+import { homeApiEnvShape, homeWorkerEnvShape } from './home'
 
 let rootEnvLoaded = false
 
@@ -1020,6 +1021,7 @@ export const getApiEnv = () => {
       .transform(value => toBooleanEnv(value)),
     ...externalInvestmentsShape,
     ...powensShape,
+    ...homeApiEnvShape,
   })
 
   const resolvedAuthPasswordHash = resolveAuthPasswordHash({
@@ -1352,4 +1354,5 @@ export const getWorkerEnv = () =>
       .optional()
       .transform(value => (value === undefined ? true : toBooleanEnv(value))),
     ...powensShape,
+    ...homeWorkerEnvShape,
   })

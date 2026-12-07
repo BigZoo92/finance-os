@@ -26,16 +26,16 @@ Format: `ID | capability | owner | status | evidence (paths, tests) | note`.
 
 | ID | Capability | Owner | Status | Evidence | Note |
 |---|---|---|---|---|---|
-| H-01 | Daily kWh consumption, history, monthly totals, MoM comparison, daily average, trends | home | not-started | | |
-| H-02 | Intraday load curve when authorized | home | not-started | | |
-| H-03 | Tariff model: base, HP/HC, effective dates, subscription, taxes, versions, estimate labelling | home | not-started | | |
-| H-04 | Conso API adapter (current endpoints, token + PRM, inclusive/exclusive ranges), schema validation | home | not-started | | |
-| H-05 | MyElectricalData evaluation (fallback or rejection with evidence) | home | not-started | | |
-| H-06 | Idempotent persistence, corrections, Europe/Paris and DST, missing days, exact units | home | not-started | | |
-| H-07 | Backfill, incremental daily sync, throttled manual refresh, consent and credential states | home | not-started | | |
-| H-08 | Freshness, last sync, incomplete data indicators | home | not-started | | |
-| H-09 | Demo dataset and full demo UX | home | not-started | | |
-| H-10 | Premium energy UI with Home identity | home | not-started | | |
+| H-01 | Daily kWh consumption, history, monthly totals, MoM comparison, daily average, trends | home | implemented-awaiting-credentials | packages/home/src/overview.ts, demo.test.ts, apps/web/src/domains/home | Fixture-verified end to end; live path needs HOME_CONSO_API_TOKEN/PRM and migration 0055 |
+| H-02 | Intraday load curve when authorized | home | implemented-awaiting-credentials | normalize.ts (DST 46/50 intervals), intraday-curve.tsx, normalize.test.ts | Off by default (HOME_LOAD_CURVE_ENABLED), needs the Enedis hourly collection |
+| H-03 | Tariff model: base, HP/HC, effective dates, subscription, taxes, versions, estimate labelling | home | implemented-verified | tariff.ts, tariff.test.ts, /home/tariffs routes + tests, tariff-panel.tsx | Integer micro-euros; owner-configured only; demo tariffs flagged fictional; cost label always Estimation |
+| H-04 | Conso API adapter (current endpoints, token + PRM, inclusive/exclusive ranges), schema validation | home | implemented-awaiting-credentials | provider/conso-api-client.ts, conso-api-client.test.ts, PROVIDERS.md | Mesure synchrone V2 types, pointId/dateDebut/dateFin, Zod per contract, 9-code error taxonomy, provider policy; never run live |
+| H-05 | MyElectricalData evaluation (fallback or rejection with evidence) | home | rejected-with-evidence | packages/home/PROVIDERS.md | Same Enedis V2 upstream, second consent, tighter quota, unstable public contract (seen 2026-12-07) |
+| H-06 | Idempotent persistence, corrections, Europe/Paris and DST, missing days, exact units | home | implemented-awaiting-data | packages/db/src/schema/home.ts, apps/worker/src/home/repository.ts (+ integration test gated by TEST_DATABASE_URL), sync.test.ts, time.test.ts | Unit-verified with in-memory store; PostgreSQL test not run (migration 0055 pending) |
+| H-07 | Backfill, incremental daily sync, throttled manual refresh, consent and credential states | home | implemented-awaiting-credentials | sync.ts, home-energy-job.ts + tests, /home/energy/refresh | Worker registration patch pending (lead) |
+| H-08 | Freshness, last sync, incomplete data indicators | home | implemented-fixture-verified | overview.ts freshness, status.ts health, maison-page.tsx strip | |
+| H-09 | Demo dataset and full demo UX | home | implemented-fixture-verified | packages/home/src/demo.ts, demo.test.ts, router.test.ts (forbidden db/repository), -maison.test.tsx | 2024-11-01 to 2026-12-06, missing 2026-11-18, correction 2026-11-25, DST curves, tariff change 2026-02-01 |
+| H-10 | Premium energy UI with Home identity | home | implemented-fixture-verified | apps/web/src/domains/home/components, routes/_app/maison | Uses domain.accent tokens (Home values set by platform), table alternatives, screenshots desktop dark and mobile light checked |
 
 ## Reliability (R) — annex A §9 to §12
 

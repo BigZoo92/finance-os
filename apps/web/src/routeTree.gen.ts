@@ -45,6 +45,7 @@ import { Route as AppInvestissementsPerformanceRouteImport } from './routes/_app
 import { Route as AppInvestissementsRapportRouteImport } from './routes/_app/investissements/rapport'
 import { Route as AppInvestissementsReglagesRouteImport } from './routes/_app/investissements/reglages'
 import { Route as AppInvestissementsSimulationRouteImport } from './routes/_app/investissements/simulation'
+import { Route as AppMaisonIndexRouteImport } from './routes/_app/maison/index'
 import { Route as AppSignauxIndexRouteImport } from './routes/_app/signaux/index'
 import { Route as AppSignauxMarchesRouteImport } from './routes/_app/signaux/marches'
 import { Route as AppSignauxSocialRouteImport } from './routes/_app/signaux/social'
@@ -237,6 +238,11 @@ const AppInvestissementsSimulationRoute =
     path: '/investissements/simulation',
     getParentRoute: () => AppRoute,
   } as any)
+const AppMaisonIndexRoute = AppMaisonIndexRouteImport.update({
+  id: '/maison/',
+  path: '/maison/',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppSignauxIndexRoute = AppSignauxIndexRouteImport.update({
   id: '/signaux/',
   path: '/signaux/',
@@ -307,6 +313,7 @@ export interface FileRoutesByFullPath {
   '/finance/': typeof AppFinanceIndexRoute
   '/ia/': typeof AppIaIndexRoute
   '/investissements/': typeof AppInvestissementsIndexRoute
+  '/maison/': typeof AppMaisonIndexRoute
   '/signaux/': typeof AppSignauxIndexRoute
   '/ia/memoire/graph': typeof AppIaMemoireGraphRoute
   '/ia/memoire/': typeof AppIaMemoireIndexRoute
@@ -350,6 +357,7 @@ export interface FileRoutesByTo {
   '/finance': typeof AppFinanceIndexRoute
   '/ia': typeof AppIaIndexRoute
   '/investissements': typeof AppInvestissementsIndexRoute
+  '/maison': typeof AppMaisonIndexRoute
   '/signaux': typeof AppSignauxIndexRoute
   '/ia/memoire/graph': typeof AppIaMemoireGraphRoute
   '/ia/memoire': typeof AppIaMemoireIndexRoute
@@ -395,6 +403,7 @@ export interface FileRoutesById {
   '/_app/finance/': typeof AppFinanceIndexRoute
   '/_app/ia/': typeof AppIaIndexRoute
   '/_app/investissements/': typeof AppInvestissementsIndexRoute
+  '/_app/maison/': typeof AppMaisonIndexRoute
   '/_app/signaux/': typeof AppSignauxIndexRoute
   '/_app/ia/memoire/graph': typeof AppIaMemoireGraphRoute
   '/_app/ia/memoire/': typeof AppIaMemoireIndexRoute
@@ -440,6 +449,7 @@ export interface FileRouteTypes {
     | '/finance/'
     | '/ia/'
     | '/investissements/'
+    | '/maison/'
     | '/signaux/'
     | '/ia/memoire/graph'
     | '/ia/memoire/'
@@ -483,6 +493,7 @@ export interface FileRouteTypes {
     | '/finance'
     | '/ia'
     | '/investissements'
+    | '/maison'
     | '/signaux'
     | '/ia/memoire/graph'
     | '/ia/memoire'
@@ -527,6 +538,7 @@ export interface FileRouteTypes {
     | '/_app/finance/'
     | '/_app/ia/'
     | '/_app/investissements/'
+    | '/_app/maison/'
     | '/_app/signaux/'
     | '/_app/ia/memoire/graph'
     | '/_app/ia/memoire/'
@@ -797,6 +809,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppInvestissementsSimulationRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/maison/': {
+      id: '/_app/maison/'
+      path: '/maison'
+      fullPath: '/maison/'
+      preLoaderRoute: typeof AppMaisonIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/signaux/': {
       id: '/_app/signaux/'
       path: '/signaux'
@@ -874,6 +893,7 @@ interface AppRouteChildren {
   AppFinanceIndexRoute: typeof AppFinanceIndexRoute
   AppIaIndexRoute: typeof AppIaIndexRoute
   AppInvestissementsIndexRoute: typeof AppInvestissementsIndexRoute
+  AppMaisonIndexRoute: typeof AppMaisonIndexRoute
   AppSignauxIndexRoute: typeof AppSignauxIndexRoute
   AppIaMemoireGraphRoute: typeof AppIaMemoireGraphRoute
   AppIaMemoireIndexRoute: typeof AppIaMemoireIndexRoute
@@ -911,6 +931,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppFinanceIndexRoute: AppFinanceIndexRoute,
   AppIaIndexRoute: AppIaIndexRoute,
   AppInvestissementsIndexRoute: AppInvestissementsIndexRoute,
+  AppMaisonIndexRoute: AppMaisonIndexRoute,
   AppSignauxIndexRoute: AppSignauxIndexRoute,
   AppIaMemoireGraphRoute: AppIaMemoireGraphRoute,
   AppIaMemoireIndexRoute: AppIaMemoireIndexRoute,

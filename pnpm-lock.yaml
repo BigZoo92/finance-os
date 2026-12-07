@@ -98,6 +98,9 @@ importers:
       '@finance-os/finance-engine':
         specifier: workspace:*
         version: link:../../packages/finance-engine
+      '@finance-os/home':
+        specifier: workspace:*
+        version: link:../../packages/home
       '@finance-os/integrations':
         specifier: workspace:*
         version: link:../../packages/integrations
@@ -150,6 +153,9 @@ importers:
       '@finance-os/finance-engine':
         specifier: workspace:*
         version: link:../../packages/finance-engine
+      '@finance-os/home':
+        specifier: workspace:*
+        version: link:../../packages/home
       '@finance-os/prelude':
         specifier: workspace:*
         version: link:../../packages/prelude
@@ -301,6 +307,9 @@ importers:
       '@finance-os/finance-engine':
         specifier: workspace:*
         version: link:../../packages/finance-engine
+      '@finance-os/home':
+        specifier: workspace:*
+        version: link:../../packages/home
       '@finance-os/integrations':
         specifier: workspace:*
         version: link:../../packages/integrations
@@ -387,6 +396,18 @@ importers:
         version: 5.5.11
 
   packages/finance-engine: {}
+
+  packages/home:
+    dependencies:
+      '@finance-os/provider-runtime':
+        specifier: workspace:*
+        version: link:../provider-runtime
+      effect:
+        specifier: 'catalog:'
+        version: 3.22.2
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.5
 
   packages/integrations:
     dependencies:
@@ -6326,6 +6347,16 @@ packages:
       tree-sitter:
         optional: true
 
+  tree-sitter-dart@https://codeload.github.com/UserNobody14/tree-sitter-dart/tar.gz/80e23c07b64494f7e21090bb3450223ef0b192f4:
+    resolution: {gitHosted: true, integrity: sha512-aqLZTEji2vAZPdbaCSjR0SXJGzFRKD//7VtrSV3st9bgrCM2tsXxXAHZlMlQLOCt7K2yKxM5K3gNXYph8TCjCQ==, tarball: https://codeload.github.com/UserNobody14/tree-sitter-dart/tar.gz/80e23c07b64494f7e21090bb3450223ef0b192f4}
+    version: 1.0.0
+    peerDependencies:
+      tree-sitter: ^0.21.0
+      tree_sitter: '*'
+    peerDependenciesMeta:
+      tree_sitter:
+        optional: true
+
   tree-sitter-go@0.23.4:
     resolution: {integrity: sha512-iQaHEs4yMa/hMo/ZCGqLfG61F0miinULU1fFh+GZreCRtKylFLtvn798ocCZjO2r/ungNZgAY1s1hPFyAwkc7w==}
     peerDependencies:
@@ -10797,6 +10828,7 @@ snapshots:
       tree-sitter-typescript: 0.23.2(tree-sitter@0.21.1)
       uuid: 13.0.0
     optionalDependencies:
+      tree-sitter-dart: https://codeload.github.com/UserNobody14/tree-sitter-dart/tar.gz/80e23c07b64494f7e21090bb3450223ef0b192f4(tree-sitter@0.21.1)
       tree-sitter-kotlin: 0.3.8(tree-sitter@0.21.1)
       tree-sitter-swift: 0.6.0(tree-sitter@0.21.1)
     transitivePeerDependencies:
@@ -12353,6 +12385,13 @@ snapshots:
       tree-sitter-c: 0.23.2(tree-sitter@0.21.1)
     optionalDependencies:
       tree-sitter: 0.21.1
+
+  tree-sitter-dart@https://codeload.github.com/UserNobody14/tree-sitter-dart/tar.gz/80e23c07b64494f7e21090bb3450223ef0b192f4(tree-sitter@0.21.1):
+    dependencies:
+      node-addon-api: 7.1.1
+      node-gyp-build: 4.8.4
+      tree-sitter: 0.21.1
+    optional: true
 
   tree-sitter-go@0.23.4(tree-sitter@0.21.1):
     dependencies:
