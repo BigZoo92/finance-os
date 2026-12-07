@@ -56,6 +56,9 @@ export type OwnerSettings = {
   }[]
 }
 
+/** `riotKeyType` is `development`, `personal`, `production`, or null when no run was recorded. */
+export type PublicationState = { enabled: boolean; riotKeyType: string | null }
+
 export type PrivateNote = {
   id: number
   matchId: string
@@ -67,7 +70,8 @@ export type NotebookEntry = { id: number; title: string; query: NotebookQuery; c
 
 export type RiftStoreShape = {
   readonly loadOwnerRecords: Effect.Effect<OwnerRecords | null, RiftStoreError>
-  readonly getPublicationEnabled: Effect.Effect<boolean, RiftStoreError>
+  /** Publication flag and the Riot key type recorded by the last collector run (`ingest_cursor` riot/run:last). */
+  readonly getPublicationState: Effect.Effect<PublicationState, RiftStoreError>
   readonly getSettings: Effect.Effect<OwnerSettings, RiftStoreError>
   readonly setTarget: (input: RiftTargetInput) => Effect.Effect<void, RiftStoreError>
   readonly setPublication: (enabled: boolean) => Effect.Effect<void, RiftStoreError>
@@ -224,10 +228,17 @@ export const makeRiftStore = (db: ApiDb): RiftStoreShape => {
       } satisfies OwnerRecords
     }),
 
-    getPublicationEnabled: query(
+    getPublicationState: query(
       'publication.read',
-      sql`select publication_enabled from rift_owner_settings where id = 1`
-    ).pipe(Effect.map(rows => rows[0]?.publication_enabled === true)),
+      sql`select
+            (select publication_enabled from rift_owner_settings where id = 1) as publication_enabled,
+            (select cursor->>'keyType' from ingest_cursor where provider = 'riot' and scope_key = 'run:last') as key_type`
+    ).pipe(
+      Effect.map(([row]) => ({
+        enabled: row?.publication_enabled === true,
+        riotKeyType: typeof row?.key_type === 'string' ? row.key_type : null,
+      }))
+    ),
 
     getSettings,
 

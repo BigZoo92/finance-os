@@ -29,14 +29,22 @@ const ownerRecords: OwnerRecords = {
 type Calls = { setPublication: boolean[]; setTarget: unknown[] }
 
 const createStore = (
-  options: { publication?: boolean; owner?: OwnerRecords | null; failing?: boolean } = {}
+  options: {
+    publication?: boolean
+    owner?: OwnerRecords | null
+    failing?: boolean
+    keyType?: string | null
+  } = {}
 ) => {
   const calls: Calls = { setPublication: [], setTarget: [] }
   const fail = (operation: string) => Effect.fail(new RiftStoreError({ operation, cause: 'down' }))
   const ok = <T>(value: T) => (options.failing ? fail('x') : Effect.succeed(value))
   const store: RiftStoreShape = {
     loadOwnerRecords: ok(options.owner ?? null),
-    getPublicationEnabled: ok(options.publication ?? false),
+    getPublicationState: ok({
+      enabled: options.publication ?? false,
+      riotKeyType: options.keyType === undefined ? 'production' : options.keyType,
+    }),
     getSettings: ok({
       publicationEnabled: options.publication ?? false,
       publishedAt: null,
@@ -272,15 +280,58 @@ describe('rift owner routes', () => {
   })
 })
 
+describe('publication requires a Riot production key (contract §9)', () => {
+  for (const keyType of ['development', 'personal', null] as const) {
+    it(`serves the showcase to visitors when the last Riot run used ${keyType ?? 'no recorded'} key`, async () => {
+      const response = await get(
+        createApp('demo', createStore({ owner: ownerRecords, publication: true, keyType }).store),
+        '/rift/overview'
+      )
+      const body = await response.json()
+      expect(body.provenance).toBe('showcase')
+      expect(JSON.stringify(body)).not.toContain('Owner#REAL')
+    })
+  }
+
+  it('serves published owner data when the last Riot run used a production key', async () => {
+    const body = await (
+      await get(
+        createApp(
+          'demo',
+          createStore({ owner: ownerRecords, publication: true, keyType: 'production' }).store
+        ),
+        '/rift/overview'
+      )
+    ).json()
+    expect(body.provenance).toBe('published')
+  })
+
+  it('refuses to enable publication without a production key (409) but allows disabling and preview', async () => {
+    const { store, calls } = createStore({ owner: ownerRecords, keyType: 'development' })
+    const app = createApp('admin', store)
+    const refused = await send(app, 'PUT', '/rift/owner/publication', { enabled: true })
+    expect(refused.status).toBe(409)
+    expect(refused.headers.get('cache-control')).toBe('private, no-store')
+    const body = await refused.json()
+    expect(body.code).toBe('RIFT_PRODUCTION_KEY_REQUIRED')
+    expect(body.message).toContain('production')
+    expect(calls.setPublication).toEqual([])
+    expect((await send(app, 'PUT', '/rift/owner/publication', { enabled: false })).status).toBe(200)
+    expect(calls.setPublication).toEqual([false])
+    const preview = await (await get(app, '/rift/owner/publication/preview')).json()
+    expect(preview.available).toBe(true)
+  })
+})
+
 describe('anonymous load is memoized', () => {
   const countingStore = () => {
     const { store } = createStore({ owner: ownerRecords, publication: true })
     const counts = { publication: 0, owner: 0 }
     const counting: RiftStoreShape = {
       ...store,
-      getPublicationEnabled: Effect.suspend(() => {
+      getPublicationState: Effect.suspend(() => {
         counts.publication += 1
-        return store.getPublicationEnabled
+        return store.getPublicationState
       }).pipe(Effect.delay('5 millis')),
       loadOwnerRecords: Effect.suspend(() => {
         counts.owner += 1
@@ -319,7 +370,7 @@ describe('anonymous load is memoized', () => {
       new Request('http://finance-os.local/rift/owner/publication', {
         method: 'PUT',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ enabled: true }),
+        body: JSON.stringify({ enabled: false }),
       })
     )
     await appAs('demo').handle(new Request('http://finance-os.local/rift/overview'))

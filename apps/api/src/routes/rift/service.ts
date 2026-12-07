@@ -1,7 +1,8 @@
 /**
  * Source resolution for RIFT//OS read routes (contract §2):
  * - admin with collected data: the owner's private view (`private`, no-store);
- * - visitor with publication enabled and collected data: `published`;
+ * - visitor with publication enabled, collected data and a production Riot key on the
+ *   last collector run: `published`;
  * - otherwise the synthetic showcase (`showcase`).
  * Fail soft: a store failure degrades to the showcase, never to an error page.
  */
@@ -13,7 +14,7 @@ import {
 } from '@finance-os/rift/dto'
 import { getShowcaseDataset } from '@finance-os/rift/showcase'
 import { Deferred, Effect, FiberId } from 'effect'
-import { type OwnerRecords, RiftStore } from './store'
+import { type OwnerRecords, type PublicationState, RiftStore } from './store'
 
 export type ResolvedViews = {
   views: RiftViews
@@ -85,6 +86,12 @@ export const createSingleFlightMemo = <A, E, R>(
   }
 }
 
+/** Riot key type that may power a public feature (contract §9). */
+export const PUBLIC_RIOT_KEY_TYPE = 'production'
+
+export const isPublishable = (state: PublicationState) =>
+  state.enabled && state.riotKeyType === PUBLIC_RIOT_KEY_TYPE
+
 export const createRiftResolver = (options: { now?: () => number } = {}) => {
   const now = options.now ?? Date.now
 
@@ -96,7 +103,7 @@ export const createRiftResolver = (options: { now?: () => number } = {}) => {
     now
   )
   const publication = createSingleFlightMemo(
-    Effect.flatMap(RiftStore, store => store.getPublicationEnabled),
+    Effect.flatMap(RiftStore, store => store.getPublicationState),
     PUBLICATION_TTL_MS,
     now
   )
@@ -134,8 +141,10 @@ export const createRiftResolver = (options: { now?: () => number } = {}) => {
         }
         return showcase(false)
       }
-      const published = yield* publication.get
-      if (!published) return showcase(false)
+      // Contract §9: data collected with a development or personal Riot key never powers a
+      // public feature, even when the owner enabled publication.
+      const state = yield* publication.get
+      if (!isPublishable(state)) return showcase(false)
       const entry = yield* loadOwner
       if (entry.records && entry.records.matches.length > 0) {
         return {

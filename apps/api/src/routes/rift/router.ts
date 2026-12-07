@@ -14,7 +14,7 @@ import { getAuth, getRequestMeta } from '../../auth/context'
 import { requireAdmin } from '../../auth/guard'
 import { logApiEvent } from '../../observability/logger'
 import type { ApiDb } from '../dashboard/types'
-import { createRiftResolver, type ResolvedViews } from './service'
+import { createRiftResolver, PUBLIC_RIOT_KEY_TYPE, type ResolvedViews } from './service'
 import { RiftStore, RiftStoreError, type RiftStoreShape, RiftStoreLive } from './store'
 
 /**
@@ -33,7 +33,7 @@ const unavailableStore = (): RiftStoreShape => {
     Effect.fail(new RiftStoreError({ operation, cause: 'not-configured' }))
   return {
     loadOwnerRecords: fail('owner.load'),
-    getPublicationEnabled: fail('publication.read'),
+    getPublicationState: fail('publication.read'),
     getSettings: fail('settings.read'),
     setTarget: () => fail('target.write'),
     setPublication: () => fail('publication.write'),
@@ -288,7 +288,7 @@ export const createRiftRoutes = (deps: Deps = {}) => {
           )
         )
       })
-      .put('/owner/publication', context => {
+      .put('/owner/publication', async context => {
         requireAdmin(context)
         const input = riftPublicationInputSchema.safeParse(context.body)
         if (!input.success)
@@ -296,6 +296,26 @@ export const createRiftRoutes = (deps: Deps = {}) => {
             context,
             input.error.issues.map(issue => issue.message)
           )
+        if (input.data.enabled) {
+          // Contract §9: a development or personal Riot key never powers a public feature.
+          const state = await owner(
+            context,
+            'publication.read',
+            Effect.flatMap(RiftStore, store => store.getPublicationState)
+          )
+          if ('ok' in state) return state
+          if (state.riotKeyType !== PUBLIC_RIOT_KEY_TYPE) {
+            context.set.status = 409
+            return {
+              ...errorBody(
+                context,
+                'RIFT_PRODUCTION_KEY_REQUIRED',
+                'La publication RIFT//OS exige que la dernière collecte Riot ait utilisé une clé de production (clé development ou personal : usage privé uniquement). L’aperçu privé reste disponible.'
+              ),
+              riotKeyType: state.riotKeyType,
+            }
+          }
+        }
         resolver.invalidate()
         logApiEvent({
           level: 'info',
