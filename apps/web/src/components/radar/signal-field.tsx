@@ -84,6 +84,9 @@ const focusHalo = cva({
 const cornerMarks = css({ fill: 'primary' })
 
 const leaderLine = css({ stroke: 'foreground/25' })
+// The crowd as one shape: quartile envelope plus a hairline median.
+const bandArea = css({ fill: 'foreground/6' })
+const bandMedian = css({ fill: 'none', stroke: 'foreground/25', strokeWidth: '1' })
 
 const seriesLabel = cva({
   base: { fontFamily: 'sans' },
@@ -244,14 +247,23 @@ export function SignalField({
               ))}
           </g>
 
+          {layout.band ? (
+            <g data-median-band="true">
+              <path d={layout.band.area} className={bandArea} />
+              <path d={layout.band.median} className={bandMedian} strokeDasharray="3 3" />
+            </g>
+          ) : null}
+
           {/* Trajectories, least important first so emphasis paints on top */}
           {[...layout.series]
             .sort((left, right) => left.importance - right.importance)
             .map(item => {
               const focused = focusIds.has(item.id)
               const recessive = dimSeries || (hasFocus && !focused)
-              const strong = focused || item.importance >= 3
-              const color = TONE_COLOR[item.tone]
+              // Inside the band a series is part of the crowd: neutral, thin, unlabelled.
+              const crowd = item.inBand && !focused
+              const strong = focused || (!crowd && item.importance >= 3)
+              const color = crowd ? TONE_COLOR.neutral : TONE_COLOR[item.tone]
               const r = radiusForImportance(item.importance, tier)
               const sublabel = strong ? sublabelById.get(item.id) : undefined
               const cornerOffset = r + 22
@@ -267,8 +279,10 @@ export function SignalField({
                     d={item.d}
                     fill="none"
                     stroke={color}
-                    strokeWidth={strong ? 1.6 : item.importance >= 2 ? 1.3 : 1}
-                    strokeOpacity={item.tone === 'neutral' ? 0.26 : strong ? 0.5 : 0.36}
+                    strokeWidth={strong ? 1.6 : item.importance >= 2 && !crowd ? 1.3 : 1}
+                    strokeOpacity={
+                      crowd ? 0.25 : item.tone === 'neutral' ? 0.26 : strong ? 0.5 : 0.36
+                    }
                     strokeLinecap="round"
                   />
                   {strong ? (
@@ -279,7 +293,7 @@ export function SignalField({
                       fill={`url(#${uid}-glow-${item.tone})`}
                     />
                   ) : null}
-                  {item.importance >= 2 || focused ? (
+                  {(item.importance >= 2 && !crowd) || focused ? (
                     <circle
                       cx={item.end.x}
                       cy={item.end.y}
@@ -339,7 +353,7 @@ export function SignalField({
                     cy={item.end.y}
                     r={r}
                     fill={color}
-                    fillOpacity={item.tone === 'neutral' ? 0.75 : 1}
+                    fillOpacity={crowd ? 0.35 : item.tone === 'neutral' ? 0.75 : 1}
                   />
                   {item.labelY !== null && Math.abs(item.labelY - item.end.y) > 6 ? (
                     <line
