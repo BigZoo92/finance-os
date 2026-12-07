@@ -171,6 +171,47 @@ The paper broker boundary (`packages/broker`, design record AF-08) is wired to P
 
 The decision system only adds tables; rolling the application image back leaves them in place and unread. Disable the schedulers (`DECISION_CYCLE_ENABLED`, `NOTIFICATION_RELAY_ENABLED`, `REGULATORY_REGISTERS_ENABLED`, `FORECASTS_ENABLED`, `GRAPH_PROJECTION_ENABLED`) and `DECISION_META_ENGINE_ENABLED` before rolling back to a version that predates them. Never drop the ledger or decision tables without a verified backup.
 
+## BigZoo-OS domains
+
+### Jobs
+
+| Job | Runs in | Cadence | Switch (default) | Without credentials |
+|---|---|---|---|---|
+| Maison electricity sync (Conso API) | worker, Redis lock `home:energy:sync:lock` (15 min TTL) | tick `HOME_SYNC_TICK_MS` (5 min); provider called once a day between 06:00 and 10:00 Paris, one afternoon retry, backfill once | `HOME_ENERGY_SYNC_ENABLED` (on) | idle, `Non configuré` |
+| Maison manual refresh | API records the request, worker runs it | owner action, cooldown `HOME_MANUAL_REFRESH_COOLDOWN_SECONDS` (1 h) | admin session | refused |
+| Collector Chess.com, Riot, Data Dragon | `collector` (Go) | 24 h, 6 h, 24 h, ±10 % jitter, failed runs retried after at most 15 min | `COLLECTOR_ENABLED` (off), then `COLLECTOR_CHESSCOM_ENABLED`, `COLLECTOR_RIOT_ENABLED`, `COLLECTOR_DDRAGON_ENABLED` (on) | provider `unconfigured`, process healthy |
+| Rift normalizer | worker | 1 min | `RIFT_NORMALIZER_ENABLED` (off) | nothing to read |
+| Chess pipeline (normalize, engine analysis) | worker spawning `chess-core` and Stockfish | 5 min tick, at most 60 s of analysis per tick, one engine thread, 16 MB hash, 5 min job timeout, 3 attempts | `CHESS_CORE_BIN` and `CHESS_ENGINE_PATH` set; a dedicated `CHESS_ANALYSIS_ENABLED` flag is expected (À vérifier après intégration) | disabled, logged once |
+| Reliability loop | worker | `RELIABILITY_INTERVAL_MS` (5 min) | `RELIABILITY_ENABLED` (off) | n/a |
+
+The collector serves `/healthz` and `/readyz` on `COLLECTOR_HTTP_ADDR` (internal only); `/readyz` lists each provider's state and last run. Each run logs `collector run finished` and stores the same report in `ingest_cursor` (`provider`, `run:last`). `pnpm exec moon run collector:test` and `go run ./cmd/collector run --once --provider <name>` (from `apps/collector`) are the manual checks.
+
+### Kill switches
+
+- Collector: `COLLECTOR_ENABLED=false` idles every provider; per-provider switches stop one. Restart the container to apply.
+- Normalizers: `RIFT_NORMALIZER_ENABLED=false`; chess: unset `CHESS_CORE_BIN` or `CHESS_ENGINE_PATH`. Raw documents keep waiting (`processed_at` null) and are processed later.
+- Maison: `HOME_ENERGY_SYNC_ENABLED=false`. Credential, consent and configuration errors already stop the schedule until the owner acts.
+- Reliability and repair: `REPAIR_KILL_SWITCH=true`, `REPAIR_DISABLED_PROVIDERS`, the Santé page "Tout arrêter", or `POST /ops/reliability/kill-switch`; Discord back to dry run by unsetting `RELIABILITY_DISCORD_MODE` ([Reliability](bigzoo-os/reliability.md#how-to-stop)).
+- Publication: the owner turns off `PUT /rift/owner/publication` or `PUT /chess/owner/publication`; visitors fall back to the showcase.
+
+### Resource limits (`docker-compose.prod.yml`)
+
+`collector`: 0.25 CPU, 192 MiB, 32 pids, `GOMEMLIMIT=160MiB`, read-only root, no published port. The worker keeps its existing limit; the chess pipeline adds one Stockfish process with one thread and 16 MB hash while a tick runs. Measure the worker after enabling analysis before raising anything.
+
+### Incidents and repairs
+
+Provider states, incident taxonomy, Discord rules and repair modes A, B and C are in [Reliability](bigzoo-os/reliability.md). Domain triage:
+
+- Maison `auth_required`: token expired or consent revoked; the owner renews consent and replaces `HOME_CONSO_API_TOKEN`. An HTML 403 from Conso API is an IP block: stop the sync, never retry in a loop.
+- Riot 401 or 403: key expired (development keys deactivate every 24 hours) or revoked; the run stops. Replace `RIOT_API_KEY` and restart the collector.
+- Chess.com 429: the collector serializes requests; repeated 429 means another client shares the IP.
+- Chess pipeline `timeout` or `spawn` errors: check `CHESS_CORE_BIN` and `CHESS_ENGINE_PATH` exist in the worker image.
+- A repair task (mode A) is read with `GET /ops/reliability/repairs/:id/task`; the synthetic rehearsal is `bun infra/repair/dry-run.ts` (no database, network or Discord).
+
+### Rollback
+
+Migrations 0054 to 0058 only add tables. Turn the switches above off, then roll the images back; the previous release ignores the new tables. Keep them: dropping `ingest_raw_document` loses collected history that providers may no longer serve.
+
 ## Measured guardrails
 
 - `pnpm check:bundle-budget` measures the built web client (gzip and raw bytes, largest chunk) against `apps/web/bundle-budget.json`; CI fails when a budget is exceeded. Raise a budget only in the change that explains the growth.

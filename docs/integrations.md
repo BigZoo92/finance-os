@@ -53,6 +53,34 @@ Provider lifecycle ownership stays on `/integrations`: Powens connect/reconnect,
 
 When news fetching, ingestion, cache, fallback, fixtures, schema, or UI wiring changes, update this document in the same change.
 
+## BigZoo-OS providers
+
+Facts below were read from the official pages on 2026-12-07; re-read them before changing an adapter. Every provider is off or idle without its credential or switch, and no anonymous route calls one ([contract](bigzoo-os/contract.md) §2, §9). Provider health goes through the reliability runtime ([Reliability](bigzoo-os/reliability.md)).
+
+### Enedis through Conso API (Maison)
+
+- Adapter: `packages/home` (Effect, `provider-runtime/policy`), scheduled by the worker; research and rejected fallback in [PROVIDERS.md](../packages/home/PROVIDERS.md). The API reads stored data and records owner refresh requests; it never calls Conso API.
+- Auth: the owner consents on the Enedis customer area through https://conso.boris.sh/ and receives a personal token, sent as `Authorization: Bearer <token>`. Token and PRM live only in the worker environment (`HOME_CONSO_API_TOKEN`, `HOME_CONSO_API_PRM`). A 401 means a bad token or a PRM not covered.
+- Request: `GET https://conso.boris.sh/api/<type>?pointId=<PRM>&dateDebut=YYYY-MM-DD&dateFin=YYYY-MM-DD` (end date exclusive), types `consommation_quotidienne` and `courbe_de_charge_consommation` (https://conso.boris.sh/documentation/). Enedis replaced Metering Data V5 by Mesure synchrone V2 on 28 September 2026 and cut V5 on 26 November 2026; old types answer 404 (https://conso.boris.sh/migration-2026). A User-Agent is required for public apps; the adapter always sends `HOME_CONSO_API_USER_AGENT`.
+- Quotas: shared by every Conso API user, at most 5 requests per second and 10 000 per hour (homepage). Abuse (loops, retries while data is not published, mass resync after restart) blocks the IP within 12 hours, possibly for months, with no manual unblock (https://conso.boris.sh/blocage-ip). The adapter calls once per day at an irregular minute between 06:00 and 10:00 Paris, one afternoon retry, never retries 429 or 403 in the same run.
+- Data: day D is usually published around 08:00 on D+1. The load curve needs hourly collection enabled on the Enedis account (no official Enedis page on that setting was reachable on 2026-12-07; `mon-compte-particulier.enedis.fr` renders only with JavaScript). Costs are estimates from owner tariffs, never invoices.
+
+### Riot API and Data Dragon (RIFT//OS)
+
+- Collection: only the Go collector calls Riot (`X-Riot-Token`, key in `RIOT_API_KEY` on the collector) and Data Dragon (no key). The rift normalizer reads raw documents; the API never calls Riot.
+- Key types (https://developer.riotgames.com/docs/portal): a development key deactivates every 24 hours and is not for public use; a personal key (product registration, no verification) allows 20 requests per second and 100 per 2 minutes per region and may not run a public product, open alpha or beta included; a production key (registration, verification, Developer Relations review, typically a working prototype) starts at 500 per 10 seconds and 30 000 per 10 minutes per region, one product per key.
+- Policies (https://developer.riotgames.com/policies/general, last updated 29 May 2025): show the "isn't endorsed by Riot Games" notice where players see it (`/rift/legal`); no MMR or ELO calculators or other alternatives to official ranking; no de-anonymizing players who cannot be identified from visible information; no unfair in-game advantage. The League policy (https://developer.riotgames.com/docs/lol) forbids analyzing players deliberately hidden by the game.
+- Routing: regional hosts `americas`, `asia`, `europe`, `sea` (`{region}.api.riotgames.com`) and platform hosts such as `euw1`, `na1`, `kr` (`{platform}.api.riotgames.com`). The API list (https://developer.riotgames.com/apis) includes `account-v1`, `summoner-v4`, `league-v4`, `champion-mastery-v4`, `match-v5` and `lol-challenges-v1`. The exact endpoint paths used by the collector were written from memory and are not yet checked against a live call.
+- Data Dragon: versions from https://ddragon.leagueoflegends.com/api/versions.json; Riot asks to use the most recent version for a given patch. The collector stores `champion`, `item` and `runesReforged` per version and locale.
+- Public mode: the synthetic showcase until a production key is approved; data from a development or personal key stays owner-only.
+
+### Chess.com PubAPI (CHESS LAB)
+
+- Collection: only the Go collector calls `https://api.chess.com/pub` (no key). Monthly archives: `/pub/player/{username}/games/{YYYY}/{MM}`, list at `/pub/player/{username}/games/archives`.
+- Etiquette (https://www.chess.com/news/view/published-data-api): serial access is unlimited, parallel requests may get 429; send a recognizable User-Agent with contact information (`CHESSCOM_CONTACT`); revalidate with `If-None-Match` and `If-Modified-Since` (304). Data refreshes at most every 12 to 24 hours (the page states both); never present it as real time.
+- Attribution (https://support.chess.com/en/articles/9650547-what-is-the-pubapi-and-how-do-i-use-it): state that the product is not affiliated with Chess.com.
+- Fair play (https://www.chess.com/legal/fair-play, last updated 25 March 2026): no engine, tablebase or analysis tool during live or daily games, and no automated analysis of games in progress. The policy does not address analysis of completed games explicitly; CHESS LAB analyzes completed games only and accepts no arbitrary position from a visitor.
+
 ## Adapter checklist
 
 1. Declare capabilities and a closed error vocabulary.
