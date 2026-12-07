@@ -179,7 +179,7 @@ export const galaxyLayout = (
     return {
       ...node,
       position,
-      size: 0.05 + 0.035 * Math.sqrt(node.games),
+      size: 0.03 + 0.018 * Math.sqrt(node.games),
       color: performanceColor(node.playerScore),
     }
   })
@@ -332,14 +332,14 @@ export const multiverseLayout = (branches: readonly BranchInput[]) => {
   const slots = ordered.map((_, i) =>
     i === 0 ? 0 : i % 2 === 1 ? Math.ceil(i / 2) : -Math.ceil(i / 2)
   )
-  const spread = count <= 1 ? 0 : 0.42
+  // Boards are 2.7 units wide: 3.3 between centres leaves a visible gap; outer
+  // boards step back and up slightly so the row reads as a shallow arc.
   return ordered.map((branch, i): BranchView => {
-    const slot = slots[i] ?? 0
-    const angle = slot * spread
+    const slot = count <= 1 ? 0 : (slots[i] ?? 0)
     return {
       ...branch,
       delta: branch.expectedScore - best,
-      position: [Math.sin(angle) * 5.2, 2.6 + Math.abs(slot) * 0.25, -Math.cos(angle) * 5.2 + 2.6],
+      position: [slot * 3.3, 2.9 + Math.abs(slot) * 0.2, -1.4 - Math.abs(slot) * 0.6],
     }
   })
 }

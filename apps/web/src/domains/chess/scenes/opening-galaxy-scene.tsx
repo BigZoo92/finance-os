@@ -58,7 +58,7 @@ function Stars({
       }}
     >
       <sphereGeometry args={[1, 18, 12]} />
-      <meshStandardMaterial metalness={0.55} roughness={0.32} />
+      <meshStandardMaterial metalness={0.3} roughness={0.4} />
     </instancedMesh>
   )
 }
