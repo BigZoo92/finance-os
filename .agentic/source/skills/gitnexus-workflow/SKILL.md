@@ -16,7 +16,9 @@ GitNexus is dynamic code intelligence, not a second documentation or skill gener
 - Rename: use graph-aware rename in dry-run mode, review text-search edits, then apply.
 - Before handoff: detect all working-tree changes and confirm the affected flows match the intended scope.
 
-Warn before editing when risk is HIGH or CRITICAL. If a script or configuration symbol is not indexed, report that and perform a manual reference/CI blast-radius search.
+Warn before editing when risk is HIGH or CRITICAL.
+
+Keep graph output small: `detect_changes` lists every section of each touched Markdown file, so for a small diff prefer `git diff --stat` plus `impact` on the edited symbols, and read only the `summary` and `affected_processes` of a full detection. The graph misses some edges (factory results wired in `runtime.ts`, dynamic imports): an empty upstream impact for an exported symbol still needs one scoped `grep` for its name. If a script or configuration symbol is not indexed, report that and perform a manual reference/CI blast-radius search.
 
 ## Index lifecycle
 

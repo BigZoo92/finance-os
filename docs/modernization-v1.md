@@ -79,7 +79,9 @@ durable record; the pull request description summarizes it.
   to Oxc end to end, experimental options included, each measured before
   being kept (see [Oxc toolchain](#oxc-toolchain-after-p19)).
 - **Effect scope.** Effect is used for the provider policy only; it is not
-  spread into domain code, and Effect 4 is not adopted.
+  spread into domain code, and Effect 4 is not adopted. Superseded on 2026-12-07: new or
+  materially rewritten application services are Effect-first; pure domain
+  code stays plain (see `docs/architecture.md`).
 - **Migration snapshot.** The journal had no snapshot since 0036; migration
   0038 ships with a full schema snapshot so the drift check is exact from
   here on.
