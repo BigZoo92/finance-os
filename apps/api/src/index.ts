@@ -2,6 +2,13 @@ import { randomUUID } from 'node:crypto'
 import { cors } from '@elysiajs/cors'
 import { createDbClient } from '@finance-os/db'
 import { resolveExternalInvestmentServerConfig } from '@finance-os/external-investments/server-config'
+import {
+  createIntegrationRuntimeLayer,
+  dryRunNoticeSink,
+  envKillSwitchReader,
+  readReliabilityConfig,
+} from '@finance-os/integrations'
+import { DrizzleReliabilityStoreLayer } from '@finance-os/integrations/drizzle-store'
 import { resolveRuntimeVersion } from '@finance-os/prelude'
 import { createInMemoryRedisClient, createRedisClient } from '@finance-os/redis'
 import { Elysia } from 'elysia'
@@ -33,6 +40,7 @@ import { createHomeRoutes } from './routes/home/router'
 import { createExternalInvestmentsRoutes } from './routes/integrations/external-investments/router'
 import { createPowensRoutes } from './routes/integrations/powens/router'
 import { createNotificationsRoutes } from './routes/notifications/router'
+import { createOpsReliabilityRoutes } from './routes/ops/reliability'
 import { createRiftRoutes } from './routes/rift/router'
 import { registerSystemRoutes } from './routes/system'
 import { applyApiSecurityHeaders, createApiSecurityHeaders } from './security/http-headers'
@@ -104,6 +112,7 @@ const NO_STORE_EXACT_PATHS = new Set([
 ])
 
 const NO_STORE_PREFIX_PATHS = [
+  '/ops/reliability/',
   '/auth/',
   '/integrations/powens/',
   '/integrations/external-investments/',
@@ -290,6 +299,8 @@ const assertRequiredProductionRoutes = ({
   throw new Error(`Missing required API routes: ${missingRoutes.join(', ')}`)
 }
 
+const reliabilityConfig = readReliabilityConfig(process.env)
+
 const registerAppRoutes = (app: Elysia) => {
   const withFeatureRoutes = app
     .use(
@@ -475,6 +486,19 @@ const registerAppRoutes = (app: Elysia) => {
       createNotificationsRoutes({
         redis: redisClient.client,
         env,
+      })
+    )
+    .use(
+      createOpsReliabilityRoutes({
+        layer: createIntegrationRuntimeLayer({
+          store: DrizzleReliabilityStoreLayer(db),
+          settings: reliabilityConfig.settings,
+          // The API never sends notices: the worker owns delivery (dry run by default).
+          sink: dryRunNoticeSink,
+          log: () => {},
+        }),
+        repair: reliabilityConfig.repair,
+        envKillSwitches: envKillSwitchReader(process.env),
       })
     )
     .use(createHomeRoutes())

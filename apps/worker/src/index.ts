@@ -10,6 +10,7 @@ import {
   EXTERNAL_INVESTMENTS_JOB_QUEUE_KEY,
   parseExternalInvestmentsJob,
 } from '@finance-os/external-investments'
+import { readReliabilityConfig } from '@finance-os/integrations'
 import {
   createPowensClient,
   decryptString,
@@ -86,6 +87,9 @@ import {
   type ProviderRawImportInsert,
 } from './raw-import'
 import { shouldRunReconnectRecoverySync } from './reconnect-recovery'
+import { createWorkerReliability } from './reliability/create-reliability-runtime'
+import { powensRunReport } from './reliability/finance-adapters'
+import { runReliabilityPass, startReliabilityLoop } from './reliability/reliability-loop'
 import { startSocialSignalScheduler, triggerSocialSignalIngest } from './social-signal-scheduler'
 import { detectSyncIntegrityIssues } from './sync-integrity-checks'
 import {
@@ -117,6 +121,16 @@ const ledgerWriter = createLedgerWriter({
   log: logWorkerEvent,
 })
 const decisionRepository = createDecisionRepository(dbClient.db)
+const reliabilityConfig = readReliabilityConfig(process.env)
+const reliability = createWorkerReliability({
+  db: dbClient.db,
+  decision: decisionRepository,
+  config: reliabilityConfig,
+  env: process.env,
+  log: logWorkerEvent,
+  environment: { ci: process.env.CI === 'true', container: true },
+})
+let reliabilityTimer: ReturnType<typeof setInterval> | null = null
 
 const TRANSACTION_BATCH_SIZE = 800
 const POWENS_TRANSACTION_PAGE_LIMIT = 250
@@ -438,6 +452,17 @@ const recordSyncRunEnded = async (params: {
       ...(params.errorMessage ? { errorMessage: params.errorMessage } : {}),
       ...(params.errorFingerprint ? { errorFingerprint: params.errorFingerprint } : {}),
     }
+    // Reliability runtime (fire and forget: the reporter never rejects).
+    void reliability.reporter.recordRun(
+      powensRunReport({
+        result: params.result,
+        durationMs: Math.max(
+          0,
+          Date.parse(updatedRun.endedAt ?? '') - Date.parse(parsed.startedAt)
+        ),
+        requestId: parsed.requestId ?? 'n/a',
+      })
+    )
 
     await redisClient.client.set(runKey, JSON.stringify(updatedRun), {
       EX: SYNC_RUN_RETENTION_SECONDS,
@@ -1737,6 +1762,25 @@ const startAttentionScheduler = () => {
       }),
     log: logWorkerEvent,
   })
+  reliabilityTimer = startReliabilityLoop({
+    enabled: reliabilityConfig.enabled,
+    intervalMs: reliabilityConfig.intervalMs,
+    log: logWorkerEvent,
+    run: () =>
+      runReliabilityPass({
+        layer: reliability.layer,
+        repairEnabled: reliabilityConfig.repair.enabled,
+        log: logWorkerEvent,
+        retryHandlers: {
+          powens: async ({ requestId }) => {
+            await redisClient.client.rPush(
+              POWENS_JOB_QUEUE_KEY,
+              serializePowensJob({ type: 'powens.syncAll', requestId })
+            )
+          },
+        },
+      }),
+  })
 
   notificationRelayTimer = startNotificationRelay({
     enabled: env.NOTIFICATION_RELAY_ENABLED,
@@ -2141,6 +2185,12 @@ const shutdown = async (signal: string) => {
     clearInterval(productionHealthTimer)
     productionHealthTimer = null
   }
+
+  if (reliabilityTimer) {
+    clearInterval(reliabilityTimer)
+    reliabilityTimer = null
+  }
+  await reliability.reporter.dispose()
 
   if (notificationRelayTimer) {
     clearInterval(notificationRelayTimer)
