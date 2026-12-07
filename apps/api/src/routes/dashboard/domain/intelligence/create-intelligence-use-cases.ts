@@ -989,13 +989,20 @@ export const createIntelligenceUseCases = (deps: IntelligenceUseCasesDeps) => {
     episodeId: string
   ): Promise<
     | { ok: true; verified: boolean; violations: string[] }
-    | { ok: false; code: 'NOT_FOUND' | 'NOT_CONFIGURED' }
+    | { ok: false; code: 'NOT_FOUND' | 'NOT_CONFIGURED' | 'NARRATOR_UNAVAILABLE' }
   > => {
     if (!deps.narrator) return { ok: false, code: 'NOT_CONFIGURED' }
     const stored = await loadStored(episodeId)
     if (!stored) return { ok: false, code: 'NOT_FOUND' }
     const prompt = buildNarrativePrompt(stored)
-    const result = await deps.narrator({ ...prompt, schema: NARRATIVE_SCHEMA })
+    let result: Awaited<ReturnType<NonNullable<typeof deps.narrator>>>
+    try {
+      result = await deps.narrator({ ...prompt, schema: NARRATIVE_SCHEMA })
+    } catch {
+      // The model is down or refused: fail soft with an explicit code. Nothing is recorded,
+      // and no text is invented; the decision itself is unaffected.
+      return { ok: false, code: 'NARRATOR_UNAVAILABLE' }
+    }
     const verification = verifyNarrative(result.output)
     await deps.decision.recordNarrative({
       episodeId,

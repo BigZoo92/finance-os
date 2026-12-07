@@ -125,7 +125,13 @@ export const createIntelligenceRoute = ({
             requireAdmin(context)
             const result = await useCases.writeNarrative(context.params.episodeId)
             if (!result.ok) {
-              context.set.status = result.code === 'NOT_FOUND' ? 404 : 409
+              // NARRATOR_UNAVAILABLE: the language model is down; the decision stays readable.
+              context.set.status =
+                result.code === 'NOT_FOUND'
+                  ? 404
+                  : result.code === 'NARRATOR_UNAVAILABLE'
+                    ? 503
+                    : 409
               return { ok: false as const, code: result.code, requestId }
             }
             context.set.status = 201

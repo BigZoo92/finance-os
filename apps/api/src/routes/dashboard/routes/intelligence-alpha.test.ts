@@ -552,3 +552,60 @@ describe('AlphaFabric surfaces for the admin, over the real use cases', () => {
     expect(report.previousMonth?.month).toBe('2026-09')
   })
 })
+
+describe('Advisor narrative when the language model is down', () => {
+  const failingNarrator: NonNullable<IntelligenceUseCasesDeps['narrator']> = async () => {
+    throw new Error('upstream model 529 overloaded')
+  }
+
+  it('fails soft with an explicit code and records nothing', async () => {
+    // The decision fake is strict: recordNarrative would throw if it were called.
+    const useCases = createIntelligenceUseCases({
+      ledger: ledgerFake(),
+      decision: decisionFake(),
+      graph: strict<IntelligenceUseCasesDeps['graph']>('graph', {}),
+      research: researchFake(),
+      listGoals: async () => [],
+      evaluateRegulatoryStatus: (() => {
+        throw new Error('unexpected regulatory evaluation')
+      }) as unknown as IntelligenceUseCasesDeps['evaluateRegulatoryStatus'],
+      now: () => NOW,
+      newId: () => 'id',
+      codeCommit: null,
+      narrator: failingNarrator,
+    })
+
+    expect(await useCases.writeNarrative('demo-2026-10')).toEqual({
+      ok: false,
+      code: 'NARRATOR_UNAVAILABLE',
+    })
+  })
+
+  it('answers 503 with the code and the request id, without the model error text', async () => {
+    const admin = new Elysia({ prefix: '/dashboard' })
+      .derive(() => ({
+        auth: { mode: 'admin' as const },
+        internalAuth: { hasValidToken: false, tokenSource: null },
+        requestMeta: { requestId: 'req-narrative', startedAtMs: 0 },
+      }))
+      .use(
+        createIntelligenceRoute({
+          useCases: {
+            ...adminUseCases(),
+            writeNarrative: async () => ({ ok: false as const, code: 'NARRATOR_UNAVAILABLE' as const }),
+          },
+          lab: strict<LabUseCases>('lab', {}),
+        })
+      )
+
+    const response = await admin.handle(
+      new Request('http://api.internal/dashboard/intelligence/episodes/demo-2026-10/narrative', {
+        method: 'POST',
+      })
+    )
+
+    expect(response.status).toBe(503)
+    const body = (await response.json()) as Record<string, unknown>
+    expect(body).toEqual({ ok: false, code: 'NARRATOR_UNAVAILABLE', requestId: 'req-narrative' })
+  })
+})
