@@ -219,7 +219,8 @@ function DepensesPage() {
       >
         <PeriodValue
           label="Dépenses"
-          value={period.expenses}
+          // Shown as an outflow: the sign carries the meaning, not only the color.
+          value={period.expenses === null ? null : -Math.abs(period.expenses)}
           currency={period.currency}
           tone="negative"
         />
@@ -341,7 +342,7 @@ function PeriodValue({
   return (
     <div>
       <p className={eyebrow}>{label}</p>
-      <CurrencyAmount value={value} currency={currency} className={periodAmount({ tone })} />
+      <CurrencyAmount value={value} currency={currency} signed className={periodAmount({ tone })} />
     </div>
   )
 }

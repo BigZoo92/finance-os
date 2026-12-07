@@ -300,18 +300,19 @@ function GoalSurface({
           sur <CurrencyAmount value={goal.targetAmount} currency={goal.currency} decimals={0} />
         </styled.p>
       </styled.div>
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        onClick={onEdit}
-        disabled={!canEdit}
-        minH="11"
-        w="full"
-        md={{ minH: '0', w: 'auto' }}
-      >
-        Modifier
-      </Button>
+      {canEdit ? (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={onEdit}
+          minH="11"
+          w="full"
+          md={{ minH: '0', w: 'auto' }}
+        >
+          Modifier
+        </Button>
+      ) : null}
     </article>
   )
 }
@@ -667,15 +668,11 @@ export function PersonalFinancialGoalsCard({
               {activeGoals.length} objectif{activeGoals.length > 1 ? 's' : ''}
             </styled.p>
           </div>
-          <Button
-            type="button"
-            onClick={openCreate}
-            disabled={!isAdmin}
-            minH="11"
-            sm={{ minH: '0' }}
-          >
-            Ajouter un objectif
-          </Button>
+          {isAdmin ? (
+            <Button type="button" onClick={openCreate} minH="11" sm={{ minH: '0' }}>
+              Ajouter un objectif
+            </Button>
+          ) : null}
         </styled.div>
 
         {isDemo ? <Status tone="neutral" label="Lecture seule en mode démo" mt="4" /> : null}

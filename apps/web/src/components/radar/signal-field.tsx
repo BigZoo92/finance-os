@@ -62,7 +62,8 @@ const gridRule = cva({
   },
 })
 
-const axisLabel = css({ fill: 'foreground/30', fontFamily: 'mono', fontSize: '9px' })
+// Informative text: dates and scale must pass contrast, so no faint 9px labels.
+const axisLabel = css({ fill: 'foreground/60', fontFamily: 'mono', fontSize: '10px' })
 
 const fadeGroup = css({
   transitionProperty: 'opacity',

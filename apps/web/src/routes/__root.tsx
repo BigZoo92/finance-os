@@ -151,7 +151,8 @@ export const Route = createRootRouteWithContext<MyRouterContext>()({
     return {
       meta: [
         { charSet: 'utf-8' },
-        { name: 'viewport', content: 'width=device-width, initial-scale=1' },
+        // viewport-fit=cover: without it every env(safe-area-inset-*) is 0 on iPhone.
+        { name: 'viewport', content: 'width=device-width, initial-scale=1, viewport-fit=cover' },
         { title: String(appTitle) },
         { name: 'robots', content: 'noindex, nofollow, noarchive' },
         { name: 'theme-color', content: '#242019' },

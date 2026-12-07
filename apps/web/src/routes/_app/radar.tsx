@@ -556,7 +556,7 @@ function RadarPage() {
                 <styled.p fontSize="15px" color="foreground/65">
                   Rien de notable
                 </styled.p>
-                <styled.p mt="1.5" fontFamily="mono" fontSize="11px" color="foreground/35">
+                <styled.p mt="1.5" fontFamily="mono" fontSize="11px" color="foreground/55">
                   {fieldMarketCount} marchés suivis
                 </styled.p>
               </div>

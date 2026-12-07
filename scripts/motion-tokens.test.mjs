@@ -22,6 +22,15 @@ export const literalMotion = source =>
         : /cubic-bezier|^ease|^linear$|^default$/.test(value)
     )
     .map(([, property, value]) => `${property}=${value}`)
+    .concat(
+      [
+        ...source.matchAll(
+          /\banimation\s*:\s*[\x27"]([^\x27"]*\b\d+(?:\.\d+)?m?s\b[^\x27"]*)[\x27"]/g
+        ),
+      ]
+        .filter(([, value]) => !/\binfinite\b/.test(value))
+        .map(([, value]) => `animation=${value}`)
+    )
 
 const walk = dir =>
   readdirSync(dir, { withFileTypes: true }).flatMap(entry => {
@@ -41,6 +50,13 @@ test('the detector flags literal durations and easings, not tokens', () => {
     literalMotion("transitionDuration: 'fast', transitionTimingFunction: 'outQuart'"),
     []
   )
+})
+
+test('the detector flags timed shorthands except ambient loops', () => {
+  assert.deepEqual(literalMotion("{ animation: 'scaleIn 150ms ease' }"), [
+    'animation=scaleIn 150ms ease',
+  ])
+  assert.deepEqual(literalMotion("animation: 'shimmer 1.8s ease-in-out infinite'"), [])
 })
 
 test('app and UI sources use motion tokens', () => {

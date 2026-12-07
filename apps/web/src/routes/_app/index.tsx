@@ -483,7 +483,12 @@ function CockpitPage() {
                       <styled.span truncate textStyle="sm" color="foreground">
                         {goal.name}
                       </styled.span>
-                      <styled.span flexShrink="0" fontFamily="mono" textStyle="xs" color="primary">
+                      <styled.span
+                        flexShrink="0"
+                        fontFamily="mono"
+                        textStyle="xs"
+                        color="foreground"
+                      >
                         {progress === null
                           ? 'Indisponible'
                           : `${Math.min(100, Math.max(0, Math.round(progress)))} %`}

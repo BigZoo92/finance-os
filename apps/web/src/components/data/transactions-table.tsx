@@ -104,7 +104,7 @@ export function TransactionsTable({
                 className={amountTone}
                 mdDown={{ order: '4', py: '2', pr: '0' }}
               >
-                <CurrencyAmount value={transaction.amount} currency={transaction.currency} />
+                <CurrencyAmount value={transaction.amount} currency={transaction.currency} signed />
               </DataTableCell>
               {isAdmin ? (
                 <DataTableCell

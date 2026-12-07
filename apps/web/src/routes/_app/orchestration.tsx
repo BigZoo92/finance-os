@@ -340,14 +340,16 @@ function OrchestrationPage() {
                       </styled.span>
                     </button>
                     <Status tone={statusTone(state)} label={label} className={jobStatus} />
-                    <styled.div sm={{ minW: '24', justifySelf: 'flex-end' }}>
-                      <JobAction
-                        job={job}
-                        disabled={rowPending || busy}
-                        onRun={jobId => jobMutation.mutate(jobId)}
-                        onDetails={() => setSelectedJobId(job.id)}
-                      />
-                    </styled.div>
+                    {job.action.kind === 'none' ? null : (
+                      <styled.div sm={{ minW: '24', justifySelf: 'flex-end' }}>
+                        <JobAction
+                          job={job}
+                          disabled={rowPending || busy}
+                          onRun={jobId => jobMutation.mutate(jobId)}
+                          onDetails={() => setSelectedJobId(job.id)}
+                        />
+                      </styled.div>
+                    )}
                   </div>
                 )
               })}

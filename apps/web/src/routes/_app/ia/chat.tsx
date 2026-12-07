@@ -286,6 +286,7 @@ function IaChatPage() {
         <ChatEmptyState
           title="Chat indisponible"
           description="Advisor n’est pas disponible dans cette session."
+          anchor="center"
         />
       </ChatShell>
     )
@@ -395,18 +396,21 @@ function ChatEmptyState({
   description,
   suggestions,
   onSelectSuggestion,
+  anchor = 'end',
 }: {
   title: string
   description?: string
   suggestions?: readonly string[]
   onSelectSuggestion?: (suggestion: string) => void
+  /** end: sits above the composer. center: no composer (Advisor unavailable). */
+  anchor?: 'end' | 'center'
 }) {
   return (
     <styled.div
       display="flex"
       minH="full"
       flexDirection="column"
-      justifyContent="flex-end"
+      justifyContent={anchor === 'center' ? 'center' : 'flex-end'}
       pb="6"
       sm={{ pb: '10' }}
     >
@@ -458,7 +462,7 @@ function ChatLoadingState() {
   return (
     <styled.output display="flex" minH="full" alignItems="center" aria-live="polite">
       <styled.div w="full" maxW="560px" spaceY="4">
-        <p className={eyebrow}>Réponse en cours</p>
+        <p className={eyebrow}>Chargement de la conversation</p>
         <styled.div spaceY="3" aria-hidden="true">
           <SkeletonLine w="2/5" />
           <SkeletonLine w="4/5" />

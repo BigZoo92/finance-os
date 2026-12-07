@@ -43,12 +43,17 @@ const list = css({
   borderBottomWidth: '1px',
   borderColor: 'border',
   scrollbarWidth: 'none',
+  // Phone: the tab row scrolls; a soft right edge says so, and tabs snap into place.
+  scrollSnapType: 'x proximity',
+  scrollPaddingInline: '4',
+  mdDown: { maskImage: 'linear-gradient(90deg, #000 calc(100% - 24px), transparent)' },
 })
 
 const link = css({
   display: 'inline-flex',
   minH: '11',
   flexShrink: '0',
+  scrollSnapAlign: 'start',
   alignItems: 'center',
   px: '3',
   mb: '-1px',
@@ -70,6 +75,13 @@ const link = css({
   sm: { minH: '10' },
 })
 
+// Keeps the current tab visible on a narrow screen, without animating or moving the page.
+const revealCurrent = (element: HTMLAnchorElement | null) => {
+  if (typeof element?.scrollIntoView === 'function') {
+    element.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }
+}
+
 export function DecisionSubnav({ current }: { current: DecisionPage }) {
   return (
     <nav aria-label="Décisions d’investissement">
@@ -79,7 +91,11 @@ export function DecisionSubnav({ current }: { current: DecisionPage }) {
             <Link
               to={item.to}
               className={link}
+              // Exact matching: /investissements is a prefix of every sub-page, so a prefix match
+              // marked Décision as current on all of them (two active tabs).
+              activeOptions={{ exact: true }}
               aria-current={item.page === current ? 'page' : undefined}
+              ref={item.page === current ? revealCurrent : undefined}
             >
               {item.label}
             </Link>

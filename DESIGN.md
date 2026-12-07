@@ -562,6 +562,7 @@ Prefer opacity and transform where possible. Never animate `width`, `height` or 
 | `durations.fast` | 120 ms | hover, press, focus, tooltip, emphasis; exits of small overlays |
 | `durations.normal` | 180 ms | state changes, popover and select entering, data fade-in, exits of drawers |
 | `durations.enter` | 280 ms | drawers and sheets entering |
+| `durations.signature` | 420 ms | signature entrances only (Login, Mémoire, Radar) |
 | `easings.outQuart` | cubic-bezier(0.25, 1, 0.5, 1) | default for UI: entering, hover, state |
 | `easings.outExpo` | cubic-bezier(0.16, 1, 0.3, 1) | sheets and drawers sliding in |
 | `easings.inOutQuart` | cubic-bezier(0.76, 0, 0.24, 1) | sheets and drawers sliding out |
