@@ -69,6 +69,8 @@ function Orbit({ children, initialZoom = 6 }: { children: ReactNode; initialZoom
     let lastX = 0
     let lastY = 0
     camera.position.set(0, 0, initialZoom)
+    // Start slightly from above so depth reads at once.
+    if (group.current) group.current.rotation.set(0.45, -0.6, 0)
     const rotate = (dx: number, dy: number) => {
       if (!group.current) return
       group.current.rotation.y += dx

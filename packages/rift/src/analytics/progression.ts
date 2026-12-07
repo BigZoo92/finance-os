@@ -48,7 +48,8 @@ export const QUEST_METRICS: readonly MetricId[] = [
 
 const formatTarget = (metricId: MetricId, value: number) => {
   const unit = METRICS[metricId].unit
-  return unit === '%' ? `${Math.round(value * 100)} %` : `${Math.round(value * 10) / 10} ${unit}`
+  const decimal = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 })
+  return unit === '%' ? `${Math.round(value * 100)} %` : `${decimal.format(value)} ${unit}`
 }
 
 /**

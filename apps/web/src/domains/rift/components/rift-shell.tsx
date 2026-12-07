@@ -84,6 +84,7 @@ export function RiftShell({ children }: { children: ReactNode }) {
                   to={section.to}
                   className={navLink}
                   aria-current={active === section.id ? 'page' : undefined}
+                  activeOptions={{ exact: true }}
                 >
                   {section.label}
                 </Link>

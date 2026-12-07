@@ -70,6 +70,7 @@ export function Section({
       pt="5"
       display="grid"
       gap="4"
+      alignContent="start"
     >
       <styled.header
         display="flex"
