@@ -86,7 +86,12 @@ export interface ChessGameErrorRecord {
   readonly schemaVersion: 1
   readonly kind: 'error'
   readonly index: number
-  readonly code: 'MALFORMED_PGN' | 'UNSUPPORTED_VARIANT' | 'INVALID_FEN' | 'ILLEGAL_MOVE' | 'EMPTY_GAME'
+  readonly code:
+    | 'MALFORMED_PGN'
+    | 'UNSUPPORTED_VARIANT'
+    | 'INVALID_FEN'
+    | 'ILLEGAL_MOVE'
+    | 'EMPTY_GAME'
   readonly message: string
   readonly retryable: false
   readonly ply: number | null

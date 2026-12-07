@@ -2,7 +2,9 @@
 #
 # Validates a repair task prepared in mode A (docs/bigzoo-os/reliability.md).
 # Least privilege: manual trigger only, read-only token, no secret required,
-# no deploy, no merge. The Codex step is commented out: it needs an API key
+# no deploy, no merge. The gate always runs from a separate checkout of the
+# default branch against the candidate diff, so a candidate cannot weaken the
+# gate that judges it. The Codex step is commented out: it needs an API key
 # (`openai/codex-action` requires `openai-api-key`, billed per token, see
 # https://github.com/openai/codex-action, accessed 2026-12-07), so it stays off
 # unless the owner explicitly enables repair mode C with budgets.
@@ -27,26 +29,51 @@ jobs:
   gate:
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    if: ${{ inputs.branch != 'main' }}
+    if: ${{ inputs.branch != 'main' && inputs.branch != github.event.repository.default_branch }}
     steps:
-      - uses: actions/checkout@v4
+      # Gate code comes from the default branch only.
+      - name: Check out the trusted default branch (gate code)
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          path: trusted
+          persist-credentials: false
+      - name: Check out the candidate (diff data only until the verdict)
+        uses: actions/checkout@v4
         with:
           ref: ${{ inputs.branch }}
+          path: candidate
           persist-credentials: false
           fetch-depth: 0
       - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: trusted/package.json
       - uses: actions/setup-node@v4
         with:
-          node-version-file: .nvmrc
+          node-version-file: trusted/.nvmrc
           cache: pnpm
+          cache-dependency-path: trusted/pnpm-lock.yaml
       - uses: oven-sh/setup-bun@v2
-      - run: pnpm install --frozen-lockfile
-      # Independent checks: the verdict never depends on the model that wrote the patch.
-      - name: Deterministic risk gate
-        run: git diff origin/main...HEAD > "$RUNNER_TEMP/repair.diff" && bun infra/repair/gate.ts "$RUNNER_TEMP/repair.diff" "${{ vars.REPAIR_PROVIDER }}"
-      - run: pnpm typecheck
-      - run: pnpm lint
-      - run: pnpm test
+      - name: Install the trusted gate dependencies
+        working-directory: trusted
+        run: pnpm install --frozen-lockfile --ignore-scripts
+      # Independent check: the verdict never depends on the model that wrote the patch.
+      # Expressions reach the shell through env only, never interpolated into the script.
+      - name: Deterministic risk gate (trusted code, candidate diff)
+        env:
+          REPAIR_PROVIDER: ${{ vars.REPAIR_PROVIDER }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: bun trusted/infra/repair/gate.ts --repo candidate --base "origin/$DEFAULT_BRANCH" --head HEAD "$REPAIR_PROVIDER"
+      # Candidate code runs only after a low-risk verdict, still with a read-only token and no secret.
+      - name: Install the candidate
+        working-directory: candidate
+        run: pnpm install --frozen-lockfile
+      - working-directory: candidate
+        run: pnpm typecheck
+      - working-directory: candidate
+        run: pnpm lint
+      - working-directory: candidate
+        run: pnpm test
 
       # Mode C only (paid, opt-in). Keep disabled unless budgets are set.
       # - uses: openai/codex-action@v1

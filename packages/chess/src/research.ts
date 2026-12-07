@@ -17,16 +17,60 @@ export interface Hypothesis {
   readonly question: string
   readonly groupA: string
   readonly groupB: string
-  readonly split: (view: ChessGameView, context: { readonly indexInSession: number; readonly previousOutcome: string | null }) => 'A' | 'B' | null
+  readonly split: (
+    view: ChessGameView,
+    context: { readonly indexInSession: number; readonly previousOutcome: string | null }
+  ) => 'A' | 'B' | null
 }
 
 export const HYPOTHESES: readonly Hypothesis[] = [
-  { id: 'white-vs-black', question: 'Joue-t-il plus juste avec les Blancs ?', groupA: 'Blancs', groupB: 'Noirs', split: v => (v.playerColor === 'white' ? 'A' : 'B') },
-  { id: 'blitz-vs-rapid', question: 'Le blitz coûte-t-il de la précision face au rapide ?', groupA: 'Blitz', groupB: 'Rapide', split: v => (v.timeClass === 'blitz' ? 'A' : v.timeClass === 'rapid' ? 'B' : null) },
-  { id: 'after-loss', question: 'La précision baisse-t-elle juste après une défaite ?', groupA: 'Après défaite', groupB: 'Après gain ou nulle', split: (_, c) => (c.previousOutcome === 'loss' ? 'A' : c.previousOutcome === null ? null : 'B') },
-  { id: 'late-session', question: 'Les parties tardives d’une session sont-elles moins précises ?', groupA: '3e partie et plus', groupB: '1re et 2e', split: (_, c) => (c.indexInSession >= 2 ? 'A' : 'B') },
-  { id: 'night', question: 'Joue-t-il moins bien la nuit ?', groupA: 'Nuit (23h à 5h UTC)', groupB: 'Autres heures', split: v => (v.hourUtc === null ? null : v.hourUtc >= 23 || v.hourUtc < 5 ? 'A' : 'B') },
-  { id: 'stronger-opponent', question: 'Face à plus fort, la précision change-t-elle ?', groupA: 'Adversaire plus fort', groupB: 'Adversaire plus faible', split: v => (v.opponentRating === null || v.playerRating === null ? null : v.opponentRating > v.playerRating ? 'A' : 'B') },
+  {
+    id: 'white-vs-black',
+    question: 'Joue-t-il plus juste avec les Blancs ?',
+    groupA: 'Blancs',
+    groupB: 'Noirs',
+    split: v => (v.playerColor === 'white' ? 'A' : 'B'),
+  },
+  {
+    id: 'blitz-vs-rapid',
+    question: 'Le blitz coûte-t-il de la précision face au rapide ?',
+    groupA: 'Blitz',
+    groupB: 'Rapide',
+    split: v => (v.timeClass === 'blitz' ? 'A' : v.timeClass === 'rapid' ? 'B' : null),
+  },
+  {
+    id: 'after-loss',
+    question: 'La précision baisse-t-elle juste après une défaite ?',
+    groupA: 'Après défaite',
+    groupB: 'Après gain ou nulle',
+    split: (_, c) => (c.previousOutcome === 'loss' ? 'A' : c.previousOutcome === null ? null : 'B'),
+  },
+  {
+    id: 'late-session',
+    question: 'Les parties tardives d’une session sont-elles moins précises ?',
+    groupA: '3e partie et plus',
+    groupB: '1re et 2e',
+    split: (_, c) => (c.indexInSession >= 2 ? 'A' : 'B'),
+  },
+  {
+    id: 'night',
+    question: 'Joue-t-il moins bien la nuit ?',
+    groupA: 'Nuit (23h à 5h UTC)',
+    groupB: 'Autres heures',
+    split: v => (v.hourUtc === null ? null : v.hourUtc >= 23 || v.hourUtc < 5 ? 'A' : 'B'),
+  },
+  {
+    id: 'stronger-opponent',
+    question: 'Face à plus fort, la précision change-t-elle ?',
+    groupA: 'Adversaire plus fort',
+    groupB: 'Adversaire plus faible',
+    split: v =>
+      v.opponentRating === null || v.playerRating === null
+        ? null
+        : v.opponentRating > v.playerRating
+          ? 'A'
+          : 'B',
+  },
 ]
 
 export interface Finding {
@@ -66,7 +110,11 @@ export const runResearch = (views: readonly ChessGameView[]): Finding[] => {
     const status: Finding['status'] =
       comparison === null
         ? 'insufficient'
-        : adjustedP !== null && adjustedP < 0.05 && Math.abs(comparison.effectSize) >= 0.2 && comparison.nA >= 15 && comparison.nB >= 15
+        : adjustedP !== null &&
+            adjustedP < 0.05 &&
+            Math.abs(comparison.effectSize) >= 0.2 &&
+            comparison.nA >= 15 &&
+            comparison.nB >= 15
           ? 'robust'
           : 'exploratory'
     return {

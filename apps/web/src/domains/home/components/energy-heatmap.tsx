@@ -61,7 +61,13 @@ const swatch = cva({
     },
   },
 })
-const readout = css({ minH: '5', mt: '2', fontSize: 'xs', color: 'muted.foreground', fontVariantNumeric: 'tabular-nums' })
+const readout = css({
+  minH: '5',
+  mt: '2',
+  fontSize: 'xs',
+  color: 'muted.foreground',
+  fontVariantNumeric: 'tabular-nums',
+})
 
 const describe = (target: HeatCell) => {
   const { point } = target
@@ -101,9 +107,22 @@ export function EnergyHeatmap({ days }: { days: readonly HomeDailyPoint[] }) {
           onPointerLeave={() => setActive(null)}
         >
           <defs>
-            <pattern id="home-heat-missing" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+            <pattern
+              id="home-heat-missing"
+              width="4"
+              height="4"
+              patternUnits="userSpaceOnUse"
+              patternTransform="rotate(45)"
+            >
               <rect width="4" height="4" className={css({ fill: 'warning/12' })} />
-              <line x1="0" y1="0" x2="0" y2="4" strokeWidth="1.5" className={css({ stroke: 'warning/70' })} />
+              <line
+                x1="0"
+                y1="0"
+                x2="0"
+                y2="4"
+                strokeWidth="1.5"
+                className={css({ stroke: 'warning/70' })}
+              />
             </pattern>
           </defs>
           {monthMarks.map(mark => (

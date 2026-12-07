@@ -41,8 +41,11 @@ const MENU_ITEM_CLASS = css({
 })
 
 const menuTrigger = css({
+  position: 'relative',
   display: 'grid',
   boxSize: '7',
+  // 28 px avatar, 44 px hit area (8 px invisible ring around it).
+  _before: { content: '""', position: 'absolute', inset: '-2' },
   flexShrink: '0',
   placeItems: 'center',
   rounded: 'full',

@@ -71,15 +71,15 @@ const timedWithRss = (cmd, args) =>
 const median = xs => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)]
 const tsCmd =
   values['ts-runtime'] === 'bun'
-    ? ['bun', ['run', 'bench/ts/loop.mts']]
-    : ['node', ['bench/ts/loop.mts']]
-const impls = { go: [bin('gobench'), []], ts: [tsCmd[0], tsCmd[1]] }
+    ? { cmd: 'bun', args: ['run', 'bench/ts/loop.mts'] }
+    : { cmd: 'node', args: ['bench/ts/loop.mts'] }
+const impls = { go: { cmd: bin('gobench'), args: [] }, ts: tsCmd }
 
 const throughput = async () => {
   const { child, base } = await startServer(values.months, values.kib)
   const rows = {}
   try {
-    for (const [name, [cmd, args]] of Object.entries(impls)) {
+    for (const [name, { cmd, args }] of Object.entries(impls)) {
       await timedWithRss(cmd, [...args, base]) // warm-up (file cache, JIT, loopback)
       const samples = []
       for (let i = 0; i < runs; i++) samples.push(await timedWithRss(cmd, [...args, base]))
@@ -105,7 +105,7 @@ const startup = async () => {
   const { child, base } = await startServer(0, 1)
   const rows = {}
   try {
-    for (const [name, [cmd, args]] of Object.entries(impls)) {
+    for (const [name, { cmd, args }] of Object.entries(impls)) {
       const samples = []
       for (let i = 0; i < 10; i++) samples.push((await timedWithRss(cmd, [...args, base])).wallMs)
       rows[name] = median(samples).toFixed(0)
@@ -122,7 +122,7 @@ const versionMs = median(
   Array.from({ length: 10 }, () => timed(bin('collector'), ['version']).wallMs)
 ).toFixed(0)
 const nodeNoop = median(
-  Array.from({ length: 10 }, () => timed(tsCmd[0], ['-e', '0']).wallMs)
+  Array.from({ length: 10 }, () => timed(tsCmd.cmd, ['-e', '0']).wallMs)
 ).toFixed(0)
 
 console.log(
@@ -145,7 +145,7 @@ for (const [label, key] of [
   console.log(`| ${label} | ${t.go[key]} | ${t.ts[key]} |`)
 console.log(`| process wall time, empty account (ms) | ${s.go} | ${s.ts} |`)
 console.log(
-  `| bare start (ms): \`collector version\` vs \`${String(tsCmd[0])} -e 0\` | ${versionMs} | ${nodeNoop} |`
+  `| bare start (ms): \`collector version\` vs \`${tsCmd.cmd} -e 0\` | ${versionMs} | ${nodeNoop} |`
 )
 console.log(
   `| artifact | collector binary ${(statSync(bin('collector')).size / 2 ** 20).toFixed(1)} MiB (darwin, stripped) | loop.mts + runtime |`

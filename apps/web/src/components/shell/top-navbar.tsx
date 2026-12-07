@@ -15,7 +15,8 @@ import { useState } from 'react'
 import { PRODUCT_NAME } from '@/components/brand/brand'
 import { BrandMark } from '@/components/brand/brand-mark'
 import { getDomainNav } from '@/domains/nav'
-import type { DomainId, RouteLayout } from '@/domains/registry'
+import { DOMAINS, type DomainId, type RouteLayout } from '@/domains/registry'
+import { shellModeLabel } from '@/domains/shared/domain-scope'
 import { DemoModeBadge } from '@/domains/shared/provenance'
 import { isDemoBadgeDomain, useAuthViewState } from '@/domains/shared/use-shell-state'
 import type { AuthViewState } from '@/features/auth-view-state'
@@ -313,8 +314,8 @@ const modeBadge = cva({
 
 /**
  * Session marker. Finance and Maison serve fixtures to visitors: the persistent `Mode démo`
- * badge (contract v1 §3). The hub, RIFT//OS and CHESS LAB serve public data to visitors, so
- * they only say `Visiteur`.
+ * badge (contract v1 §3). RIFT//OS and CHESS LAB serve public data to visitors: `PUBLIC`, the
+ * word of the hub cards. The hub mixes both and says `VISITEUR`.
  */
 function ModeBadge({
   authViewState,
@@ -331,9 +332,11 @@ function ModeBadge({
       />
     )
   }
-  if (authViewState === 'admin') {
-    return <span className={modeBadge({ mode: 'admin' })}>ADMIN</span>
-  }
-  if (isDemoBadgeDomain(domain)) return <DemoModeBadge />
-  return <span className={modeBadge({ mode: 'demo' })}>VISITEUR</span>
+  if (authViewState !== 'admin' && isDemoBadgeDomain(domain)) return <DemoModeBadge />
+  const label = shellModeLabel(domain ? DOMAINS[domain] : null, authViewState)
+  return (
+    <span className={modeBadge({ mode: authViewState === 'admin' ? 'admin' : 'demo' })}>
+      {label}
+    </span>
+  )
 }

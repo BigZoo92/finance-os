@@ -28,7 +28,10 @@ describe('DNA periods (C-07 time scrubber)', () => {
 
   it('drops months below the minimum sample instead of showing noise', () => {
     const month = views.find(v => v.date)?.date?.slice(0, 7) ?? ''
-    const sparse = [...views.filter(v => v.date?.slice(0, 7) !== month), ...views.filter(v => v.date?.slice(0, 7) === month).slice(0, 3)]
+    const sparse = [
+      ...views.filter(v => v.date?.slice(0, 7) !== month),
+      ...views.filter(v => v.date?.slice(0, 7) === month).slice(0, 3),
+    ]
     expect(dnaPeriods(sparse).some(p => p.id === month)).toBe(false)
   })
 
@@ -101,12 +104,16 @@ describe('Tilt Landscape (C-11)', () => {
 describe('Multiverse boards (C-12)', () => {
   it('plays a precomputed line from a FEN and refuses illegal moves', () => {
     const start = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'
-    expect(positionAfter(start, ['e4'])).toBe('rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1')
+    expect(positionAfter(start, ['e4'])).toBe(
+      'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1'
+    )
     expect(positionAfter(start, ['Ke2'])).toBeNull()
   })
 
   it('adds the position after each branch to the game DTO', () => {
-    const detail = views.map(v => gameDetailDto(dataset, v.id)).find(d => (d?.multiverse.length ?? 0) > 0)
+    const detail = views
+      .map(v => gameDetailDto(dataset, v.id))
+      .find(d => (d?.multiverse.length ?? 0) > 0)
     const branches = detail?.multiverse.flatMap(n => n.branches) ?? []
     expect(branches.length).toBeGreaterThan(0)
     expect(branches.every(b => b.fenAfter !== null)).toBe(true)
@@ -159,13 +166,18 @@ describe('Transfer to real games (C-21)', () => {
     const dates = views.flatMap(v => (v.date ? [v.date] : [])).sort()
     const pivot = dates[Math.floor(dates.length / 2)] ?? ''
     const cards = new Map<string, CardState>(
-      exercises.filter(e => e.motif === motif).map(e => [e.id, { ...newCard(e.id, pivot), repetitions: 3, masteredOn: pivot }])
+      exercises
+        .filter(e => e.motif === motif)
+        .map(e => [e.id, { ...newCard(e.id, pivot), repetitions: 3, masteredOn: pivot }])
     )
     const [row] = transferReport(views, exercises, cards)
     expect(row?.motif).toBe(motif ?? 'other')
     expect(row?.masteredOn).toBe(pivot)
     expect(row?.status).toBe('measured')
-    const expected = (row?.rateAfter ?? 0) - (row?.rateBefore ?? 0) - ((row?.controlAfter ?? 0) - (row?.controlBefore ?? 0))
+    const expected =
+      (row?.rateAfter ?? 0) -
+      (row?.rateBefore ?? 0) -
+      ((row?.controlAfter ?? 0) - (row?.controlBefore ?? 0))
     expect(row?.effect ?? Number.NaN).toBeCloseTo(expected, 12)
   })
 })

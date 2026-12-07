@@ -34,15 +34,24 @@ export type RiftWrite =
       version: string
       champions: { championId: number; key: string; name: string; tags: string[] }[]
     }
-  | { kind: 'issue'; issues: string[] }
+  | { kind: 'issue'; reason: RiftIssueReason; issues: string[] }
 
 const keyTail = (resourceKey: string) => resourceKey.split(':').slice(2).join(':')
 
-const issue = (issues: string[]): RiftWrite[] => [{ kind: 'issue', issues }]
+/**
+ * Why a document produced no rows. `upstream_status`: the collector stored an error response
+ * (its own run report covers it); `invalid_payload`: the payload no longer matches the schema;
+ * `missing_key`: the resource key lacks its identifier; `unsupported`: no mapping exists.
+ */
+export type RiftIssueReason = 'upstream_status' | 'invalid_payload' | 'missing_key' | 'unsupported'
+
+const issue = (issues: string[], reason: RiftIssueReason = 'invalid_payload'): RiftWrite[] => [
+  { kind: 'issue', reason, issues },
+]
 
 export const planDocument = (document: RawDocument): RiftWrite[] => {
   if (document.httpStatus < 200 || document.httpStatus >= 300) {
-    return issue([`http status ${document.httpStatus}: nothing to normalize`])
+    return issue([`http status ${document.httpStatus}: nothing to normalize`], 'upstream_status')
   }
   const kind = classifyResource(document.provider, document.resourceKey, document.payload)
   switch (kind) {
@@ -52,7 +61,7 @@ export const planDocument = (document: RawDocument): RiftWrite[] => {
     }
     case 'league': {
       const puuid = keyTail(document.resourceKey)
-      if (!puuid) return issue(['resource key without puuid'])
+      if (!puuid) return issue(['resource key without puuid'], 'missing_key')
       const result = normalizeLeagueEntries(document.payload)
       return result.ok
         ? [{ kind: 'ranks', puuid, ranks: result.value, fetchedAt: document.fetchedAt }]
@@ -60,7 +69,7 @@ export const planDocument = (document: RawDocument): RiftWrite[] => {
     }
     case 'mastery': {
       const puuid = keyTail(document.resourceKey)
-      if (!puuid) return issue(['resource key without puuid'])
+      if (!puuid) return issue(['resource key without puuid'], 'missing_key')
       const result = normalizeMasteries(document.payload)
       return result.ok
         ? [{ kind: 'masteries', puuid, masteries: result.value, fetchedAt: document.fetchedAt }]
@@ -96,8 +105,9 @@ export const planDocument = (document: RawDocument): RiftWrite[] => {
       ]
     }
     case 'unsupported':
-      return issue([
-        `unsupported resource ${document.provider}:${document.resourceKey.split(':')[1] ?? ''}`,
-      ])
+      return issue(
+        [`unsupported resource ${document.provider}:${document.resourceKey.split(':')[1] ?? ''}`],
+        'unsupported'
+      )
   }
 }

@@ -61,6 +61,45 @@ const forbiddenStore = new Proxy({} as ReliabilityStoreService, {
   get: () => () => Effect.die('demo must not touch the reliability store'),
 })
 
+describe('ops reliability cache headers', () => {
+  const headerOf = async (
+    app: { handle: (r: Request) => Promise<Response> },
+    path: string,
+    init?: RequestInit
+  ) =>
+    (
+      await app.handle(
+        new Request(`http://api.internal${path}`, {
+          ...init,
+          headers: { 'content-type': 'application/json' },
+        })
+      )
+    ).headers.get('cache-control')
+
+  it('marks every response private, no-store (demo, admin, refused, invalid)', async () => {
+    const demo = createApp('demo', forbiddenStore).app
+    const admin = createApp('admin').app
+    expect(await headerOf(demo, '/ops/reliability')).toBe('private, no-store')
+    expect(await headerOf(demo, '/ops/reliability/')).toBe('private, no-store')
+    expect(await headerOf(admin, '/ops/reliability')).toBe('private, no-store')
+    expect(
+      await headerOf(demo, '/ops/reliability/providers/enedis/retry', { method: 'POST' })
+    ).toBe('private, no-store')
+    expect(
+      await headerOf(admin, '/ops/reliability/kill-switch', {
+        method: 'POST',
+        body: JSON.stringify({ scope: 'nope', stopped: true }),
+      })
+    ).toBe('private, no-store')
+    expect(await headerOf(admin, '/ops/reliability/repairs/9/task')).toBe('private, no-store')
+  })
+
+  it('does not leak the header to sibling routes of the host app', async () => {
+    const host = new Elysia().use(createApp('demo', forbiddenStore).app).get('/other', () => 'ok')
+    expect(await headerOf(host, '/other')).toBeNull()
+  })
+})
+
 describe('ops reliability routes', () => {
   it('serves visitors the labelled demo fixture without touching the store', async () => {
     const { app } = createApp('demo', forbiddenStore)

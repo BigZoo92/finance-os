@@ -43,7 +43,11 @@ const kpiGrid = css({
   gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
   lg: { gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' },
 })
-const twoColumns = css({ display: 'grid', gap: '4', lg: { gridTemplateColumns: 'minmax(0, 3fr) minmax(0, 2fr)' } })
+const twoColumns = css({
+  display: 'grid',
+  gap: '4',
+  lg: { gridTemplateColumns: 'minmax(0, 3fr) minmax(0, 2fr)' },
+})
 const strip = css({
   display: 'flex',
   flexWrap: 'wrap',
@@ -62,17 +66,39 @@ const table = css({
   minW: '520px',
   fontSize: 'sm',
   borderCollapse: 'collapse',
-  '& th, & td': { py: '1.5', pr: '3', textAlign: 'left', borderBottomWidth: '1px', borderColor: 'border/50' },
+  '& th, & td': {
+    py: '1.5',
+    pr: '3',
+    textAlign: 'left',
+    borderBottomWidth: '1px',
+    borderColor: 'border/50',
+  },
   '& th': { textStyle: 'microLabel', color: 'muted.foreground', fontWeight: 'normal' },
-  '& td[data-numeric]': { fontFamily: 'mono', fontVariantNumeric: 'tabular-nums', textAlign: 'right' },
+  '& td[data-numeric]': {
+    fontFamily: 'mono',
+    fontVariantNumeric: 'tabular-nums',
+    textAlign: 'right',
+  },
 })
-const detailsSummary = css({ cursor: 'pointer', fontSize: 'xs', color: 'muted.foreground', mt: '3', _hover: { color: 'foreground' } })
+const detailsSummary = css({
+  cursor: 'pointer',
+  fontSize: 'xs',
+  color: 'muted.foreground',
+  mt: '3',
+  _hover: { color: 'foreground' },
+})
 const emptyText = css({ fontSize: 'sm', color: 'muted.foreground', py: '6', textAlign: 'center' })
 
 function IntegrationAlert({ overview }: { overview: HomeEnergyOverview }) {
   const { integration } = overview
   const state = integration.state
-  if (state !== 'auth_required' && state !== 'broken' && state !== 'unavailable' && state !== 'degraded') return null
+  if (
+    state !== 'auth_required' &&
+    state !== 'broken' &&
+    state !== 'unavailable' &&
+    state !== 'degraded'
+  )
+    return null
   const detail =
     state === 'auth_required'
       ? integration.lastErrorCode === 'ConsentExpired'
@@ -82,7 +108,11 @@ function IntegrationAlert({ overview }: { overview: HomeEnergyOverview }) {
         ? 'La configuration ou le format des données a changé. Les données affichées restent les dernières reçues.'
         : 'Conso API ne répond pas. Les dernières données restent affichées, une nouvelle tentative est prévue.'
   return (
-    <Panel tone={state === 'degraded' ? 'warning' : 'negative'} title={integrationCopy(state).label} description={detail}>
+    <Panel
+      tone={state === 'degraded' ? 'warning' : 'negative'}
+      title={integrationCopy(state).label}
+      description={detail}
+    >
       <styled.p fontSize="xs" color="muted.foreground">
         Dernière réussite : {formatInstant(integration.lastSuccessAt)}
       </styled.p>
@@ -100,7 +130,9 @@ function RefreshAction({ overview }: { overview: HomeEnergyOverview }) {
       await queryClient.invalidateQueries({ queryKey: homeQueryKeys.all })
     },
   })
-  const hint = queued ? 'Demande envoyée, synchro au prochain passage' : refreshHint(overview.integration.manualRefresh)
+  const hint = queued
+    ? 'Demande envoyée, synchro au prochain passage'
+    : refreshHint(overview.integration.manualRefresh)
   return (
     <styled.div display="flex" alignItems="center" gap="2" flexWrap="wrap">
       {hint ? (
@@ -138,7 +170,8 @@ function FreshnessStrip({ overview }: { overview: HomeEnergyOverview }) {
         </span>
       </span>
       <span>
-        Dernière synchro : <span className={stripValue}>{formatInstant(overview.integration.lastSuccessAt)}</span>
+        Dernière synchro :{' '}
+        <span className={stripValue}>{formatInstant(overview.integration.lastSuccessAt)}</span>
       </span>
       <span>Aujourd’hui : publié demain par Enedis</span>
       {summary.incompleteNotes.map(note => (
@@ -188,13 +221,20 @@ function MonthlyTable({ overview }: { overview: HomeEnergyOverview }) {
 
 function DailyTable({ overview }: { overview: HomeEnergyOverview }) {
   const rows = [...overview.days].reverse().slice(0, 31)
-  const statusLabel = { measured: 'Mesuré', corrected: 'Corrigé', missing: 'Manquant', pending: 'Non publié' } as const
+  const statusLabel = {
+    measured: 'Mesuré',
+    corrected: 'Corrigé',
+    missing: 'Manquant',
+    pending: 'Non publié',
+  } as const
   return (
     <details>
       <summary className={detailsSummary}>Voir les 31 derniers jours</summary>
       <styled.div overflowX="auto" mt="2">
         <table className={table}>
-          <caption className={css({ srOnly: true })}>Consommation quotidienne des 31 derniers jours</caption>
+          <caption className={css({ srOnly: true })}>
+            Consommation quotidienne des 31 derniers jours
+          </caption>
           <thead>
             <tr>
               <th scope="col">Jour</th>
@@ -219,10 +259,19 @@ function DailyTable({ overview }: { overview: HomeEnergyOverview }) {
   )
 }
 
-function EnergyBody({ overview, tariffs, isOwner }: { overview: HomeEnergyOverview; tariffs: HomeTariffList | undefined; isOwner: boolean }) {
+function EnergyBody({
+  overview,
+  tariffs,
+  isOwner,
+}: {
+  overview: HomeEnergyOverview
+  tariffs: HomeTariffList | undefined
+  isOwner: boolean
+}) {
   const summary = buildHomeSummary(overview)
   const hasData = overview.freshness.latestDay !== null
-  const notConfigured = overview.integration.state === 'not_configured' || overview.integration.state === 'disabled'
+  const notConfigured =
+    overview.integration.state === 'not_configured' || overview.integration.state === 'disabled'
 
   return (
     <styled.div display="grid" gap="5">
@@ -237,9 +286,21 @@ function EnergyBody({ overview, tariffs, isOwner }: { overview: HomeEnergyOvervi
       {hasData ? (
         <>
           <div className={kpiGrid}>
-            <KpiTile label={summary.latestLabel} displayValue={summary.latestValue} {...(summary.latestHint ? { hint: summary.latestHint } : {})} />
-            <KpiTile label="Moyenne 30 jours" displayValue={summary.averageValue} {...(summary.trendLabel ? { hint: summary.trendLabel } : {})} />
-            <KpiTile label="Ce mois" displayValue={summary.monthValue} {...(summary.monthHint ? { hint: summary.monthHint } : {})} />
+            <KpiTile
+              label={summary.latestLabel}
+              displayValue={summary.latestValue}
+              {...(summary.latestHint ? { hint: summary.latestHint } : {})}
+            />
+            <KpiTile
+              label="Moyenne 30 jours"
+              displayValue={summary.averageValue}
+              {...(summary.trendLabel ? { hint: summary.trendLabel } : {})}
+            />
+            <KpiTile
+              label="Ce mois"
+              displayValue={summary.monthValue}
+              {...(summary.monthHint ? { hint: summary.monthHint } : {})}
+            />
             <KpiTile
               label="Coût estimé du mois"
               displayValue={summary.costValue}
@@ -258,7 +319,11 @@ function EnergyBody({ overview, tariffs, isOwner }: { overview: HomeEnergyOvervi
             </Panel>
             <Panel
               title="Courbe de charge"
-              description={overview.intraday ? formatDayLong(overview.intraday.day) : 'Puissance moyenne par demi-heure'}
+              description={
+                overview.intraday
+                  ? formatDayLong(overview.intraday.day)
+                  : 'Puissance moyenne par demi-heure'
+              }
             >
               {overview.intraday ? (
                 <IntradayCurve intraday={overview.intraday} />
@@ -299,7 +364,9 @@ export function MaisonPage({ mode }: { mode: AuthMode | undefined }) {
           <styled.div display="flex" gap="2" flexWrap="wrap" alignItems="center">
             {mode === 'demo' ? <DemoModeBadge /> : null}
             {mode ? <ProvenanceBadge provenance={mode === 'demo' ? 'demo' : 'private'} /> : null}
-            {integration && mode === 'admin' ? <Status tone={integration.tone} label={integration.label} /> : null}
+            {integration && mode === 'admin' ? (
+              <Status tone={integration.tone} label={integration.label} />
+            ) : null}
           </styled.div>
         }
         actions={isOwner && overview ? <RefreshAction overview={overview} /> : null}
@@ -311,7 +378,10 @@ export function MaisonPage({ mode }: { mode: AuthMode | undefined }) {
           ))}
         </div>
       ) : overviewQuery.isError || !overview ? (
-        <UnavailableState label="Données électricité indisponibles" onRetry={() => void overviewQuery.refetch()} />
+        <UnavailableState
+          label="Données électricité indisponibles"
+          onRetry={() => void overviewQuery.refetch()}
+        />
       ) : (
         <EnergyBody overview={overview} tariffs={tariffsQuery.data} isOwner={isOwner} />
       )}

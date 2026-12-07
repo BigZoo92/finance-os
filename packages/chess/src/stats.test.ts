@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'bun:test'
-import { benjaminiHochberg, compareMeans, correlation, mean, median, normalCdf, stdDev, wilsonInterval } from './stats'
+import {
+  benjaminiHochberg,
+  compareMeans,
+  correlation,
+  mean,
+  median,
+  normalCdf,
+  stdDev,
+  wilsonInterval,
+} from './stats'
 import { newCard, nextDifficulty, review } from './training'
 import { distance, nearestTwins, type TwinEntry } from './twin'
 
@@ -69,10 +78,22 @@ describe('SM-2 scheduling', () => {
 })
 
 describe('Chess Twin exact kNN', () => {
-  const entry = (gameId: string, ply: number, vector: number[]): TwinEntry => ({ gameId, ply, fen: '', vector, esLoss: null, san: '' })
+  const entry = (gameId: string, ply: number, vector: number[]): TwinEntry => ({
+    gameId,
+    ply,
+    fen: '',
+    vector,
+    esLoss: null,
+    san: '',
+  })
 
   it('returns neighbours by Euclidean distance, excluding the query game', () => {
-    const index = [entry('a', 1, [0, 0]), entry('b', 1, [3, 4]), entry('c', 1, [1, 0]), entry('q', 2, [0, 0])]
+    const index = [
+      entry('a', 1, [0, 0]),
+      entry('b', 1, [3, 4]),
+      entry('c', 1, [1, 0]),
+      entry('q', 2, [0, 0]),
+    ]
     const query = entry('q', 1, [0, 0])
     expect(distance([0, 0], [3, 4])).toBe(5)
     expect(nearestTwins(index, query, 2).map(n => n.entry.gameId)).toEqual(['a', 'c'])

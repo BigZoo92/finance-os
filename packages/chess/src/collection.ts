@@ -13,7 +13,10 @@ export interface ChessFilter {
   readonly to?: string
 }
 
-export const applyFilter = (views: readonly ChessGameView[], filter: ChessFilter): ChessGameView[] =>
+export const applyFilter = (
+  views: readonly ChessGameView[],
+  filter: ChessFilter
+): ChessGameView[] =>
   views.filter(
     view =>
       (filter.timeClass === undefined || view.timeClass === filter.timeClass) &&

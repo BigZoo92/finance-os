@@ -144,7 +144,13 @@ export const parisLocalToUtcCandidates = (
 export const parisDayStartUtc = (day: IsoDay): number => {
   const match = ISO_DAY.exec(day)
   if (!match || !isIsoDay(day)) throw new RangeError(`invalid day ${day}`)
-  const [first] = parisLocalToUtcCandidates(Number(match[1]), Number(match[2]), Number(match[3]), 0, 0)
+  const [first] = parisLocalToUtcCandidates(
+    Number(match[1]),
+    Number(match[2]),
+    Number(match[3]),
+    0,
+    0
+  )
   if (first === undefined) throw new RangeError(`no local midnight for ${day}`)
   return first
 }
@@ -153,7 +159,14 @@ export const parisDayStartUtc = (day: IsoDay): number => {
 export const hoursInParisDay = (day: IsoDay) =>
   Math.round((parisDayStartUtc(addDays(day, 1)) - parisDayStartUtc(day)) / 3_600_000)
 
-export type ParsedLocalDateTime = { y: number; mo: number; d: number; h: number; mi: number; s: number }
+export type ParsedLocalDateTime = {
+  y: number
+  mo: number
+  d: number
+  h: number
+  mi: number
+  s: number
+}
 
 export const parseLocalDateTime = (value: string): ParsedLocalDateTime | null => {
   const match = LOCAL_DATE_TIME.exec(value)
@@ -184,10 +197,19 @@ export const resolveParisLocal = (value: ParsedLocalDateTime, after?: number): n
     )
     return parisDayStartUtc(nextDay)
   }
-  const candidates = parisLocalToUtcCandidates(value.y, value.mo, value.d, value.h, value.mi, value.s)
+  const candidates = parisLocalToUtcCandidates(
+    value.y,
+    value.mo,
+    value.d,
+    value.h,
+    value.mi,
+    value.s
+  )
   if (candidates.length === 0) return null
   if (after === undefined) return candidates[0] ?? null
-  return candidates.find(candidate => candidate > after) ?? candidates[candidates.length - 1] ?? null
+  return (
+    candidates.find(candidate => candidate > after) ?? candidates[candidates.length - 1] ?? null
+  )
 }
 
 /** Today in Paris for a clock reading. */

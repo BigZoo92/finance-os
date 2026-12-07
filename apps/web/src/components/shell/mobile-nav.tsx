@@ -197,7 +197,7 @@ function MobileTab({ tab, active }: { tab: NavLink; active: boolean }) {
 
 const drawerSearchButton = css({
   display: 'flex',
-  minH: '9',
+  minH: '11',
   alignItems: 'center',
   gap: '2',
   rounded: 'control',

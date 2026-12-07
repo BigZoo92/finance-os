@@ -62,7 +62,10 @@ export const buildOpeningUniverse = (
     openings: Map<string, number>
   }
   const nodes = new Map<string, Acc>()
-  const edges = new Map<string, { from: string; to: string; san: string; byPlayer: boolean; games: Set<string> }>()
+  const edges = new Map<
+    string,
+    { from: string; to: string; san: string; byPlayer: boolean; games: Set<string> }
+  >()
   const touch = (key: string, d: number, line: readonly string[]) => {
     const existing = nodes.get(key)
     if (existing) return existing

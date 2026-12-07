@@ -70,7 +70,10 @@ describe('Conso API client', () => {
 
   it('maps 401 to InvalidCredentials while the token is not expired', async () => {
     const { result } = await runDaily([
-      json(401, { status: 401, message: 'Votre token est invalide ou ne permet pas d’accéder à ce PRM' }),
+      json(401, {
+        status: 401,
+        message: 'Votre token est invalide ou ne permet pas d’accéder à ce PRM',
+      }),
     ])
     expect(tagOf(result)).toBe('InvalidCredentials')
   })
@@ -91,7 +94,9 @@ describe('Conso API client', () => {
       }),
     ])
     expect(tagOf(revoked.result)).toBe('ConsentRevoked')
-    const blocked = await runDaily([{ status: 403, body: '<html>Sorry, you have been blocked</html>' }])
+    const blocked = await runDaily([
+      { status: 403, body: '<html>Sorry, you have been blocked</html>' },
+    ])
     expect(tagOf(blocked.result)).toBe('RateLimited')
   })
 
@@ -134,7 +139,8 @@ describe('Conso API client', () => {
     const retired = await runDaily([
       json(404, {
         status: 404,
-        message: 'Cette API a été coupée par Enedis. Plus d’infos: https://conso.boris.sh/migration-2026',
+        message:
+          'Cette API a été coupée par Enedis. Plus d’infos: https://conso.boris.sh/migration-2026',
       }),
     ])
     expect(tagOf(retired.result)).toBe('SchemaChanged')
@@ -148,10 +154,18 @@ describe('Conso API client', () => {
     })
     const base = { status: 404, text, tokenExpiry: null, nowMs: Date.parse('2026-12-01T09:00:00Z') }
     expect(
-      classifyConsoResponse({ ...base, range: { start: '2026-11-30', end: '2026-12-01' }, today: '2026-12-01' })._tag
+      classifyConsoResponse({
+        ...base,
+        range: { start: '2026-11-30', end: '2026-12-01' },
+        today: '2026-12-01',
+      })._tag
     ).toBe('NotYetPublished')
     expect(
-      classifyConsoResponse({ ...base, range: { start: '2020-01-01', end: '2020-02-01' }, today: '2026-12-01' })._tag
+      classifyConsoResponse({
+        ...base,
+        range: { start: '2020-01-01', end: '2020-02-01' },
+        today: '2026-12-01',
+      })._tag
     ).toBe('MissingHistory')
   })
 
@@ -196,7 +210,9 @@ describe('Conso API client', () => {
       seenSignal = init.signal ?? undefined
       markStarted()
       return new Promise<Response>((_resolve, reject) => {
-        init.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))
+        init.signal?.addEventListener('abort', () =>
+          reject(new DOMException('aborted', 'AbortError'))
+        )
       })
     })
     await Effect.runPromise(
@@ -210,7 +226,9 @@ describe('Conso API client', () => {
   })
 
   it('reads the consent expiry from the token without verifying it', () => {
-    expect(readTokenExpiry(jwt({ exp: 1_700_000_000 }))?.toISOString()).toBe('2023-11-14T22:13:20.000Z')
+    expect(readTokenExpiry(jwt({ exp: 1_700_000_000 }))?.toISOString()).toBe(
+      '2023-11-14T22:13:20.000Z'
+    )
     expect(readTokenExpiry('opaque-token')).toBeNull()
   })
 
@@ -229,6 +247,9 @@ describe('Conso API client', () => {
     const client = makeConsoApiClient(config(), fetchImpl)
     const result = await Effect.runPromise(client.loadCurve(range))
     expect(new URL(calls[0]!.url).pathname).toBe('/api/courbe_de_charge_consommation')
-    expect(result.intervals[0]).toMatchObject({ startUtc: '2026-11-29T23:00:00.000Z', averagePowerW: 108 })
+    expect(result.intervals[0]).toMatchObject({
+      startUtc: '2026-11-29T23:00:00.000Z',
+      averagePowerW: 108,
+    })
   })
 })

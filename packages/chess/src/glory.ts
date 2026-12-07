@@ -25,13 +25,27 @@ export const hallOfGlory = (views: readonly ChessGameView[]): GloryEntry[] => {
   for (const view of wins) {
     const accuracy = gameAccuracy(view)
     if (accuracy !== null && view.moves.length >= 30) {
-      entries.push({ kind: 'best', gameId: view.id, title: 'Partie de référence', detail: `Précision ${accuracy.toFixed(1)}`, score: accuracy })
+      entries.push({
+        kind: 'best',
+        gameId: view.id,
+        title: 'Partie de référence',
+        detail: `Précision ${accuracy.toFixed(1)}`,
+        score: accuracy,
+      })
     }
     const lowest = Math.min(
-      ...view.moves.filter(m => m.esAfter !== null).map(m => (m.isPlayer ? (m.esAfter ?? 1) : 1 - (m.esAfter ?? 0)))
+      ...view.moves
+        .filter(m => m.esAfter !== null)
+        .map(m => (m.isPlayer ? (m.esAfter ?? 1) : 1 - (m.esAfter ?? 0)))
     )
     if (Number.isFinite(lowest) && lowest <= 0.2) {
-      entries.push({ kind: 'comeback', gameId: view.id, title: 'Remontée', detail: `Espérance tombée à ${Math.round(lowest * 100)} %`, score: 1 - lowest })
+      entries.push({
+        kind: 'comeback',
+        gameId: view.id,
+        title: 'Remontée',
+        detail: `Espérance tombée à ${Math.round(lowest * 100)} %`,
+        score: 1 - lowest,
+      })
     }
     for (const move of view.moves) {
       if (!move.isPlayer || move.capture === null || move.esLoss === null) continue
@@ -40,19 +54,39 @@ export const hallOfGlory = (views: readonly ChessGameView[]): GloryEntry[] => {
       const taken = PIECE_VALUE[move.capture] ?? 0
       const next = view.moves[move.ply]
       if (given - taken >= 2 && move.esLoss < 0.03 && next?.capture === move.piece) {
-        entries.push({ kind: 'sacrifice', gameId: view.id, title: 'Sacrifice', detail: `${move.san} au coup ${Math.ceil(move.ply / 2)}`, score: given - taken })
+        entries.push({
+          kind: 'sacrifice',
+          gameId: view.id,
+          title: 'Sacrifice',
+          detail: `${move.san} au coup ${Math.ceil(move.ply / 2)}`,
+          score: given - taken,
+        })
         break
       }
     }
-    if (view.playerRating !== null && view.opponentRating !== null && view.opponentRating - view.playerRating >= 100) {
-      entries.push({ kind: 'upset', gameId: view.id, title: 'Exploit', detail: `Victoire contre +${view.opponentRating - view.playerRating} Elo`, score: view.opponentRating - view.playerRating })
+    if (
+      view.playerRating !== null &&
+      view.opponentRating !== null &&
+      view.opponentRating - view.playerRating >= 100
+    ) {
+      entries.push({
+        kind: 'upset',
+        gameId: view.id,
+        title: 'Exploit',
+        detail: `Victoire contre +${view.opponentRating - view.playerRating} Elo`,
+        score: view.opponentRating - view.playerRating,
+      })
     }
   }
   return entries.sort((a, b) => a.kind.localeCompare(b.kind) || b.score - a.score)
 }
 
 const escapeXml = (text: string) =>
-  text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
+  text
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
 
 /**
  * Deterministic poster: the evaluation curve of the game as a monochrome line on an

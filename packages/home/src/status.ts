@@ -33,9 +33,19 @@ export type HomeProviderHealth = {
   readonly detail: string
 }
 
-const AUTH: ReadonlySet<string> = new Set<HomeProviderErrorCode>(['ConsentExpired', 'ConsentRevoked', 'InvalidCredentials'])
-const BROKEN: ReadonlySet<string> = new Set<HomeProviderErrorCode>(['InvalidConfiguration', 'SchemaChanged'])
-const TRANSIENT: ReadonlySet<string> = new Set<HomeProviderErrorCode>(['RateLimited', 'UpstreamUnavailable'])
+const AUTH: ReadonlySet<string> = new Set<HomeProviderErrorCode>([
+  'ConsentExpired',
+  'ConsentRevoked',
+  'InvalidCredentials',
+])
+const BROKEN: ReadonlySet<string> = new Set<HomeProviderErrorCode>([
+  'InvalidConfiguration',
+  'SchemaChanged',
+])
+const TRANSIENT: ReadonlySet<string> = new Set<HomeProviderErrorCode>([
+  'RateLimited',
+  'UpstreamUnavailable',
+])
 
 const DETAIL: Record<HomeProviderHealth['state'], string> = {
   disabled: 'Intégration désactivée',
@@ -49,19 +59,24 @@ const DETAIL: Record<HomeProviderHealth['state'], string> = {
   broken: 'Configuration ou contrat à corriger',
 }
 
-export const deriveHomeProviderHealth = (record: HomeProviderStateRecord | null, nowMs: number): HomeProviderHealth => {
+export const deriveHomeProviderHealth = (
+  record: HomeProviderStateRecord | null,
+  nowMs: number
+): HomeProviderHealth => {
   const today = parisToday(nowMs)
   const expected = parisMinuteOfDay(nowMs) >= 10 * 60 ? addDays(today, -1) : addDays(today, -2)
   const delayDays = record?.latestDay ? Math.max(0, daysBetween(record.latestDay, expected)) : null
 
   let state: HomeProviderHealth['state']
-  if (record === null || !record.configured) state = record && !record.enabled ? 'disabled' : 'not_configured'
+  if (record === null || !record.configured)
+    state = record && !record.enabled ? 'disabled' : 'not_configured'
   else if (!record.enabled) state = 'disabled'
   else if (record.lastAttemptAt === null) state = 'never_synced'
   else if (record.lastErrorCode && AUTH.has(record.lastErrorCode)) state = 'auth_required'
   else if (record.lastErrorCode && BROKEN.has(record.lastErrorCode)) state = 'broken'
   else if (record.lastErrorCode && TRANSIENT.has(record.lastErrorCode)) {
-    const recent = record.lastSuccessAt !== null && nowMs - record.lastSuccessAt.getTime() < 48 * 3_600_000
+    const recent =
+      record.lastSuccessAt !== null && nowMs - record.lastSuccessAt.getTime() < 48 * 3_600_000
     state = recent ? 'degraded' : 'unavailable'
   } else if (delayDays === null) state = 'never_synced'
   else state = delayDays === 0 ? 'healthy' : delayDays <= 2 ? 'delayed' : 'degraded'

@@ -43,18 +43,40 @@ describe('home view model', () => {
     const cells = weeks.flatMap(week => week.cells).filter(cell => cell !== null)
     expect(cells).toHaveLength(364)
     expect(cells.find(cell => cell.day === '2026-11-18')?.level).toBe(0)
-    expect(new Set(cells.filter(cell => cell.point.energyWh !== null).map(cell => cell.level))).toEqual(
-      new Set([1, 2, 3, 4, 5])
-    )
+    expect(
+      new Set(cells.filter(cell => cell.point.energyWh !== null).map(cell => cell.level))
+    ).toEqual(new Set([1, 2, 3, 4, 5]))
   })
 
   it('keeps every user-facing label free of forbidden punctuation', () => {
     const labels = [
-      ...(['demo', 'disabled', 'not_configured', 'never_synced', 'healthy', 'delayed', 'degraded', 'unavailable', 'auth_required', 'broken'] as const).map(
-        state => integrationCopy(state).label
-      ),
-      freshnessCopy({ state: 'delayed', latestDay: '2026-12-05', expectedLatestDay: '2026-12-06', delayDays: 2, missingDaysLast90: [], correctedDaysLast90: 0 }).label,
-      refreshHint({ allowed: false, reason: 'cooldown', nextAllowedAt: '2026-12-07T10:30:00.000Z' }) ?? '',
+      ...(
+        [
+          'demo',
+          'disabled',
+          'not_configured',
+          'never_synced',
+          'healthy',
+          'delayed',
+          'degraded',
+          'unavailable',
+          'auth_required',
+          'broken',
+        ] as const
+      ).map(state => integrationCopy(state).label),
+      freshnessCopy({
+        state: 'delayed',
+        latestDay: '2026-12-05',
+        expectedLatestDay: '2026-12-06',
+        delayDays: 2,
+        missingDaysLast90: [],
+        correctedDaysLast90: 0,
+      }).label,
+      refreshHint({
+        allowed: false,
+        reason: 'cooldown',
+        nextAllowedAt: '2026-12-07T10:30:00.000Z',
+      }) ?? '',
       refreshHint({ allowed: false, reason: 'pending', nextAllowedAt: null }) ?? '',
       ...buildHomeSummary(buildDemoHomeOverview()).incompleteNotes,
     ]
@@ -94,10 +116,17 @@ describe('tariff form', () => {
   })
 
   it('reports field errors instead of sending a guess', () => {
-    const result = buildTariffInput({ ...emptyTariffDraft('2026-02-01'), label: 'X', basePriceEurPerKwh: 'abc' })
+    const result = buildTariffInput({
+      ...emptyTariffDraft('2026-02-01'),
+      label: 'X',
+      basePriceEurPerKwh: 'abc',
+    })
     expect(result).toMatchObject({
       ok: false,
-      errors: { basePriceEurPerKwh: 'Montant invalide', subscriptionEurPerMonth: 'Montant invalide' },
+      errors: {
+        basePriceEurPerKwh: 'Montant invalide',
+        subscriptionEurPerMonth: 'Montant invalide',
+      },
     })
   })
 })

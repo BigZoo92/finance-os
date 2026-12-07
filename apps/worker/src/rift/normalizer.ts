@@ -9,7 +9,7 @@
  */
 import { sql } from 'drizzle-orm'
 import { Context, Data, Effect, Layer } from 'effect'
-import { planDocument, type RawDocument, type RiftWrite } from './plan'
+import { planDocument, type RawDocument, type RiftIssueReason, type RiftWrite } from './plan'
 
 export class RiftIngestError extends Data.TaggedError('RiftIngestError')<{
   readonly operation: string
@@ -36,6 +36,8 @@ export type RiftNormalizerSummary = {
   issues: number
   failed: number
   byKind: Record<string, number>
+  /** Issue documents by reason (reported to the reliability runtime). */
+  issueReasons: Partial<Record<RiftIssueReason, number>>
 }
 
 /**
@@ -52,6 +54,7 @@ export const runRiftNormalizer = (options: { batchSize?: number } = {}) =>
       issues: 0,
       failed: 0,
       byKind: {},
+      issueReasons: {},
     }
     // Matches before timelines within a batch keeps participant rows available early.
     const ordered = [...documents].sort(
@@ -67,7 +70,10 @@ export const runRiftNormalizer = (options: { batchSize?: number } = {}) =>
       summary.processed += 1
       for (const write of writes) {
         summary.byKind[write.kind] = (summary.byKind[write.kind] ?? 0) + 1
-        if (write.kind === 'issue') summary.issues += 1
+        if (write.kind === 'issue') {
+          summary.issues += 1
+          summary.issueReasons[write.reason] = (summary.issueReasons[write.reason] ?? 0) + 1
+        }
       }
     }
     return summary
@@ -209,18 +215,25 @@ type Log = (event: {
   [key: string]: unknown
 }) => void
 
+/** Outcome of one scheduled pass, handed to the reliability reporter. */
+export type RiftNormalizerPass =
+  | { readonly status: 'ok'; readonly summary: RiftNormalizerSummary; readonly durationMs: number }
+  | { readonly status: 'error'; readonly operation: string; readonly durationMs: number }
+
 /** Periodic pass with an in-process re-entrancy guard (single worker instance). */
 export const startRiftNormalizerScheduler = ({
   db,
   intervalMs,
   batchSize,
   log,
+  onPass,
   setIntervalImpl = setInterval,
 }: {
   db: TransactionalDb
   intervalMs: number
   batchSize?: number
   log: Log
+  onPass?: (pass: RiftNormalizerPass) => void
   setIntervalImpl?: (handler: () => void, ms: number) => ReturnType<typeof setInterval>
 }) => {
   let running = false
@@ -235,8 +248,10 @@ export const startRiftNormalizerScheduler = ({
       )
     )
     running = false
+    const durationMs = Date.now() - startedAt
     if (result._tag === 'Left') {
       log({ level: 'warn', msg: 'rift normalizer pass failed', operation: result.left.operation })
+      onPass?.({ status: 'error', operation: result.left.operation, durationMs })
       return
     }
     if (result.right.fetched > 0 || result.right.failed > 0) {
@@ -244,9 +259,10 @@ export const startRiftNormalizerScheduler = ({
         level: result.right.failed > 0 ? 'warn' : 'info',
         msg: 'rift normalizer pass',
         ...result.right,
-        durationMs: Date.now() - startedAt,
+        durationMs,
       })
     }
+    onPass?.({ status: 'ok', summary: result.right, durationMs })
   }
   void tick()
   return setIntervalImpl(() => void tick(), intervalMs)

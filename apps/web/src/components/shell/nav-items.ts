@@ -53,7 +53,16 @@ export type NavLink = {
   activeFor?: string[]
 }
 
-export type NavGroupId = 'argent' | 'ia' | 'ops'
+export type NavGroupId =
+  | 'argent'
+  | 'ia'
+  | 'ops'
+  | 'rift-joueur'
+  | 'rift-analyse'
+  | 'rift-galerie'
+  | 'chess-joueur'
+  | 'chess-jeu'
+  | 'chess-explorer'
 
 export type NavEntry =
   | {

@@ -13,3 +13,17 @@ export const domainScopeLabel = (
   if (authViewState === 'admin') return 'Privé'
   return domain.visitorScope === 'demo' ? 'Démo' : 'Public'
 }
+
+/**
+ * Navbar session marker outside the Finance and Maison demo badge: the owner sees `ADMIN`, a
+ * visitor sees the domain's visitor scope (`PUBLIC` on RIFT//OS and CHESS LAB, the same word as
+ * the hub cards) and `VISITEUR` on the hub, which mixes demo and public domains.
+ */
+export const shellModeLabel = (
+  domain: Pick<DomainDefinition, 'visitorScope'> | null,
+  authViewState: AuthViewState
+): 'ADMIN' | 'DÉMO' | 'PUBLIC' | 'VISITEUR' => {
+  if (authViewState === 'admin') return 'ADMIN'
+  if (!domain) return 'VISITEUR'
+  return domainScopeLabel(domain, authViewState) === 'Public' ? 'PUBLIC' : 'DÉMO'
+}

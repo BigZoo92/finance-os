@@ -220,4 +220,40 @@ export const tableClass = css({
   '& th': { textAlign: 'left', textStyle: 'microLabel', color: 'muted.foreground', py: '2', borderBottomWidth: '1px', borderColor: 'border' },
   '& td': { py: '2', borderBottomWidth: '1px', borderColor: 'border/40', verticalAlign: 'top' },
   '& td[data-num]': { fontFamily: 'mono', fontVariantNumeric: 'tabular-nums', textAlign: 'right' },
+  '& th[data-num]': { textAlign: 'right' },
+  // Column gap: adjacent cells never touch.
+  '& th:not(:last-child), &:not([data-stack]) td:not(:last-child)': { pr: '4' },
+  // `data-stack` tables become one labelled block per row below `sm` (each cell needs
+  // `data-label`), so narrow screens never overflow nor run cells together.
+  '&[data-stack]': { display: { base: 'block', sm: 'table' } },
+  '&[data-stack] thead': { display: { base: 'none', sm: 'table-header-group' } },
+  '&[data-stack] tbody': { display: { base: 'block', sm: 'table-row-group' } },
+  '&[data-stack] tr': {
+    display: { base: 'grid', sm: 'table-row' },
+    gap: '1',
+    py: { base: '3', sm: '0' },
+    borderBottomWidth: { base: '1px', sm: '0' },
+    borderColor: 'border/40',
+  },
+  '&[data-stack] td': {
+    display: { base: 'flex', sm: 'table-cell' },
+    justifyContent: 'space-between',
+    alignItems: 'baseline',
+    gap: '4',
+    minW: '0',
+    py: { base: '0', sm: '2' },
+    pr: { base: '0', sm: '4' },
+    textAlign: { base: 'right', sm: 'left' },
+    overflowWrap: 'anywhere',
+    borderBottomWidth: { base: '0', sm: '1px' },
+  },
+  '&[data-stack] td:last-child': { pr: '0' },
+  '&[data-stack] td[data-num]': { textAlign: 'right' },
+  '&[data-stack] td::before': {
+    content: { base: 'attr(data-label)', sm: 'none' },
+    flexShrink: '0',
+    textAlign: 'left',
+    textStyle: 'microLabel',
+    color: 'muted.foreground',
+  },
 })

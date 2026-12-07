@@ -29,7 +29,10 @@ export const tariffForDay = <T extends Pick<TariffVersion, 'effectiveFrom'>>(
 ): T | null => {
   let best: T | null = null
   for (const version of versions) {
-    if (version.effectiveFrom <= day && (best === null || version.effectiveFrom > best.effectiveFrom)) {
+    if (
+      version.effectiveFrom <= day &&
+      (best === null || version.effectiveFrom > best.effectiveFrom)
+    ) {
       best = version
     }
   }
@@ -37,7 +40,9 @@ export const tariffForDay = <T extends Pick<TariffVersion, 'effectiveFrom'>>(
 }
 
 /** Adds `effectiveTo` from the next version's start (versions sorted by start). */
-export const withEffectiveTo = <T extends Pick<TariffVersion, 'effectiveFrom'>>(versions: readonly T[]) => {
+export const withEffectiveTo = <T extends Pick<TariffVersion, 'effectiveFrom'>>(
+  versions: readonly T[]
+) => {
   const sorted = [...versions].sort((a, b) => (a.effectiveFrom < b.effectiveFrom ? -1 : 1))
   return sorted.map((version, index) => ({
     ...version,
@@ -103,7 +108,8 @@ export const estimateDayCost = (input: DayCostInput, tariff: PricedTariff): DayC
     }
     const peakWh = input.energyWh - offPeakWh
     energyNano = assertSafe(
-      peakWh * (tariff.peakPriceMicroEurPerKwh ?? 0) + offPeakWh * (tariff.offPeakPriceMicroEurPerKwh ?? 0)
+      peakWh * (tariff.peakPriceMicroEurPerKwh ?? 0) +
+        offPeakWh * (tariff.offPeakPriceMicroEurPerKwh ?? 0)
     )
   }
 

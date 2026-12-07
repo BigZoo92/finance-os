@@ -148,7 +148,18 @@ describe('policy gate', () => {
 
   it('parses paths and added lines', () => {
     const files = parseUnifiedDiff(diff('a/b.ts', 'x'))
-    expect(files).toEqual([{ path: 'a/b.ts', added: ['x'], removed: 1, deleted: false }])
+    expect(files).toEqual([
+      {
+        path: 'a/b.ts',
+        paths: ['a/b.ts'],
+        added: ['x'],
+        removed: ['old'],
+        deleted: false,
+        renamedOrCopied: false,
+        modeChange: false,
+        binary: false,
+      },
+    ])
   })
 
   it('accepts a narrow adapter fix with a test and a fixture', () => {

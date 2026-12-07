@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'bun:test'
 import { Either } from 'effect'
 import { consoDailyResponseSchema, consoLoadCurveResponseSchema } from './conso-api-schema'
-import { normalizeDailyConsumption, normalizeLoadCurve, parseEnergyWh, parseStepMinutes } from './normalize'
+import {
+  normalizeDailyConsumption,
+  normalizeLoadCurve,
+  parseEnergyWh,
+  parseStepMinutes,
+} from './normalize'
 
 // Shape of a Mesure synchrone V2 daily body (anonymised, see PROVIDERS.md).
 const dailyBody = {
@@ -49,7 +54,9 @@ describe('normalizeDailyConsumption', () => {
   })
 
   it('reports null values and missing points as absent days (end exclusive)', () => {
-    const body = { grandeur: [{ grandeurMetier: 'CONS', unite: 'Wh', points: [{ v: null, d: '2026-09-29' }] }] }
+    const body = {
+      grandeur: [{ grandeurMetier: 'CONS', unite: 'Wh', points: [{ v: null, d: '2026-09-29' }] }],
+    }
     const result = parseDaily(body, '2026-09-29', '2026-10-01')
     expect(Either.getOrThrow(result).absentDays).toEqual(['2026-09-29', '2026-09-30'])
   })
@@ -90,7 +97,12 @@ describe('normalizeDailyConsumption', () => {
     }
     const result = Either.getOrThrow(parseDaily(body, '2026-09-29', '2026-09-30'))
     expect(result.readings).toEqual([])
-    expect(result.anomalies).toEqual(['out_of_range', 'invalid_day', 'invalid_value', 'invalid_value'])
+    expect(result.anomalies).toEqual([
+      'out_of_range',
+      'invalid_day',
+      'invalid_value',
+      'invalid_value',
+    ])
   })
 
   it('fails with SchemaChanged on an unexpected unit', () => {
@@ -165,7 +177,9 @@ describe('normalizeLoadCurve', () => {
       d: label === '24:00' ? '2026-10-26 00:00:00' : `2026-10-25 ${label}:00`,
       p: 'PT30M',
     }))
-    const result = Either.getOrThrow(normalizeLoadCurve(curve(points), { start: '2026-10-25', end: '2026-10-26' }))
+    const result = Either.getOrThrow(
+      normalizeLoadCurve(curve(points), { start: '2026-10-25', end: '2026-10-26' })
+    )
     expect(result.intervals).toHaveLength(50)
     expect(new Set(result.intervals.map(i => i.startUtc)).size).toBe(50)
     expect(result.intervals.every(i => i.day === '2026-10-25')).toBe(true)
@@ -178,15 +192,23 @@ describe('normalizeLoadCurve', () => {
       const label = `${String(Math.floor(end / 60)).padStart(2, '0')}:${String(end % 60).padStart(2, '0')}`
       // 02:00 local does not exist (02:00 CET jumps to 03:00 CEST); 02:30 is kept as a bogus point.
       if (label === '02:00') continue
-      points.push({ v: '1000', d: label === '24:00' ? '2026-03-30 00:00:00' : `2026-03-29 ${label}:00`, p: 'PT30M' })
+      points.push({
+        v: '1000',
+        d: label === '24:00' ? '2026-03-30 00:00:00' : `2026-03-29 ${label}:00`,
+        p: 'PT30M',
+      })
     }
-    const result = Either.getOrThrow(normalizeLoadCurve(curve(points), { start: '2026-03-29', end: '2026-03-30' }))
+    const result = Either.getOrThrow(
+      normalizeLoadCurve(curve(points), { start: '2026-03-29', end: '2026-03-30' })
+    )
     expect(result.anomalies).toContain('nonexistent_local_time')
     expect(result.intervals).toHaveLength(46)
   })
 
   it('fails on a unit change', () => {
-    const body = consoLoadCurveResponseSchema.parse({ grandeur: [{ grandeurMetier: 'CONS', unite: 'kW', points: [] }] })
+    const body = consoLoadCurveResponseSchema.parse({
+      grandeur: [{ grandeurMetier: 'CONS', unite: 'kW', points: [] }],
+    })
     const result = normalizeLoadCurve(body, { start: '2026-09-29', end: '2026-09-30' })
     expect(Either.isLeft(result) && result.left._tag).toBe('SchemaChanged')
   })

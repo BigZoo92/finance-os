@@ -63,6 +63,45 @@ Use `.env.production.local` only for local production-like validation; productio
 
 The external-investment credential names are `BINANCE_SPOT_API_KEY`, `BINANCE_SPOT_API_SECRET`, `IBKR_FLEX_TOKEN`, and `IBKR_FLEX_QUERY_IDS`.
 
+## BigZoo-OS domains
+
+Every BigZoo-OS name is optional: without it the feature stays off or idle and the service boots. Source column: `env` = validated schema in `packages/env/src/{home,chess,rift}.ts` (spread into the API and worker schemas of `index.ts`); `process.env` = read directly by `readReliabilityConfig` (`packages/integrations/src/config.ts`), not validated by `pnpm env:check` yet (À vérifier après intégration); `Go` = parsed by the collector at startup (an invalid value stops it with the variable name). Compose column: whether `docker-compose.prod.yml` passes it today; a name not passed keeps its default in production.
+
+| Name | Service | Secret | Default | Source | Compose |
+|---|---|---|---|---|---|
+| `HOME_CONSO_API_TOKEN` | worker | yes | unset (sync idle) | env | yes |
+| `HOME_CONSO_API_PRM` | worker | personal data, server only, 14 digits | unset (sync idle) | env | yes |
+| `HOME_ENERGY_SYNC_ENABLED` | worker | no | `true` | env | yes |
+| `HOME_LOAD_CURVE_ENABLED` | worker | no | `false` | env | yes |
+| `HOME_CONSO_API_BASE_URL`, `HOME_CONSO_API_USER_AGENT`, `HOME_CONSO_API_TIMEOUT_MS` | worker | no | `https://conso.boris.sh/api`, `BigZoo-OS Maison (usage personnel)`, `20000` | env | no |
+| `HOME_BACKFILL_DAYS`, `HOME_RECONCILIATION_DAYS`, `HOME_SYNC_TICK_MS` | worker | no | `730` (max 1095), `14`, `300000` | env | no |
+| `HOME_MANUAL_REFRESH_COOLDOWN_SECONDS` | API | no | `3600` (300 to 86400) | env | yes |
+| `RIFT_NORMALIZER_ENABLED` | worker | no | `false` | env | no (À vérifier après intégration) |
+| `CHESS_CORE_BIN`, `CHESS_ENGINE_PATH` | worker | no | unset (chess pipeline disabled) | env | no; the worker image ships neither binary yet (À vérifier après intégration) |
+| `CHESS_ANALYSIS_ENABLED` | worker | no | expected `false` | expected env | expected name, being added by another agent (À vérifier après intégration) |
+| `RELIABILITY_ENABLED` | API, worker | no | `false` | process.env | yes |
+| `RELIABILITY_DISCORD_MODE` | worker | no | `dry_run` (`live` sends through the outbox) | process.env | yes |
+| `RELIABILITY_INTERVAL_MS`, `RELIABILITY_NOTICE_CAP_PER_HOUR` | worker | no | `300000`, `4` | process.env | no |
+| `REPAIR_ENABLED` | worker | no | `false` | process.env | yes |
+| `REPAIR_KILL_SWITCH`, `REPAIR_DISABLED_PROVIDERS` | API, worker | no | `false`, empty | process.env | yes |
+| `REPAIR_MODE`, `REPAIR_AUTO_MERGE`, `REPAIR_MAX_ATTEMPTS`, `REPAIR_COOLDOWN_MINUTES`, `REPAIR_TIMEOUT_MS` | worker | no | `A`, `false`, `3`, `1440`, `600000` | process.env | no |
+| `REPAIR_MODE_B_ENABLED` | owner's local runner only | no | `false` | process.env | no (refused in containers) |
+| `REPAIR_MODE_C_ENABLED` | worker | no | `false` | process.env | no |
+| `REPAIR_MODE_C_API_KEY` | worker | yes | unset | process.env | no |
+| `REPAIR_MODE_C_BUDGET_RUN_USD`, `REPAIR_MODE_C_BUDGET_DAILY_USD`, `REPAIR_MODE_C_BUDGET_MONTHLY_USD`, `REPAIR_MODE_C_MAX_INVOCATIONS_PER_DAY` | worker | no | `0` (mode C unavailable) | process.env | no |
+| `COLLECTOR_ENABLED` | collector | no | `false` | Go | yes |
+| `COLLECTOR_CHESSCOM_ENABLED`, `COLLECTOR_RIOT_ENABLED`, `COLLECTOR_DDRAGON_ENABLED` | collector | no | `true` | Go | yes |
+| `DATABASE_URL` | collector | yes | unset (providers `unconfigured`) | Go | yes |
+| `CHESSCOM_CONTACT` | collector | no (use an operator address) | unset (Chess.com idle) | Go | yes |
+| `RIOT_API_KEY` | collector only | yes | unset (Riot idle) | Go | yes |
+| `RIOT_API_KEY_TYPE` | collector | no | `development` | Go | yes |
+| `RIOT_COHORT_ENABLED` | collector | no | `false` | Go | yes |
+| `COLLECTOR_LOG_LEVEL`, `COLLECTOR_MAX_BODY_BYTES` | collector | no | `info`; Go default `33554432`, Compose default `16777216` | Go | yes |
+| `COLLECTOR_HTTP_ADDR`, `COLLECTOR_HTTP_TIMEOUT`, intervals, request budgets, `RIOT_MATCH_*`, `RIOT_COLLECT_TIMELINES`, `RIOT_COHORT_*` bounds, `DDRAGON_LOCALES`, `DDRAGON_VERSIONS` | collector | no | see [collector README](../apps/collector/README.md#environment) | Go | no |
+| `COLLECTOR_REPLICAS` | Compose only | no | `1` | Compose | n/a |
+
+`RIOT_API_KEY` never goes to the API, worker or web: the API and worker never call Riot. `HOME_CONSO_API_TOKEN` and the PRM never go to the API or web. The client bundle check (`pnpm check:client-bundle`) fails on provider credential names in the browser bundle. `.env.example` does not list these names yet (not verified in this session: reading it was denied).
+
 ## Feature flags
 
 Flags may gate an unavailable provider or experimental advisory surface, but they must not weaken authorization or make analytics an execution dependency. Demo behavior remains deterministic with any flag combination. Default-off capabilities need explicit fail-soft copy.

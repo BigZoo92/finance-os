@@ -29,6 +29,7 @@ const createMemoryStore = (options: { published?: ChessDataset | null } = {}) =>
       settings = { ...settings, publicationEnabled: enabled }
       return settings
     },
+    publishedVersion: async () => (settings.publicationEnabled && options.published ? 'v1' : null),
     loadPublishedDataset: async () => (settings.publicationEnabled ? (options.published ?? null) : null),
     loadOwnerDataset: async () => options.published ?? null,
     listJournal: async () => journal,
@@ -118,7 +119,10 @@ describe('chess public routes', () => {
     const app = createApp('demo', store)
     expect((await readJson(get(app, '/chess/overview'))).provenance).toBe('showcase')
     await store.setPublication(true)
-    expect((await readJson(get(app, '/chess/overview'))).provenance).toBe('published')
+    // The memo is per process: a direct store write shows on a fresh process (or after the
+    // TTL); the publication PUT invalidates it immediately (see the memo tests below).
+    expect((await readJson(get(createApp('demo', store), '/chess/overview'))).provenance).toBe('published')
+    expect((await readJson(get(app, '/chess/overview'))).provenance).toBe('showcase')
   })
 
   it('falls back to the showcase when published data fails', async () => {
@@ -182,6 +186,89 @@ describe('chess owner routes', () => {
     // The journal never leaks into public payloads.
     const overview = await (await get(app, "/chess/overview")).text()
     expect(overview).not.toContain('Fatigué ce soir')
+  })
+})
+
+describe('published dataset memo (anonymous load)', () => {
+  const published: ChessDataset = { ...showcase, provenance: 'published', player: 'owner' }
+
+  const createCountingApp = () => {
+    const { store } = createMemoryStore({ published })
+    let version = 'v1'
+    const counts = { version: 0, dataset: 0 }
+    const counting: ChessOwnerStore = {
+      ...store,
+      publishedVersion: async () => {
+        counts.version += 1
+        return (await store.getSettings()).publicationEnabled ? version : null
+      },
+      loadPublishedDataset: async () => {
+        counts.dataset += 1
+        await new Promise(resolve => setTimeout(resolve, 5))
+        return store.loadPublishedDataset()
+      },
+    }
+    let clock = 0
+    let mode: 'admin' | 'demo' = 'demo'
+    const app = new Elysia()
+      .derive(() => ({ auth: { mode }, requestMeta: { requestId: 'req-chess-memo', startedAtMs: 0 } }))
+      .use(createChessRoutes({ loadShowcase: () => showcase, store: counting, today: () => '2026-12-07', now: () => clock }))
+    return {
+      app,
+      store,
+      counts,
+      advance: (ms: number) => {
+        clock += ms
+      },
+      bump: () => {
+        version = `${version}+`
+      },
+      as: (next: 'admin' | 'demo') => {
+        mode = next
+      },
+    }
+  }
+
+  it('rebuilds the published dataset once for concurrent visitors (single flight) and serves the memo within the TTL', async () => {
+    const harness = createCountingApp()
+    await harness.store.setPublication(true)
+    const bodies = await Promise.all(Array.from({ length: 10 }, () => readJson(harness.app.handle(new Request('http://chess.local/chess/overview')))))
+    expect(bodies.every(body => body.provenance === 'published')).toBe(true)
+    expect(harness.counts).toEqual({ version: 1, dataset: 1 })
+    for (const path of ['games', 'identity', 'openings', 'gallery']) await harness.app.handle(new Request(`http://chess.local/chess/${path}`))
+    expect(harness.counts).toEqual({ version: 1, dataset: 1 })
+  })
+
+  it('after the TTL re-checks the cheap version and reloads only when it changed', async () => {
+    const harness = createCountingApp()
+    const overview = () => harness.app.handle(new Request('http://chess.local/chess/overview'))
+    await harness.store.setPublication(true)
+    await overview()
+    harness.advance(60_000)
+    await overview()
+    expect(harness.counts).toEqual({ version: 2, dataset: 1 })
+    harness.bump()
+    harness.advance(60_000)
+    await overview()
+    expect(harness.counts).toEqual({ version: 3, dataset: 2 })
+  })
+
+  it('the publication PUT invalidates the memo immediately', async () => {
+    const harness = createCountingApp()
+    const overview = () => readJson(harness.app.handle(new Request('http://chess.local/chess/overview')))
+    await harness.store.setPublication(true)
+    expect((await overview()).provenance).toBe('published')
+    harness.as('admin')
+    const put = await harness.app.handle(
+      new Request('http://chess.local/chess/owner/publication', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ enabled: false }),
+      })
+    )
+    expect(put.status).toBe(200)
+    harness.as('demo')
+    expect((await overview()).provenance).toBe('showcase')
   })
 })
 

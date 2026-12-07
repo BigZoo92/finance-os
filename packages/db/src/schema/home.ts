@@ -90,7 +90,10 @@ export const homeEnergyLoadCurveInterval = pgTable(
       table.intervalStart
     ),
     index('home_energy_load_curve_interval_day_idx').on(table.meterKey, table.localDay),
-    check('home_energy_load_curve_interval_order', sql`${table.intervalEnd} > ${table.intervalStart}`),
+    check(
+      'home_energy_load_curve_interval_order',
+      sql`${table.intervalEnd} > ${table.intervalStart}`
+    ),
     check('home_energy_load_curve_interval_power_nonneg', sql`${table.averagePowerW} >= 0`),
   ]
 )
@@ -161,11 +164,16 @@ export const homeTariffVersion = pgTable(
     label: text('label').notNull(),
     option: text('option').notNull(),
     subscribedPowerKva: smallint('subscribed_power_kva').notNull(),
-    subscriptionMicroEurPerMonth: bigint('subscription_micro_eur_per_month', { mode: 'number' }).notNull(),
+    subscriptionMicroEurPerMonth: bigint('subscription_micro_eur_per_month', {
+      mode: 'number',
+    }).notNull(),
     basePriceMicroEurPerKwh: integer('base_price_micro_eur_per_kwh'),
     peakPriceMicroEurPerKwh: integer('peak_price_micro_eur_per_kwh'),
     offPeakPriceMicroEurPerKwh: integer('off_peak_price_micro_eur_per_kwh'),
-    offPeakWindows: jsonb('off_peak_windows').$type<Array<{ start: string; end: string }>>().notNull().default([]),
+    offPeakWindows: jsonb('off_peak_windows')
+      .$type<Array<{ start: string; end: string }>>()
+      .notNull()
+      .default([]),
     fallbackOffPeakShareBp: integer('fallback_off_peak_share_bp').notNull().default(0),
     taxes: jsonb('taxes').$type<HomeTaxLineRow[]>().notNull().default([]),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),

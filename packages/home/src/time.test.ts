@@ -25,7 +25,11 @@ describe('Europe/Paris calendar', () => {
     expect(addDays('2026-03-28', 2)).toBe('2026-03-30')
     expect(addDays('2026-01-01', -1)).toBe('2025-12-31')
     expect(daysBetween('2026-10-24', '2026-10-27')).toBe(3)
-    expect(enumerateDays('2026-10-24', '2026-10-27')).toEqual(['2026-10-24', '2026-10-25', '2026-10-26'])
+    expect(enumerateDays('2026-10-24', '2026-10-27')).toEqual([
+      '2026-10-24',
+      '2026-10-25',
+      '2026-10-26',
+    ])
   })
 
   it('knows 23, 24 and 25 hour days', () => {
@@ -42,10 +46,9 @@ describe('Europe/Paris calendar', () => {
   })
 
   it('returns two instants in the repeated autumn hour and none in the skipped spring hour', () => {
-    expect(parisLocalToUtcCandidates(2026, 10, 25, 2, 30).map(ms => new Date(ms).toISOString())).toEqual([
-      '2026-10-25T00:30:00.000Z',
-      '2026-10-25T01:30:00.000Z',
-    ])
+    expect(
+      parisLocalToUtcCandidates(2026, 10, 25, 2, 30).map(ms => new Date(ms).toISOString())
+    ).toEqual(['2026-10-25T00:30:00.000Z', '2026-10-25T01:30:00.000Z'])
     expect(parisLocalToUtcCandidates(2026, 3, 29, 2, 30)).toEqual([])
   })
 

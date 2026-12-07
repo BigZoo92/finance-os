@@ -40,8 +40,18 @@
   "$defs": {
     "score": {
       "oneOf": [
-        { "type": "object", "additionalProperties": false, "required": ["cp"], "properties": { "cp": { "type": "integer" } } },
-        { "type": "object", "additionalProperties": false, "required": ["mate"], "properties": { "mate": { "type": "integer", "not": { "const": 0 } } } }
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["cp"],
+          "properties": { "cp": { "type": "integer" } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["mate"],
+          "properties": { "mate": { "type": "integer", "not": { "const": 0 } } }
+        }
       ]
     },
     "budget": {
@@ -76,7 +86,10 @@
             { "type": "null" }
           ]
         },
-        "pv": { "type": "array", "items": { "type": "string", "pattern": "^[a-h][1-8][a-h][1-8][nbrq]?$" } },
+        "pv": {
+          "type": "array",
+          "items": { "type": "string", "pattern": "^[a-h][1-8][a-h][1-8][nbrq]?$" }
+        },
         "pvSan": { "type": "array", "items": { "type": "string", "minLength": 2 } },
         "pvTruncated": { "type": "boolean" }
       }
@@ -84,7 +97,19 @@
     "position": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["ply", "positionKey", "pass", "budget", "multipv", "terminal", "nodes", "seldepth", "lines", "cacheKey", "cached"],
+      "required": [
+        "ply",
+        "positionKey",
+        "pass",
+        "budget",
+        "multipv",
+        "terminal",
+        "nodes",
+        "seldepth",
+        "lines",
+        "cacheKey",
+        "cached"
+      ],
       "properties": {
         "ply": { "type": "integer", "minimum": 0 },
         "positionKey": { "type": "string" },

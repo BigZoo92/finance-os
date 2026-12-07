@@ -22,8 +22,12 @@ describe.skipIf(!databaseUrl)('home energy repository against PostgreSQL', () =>
 
   afterAll(async () => {
     if (!client) return
-    await client.db.delete(schema.homeEnergyDailyReading).where(eq(schema.homeEnergyDailyReading.meterKey, meterKey))
-    await client.db.delete(schema.homeEnergyDailyRevision).where(eq(schema.homeEnergyDailyRevision.meterKey, meterKey))
+    await client.db
+      .delete(schema.homeEnergyDailyReading)
+      .where(eq(schema.homeEnergyDailyReading.meterKey, meterKey))
+    await client.db
+      .delete(schema.homeEnergyDailyRevision)
+      .where(eq(schema.homeEnergyDailyRevision.meterKey, meterKey))
     await client.db
       .delete(schema.homeEnergyLoadCurveInterval)
       .where(eq(schema.homeEnergyLoadCurveInterval.meterKey, meterKey))
@@ -53,7 +57,10 @@ describe.skipIf(!databaseUrl)('home energy repository against PostgreSQL', () =>
       .select()
       .from(schema.homeEnergyDailyReading)
       .where(
-        and(eq(schema.homeEnergyDailyReading.meterKey, meterKey), eq(schema.homeEnergyDailyReading.day, '2026-12-06'))
+        and(
+          eq(schema.homeEnergyDailyReading.meterKey, meterKey),
+          eq(schema.homeEnergyDailyReading.day, '2026-12-06')
+        )
       )
     expect(row).toMatchObject({ energyWh: 8_500, revision: 2 })
     const history = await client.db
@@ -74,13 +81,17 @@ describe.skipIf(!databaseUrl)('home energy repository against PostgreSQL', () =>
       averagePowerW: 500,
     }
     const fetchedAt = new Date('2026-10-26T07:00:00Z')
-    expect(await Effect.runPromise(store.upsertLoadCurve({ intervals: [interval], fetchedAt }))).toEqual({
+    expect(
+      await Effect.runPromise(store.upsertLoadCurve({ intervals: [interval], fetchedAt }))
+    ).toEqual({
       inserted: 1,
       corrected: 0,
       unchanged: 0,
     })
     expect(
-      await Effect.runPromise(store.upsertLoadCurve({ intervals: [{ ...interval, averagePowerW: 600 }], fetchedAt }))
+      await Effect.runPromise(
+        store.upsertLoadCurve({ intervals: [{ ...interval, averagePowerW: 600 }], fetchedAt })
+      )
     ).toEqual({ inserted: 0, corrected: 1, unchanged: 0 })
   })
 })

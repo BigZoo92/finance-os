@@ -221,7 +221,7 @@ Do not use brackets, terminal syntax, or developer-style labels in primary navig
 
 ## Desktop navigation
 
-The navbar reads left to right: the BigZoo-OS mark and name (link to the hub at `/`), the universe switcher (current domain with its accent pixel, a floating list of the hub and the four domains with their scope: Démo, Public or Privé), then the current domain's sub-navigation from `apps/web/src/domains/nav.ts`. The hub has no sub-navigation. Maison, RIFT//OS and CHESS LAB start with their base link; their owners request entries from the platform owner.
+The navbar reads left to right: the BigZoo-OS mark and name (link to the hub at `/`), the universe switcher (current domain with its accent pixel, a floating list of the hub and the four domains with their scope: Démo, Public or Privé), then the current domain's sub-navigation from `apps/web/src/domains/nav.ts`, the canonical registry of domain navigation (desktop entries, mobile tabs, Plus drawer, universe links; the shell, the switcher and the command palette read it). Finance's own groups (Argent, IA, Ops) and mobile tabs stay defined in `apps/web/src/components/shell/nav-items.ts`, which `nav.ts` imports for the Finance domain. The hub has no sub-navigation. Maison, RIFT//OS and CHESS LAB start with their base link; their owners request entries from the platform owner.
 
 Canonical Finance destinations (the cockpit lives at `/finance`):
 

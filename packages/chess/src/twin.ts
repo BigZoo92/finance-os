@@ -89,7 +89,9 @@ export const nearestTwins = (index: readonly TwinEntry[], query: TwinEntry, k = 
     .map(entry => ({ entry, distance: distance(entry.vector, query.vector) }))
     .sort(
       (a, b) =>
-        a.distance - b.distance || a.entry.gameId.localeCompare(b.entry.gameId) || a.entry.ply - b.entry.ply
+        a.distance - b.distance ||
+        a.entry.gameId.localeCompare(b.entry.gameId) ||
+        a.entry.ply - b.entry.ply
     )
     .slice(0, k)
 
@@ -165,7 +167,12 @@ const scoreMethod = (
     .map((value, i) => ({ value, predicted: predictions[i] ?? 0, i }))
     .sort((a, b) => b.predicted - a.predicted || a.i - b.i)
     .slice(0, top)
-  return { id, label, mae, precisionAtTop: ranked.filter(item => item.value >= TWIN_ERROR_LOSS).length / top }
+  return {
+    id,
+    label,
+    mae,
+    precisionAtTop: ranked.filter(item => item.value >= TWIN_ERROR_LOSS).length / top,
+  }
 }
 
 /**
@@ -179,20 +186,28 @@ export const twinEvaluation = (
   options: { readonly k?: number; readonly testShare?: number; readonly seed?: number } = {}
 ): TwinEvaluation => {
   const k = options.k ?? 10
-  const sorted = [...views].sort((a, b) => (a.playedAt ?? '').localeCompare(b.playedAt ?? '') || a.id.localeCompare(b.id))
+  const sorted = [...views].sort(
+    (a, b) => (a.playedAt ?? '').localeCompare(b.playedAt ?? '') || a.id.localeCompare(b.id)
+  )
   const testGames = Math.ceil(sorted.length * (options.testShare ?? 0.2))
   const trainViews = sorted.slice(0, sorted.length - testGames)
   const testViews = sorted.slice(sorted.length - testGames)
   const usable = (list: readonly ChessGameView[]) =>
-    twinIndex(list).flatMap(entry => (entry.esLoss === null ? [] : [{ vector: entry.vector, loss: entry.esLoss }]))
+    twinIndex(list).flatMap(entry =>
+      entry.esLoss === null ? [] : [{ vector: entry.vector, loss: entry.esLoss }]
+    )
   const train = usable(trainViews)
   const test = usable(testViews)
   const actual = test.map(entry => entry.loss)
-  const baseRate = actual.length === 0 ? null : actual.filter(loss => loss >= TWIN_ERROR_LOSS).length / actual.length
+  const baseRate =
+    actual.length === 0
+      ? null
+      : actual.filter(loss => loss >= TWIN_ERROR_LOSS).length / actual.length
   const trainMean = mean(train.map(entry => entry.loss)) ?? 0
   const random = seededRandom(options.seed ?? 7)
   const randomPrediction = () =>
-    mean(Array.from({ length: k }, () => train[Math.floor(random() * train.length)]?.loss ?? 0)) ?? 0
+    mean(Array.from({ length: k }, () => train[Math.floor(random() * train.length)]?.loss ?? 0)) ??
+    0
   const ready = train.length >= k
   return {
     k,
@@ -204,10 +219,34 @@ export const twinEvaluation = (
     baseRate,
     methods: ready
       ? [
-          scoreMethod('knn', `kNN exact (${TWIN_FEATURES.length} traits)`, test.map(q => knnPrediction(train, q.vector, k, null)), actual, baseRate),
-          scoreMethod('material', 'kNN matériel seul (phase, bilan)', test.map(q => knnPrediction(train, q.vector, k, MATERIAL_ONLY)), actual, baseRate),
-          scoreMethod('random', `${k} positions au hasard`, test.map(() => randomPrediction()), actual, baseRate),
-          scoreMethod('mean', 'Moyenne globale', test.map(() => trainMean), actual, baseRate),
+          scoreMethod(
+            'knn',
+            `kNN exact (${TWIN_FEATURES.length} traits)`,
+            test.map(q => knnPrediction(train, q.vector, k, null)),
+            actual,
+            baseRate
+          ),
+          scoreMethod(
+            'material',
+            'kNN matériel seul (phase, bilan)',
+            test.map(q => knnPrediction(train, q.vector, k, MATERIAL_ONLY)),
+            actual,
+            baseRate
+          ),
+          scoreMethod(
+            'random',
+            `${k} positions au hasard`,
+            test.map(() => randomPrediction()),
+            actual,
+            baseRate
+          ),
+          scoreMethod(
+            'mean',
+            'Moyenne globale',
+            test.map(() => trainMean),
+            actual,
+            baseRate
+          ),
         ]
       : [],
     limits:
@@ -216,7 +255,13 @@ export const twinEvaluation = (
 }
 
 export interface TwinCase {
-  readonly query: { readonly gameId: string; readonly ply: number; readonly fen: string; readonly san: string; readonly esLoss: number }
+  readonly query: {
+    readonly gameId: string
+    readonly ply: number
+    readonly fen: string
+    readonly san: string
+    readonly esLoss: number
+  }
   readonly twins: readonly {
     readonly gameId: string
     readonly ply: number
@@ -230,11 +275,17 @@ export interface TwinCase {
 }
 
 /** Twins of the player's costliest errors (one per game), from the exact kNN. */
-export const twinCases = (views: readonly ChessGameView[], options: { readonly cases?: number; readonly k?: number } = {}): TwinCase[] => {
+export const twinCases = (
+  views: readonly ChessGameView[],
+  options: { readonly cases?: number; readonly k?: number } = {}
+): TwinCase[] => {
   const index = twinIndex(views)
   const seen = new Set<string>()
   const queries = index
-    .filter((entry): entry is TwinEntry & { esLoss: number } => entry.esLoss !== null && entry.esLoss >= 0.2)
+    .filter(
+      (entry): entry is TwinEntry & { esLoss: number } =>
+        entry.esLoss !== null && entry.esLoss >= 0.2
+    )
     .sort((a, b) => b.esLoss - a.esLoss || a.gameId.localeCompare(b.gameId) || a.ply - b.ply)
     .filter(entry => (seen.has(entry.gameId) ? false : (seen.add(entry.gameId), true)))
     .slice(0, options.cases ?? 8)
@@ -249,10 +300,18 @@ export const twinCases = (views: readonly ChessGameView[], options: { readonly c
     }))
     const measured = twins.filter(twin => twin.esLoss !== null)
     return {
-      query: { gameId: query.gameId, ply: query.ply, fen: query.fen, san: query.san, esLoss: query.esLoss },
+      query: {
+        gameId: query.gameId,
+        ply: query.ply,
+        fen: query.fen,
+        san: query.san,
+        esLoss: query.esLoss,
+      },
       twins,
       twinErrorShare:
-        measured.length === 0 ? null : measured.filter(twin => (twin.esLoss ?? 0) >= TWIN_ERROR_LOSS).length / measured.length,
+        measured.length === 0
+          ? null
+          : measured.filter(twin => (twin.esLoss ?? 0) >= TWIN_ERROR_LOSS).length / measured.length,
     }
   })
 }

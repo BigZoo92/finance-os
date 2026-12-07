@@ -24,7 +24,14 @@ import { cappedCp, expectedScore, forSide, isMate } from './score'
  */
 export const ACCURACY_DECAY = 5
 
-export type MoveClass = 'forced' | 'best' | 'excellent' | 'good' | 'inaccuracy' | 'mistake' | 'blunder'
+export type MoveClass =
+  | 'forced'
+  | 'best'
+  | 'excellent'
+  | 'good'
+  | 'inaccuracy'
+  | 'mistake'
+  | 'blunder'
 
 export const MOVE_CLASS_ORDER: readonly MoveClass[] = [
   'forced',
@@ -167,7 +174,10 @@ const pickLines = (positions: readonly PositionAnalysisRecord[]) => {
 }
 
 /** White-perspective expected score of an analysed position (terminal aware). */
-const whiteExpected = (position: PositionAnalysisRecord | undefined, sideToMove: Side): number | null => {
+const whiteExpected = (
+  position: PositionAnalysisRecord | undefined,
+  sideToMove: Side
+): number | null => {
   if (!position) return null
   if (position.terminal === 'stalemate') return 0.5
   if (position.terminal === 'checkmate') return sideToMove === 'white' ? 0 : 1
@@ -175,14 +185,18 @@ const whiteExpected = (position: PositionAnalysisRecord | undefined, sideToMove:
   return line ? expectedScore(line.score) : null
 }
 
-const terminalScore = (position: PositionAnalysisRecord | undefined, sideToMove: Side): EngineScore | null => {
+const terminalScore = (
+  position: PositionAnalysisRecord | undefined,
+  sideToMove: Side
+): EngineScore | null => {
   if (!position) return null
   if (position.terminal === 'checkmate') return { mate: sideToMove === 'white' ? -1 : 1 }
   if (position.terminal === 'stalemate') return { cp: 0 }
   return position.lines[0]?.score ?? null
 }
 
-const sideToMoveOf = (positionKey: string): Side => (positionKey.split(' ')[1] === 'b' ? 'black' : 'white')
+const sideToMoveOf = (positionKey: string): Side =>
+  positionKey.split(' ')[1] === 'b' ? 'black' : 'white'
 
 export interface BuildGameViewInput {
   readonly game: ChessGameRecord
@@ -236,9 +250,15 @@ export const buildGameView = ({ game, analysis, player }: BuildGameViewInput): C
     let moveClass: MoveClass | null = null
     if (moverMobility === 1) moveClass = 'forced'
     else if (esLoss !== null) moveClass = playedBest ? 'best' : classifyLoss(esLoss)
-    const hadMate = evalBefore !== null && isMate(forSide(evalBefore, mover)) && expectedScore(forSide(evalBefore, mover)) === 1
+    const hadMate =
+      evalBefore !== null &&
+      isMate(forSide(evalBefore, mover)) &&
+      expectedScore(forSide(evalBefore, mover)) === 1
     const keepsMate =
-      ply.mate || (evalAfter !== null && isMate(forSide(evalAfter, mover)) && expectedScore(forSide(evalAfter, mover)) === 1)
+      ply.mate ||
+      (evalAfter !== null &&
+        isMate(forSide(evalAfter, mover)) &&
+        expectedScore(forSide(evalAfter, mover)) === 1)
     const missedTactic =
       (moveClass === 'mistake' || moveClass === 'blunder') &&
       bestSan !== null &&
@@ -293,12 +313,20 @@ export const buildGameView = ({ game, analysis, player }: BuildGameViewInput): C
 
   const positions = game.plies.length + 1
   const analysed = [...fast.keys()].filter(key => key <= game.plies.length).length
-  const opening = identifyOpening(game.plies.map(ply => ply.uci), game.tags)
+  const opening = identifyOpening(
+    game.plies.map(ply => ply.uci),
+    game.tags
+  )
   const playedAt = playedAtOf(game.tags)
   const date = playedAt ? playedAt.slice(0, 10) : null
   const tc = game.timeControl
   const id = game.tags.ShowcaseId ?? game.tags.Link ?? `game-${game.index}`
-  const source = game.tags.Provenance === 'synthetic-showcase' ? 'showcase' : game.tags.Link ? 'chesscom' : 'unknown'
+  const source =
+    game.tags.Provenance === 'synthetic-showcase'
+      ? 'showcase'
+      : game.tags.Link
+        ? 'chesscom'
+        : 'unknown'
 
   return {
     id,
@@ -332,7 +360,10 @@ export const buildGameView = ({ game, analysis, player }: BuildGameViewInput): C
 }
 
 /** Player-move accuracy of a game (mean of move accuracies), null without analysis. */
-export const gameAccuracy = (view: ChessGameView, side: 'player' | 'opponent' = 'player'): number | null => {
+export const gameAccuracy = (
+  view: ChessGameView,
+  side: 'player' | 'opponent' = 'player'
+): number | null => {
   const values = view.moves
     .filter(move => move.isPlayer === (side === 'player'))
     .map(move => move.accuracy)

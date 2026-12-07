@@ -28,9 +28,10 @@ export const median = (values: readonly number[]): number | null => {
 
 /** Standard normal CDF (Abramowitz-Stegun 7.1.26, |error| < 1.5e-7). */
 export const normalCdf = (z: number): number => {
-  const t = 1 / (1 + 0.3275911 * Math.abs(z) / Math.SQRT2)
+  const t = 1 / (1 + (0.3275911 * Math.abs(z)) / Math.SQRT2)
   const poly =
-    t * (0.254829592 + t * (-0.284496736 + t * (1.421413741 + t * (-1.453152027 + t * 1.061405429))))
+    t *
+    (0.254829592 + t * (-0.284496736 + t * (1.421413741 + t * (-1.453152027 + t * 1.061405429))))
   const erf = 1 - poly * Math.exp(-(z * z) / 2)
   return z >= 0 ? (1 + erf) / 2 : (1 - erf) / 2
 }
@@ -83,7 +84,9 @@ export const compareMeans = (a: readonly number[], b: readonly number[]): Compar
   if (meanA === null || meanB === null || varA === null || varB === null) return null
   const se = Math.sqrt(varA / a.length + varB / b.length)
   const difference = meanA - meanB
-  const pooled = Math.sqrt(((a.length - 1) * varA + (b.length - 1) * varB) / (a.length + b.length - 2))
+  const pooled = Math.sqrt(
+    ((a.length - 1) * varA + (b.length - 1) * varB) / (a.length + b.length - 2)
+  )
   const correction = 1 - 3 / (4 * (a.length + b.length) - 9)
   const effectSize = pooled === 0 ? 0 : (difference / pooled) * correction
   const z = se === 0 ? 0 : difference / se

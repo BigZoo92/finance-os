@@ -131,11 +131,25 @@ describe('planDocument', () => {
   })
 
   it('turns invalid or failed responses into issues instead of throwing', () => {
-    expect(planDocument(DOCUMENTS[5]!)[0]?.kind).toBe('issue')
+    expect(planDocument(DOCUMENTS[5]!)[0]).toMatchObject({
+      kind: 'issue',
+      reason: 'invalid_payload',
+    })
     expect(planDocument(DOCUMENTS[7]!)).toEqual([
-      { kind: 'issue', issues: ['http status 429: nothing to normalize'] },
+      {
+        kind: 'issue',
+        reason: 'upstream_status',
+        issues: ['http status 429: nothing to normalize'],
+      },
     ])
-    expect(planDocument(doc(9, 'riot', 'riot:league:', []))[0]?.kind).toBe('issue')
+    expect(planDocument(doc(9, 'riot', 'riot:league:', []))[0]).toMatchObject({
+      kind: 'issue',
+      reason: 'missing_key',
+    })
+    expect(planDocument(doc(11, 'riot', 'riot:spectator:x', {}))[0]).toMatchObject({
+      kind: 'issue',
+      reason: 'unsupported',
+    })
   })
 
   it('never copies a secret-looking field into writes', () => {
@@ -151,6 +165,7 @@ describe('runRiftNormalizer', () => {
     const { sink, state } = createMemorySink()
     const summary = await run(sink)
     expect(summary).toMatchObject({ fetched: 8, processed: 8, failed: 0, issues: 2 })
+    expect(summary.issueReasons).toEqual({ invalid_payload: 1, upstream_status: 1 })
     expect(state.pending.size).toBe(0)
     expect(state.order.indexOf(2)).toBeLessThan(state.order.indexOf(1))
     expect(state.matches.has('EUW1_7000000001')).toBe(true)

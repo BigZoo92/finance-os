@@ -1,5 +1,5 @@
 import type { ChessGameRecord } from '@finance-os/chess/records'
-import { Duration, Effect } from 'effect'
+import { type Context, Duration, Effect } from 'effect'
 import { ChessCoreRunner } from './chess-core-runner'
 import { extractArchiveGames, parseJsonLines, pgnSha256 } from './normalize'
 
@@ -48,7 +48,10 @@ export interface ChessWorkerStore {
   /** Atomically moves the best queued job to `running` (null when the queue is empty). */
   readonly claimNextJob: () => Promise<ChessJob | null>
   readonly isCancelled: (jobId: number) => Promise<boolean>
-  readonly completeJob: (jobId: number, analysis: { engineName: string; planKey: string; record: unknown }) => Promise<void>
+  readonly completeJob: (
+    jobId: number,
+    analysis: { engineName: string; planKey: string; record: unknown }
+  ) => Promise<void>
   readonly failJob: (jobId: number, errorCode: string, retry: boolean) => Promise<void>
 }
 
@@ -76,30 +79,55 @@ export const defaultChessWorkerConfig = (enginePath: string): ChessWorkerConfig 
 })
 
 const planKey = (config: ChessWorkerConfig, depth: 'fast' | 'deep') =>
-  depth === 'fast' ? `fast=nodes:${config.fastNodes}` : `fast=nodes:${config.fastNodes}|deep=nodes:${config.deepNodes}x3`
+  depth === 'fast'
+    ? `fast=nodes:${config.fastNodes}`
+    : `fast=nodes:${config.fastNodes}|deep=nodes:${config.deepNodes}x3`
+
+const parseArchive = (
+  runner: Context.Tag.Service<typeof ChessCoreRunner>,
+  games: ReadonlyArray<{ readonly pgn: string }>
+) =>
+  Effect.gen(function* () {
+    const output = yield* runner.run(
+      ['parse', '--features'],
+      games.map(g => g.pgn).join('\n\n'),
+      Duration.seconds(60)
+    )
+    const records = parseJsonLines<ChessGameRecord | { kind: 'error' }>(output)
+    if (records.length === games.length) return records
+    // A malformed PGN merged or split chunks: parse game by game to keep the mapping exact.
+    const single: Array<ChessGameRecord | { kind: 'error' }> = []
+    for (const game of games) {
+      const out = yield* runner.run(['parse', '--features'], game.pgn, Duration.seconds(10))
+      single.push(parseJsonLines<ChessGameRecord | { kind: 'error' }>(out)[0] ?? { kind: 'error' })
+    }
+    return single
+  })
 
 export const normalizeDocuments = (store: ChessWorkerStore, limit = 20) =>
   Effect.gen(function* () {
     const runner = yield* ChessCoreRunner
     const username = yield* Effect.promise(() => store.playerUsername())
-    if (!username) return { documents: 0, games: 0, skipped: 0 }
+    if (!username) return { documents: 0, games: 0, skipped: 0, failedDocuments: 0 }
     const documents = yield* Effect.promise(() => store.unprocessedDocuments(limit))
     let games = 0
+    let failedDocuments = 0
     let skipped = 0
     for (const document of documents) {
       const archive = extractArchiveGames(document.payload)
       skipped += archive.skipped
       if (archive.games.length > 0) {
-        const output = yield* runner.run(['parse', '--features'], archive.games.map(g => g.pgn).join('\n\n'), Duration.seconds(60))
-        let records = parseJsonLines<ChessGameRecord | { kind: 'error' }>(output)
-        if (records.length !== archive.games.length) {
-          // A malformed PGN merged or split chunks: parse game by game to keep the mapping exact.
-          records = []
-          for (const game of archive.games) {
-            const single = yield* runner.run(['parse', '--features'], game.pgn, Duration.seconds(10))
-            records.push(parseJsonLines<ChessGameRecord | { kind: 'error' }>(single)[0] ?? { kind: 'error' })
-          }
+        const parsed = yield* parseArchive(runner, archive.games).pipe(Effect.either)
+        if (parsed._tag === 'Left') {
+          // A missing binary fails every document: stop the tick and keep them for later.
+          if (parsed.left.reason === 'spawn') return yield* Effect.fail(parsed.left)
+          // Any other chess-core failure on this archive would repeat on every tick: set it
+          // aside so later archives still progress.
+          failedDocuments += 1
+          yield* Effect.promise(() => store.markProcessed(document.id))
+          continue
         }
+        const records = parsed.right
         for (const [index, game] of archive.games.entries()) {
           const record = records[index]
           if (!record || record.kind !== 'game') {
@@ -125,15 +153,21 @@ export const normalizeDocuments = (store: ChessWorkerStore, limit = 20) =>
       }
       yield* Effect.promise(() => store.markProcessed(document.id))
     }
-    return { documents: documents.length, games, skipped }
+    return { documents: documents.length, games, skipped, failedDocuments }
   })
 
-export const analyzeNext = (store: ChessWorkerStore, config: ChessWorkerConfig) =>
+/** One analysis attempt; a failure carries the stable code stored on the job. */
+export type AnalysisAttempt =
+  | { readonly status: 'idle' | 'cancelled' | 'done' }
+  | { readonly status: 'failed'; readonly code: string }
+
+const analyzeNextAttempt = (store: ChessWorkerStore, config: ChessWorkerConfig) =>
   Effect.gen(function* () {
     const runner = yield* ChessCoreRunner
     const job = yield* Effect.promise(() => store.claimNextJob())
-    if (!job) return 'idle' as const
-    if (yield* Effect.promise(() => store.isCancelled(job.id))) return 'cancelled' as const
+    if (!job) return { status: 'idle' } satisfies AnalysisAttempt
+    if (yield* Effect.promise(() => store.isCancelled(job.id)))
+      return { status: 'cancelled' } satisfies AnalysisAttempt
     const args = [
       'analyze',
       '--engine',
@@ -149,36 +183,60 @@ export const analyzeNext = (store: ChessWorkerStore, config: ChessWorkerConfig) 
       '--max-deep',
       job.depth === 'deep' ? '12' : '0',
     ]
-    const outcome = yield* runner.run(args, `${JSON.stringify(job.record)}\n`, config.jobTimeout).pipe(Effect.either)
+    const outcome = yield* runner
+      .run(args, `${JSON.stringify(job.record)}\n`, config.jobTimeout)
+      .pipe(Effect.either)
     if (outcome._tag === 'Left') {
-      const retry = job.attempts + 1 < config.maxAttempts && outcome.left.reason !== 'spawn'
-      yield* Effect.promise(() => store.failJob(job.id, `CHESS_CORE_${outcome.left.reason.toUpperCase()}`, retry))
-      return 'failed' as const
+      // A missing binary or an output past the cap fails the same way on every attempt.
+      const permanent =
+        outcome.left.reason === 'spawn' || outcome.left.reason === 'output_too_large'
+      const retry = job.attempts + 1 < config.maxAttempts && !permanent
+      const code = `CHESS_CORE_${outcome.left.reason.toUpperCase()}`
+      yield* Effect.promise(() => store.failJob(job.id, code, retry))
+      return { status: 'failed', code } satisfies AnalysisAttempt
     }
-    const record = parseJsonLines<{ kind: string; engine: { name: string } }>(outcome.right).find(r => r.kind === 'analysis')
+    const record = parseJsonLines<{ kind: string; engine: { name: string } }>(outcome.right).find(
+      r => r.kind === 'analysis'
+    )
     if (!record) {
       yield* Effect.promise(() => store.failJob(job.id, 'CHESS_CORE_EMPTY_OUTPUT', false))
-      return 'failed' as const
+      return { status: 'failed', code: 'CHESS_CORE_EMPTY_OUTPUT' } satisfies AnalysisAttempt
     }
     yield* Effect.promise(() =>
-      store.completeJob(job.id, { engineName: record.engine.name, planKey: planKey(config, job.depth), record })
+      store.completeJob(job.id, {
+        engineName: record.engine.name,
+        planKey: planKey(config, job.depth),
+        record,
+      })
     )
-    return 'done' as const
+    return { status: 'done' } satisfies AnalysisAttempt
   })
 
+export const analyzeNext = (store: ChessWorkerStore, config: ChessWorkerConfig) =>
+  analyzeNextAttempt(store, config).pipe(Effect.map(attempt => attempt.status))
+
 /** One scheduler tick: normalize, then analyze jobs until the queue or the budget is exhausted. */
-export const chessTick = (store: ChessWorkerStore, config: ChessWorkerConfig, now: () => number = Date.now) =>
+export const chessTick = (
+  store: ChessWorkerStore,
+  config: ChessWorkerConfig,
+  now: () => number = Date.now
+) =>
   Effect.gen(function* () {
     const normalized = yield* normalizeDocuments(store)
     const started = now()
     const results: string[] = []
+    const failures: string[] = []
     while (now() - started < config.tickBudgetMs) {
-      const result = yield* analyzeNext(store, config)
-      if (result === 'idle') break
-      results.push(result)
+      const attempt = yield* analyzeNextAttempt(store, config)
+      if (attempt.status === 'idle') break
+      results.push(attempt.status)
+      if (attempt.status === 'failed') failures.push(attempt.code)
     }
-    return { normalized, analyses: results }
+    return { normalized, analyses: results, failures }
   })
 
+export type ChessTickResult = Effect.Effect.Success<ReturnType<typeof chessTick>>
+
 /** Startup: jobs left `running` by a stopped worker go back to the queue. */
-export const resumeChessQueue = (store: ChessWorkerStore) => Effect.promise(() => store.requeueRunning())
+export const resumeChessQueue = (store: ChessWorkerStore) =>
+  Effect.promise(() => store.requeueRunning())

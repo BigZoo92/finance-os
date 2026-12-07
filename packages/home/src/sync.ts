@@ -1,7 +1,11 @@
 import { Clock, Context, Data, Duration, Effect } from 'effect'
 import { ConsoApiClient } from './provider/conso-api-client'
 import type { HomeProviderError, HomeProviderErrorCode } from './provider/errors'
-import type { DayRange, NormalizedDailyReading, NormalizedLoadCurveInterval } from './provider/normalize'
+import type {
+  DayRange,
+  NormalizedDailyReading,
+  NormalizedLoadCurveInterval,
+} from './provider/normalize'
 import { addDays, type IsoDay, parisMinuteOfDay, parisToday } from './time'
 
 /**
@@ -76,7 +80,10 @@ export const planDailyRanges = ({
     const days = Math.min(Math.max(1, settings.backfillDays), MAX_BACKFILL_DAYS)
     return {
       kind: 'backfill',
-      ranges: chunkRangeNewestFirst({ start: addDays(today, -days), end: today }, settings.chunkDays),
+      ranges: chunkRangeNewestFirst(
+        { start: addDays(today, -days), end: today },
+        settings.chunkDays
+      ),
     }
   }
   const reconcileFrom = addDays(today, -Math.max(1, settings.reconciliationDays))
@@ -85,16 +92,25 @@ export const planDailyRanges = ({
   const floor = addDays(today, -MAX_BACKFILL_DAYS)
   return {
     kind: 'incremental',
-    ranges: chunkRangeNewestFirst({ start: start < floor ? floor : start, end: today }, settings.chunkDays),
+    ranges: chunkRangeNewestFirst(
+      { start: start < floor ? floor : start, end: today },
+      settings.chunkDays
+    ),
   }
 }
 
-export type ExistingDailyReading = { readonly day: IsoDay; readonly energyWh: number; readonly revision: number }
+export type ExistingDailyReading = {
+  readonly day: IsoDay
+  readonly energyWh: number
+  readonly revision: number
+}
 
 export type DailyReadingDiff = {
   readonly inserts: NormalizedDailyReading[]
   /** Changed values: stored with `revision + 1`, the previous value kept in history. */
-  readonly corrections: Array<NormalizedDailyReading & { previousWh: number; previousRevision: number }>
+  readonly corrections: Array<
+    NormalizedDailyReading & { previousWh: number; previousRevision: number }
+  >
   readonly unchanged: number
 }
 
@@ -120,7 +136,11 @@ export const diffDailyReadings = (
   return { inserts, corrections, unchanged }
 }
 
-export type UpsertCounts = { readonly inserted: number; readonly corrected: number; readonly unchanged: number }
+export type UpsertCounts = {
+  readonly inserted: number
+  readonly corrected: number
+  readonly unchanged: number
+}
 
 export class HomeStoreError extends Data.TaggedError('HomeStoreError')<{
   readonly operation: string
@@ -224,7 +244,10 @@ export const runHomeEnergySync = ({
         continue
       }
       const fetchedAt = new Date(yield* Clock.currentTimeMillis)
-      const counts = yield* store.upsertDailyReadings({ readings: result.right.readings, fetchedAt })
+      const counts = yield* store.upsertDailyReadings({
+        readings: result.right.readings,
+        fetchedAt,
+      })
       daysInserted += counts.inserted
       daysCorrected += counts.corrected
       for (const day of result.right.absentDays) absent.add(day)
@@ -238,7 +261,9 @@ export const runHomeEnergySync = ({
       const days = Math.min(Math.max(1, settings.loadCurveDays), MAX_LOAD_CURVE_DAYS_PER_CALL)
       if (requestCount > 0) yield* pause
       requestCount += 1
-      const curve = yield* Effect.either(client.loadCurve({ start: addDays(today, -days), end: today }))
+      const curve = yield* Effect.either(
+        client.loadCurve({ start: addDays(today, -days), end: today })
+      )
       if (curve._tag === 'Right') {
         const fetchedAt = new Date(yield* Clock.currentTimeMillis)
         const counts = yield* store.upsertLoadCurve({ intervals: curve.right.intervals, fetchedAt })
@@ -325,7 +350,10 @@ export const decideSyncDue = ({
   slotMinute: number
 }): DueDecision => {
   const lastAttempt = state.lastAttemptAt?.getTime() ?? null
-  if (state.manualRequestedAt && (lastAttempt === null || state.manualRequestedAt.getTime() > lastAttempt)) {
+  if (
+    state.manualRequestedAt &&
+    (lastAttempt === null || state.manualRequestedAt.getTime() > lastAttempt)
+  ) {
     return { due: true, trigger: 'manual' }
   }
   // Credentials, consent or configuration need the owner: never hammer the shared service.
@@ -358,7 +386,11 @@ export const decideSyncDue = ({
 
 export type ManualRefreshDecision =
   | { readonly allowed: true }
-  | { readonly allowed: false; readonly reason: 'cooldown' | 'pending'; readonly nextAllowedAt: string | null }
+  | {
+      readonly allowed: false
+      readonly reason: 'cooldown' | 'pending'
+      readonly nextAllowedAt: string | null
+    }
 
 /** Owner refresh throttle: one pending request at a time, then a cooldown. */
 export const evaluateManualRefresh = ({

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { cors } from '@elysiajs/cors'
 import { createDbClient } from '@finance-os/db'
+import { pickReliabilityEnv } from '@finance-os/env'
 import { resolveExternalInvestmentServerConfig } from '@finance-os/external-investments/server-config'
 import {
   createIntegrationRuntimeLayer,
@@ -300,7 +301,7 @@ const assertRequiredProductionRoutes = ({
   throw new Error(`Missing required API routes: ${missingRoutes.join(', ')}`)
 }
 
-const reliabilityConfig = readReliabilityConfig(process.env)
+const reliabilityConfig = readReliabilityConfig(pickReliabilityEnv(env))
 
 const registerAppRoutes = (app: Elysia) => {
   const withFeatureRoutes = app
