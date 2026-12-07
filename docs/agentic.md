@@ -66,6 +66,8 @@ User-only skills (the model cannot call them; run them yourself): `/ask-emil`, `
 
 `node scripts/agent-context-budget.mjs` estimates the static prefix (root `CLAUDE.md` with imports plus the skill listing); `--overrides=<file>` measures a `skillOverrides` change before applying it. Use `/context` in a session for exact numbers. `CLAUDE.md` imports `AGENTS.md` so the shared invariants are part of the cached prefix instead of a tool read in every session; nested `AGENTS.md` files load only when work reaches their directory.
 
+`node scripts/agent-benchmark.mjs run --cwd <checkout> --label <name>` runs five read-only scenarios (bug, UI, multi-package, ingestion, review) through `claude -p --output-format json` and records tokens, cache reads, turns and cost per run; `summary` aggregates and prints the grading rubric. Compare two checkouts of the same commit that differ only in agent configuration. It spends real tokens, so run it deliberately.
+
 ## GitNexus
 
 GitNexus remains dynamic code intelligence. Use query/context for discovery, impact before editing symbols, graph-aware rename for refactors, and change detection before handoff.
