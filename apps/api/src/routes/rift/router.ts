@@ -147,6 +147,15 @@ export const createRiftRoutes = (deps: Deps = {}) => {
     return result.right
   }
 
+  /**
+   * Drops the memoized owner data once a write that changes what it holds has completed.
+   * Invalidating before the write would let a load running during the write memoize the
+   * pre-write state (a revoked duo consent would reappear); loads that started before the
+   * invalidation are discarded by the resolver's generation counter.
+   */
+  const invalidateAfterWrite = <A, E, R>(write: Effect.Effect<A, E, R>) =>
+    Effect.ensuring(write, Effect.sync(resolver.invalidate))
+
   const invalid = (context: { set: { status?: number | string } }, issues: unknown) => {
     context.set.status = 400
     return { ...errorBody(context, 'INVALID_INPUT', 'Entrée invalide'), details: issues }
@@ -325,7 +334,6 @@ export const createRiftRoutes = (deps: Deps = {}) => {
             }
           }
         }
-        resolver.invalidate()
         logApiEvent({
           level: 'info',
           msg: 'rift publication changed',
@@ -336,6 +344,7 @@ export const createRiftRoutes = (deps: Deps = {}) => {
           context,
           'publication.write',
           Effect.flatMap(RiftStore, store => store.setPublication(input.data.enabled)).pipe(
+            invalidateAfterWrite,
             Effect.as({ ok: true as const, enabled: input.data.enabled })
           )
         )
@@ -438,11 +447,11 @@ export const createRiftRoutes = (deps: Deps = {}) => {
             context,
             input.error.issues.map(issue => issue.message)
           )
-        resolver.invalidate()
         return owner(
           context,
           'duo.write',
           Effect.flatMap(RiftStore, store => store.addDuoConsent(input.data)).pipe(
+            invalidateAfterWrite,
             Effect.as({ ok: true as const })
           )
         )
@@ -451,11 +460,11 @@ export const createRiftRoutes = (deps: Deps = {}) => {
         requireAdmin(context)
         const id = toInt(context.params.id)
         if (id === undefined) return invalid(context, ['id'])
-        resolver.invalidate()
         return owner(
           context,
           'duo.revoke',
           Effect.flatMap(RiftStore, store => store.revokeDuoConsent(id)).pipe(
+            invalidateAfterWrite,
             Effect.map(revoked => ({ ok: true as const, revoked }))
           )
         )

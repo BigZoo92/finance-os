@@ -323,6 +323,76 @@ describe('publication requires a Riot production key (contract §9)', () => {
   })
 })
 
+describe('duo consent revocation is never undone by a concurrent load', () => {
+  const duoPuuid = showcase.consentedDuoPuuids[0]!
+  const gate = () => {
+    let open!: () => void
+    const opened = new Promise<void>(resolve => {
+      open = resolve
+    })
+    return { open, opened }
+  }
+
+  const createConsentStore = (options: { slowLoad?: Promise<void> } = {}) => {
+    const { store } = createStore({ owner: ownerRecords })
+    let consent = [duoPuuid]
+    const write = gate()
+    const writeStarted = gate()
+    const consentStore: RiftStoreShape = {
+      ...store,
+      loadOwnerRecords: Effect.suspend(() => {
+        const snapshot = [...consent]
+        return Effect.promise(() => options.slowLoad ?? Promise.resolve()).pipe(
+          Effect.as({
+            ...ownerRecords,
+            consentedDuoPuuids: snapshot,
+            duoLabels: Object.fromEntries(snapshot.map(puuid => [puuid, 'Duo privé'])),
+          })
+        )
+      }),
+      revokeDuoConsent: () =>
+        Effect.promise(async () => {
+          writeStarted.open()
+          await write.opened
+          consent = []
+          return true
+        }),
+    }
+    return { store: consentStore, write, writeStarted }
+  }
+
+  const partners = async (app: ReturnType<typeof createApp>) =>
+    ((await (await get(app, '/rift/duo')).json()).partners as { partnerLabel: string }[]).map(
+      partner => partner.partnerLabel
+    )
+
+  it('a load during the revoke write does not survive the revocation', async () => {
+    const { store, write, writeStarted } = createConsentStore()
+    const app = createApp('admin', store)
+    expect(await partners(app)).toContain('Duo privé')
+    const revoke = send(app, 'DELETE', '/rift/owner/duo-consent/1', undefined)
+    await writeStarted.opened
+    // The write is not committed yet: this read still sees the consent and may memoize it.
+    expect(await partners(app)).toContain('Duo privé')
+    write.open()
+    expect((await revoke).status).toBe(200)
+    expect(await partners(app)).toEqual([])
+  })
+
+  it('a load that started before the revocation is discarded, not memoized', async () => {
+    const slow = gate()
+    const { store, write } = createConsentStore({ slowLoad: slow.opened })
+    const app = createApp('admin', store)
+    const stale = partners(app)
+    await new Promise(resolve => setTimeout(resolve, 5))
+    write.open()
+    expect((await send(app, 'DELETE', '/rift/owner/duo-consent/1', undefined)).status).toBe(200)
+    slow.open()
+    expect(await stale).toContain('Duo privé')
+    expect(await partners(app)).toEqual([])
+  })
+})
+
 describe('cache headers follow owner fields', () => {
   it('never lets a response carrying owner preferences be publicly cached (showcase fallback)', async () => {
     // Admin without collected data: provenance falls back to showcase, but the
