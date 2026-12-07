@@ -137,3 +137,32 @@ export const pickArchetype = (dimensions: readonly DnaDimension[]): Archetype | 
     basedOn: second ? [top.id, second.id] : [top.id],
   }
 }
+
+export interface DnaPeriod {
+  /** Calendar month `YYYY-MM` (UTC game date). */
+  readonly id: string
+  readonly games: number
+  readonly dimensions: readonly { readonly id: DnaDimensionId; readonly value: number | null; readonly n: number }[]
+}
+
+/**
+ * DNA per calendar month, for time comparisons (scrubber and ghost window). Months
+ * with fewer than `minGames` dated games are left out rather than shown as noise;
+ * inside a kept month each dimension still applies its own minimum sample.
+ */
+export const dnaPeriods = (views: readonly ChessGameView[], minGames = MIN_GAMES): DnaPeriod[] => {
+  const months = new Map<string, ChessGameView[]>()
+  for (const view of views) {
+    if (!view.date) continue
+    const month = view.date.slice(0, 7)
+    months.set(month, [...(months.get(month) ?? []), view])
+  }
+  return [...months.entries()]
+    .filter(([, list]) => list.length >= minGames)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([id, list]) => ({
+      id,
+      games: list.length,
+      dimensions: computeDna(list).map(d => ({ id: d.id, value: d.value, n: d.n })),
+    }))
+}

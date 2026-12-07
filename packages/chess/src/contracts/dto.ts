@@ -86,6 +86,7 @@ export const chessGameDetailSchema = z.object({
           line: z.array(z.string()),
           expectedScore: z.number(),
           isPlayed: z.boolean(),
+          fenAfter: z.string().nullable(),
         })
       ),
     })
