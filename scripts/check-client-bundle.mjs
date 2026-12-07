@@ -50,6 +50,11 @@ export const FORBIDDEN_CLIENT_TOKENS = [
   'IBKR_PAPER_',
   'PAPER_TRADING_AUTHORIZATION_PUBLIC_KEY',
   'NEO4J_PASSWORD',
+  // BigZoo-OS domains: provider credentials stay server-side.
+  'HOME_CONSO_API_TOKEN',
+  'HOME_CONSO_API_PRM',
+  'RIOT_API_KEY',
+  'REPAIR_MODE_C_API_KEY',
 ]
 
 const listJavaScriptFiles = directory => {
