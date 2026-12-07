@@ -3,8 +3,8 @@
 // server-only modules, environment names, or secret-bearing identifiers.
 // Runs after `pnpm web:build` and fails on the first forbidden token.
 import { readdirSync, readFileSync, statSync } from 'node:fs'
-import { join, relative, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { join, posix, relative, resolve, sep } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const REPO_ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)))
 const DEFAULT_CLIENT_DIR = join(REPO_ROOT, 'apps', 'web', '.output', 'public')
@@ -108,7 +108,131 @@ export const checkClientBundle = (clientDir = DEFAULT_CLIENT_DIR) => {
   return { fileCount: files.length, findings: findForbiddenClientTokens(sources) }
 }
 
-const main = () => {
+/**
+ * BigZoo-OS bundle isolation (contract v1 §4, P-09). Heavy scene and chess libraries may only
+ * load from the RIFT//OS and CHESS LAB routes: never in the shell (entry and its static
+ * imports), the hub, login, Finance or Maison chunks. Markers are property names and strings
+ * that survive minification.
+ */
+export const HEAVY_DEPENDENCIES = [
+  { id: 'three', markers: ['isWebGLRenderer', 'isBufferGeometry'] },
+  { id: '@react-three', markers: ['__r3f'] },
+  {
+    id: 'chess-ui',
+    markers: ['rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR', 'cg-wrap', 'cg-board'],
+  },
+]
+
+/** TanStack route ids whose chunks may carry heavy dependencies. */
+export const HEAVY_ALLOWED_ROUTE_PREFIXES = ['/_app/rift', '/_app/chess']
+
+/**
+ * Pre-existing exception: the Finance Mémoire graph lazily imports `three` core (through
+ * 3d-force-graph) behind a dynamic import, after the page renders. Only `three` and only
+ * through a dynamic import: a static preload or any other heavy dependency still fails.
+ */
+export const LEGACY_LAZY_THREE_ROUTES = ['/_app/ia/memoire/']
+
+const STATIC_IMPORT = /(?:\bfrom|\bimport)\s*["'`](\.\.?\/[^"'`]+\.m?js)["'`]/g
+const DYNAMIC_IMPORT = /\bimport\(\s*["'`](\.\.?\/[^"'`]+\.m?js)["'`]\s*\)/g
+
+const resolveChunk = (from, specifier) => posix.join(posix.dirname(from), specifier)
+
+const importsOf = (chunks, path, pattern) => {
+  const content = chunks.get(path) ?? ''
+  return [...content.matchAll(pattern)].map(match => resolveChunk(path, match[1]))
+}
+
+const heavyIn = (chunks, path) => {
+  const content = chunks.get(path) ?? ''
+  return HEAVY_DEPENDENCIES.filter(dependency =>
+    dependency.markers.some(marker => content.includes(marker))
+  ).map(dependency => dependency.id)
+}
+
+/** Breadth-first walk; `follow(path)` returns the next chunks, `stop` chunks are not expanded. */
+const walk = (roots, follow, stop = new Set()) => {
+  const seen = new Set()
+  const queue = [...roots]
+  while (queue.length > 0) {
+    const path = queue.shift()
+    if (seen.has(path)) continue
+    seen.add(path)
+    if (stop.has(path)) continue
+    queue.push(...follow(path))
+  }
+  return seen
+}
+
+/**
+ * Pure isolation check. `routes` is the TanStack Start manifest (route id to `{ preloads,
+ * scripts? }`, paths like `/assets/x.js`); `chunks` maps those paths to their source.
+ * Returns one finding per (scope, chunk, dependency).
+ */
+export const findHeavyDependencyLeaks = ({ routes, chunks }) => {
+  const findings = []
+  const root = routes.__root__ ?? { preloads: [] }
+  const entryScripts = (root.scripts ?? []).map(script => script.attrs?.src).filter(Boolean)
+  const shellRoots = [...entryScripts, ...(root.preloads ?? []), ...(routes['/_app']?.preloads ?? [])]
+  const staticOnly = path => importsOf(chunks, path, STATIC_IMPORT)
+  const shell = walk(shellRoots, staticOnly)
+
+  for (const path of shell) {
+    for (const dependency of heavyIn(chunks, path)) {
+      findings.push({ scope: 'shell', path, dependency })
+    }
+  }
+
+  const allAndDynamic = path => [
+    ...importsOf(chunks, path, STATIC_IMPORT),
+    ...importsOf(chunks, path, DYNAMIC_IMPORT),
+  ]
+  for (const [routeId, route] of Object.entries(routes)) {
+    if (routeId === '__root__' || routeId === '/_app') continue
+    if (HEAVY_ALLOWED_ROUTE_PREFIXES.some(prefix => routeId.startsWith(prefix))) continue
+    const preloads = route.preloads ?? []
+    const statics = walk(preloads, staticOnly, shell)
+    // Shell chunks dynamically import every route: never expand them here.
+    const reachable = walk(preloads, allAndDynamic, shell)
+    const legacyLazyThree = LEGACY_LAZY_THREE_ROUTES.includes(routeId)
+    for (const path of reachable) {
+      if (shell.has(path)) continue
+      for (const dependency of heavyIn(chunks, path)) {
+        if (legacyLazyThree && dependency === 'three' && !statics.has(path)) continue
+        findings.push({ scope: routeId, path, dependency })
+      }
+    }
+  }
+  return findings
+}
+
+const findStartManifest = outputDir => {
+  const serverDir = join(outputDir, 'server')
+  const stack = [serverDir]
+  while (stack.length > 0) {
+    const current = stack.pop()
+    for (const entry of readdirSync(current, { withFileTypes: true })) {
+      const fullPath = join(current, entry.name)
+      if (entry.isDirectory()) stack.push(fullPath)
+      else if (/^_tanstack-start-manifest.*\.mjs$/.test(entry.name)) return fullPath
+    }
+  }
+  throw new Error(`TanStack Start manifest not found under ${serverDir} (run pnpm web:build first)`)
+}
+
+export const checkHeavyDependencyIsolation = async (clientDir = DEFAULT_CLIENT_DIR) => {
+  const manifestModule = await import(pathToFileURL(findStartManifest(resolve(clientDir, '..'))).href)
+  const { routes } = manifestModule.tsrStartManifest()
+  const chunks = new Map(
+    listJavaScriptFiles(clientDir).map(path => [
+      `/${relative(clientDir, path).split(sep).join('/')}`,
+      readFileSync(path, 'utf8'),
+    ])
+  )
+  return { routeCount: Object.keys(routes).length, findings: findHeavyDependencyLeaks({ routes, chunks }) }
+}
+
+const main = async () => {
   const dirArg = process.argv.find(arg => arg.startsWith('--dir='))
   const clientDir = dirArg ? resolve(REPO_ROOT, dirArg.slice('--dir='.length)) : DEFAULT_CLIENT_DIR
   const { fileCount, findings } = checkClientBundle(clientDir)
@@ -125,13 +249,24 @@ const main = () => {
   }
 
   console.log(`Client bundle denylist passed: ${fileCount} client files, 0 forbidden tokens.`)
+
+  const isolation = await checkHeavyDependencyIsolation(clientDir)
+  if (isolation.findings.length > 0) {
+    console.error(`Bundle isolation failed (${isolation.findings.length} finding(s)):`)
+    for (const finding of isolation.findings) {
+      console.error(`- ${finding.scope}: ${finding.path} carries ${finding.dependency}`)
+    }
+    process.exitCode = 1
+    return
+  }
+  console.log(
+    `Bundle isolation passed: ${isolation.routeCount} routes, heavy dependencies only under ${HEAVY_ALLOWED_ROUTE_PREFIXES.join(', ')}.`
+  )
 }
 
 if (resolve(process.argv[1] ?? '') === fileURLToPath(import.meta.url)) {
-  try {
-    main()
-  } catch (error) {
+  main().catch(error => {
     console.error(error instanceof Error ? error.message : error)
     process.exitCode = 1
-  }
+  })
 }
