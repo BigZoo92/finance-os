@@ -139,7 +139,9 @@ fn timed(
         times.push(start.elapsed().as_secs_f64() * 1e3);
         last = Some(result);
     }
-    Ok((times, last.expect("repeat ≥ 1")))
+    // The option parser rejects 0, but this function must not rely on its caller.
+    last.map(|result| (times, result))
+        .ok_or_else(|| "--repeat needs a positive integer".to_string())
 }
 
 fn run() -> Result<(), String> {
