@@ -196,7 +196,13 @@ export function RecurrenceSpiral({ flows, period, recurringSlots = [] }: Recurre
             const end = polar(angle, OUTER + 2)
             return (
               <g key={`spoke-${slot}`} aria-hidden="true">
-                <line {...ray(angle, INNER - 12, OUTER + 2)} stroke={SPOKE_COLOR} strokeWidth={1} />
+                <line
+                  {...ray(angle, INNER - 12, OUTER + 2)}
+                  stroke={SPOKE_COLOR}
+                  strokeWidth={1}
+                  strokeOpacity={0.45}
+                  strokeDasharray="2 5"
+                />
                 <circle cx={CENTER + end.x} cy={CENTER + end.y} r={3} fill={SPOKE_COLOR} />
               </g>
             )

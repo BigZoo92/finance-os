@@ -44,7 +44,8 @@ test.describe('design capture', () => {
   test.setTimeout(10 * 60_000)
 
   test('captures every page', async ({ browser }) => {
-    const dir = join('test-results', 'design', LABEL ?? 'none')
+    // Outside test-results: Playwright empties that folder at the start of every run.
+    const dir = join('.tmp', 'design', LABEL ?? 'none')
     mkdirSync(dir, { recursive: true })
     const report: Record<string, unknown> = {}
     for (const [name, path] of PAGES) {
