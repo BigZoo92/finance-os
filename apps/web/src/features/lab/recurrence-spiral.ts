@@ -23,6 +23,7 @@ export interface DailyFlow {
 
 const toCents = (value: number) => Math.round(value * 100)
 const DAY_MS = 86_400_000
+const MAX_SPAN_DAYS = 400
 
 const parseDay = (date: string) => Date.parse(`${date}T00:00:00Z`)
 const formatDay = (ms: number) => new Date(ms).toISOString().slice(0, 10)
@@ -40,8 +41,9 @@ export const toDailyFlows = (transactions: readonly FlowTransaction[]): DailyFlo
   }
   if (cents.size === 0) return []
   const days = [...cents.keys()].map(parseDay)
-  const first = Math.min(...days)
   const last = Math.max(...days)
+  // A bogus far-past date must not create a huge continuous series: keep a bounded window.
+  const first = Math.max(Math.min(...days), last - MAX_SPAN_DAYS * DAY_MS)
   const flows: DailyFlow[] = []
   for (let ms = first; ms <= last; ms += DAY_MS) {
     const date = formatDay(ms)

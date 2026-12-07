@@ -35,7 +35,7 @@ test.describe('Creative Lab (demo)', () => {
     const slider = page.getByRole('slider', { name: /Spirale des flux/ })
     await slider.focus()
     await slider.press('ArrowRight')
-    await expect(page.getByRole('status').filter({ hasText: 'Entrées' })).toBeVisible()
+    await expect(page.getByText(/^Entrées :/)).toBeVisible()
     await slider.press('End')
     await expect(slider).toHaveAttribute('aria-valuetext', /28 févr\..*entrées/)
     await page.screenshot({ path: testInfo.outputPath('lab-desktop-light.png'), fullPage: true })

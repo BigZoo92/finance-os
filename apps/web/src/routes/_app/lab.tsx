@@ -42,12 +42,13 @@ const percent = (value: number) => `${Math.round(value * 100)} %`
 
 const headline = (concentration: ReturnType<typeof cycleConcentration>, period: CyclePeriod) => {
   const cycle = period === 'month' ? 'chaque mois' : 'chaque semaine'
-  const observed = `${concentration.cycles} cycles observés.`
+  const observed = `${concentration.cycles} ${concentration.cycles > 1 ? 'cycles observés' : 'cycle observé'}.`
   if (concentration.topSlots.length === 0) {
     return `Aucun jour ne revient sur deux cycles. ${observed}`
   }
   const days = concentration.topSlots.map(slot => slotName(slot, period)).join(', ')
-  return `des montants reviennent ${cycle} sur ${concentration.topSlots.length} jours (${days}), contre ${percent(concentration.evenShare)} si tout était réparti. ${observed}`
+  const count = concentration.topSlots.length
+  return `des montants reviennent ${cycle} sur ${count} ${count > 1 ? 'jours' : 'jour'} (${days}), contre ${percent(concentration.evenShare)} si tout était réparti. ${observed}`
 }
 
 function LegendSwatch({ color, label }: { color: 'positive' | 'negative'; label: string }) {
@@ -63,7 +64,8 @@ function CreativeLabPage() {
   const authMode = useAuthMode()
   const flowsQuery = useQuery(recurrenceFlowsQueryOptions({ mode: authMode }))
   const [period, setPeriod] = useState<CyclePeriod>('month')
-  const flows = flowsQuery.data
+  const flows = flowsQuery.data?.flows
+  const partial = flowsQuery.data?.partial ?? false
   const concentration = useMemo(
     () => (flows ? cycleConcentration(flows, period) : null),
     [flows, period]
@@ -105,6 +107,12 @@ function CreativeLabPage() {
         <Status tone="neutral" label="Aucun mouvement sur les 90 derniers jours" />
       ) : (
         <>
+          {partial ? (
+            <Status
+              tone="attention"
+              label="Données partielles : l’historique dépasse la limite de lecture"
+            />
+          ) : null}
           <styled.section spaceY="2" aria-label="Concentration">
             <styled.p textStyle="3xl" className="font-financial">
               {percent(concentration.share)}

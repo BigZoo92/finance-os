@@ -117,3 +117,14 @@ describe('a one-off on a day with small repeated spending', () => {
     expect(nine?.recurring).toBe(6)
   })
 })
+
+describe('bounded series', () => {
+  it('keeps at most 400 days before the latest booking', () => {
+    const flows = toDailyFlows([
+      { bookingDate: '0001-01-01', amount: -1 },
+      { bookingDate: '2026-02-28', amount: -1 },
+    ])
+    expect(flows.length).toBe(401)
+    expect(flows.at(-1)?.date).toBe('2026-02-28')
+  })
+})

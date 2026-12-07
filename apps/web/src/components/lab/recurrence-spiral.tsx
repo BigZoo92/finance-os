@@ -40,12 +40,17 @@ const focusRing = css({
   rounded: 'md',
   _focusVisible: { outline: '2px solid', outlineColor: 'ring', outlineOffset: '4px' },
 })
-const tick = css({
-  transitionProperty: 'stroke-width, opacity',
-  transitionDuration: 'fast',
-  transitionTimingFunction: 'outQuart',
-  _motionReduce: { transition: 'none' },
-})
+// Hover eases the emphasis; keyboard stepping and reduced motion change it instantly.
+const eased = (property: string) =>
+  css({
+    transitionProperty: property,
+    transitionDuration: 'fast',
+    transitionTimingFunction: 'outQuart',
+    _motionReduce: { transition: 'none' },
+    '[data-input=keyboard] &': { transition: 'none' },
+  })
+const tick = eased('stroke-width')
+const dayGroup = eased('opacity')
 const tooltip = css({
   position: 'absolute',
   pointerEvents: 'none',
@@ -76,6 +81,7 @@ export function RecurrenceSpiral({ flows, period }: RecurrenceSpiralProps) {
   const titleId = useId()
   const descId = useId()
   const [active, setActive] = useState<number | null>(null)
+  const [input, setInput] = useState<'pointer' | 'keyboard'>('pointer')
 
   const { marks, gap, scale } = useMemo(() => {
     const probe = spiralLayout(flows, period, { inner: 0, gap: 1 })
@@ -106,6 +112,7 @@ export function RecurrenceSpiral({ flows, period }: RecurrenceSpiralProps) {
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (!marks.length) return
+    setInput('keyboard')
     const step =
       event.key === 'ArrowRight' || event.key === 'ArrowUp'
         ? 1
@@ -138,15 +145,18 @@ export function RecurrenceSpiral({ flows, period }: RecurrenceSpiralProps) {
         tabIndex={0}
         role="slider"
         aria-label="Spirale des flux, flèches pour parcourir les jours"
-        aria-valuemin={1}
+        // 0 means no day selected, matching the value text below.
+        aria-valuemin={0}
         aria-valuemax={Math.max(1, marks.length)}
-        aria-valuenow={(active ?? 0) + 1}
+        aria-describedby={descId}
+        aria-valuenow={active === null ? 0 : active + 1}
         aria-valuetext={
           activeMark
             ? `${formatDay(activeMark.date)}, entrées ${formatMoney(activeMark.inflow)}, sorties ${formatMoney(activeMark.outflow)}`
             : 'Aucun jour sélectionné'
         }
         className={focusRing}
+        data-input={input}
         onKeyDown={onKeyDown}
         onBlur={() => setActive(null)}
       >
@@ -181,7 +191,7 @@ export function RecurrenceSpiral({ flows, period }: RecurrenceSpiralProps) {
             const emphasis = active === index
             const dim = active !== null && !emphasis
             return (
-              <g key={mark.date} opacity={dim ? 0.45 : 1}>
+              <g key={mark.date} opacity={dim ? 0.45 : 1} className={dayGroup}>
                 {mark.inflow > 0 ? (
                   <line
                     {...ray(mark.angle, mark.radius, mark.radius + scale(mark.inflow))}
@@ -203,10 +213,21 @@ export function RecurrenceSpiral({ flows, period }: RecurrenceSpiralProps) {
                 <line
                   {...ray(mark.angle, mark.radius - gap / 2, mark.radius + gap / 2)}
                   stroke="transparent"
-                  strokeWidth={12}
+                  strokeWidth={24}
                   pointerEvents="stroke"
-                  onPointerEnter={() => setActive(index)}
-                  onPointerLeave={() => setActive(null)}
+                  onPointerDown={() => {
+                    setInput('pointer')
+                    setActive(index)
+                  }}
+                  onPointerEnter={event => {
+                    if (event.pointerType !== 'mouse') return
+                    setInput('pointer')
+                    setActive(index)
+                  }}
+                  onPointerLeave={event => {
+                    // A finger lift fires pointerleave: touch keeps the day until the next tap or blur.
+                    if (event.pointerType === 'mouse') setActive(null)
+                  }}
                 />
               </g>
             )
@@ -216,9 +237,10 @@ export function RecurrenceSpiral({ flows, period }: RecurrenceSpiralProps) {
       {activeMark && activePoint ? (
         <div
           className={tooltip}
-          role="status"
+          aria-hidden="true"
           style={{
-            left: `${((CENTER + activePoint.x) / SIZE) * 100}%`,
+            // Clamped so the label never runs past a phone screen edge.
+            left: `${Math.min(86, Math.max(14, ((CENTER + activePoint.x) / SIZE) * 100))}%`,
             top: `${((CENTER + activePoint.y) / SIZE) * 100}%`,
           }}
         >

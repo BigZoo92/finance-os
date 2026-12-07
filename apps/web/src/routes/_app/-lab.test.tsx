@@ -103,6 +103,23 @@ describe('Creative Lab recurrence spiral', () => {
     expect(within(screen.getByRole('table')).getAllByRole('row').length).toBeGreaterThan(1)
   })
 
+  it('says the data is partial when the page cap is reached, and uses the singular', async () => {
+    let page = 0
+    apiFetchMock.mockImplementation((path: unknown) => {
+      if (String(path) === '/auth/me') return Promise.resolve(authMe('admin'))
+      page += 1
+      return Promise.resolve({
+        items: [transaction(page, '2026-02-05', -10)],
+        nextCursor: `2026-02-05|${page}`,
+      })
+    })
+    renderPage()
+
+    expect(await screen.findByText(/Données partielles/)).toBeTruthy()
+    expect(screen.getByText(/1 cycle observé\./)).toBeTruthy()
+    expect(page).toBe(20)
+  })
+
   it('a failed read shows the retry state instead of a broken chart', async () => {
     apiFetchMock.mockImplementation((path: unknown) =>
       String(path) === '/auth/me'
@@ -129,7 +146,8 @@ describe('Creative Lab recurrence spiral', () => {
 
     fireEvent.keyDown(chart, { key: 'ArrowRight' })
 
-    expect(screen.getByRole('status').textContent).toMatch(/Entrées : .*Sorties : /)
+    // The tooltip is visual only (aria-hidden); the slider value announces the same text.
+    expect(screen.getByText(/^Entrées :/)).toBeTruthy()
     expect(chart.getAttribute('aria-valuetext')).toMatch(/entrées .*sorties /)
     fireEvent.keyDown(chart, { key: 'End' })
     expect(chart.getAttribute('aria-valuenow')).toBe(chart.getAttribute('aria-valuemax'))
