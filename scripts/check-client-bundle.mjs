@@ -173,7 +173,11 @@ export const findHeavyDependencyLeaks = ({ routes, chunks }) => {
   const findings = []
   const root = routes.__root__ ?? { preloads: [] }
   const entryScripts = (root.scripts ?? []).map(script => script.attrs?.src).filter(Boolean)
-  const shellRoots = [...entryScripts, ...(root.preloads ?? []), ...(routes['/_app']?.preloads ?? [])]
+  const shellRoots = [
+    ...entryScripts,
+    ...(root.preloads ?? []),
+    ...(routes['/_app']?.preloads ?? []),
+  ]
   const staticOnly = path => importsOf(chunks, path, STATIC_IMPORT)
   const shell = walk(shellRoots, staticOnly)
 
@@ -221,7 +225,9 @@ const findStartManifest = outputDir => {
 }
 
 export const checkHeavyDependencyIsolation = async (clientDir = DEFAULT_CLIENT_DIR) => {
-  const manifestModule = await import(pathToFileURL(findStartManifest(resolve(clientDir, '..'))).href)
+  const manifestModule = await import(
+    pathToFileURL(findStartManifest(resolve(clientDir, '..'))).href
+  )
   const { routes } = manifestModule.tsrStartManifest()
   const chunks = new Map(
     listJavaScriptFiles(clientDir).map(path => [
@@ -229,7 +235,10 @@ export const checkHeavyDependencyIsolation = async (clientDir = DEFAULT_CLIENT_D
       readFileSync(path, 'utf8'),
     ])
   )
-  return { routeCount: Object.keys(routes).length, findings: findHeavyDependencyLeaks({ routes, chunks }) }
+  return {
+    routeCount: Object.keys(routes).length,
+    findings: findHeavyDependencyLeaks({ routes, chunks }),
+  }
 }
 
 const main = async () => {

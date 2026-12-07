@@ -19,7 +19,8 @@ const CHESS = 'const s="rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1
 const isolationFixture = overrides => {
   const chunks = new Map(
     Object.entries({
-      '/assets/index.js': 'import{a}from"./shared.js";()=>import(`./rift.js`);()=>import("./finance.js")',
+      '/assets/index.js':
+        'import{a}from"./shared.js";()=>import(`./rift.js`);()=>import("./finance.js")',
       '/assets/shared.js': 'export const a=1',
       '/assets/finance.js': 'import{a}from"./shared.js";import"./index.js"',
       '/assets/maison.js': 'import{a}from"./shared.js"',
@@ -32,7 +33,10 @@ const isolationFixture = overrides => {
     })
   )
   const routes = {
-    __root__: { preloads: ['/assets/index.js', '/assets/shared.js'], scripts: [{ attrs: { src: '/assets/index.js' } }] },
+    __root__: {
+      preloads: ['/assets/index.js', '/assets/shared.js'],
+      scripts: [{ attrs: { src: '/assets/index.js' } }],
+    },
     '/_app': { preloads: [] },
     '/_app/': { preloads: [] },
     '/_app/finance/': { preloads: ['/assets/finance.js'] },
