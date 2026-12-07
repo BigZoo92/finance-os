@@ -221,6 +221,25 @@ describe('home energy job', () => {
     expect(calls).toHaveLength(1)
   })
 
+  it('hands each finished provider run to onRun, and only those', async () => {
+    const memory = memoryRepository()
+    const { fetchImpl } = dailyFetch()
+    const runs: string[] = []
+    const job = createHomeEnergyJob({
+      env: env(),
+      repository: memory.repository,
+      withLock: freeLock,
+      log,
+      fetchImpl,
+      now: () => Date.parse('2026-12-07T11:00:00Z'),
+      pauseBetweenCallsMs: 0,
+      onRun: summary => runs.push(`${summary.trigger}:${summary.status}`),
+    })
+    expect((await job.tick()).status).toBe('ran')
+    expect(await job.tick()).toEqual({ status: 'idle' })
+    expect(runs).toEqual(['backfill:succeeded'])
+  })
+
   it('skips when another worker holds the lock', async () => {
     const memory = memoryRepository()
     const { calls, fetchImpl } = dailyFetch()

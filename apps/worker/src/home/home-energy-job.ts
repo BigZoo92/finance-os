@@ -99,6 +99,7 @@ export const createHomeEnergyJob = ({
   withLock,
   log,
   fetchImpl,
+  onRun,
   now = () => Date.now(),
   pauseBetweenCallsMs = 1_500,
 }: {
@@ -107,6 +108,8 @@ export const createHomeEnergyJob = ({
   withLock: LockRunner
   log: Log
   fetchImpl?: FetchLike
+  /** Called once per finished provider run (reliability reporting); never awaited. */
+  onRun?: (summary: SyncRunSummary) => void
   now?: () => number
   pauseBetweenCallsMs?: number
 }) => {
@@ -163,6 +166,7 @@ export const createHomeEnergyJob = ({
       if (outcome.status === 'skipped') return { status: 'locked' }
 
       const summary = outcome.value
+      onRun?.(summary)
       log({
         level: summary.status === 'failed' ? 'warn' : 'info',
         msg: 'home energy sync finished',

@@ -220,6 +220,20 @@ describe('analysis queue', () => {
     )
     expect(result.normalized.games).toBe(1)
     expect(result.analyses).toEqual(['done'])
+    expect(result.failures).toEqual([])
+  })
+
+  it('returns the failure code of every failed analysis in the tick', async () => {
+    const memory = createMemoryStore()
+    const result = await Effect.runPromise(
+      chessTick(memory.store, config).pipe(Effect.provide(runnerLayer('timeout')))
+    )
+    expect(result.analyses).toEqual(['failed', 'failed', 'failed'])
+    expect(result.failures).toEqual([
+      'CHESS_CORE_TIMEOUT',
+      'CHESS_CORE_TIMEOUT',
+      'CHESS_CORE_TIMEOUT',
+    ])
   })
 })
 
