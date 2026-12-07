@@ -407,6 +407,12 @@ importers:
         specifier: ^5.8.2
         version: 5.11.0
 
+  packages/rift:
+    dependencies:
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.5
+
   packages/styled-system:
     devDependencies:
       '@pandacss/dev':
