@@ -9,10 +9,20 @@ GitNexus is dynamic code intelligence, not a second documentation or skill gener
 
 ## Choose the operation
 
-- Explore a concept: query for the behavior or symptom, then inspect the returned execution flows.
+`query` (BM25 and vector search) returns nothing on macOS arm64: LadybugDB cannot download its `fts` extension (HTTP 404), even with embeddings built. Do not call it there. Find a concept by name with `cypher`, then use `context`:
+
+```cypher
+MATCH (n) WHERE toLower(n.name) CONTAINS 'powens' AND n.filePath CONTAINS 'apps/worker'
+  AND NOT n.filePath CONTAINS '.test.' AND label(n) <> 'File'
+RETURN label(n) AS kind, n.name, n.filePath LIMIT 10
+```
+
+Re-check `query` after a GitNexus upgrade (`pnpm exec gitnexus query login` must return processes).
+
+- Explore a concept: `cypher` name search (above) or a scoped `rg -n`, then `context` on the best symbol.
 - Understand one symbol: request its context for callers, callees, modules, and process participation.
 - Before editing: run upstream impact for every function, class, or method. Review all depth-1 dependents.
-- Debug: query the symptom, inspect suspect context, then read the relevant process trace.
+- Debug: locate the suspect symbol by name, inspect its `context`, then read the relevant process trace.
 - Rename: use graph-aware rename in dry-run mode, review text-search edits, then apply.
 - Before handoff: detect all working-tree changes and confirm the affected flows match the intended scope.
 

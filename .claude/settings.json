@@ -1,6 +1,30 @@
 {
   "permissions": {
     "defaultMode": "auto",
-    "allow": ["*"]
+    "allow": [
+      "*"
+    ]
+  },
+  "skillOverrides": {
+    "design-taste-frontend": "name-only",
+    "papercraft": "name-only",
+    "mobile-native": "name-only",
+    "fix-layout-shift": "name-only",
+    "choreograph": "name-only",
+    "gestures": "name-only",
+    "stageshow": "name-only",
+    "remove-animations": "name-only",
+    "make-interfaces-feel-better": "name-only",
+    "animation-performance": "name-only",
+    "break-ui": "name-only",
+    "animate": "name-only",
+    "improve-animations": "name-only",
+    "apple-design": "name-only",
+    "animation-vocabulary": "name-only",
+    "emil-design-eng": "name-only",
+    "find-animation-opportunities": "name-only",
+    "write-swift": "user-invocable-only",
+    "animate-expo": "user-invocable-only",
+    "ask-sonner": "user-invocable-only"
   }
 }

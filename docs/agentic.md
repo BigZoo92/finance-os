@@ -64,7 +64,9 @@ User-only skills (the model cannot call them; run them yourself): `/ask-emil`, `
 
 ## Context budget
 
-`node scripts/agent-context-budget.mjs` estimates the static prefix (root `CLAUDE.md` with imports plus the skill listing); `--overrides=<file>` measures a `skillOverrides` change before applying it. Use `/context` in a session for exact numbers. `CLAUDE.md` imports `AGENTS.md` so the shared invariants are part of the cached prefix instead of a tool read in every session; nested `AGENTS.md` files load only when work reaches their directory.
+`node scripts/agent-context-budget.mjs` estimates the static prefix (root `CLAUDE.md` with imports plus the skill listing); `--overrides=<file>` measures a `skillOverrides` change before applying it. Use `/context` for exact numbers and `/skill-doctor` for per-skill usage over seven days; both also run non-interactively (`claude -p "/context"`) without a model call. The skill listing is capped at 1% of the context window: above the cap, overrides only redistribute space to other descriptions, so savings appear once the listing fits under it. `skillOverrides` also applies to built-in and claude.ai-synced skills (verified 2026-12-07).
+
+`node scripts/quiet.mjs -- <command>` is the hook-free equivalent of Context Mode: the full output goes to `.tmp/quiet/`, and the agent gets the exit code, failure lines (listed only on failure or with `--match`), the tail, and the log path. `CLAUDE.md` imports `AGENTS.md` so the shared invariants are part of the cached prefix instead of a tool read in every session; nested `AGENTS.md` files load only when work reaches their directory.
 
 `node scripts/agent-benchmark.mjs run --cwd <checkout> --label <name>` runs five read-only scenarios (bug, UI, multi-package, ingestion, review) through `claude -p --output-format json` and records tokens, cache reads, turns and cost per run; `summary` aggregates and prints the grading rubric. Compare two checkouts of the same commit that differ only in agent configuration. It spends real tokens, so run it deliberately.
 

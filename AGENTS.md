@@ -28,27 +28,17 @@
 
 ## Frontend
 
-- Read `DESIGN.md` before any UI/layout/style change.
-- Command Pixel is canonical. Use Geist Sans, Geist Mono, and rare Geist Pixel accents; do not extend the previous luxury/Inter/JetBrains direction.
-- Reuse tokens and canonical surfaces before adding values/components. Financial amounts use `.font-financial`; financial signals use `positive`, `negative`, and `warning` tokens.
-- Preserve mobile behavior, accessibility, performance, and `prefers-reduced-motion`.
-- Navigation changes update the route tree, `apps/web/src/components/shell/nav-items.ts`, and `docs/product.md` when product structure changes.
+- UI, layout, or style work reads `DESIGN.md` first. Command Pixel is canonical (Geist Sans, Geist Mono, rare Geist Pixel accents); never extend the previous luxury/Inter/JetBrains direction. Local rules: `apps/web/AGENTS.md`, `packages/ui/AGENTS.md`.
 
 ## Documentation
 
-- Update only the guide whose durable contract changed: `docs/architecture.md`, `docs/product.md`, `docs/configuration.md`, `docs/deployment.md`, `docs/integrations.md`, `docs/advisor.md`, `docs/operations.md`, or `docs/agentic.md`.
-- News ingestion/cache/fallback/schema/UI changes update `docs/integrations.md`.
+- Update only the guide whose durable contract changed (`docs/AGENTS.md` lists them) and run `pnpm docs:check` after Markdown changes.
 - Do not add implementation diaries, completed plans, generated inventories, or archive folders; Git is the history.
-- Run `pnpm docs:check` after Markdown changes.
 
 ## Skills and GitNexus
 
-- Canonical skills: `.agentic/source/skills/<name>/SKILL.md`.
-- `.claude/skills` and `.agents/skills` are generated projections; never edit them directly.
-- Community skills come from `npx skills add <repo> --skill <name>` and are listed in `skills-lock.json`. Sync and check ignore them; their names must not collide with a canonical skill.
-- Use `pnpm agent:skills:sync`, `pnpm agent:skills:check`, and `pnpm agent:skills:list`.
-- Use GitNexus query/context for unfamiliar flows, upstream impact before editing functions/classes/methods, and change detection before handoff.
-- Refresh only through `pnpm gitnexus:analyze`; raw analyze writes competing agent files.
+- Edit skills only in `.agentic/source/skills/<name>/SKILL.md`, then run `pnpm agent:skills:sync` and `pnpm agent:skills:check`; `.claude/skills` and `.agents/skills` are generated. Community skills come from `npx skills add`, are tracked in `skills-lock.json`, and never reuse a canonical name. `docs/agentic.md` routes tasks to skills.
+- GitNexus: context (and a cypher name search where `query` is unavailable, see `gitnexus-workflow`) for unfamiliar flows, upstream impact before editing functions/classes/methods, change detection before handoff. Refresh only with `pnpm gitnexus:analyze`.
 
 ## Verification and review
 
