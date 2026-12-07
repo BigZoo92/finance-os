@@ -39,6 +39,7 @@ import {
 } from '@/components/advisor/advisor-graph-details-panel'
 import { AdvisorMemoryList } from '@/components/advisor/advisor-memory-list'
 import type { CameraApi } from '@/components/advisor/knowledge-graph-3d'
+import { MemoryTimeline } from '@/components/advisor/memory-timeline'
 import {
   type AdvisorGraph,
   type AdvisorGraphLink,
@@ -71,6 +72,7 @@ import {
   writePersistedPins,
 } from '@/features/advisor-graph-pins'
 import { validateAdvisorGraphSearch } from '@/features/advisor-graph-search-params'
+import { advisorGraphAsOf, advisorGraphTimeline } from '@/features/advisor-graph-timeline'
 import {
   deriveVisibleAdvisorGraph,
   searchVisibleAdvisorGraph,
@@ -890,6 +892,8 @@ function AdvisorMemoryPage() {
   const [renderState, setRenderState] = useState<GraphRenderState>('idle')
   const [preset, setPreset] = useState<RenderPreset>('standard')
   const [pinnedIds, setPinnedIds] = useState<Set<string>>(new Set())
+  // Time cursor: null is "now", otherwise the UTC day the memory is shown as of.
+  const [asOfDay, setAsOfDay] = useState<number | null>(null)
 
   const { cameraApiRef, focusCameraNode, registerCameraApi } =
     useMemoryCameraRegistration(selectedNodeId)
@@ -945,32 +949,41 @@ function AdvisorMemoryPage() {
     }
   }, [graph, hideExamples])
 
+  const memoryDays = useMemo(
+    () => advisorGraphTimeline(graphWithoutHiddenExamples),
+    [graphWithoutHiddenExamples]
+  )
+  const graphAsOf = useMemo(
+    () => advisorGraphAsOf(graphWithoutHiddenExamples, asOfDay),
+    [graphWithoutHiddenExamples, asOfDay]
+  )
+
   const filteredGraph = useMemo<AdvisorGraph>(() => {
     const predicates = ADVISOR_GRAPH_QUICK_FILTERS.filter(filter =>
       activeQuickFilters.has(filter.id)
     )
-    let nodes = graphWithoutHiddenExamples.nodes
+    let nodes = graphAsOf.nodes
     if (predicates.length > 0) {
       nodes = nodes.filter(node => predicates.every(filter => filter.predicate(node)))
     }
     if (isolationSeedId) {
-      const neighborhood = getNeighborhood(graphWithoutHiddenExamples, isolationSeedId, 2)
+      const neighborhood = getNeighborhood(graphAsOf, isolationSeedId, 2)
       nodes = nodes.filter(node => neighborhood.has(node.id))
     }
     const nodeIds = new Set(nodes.map(node => node.id))
-    const links = graphWithoutHiddenExamples.links.filter(
+    const links = graphAsOf.links.filter(
       link => nodeIds.has(link.source) && nodeIds.has(link.target)
     )
     return {
       nodes,
       links,
       meta: {
-        ...graphWithoutHiddenExamples.meta,
+        ...graphAsOf.meta,
         nodeCount: nodes.length,
         linkCount: links.length,
       },
     }
-  }, [activeQuickFilters, graphWithoutHiddenExamples, isolationSeedId])
+  }, [activeQuickFilters, graphAsOf, isolationSeedId])
 
   const lensNodeKinds = useMemo(
     () => new Set<AdvisorGraphNodeKind>(lens.includedKinds),
@@ -1337,6 +1350,7 @@ function AdvisorMemoryPage() {
             onToggleView={() => setView(previous => (previous === 'graph' ? 'list' : 'graph'))}
             onResetView={() => cameraApiRef.current?.fitView()}
             onEnterImmersive={() => setIsImmersive(true)}
+            timeline={<MemoryTimeline days={memoryDays} value={asOfDay} onChange={setAsOfDay} />}
           />
         </styled.div>
       </section>
@@ -1634,6 +1648,7 @@ export function MemoryBottomControls({
   onToggleView,
   onResetView,
   onEnterImmersive,
+  timeline,
 }: {
   view: MemoryView
   renderState: GraphRenderState
@@ -1650,6 +1665,7 @@ export function MemoryBottomControls({
   onToggleView: () => void
   onResetView: () => void
   onEnterImmersive: () => void
+  timeline?: React.ReactNode
 }) {
   const pinnedNodes = graph.nodes.filter(node => pinnedIds.has(node.id))
 
@@ -1692,6 +1708,7 @@ export function MemoryBottomControls({
           <styled.p mt="0.5" fontSize="10px" color="muted.foreground">
             {originLabel}
           </styled.p>
+          {timeline}
         </div>
 
         <div className={bottomActions({ immersive: isImmersive })}>

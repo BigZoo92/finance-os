@@ -200,6 +200,21 @@ const DEMO_GENERATED_AT = '2026-04-26T00:00:00.000Z'
  * Showcases clusters, evidence, contradictions and weak confidence
  * without exposing any provider data.
  */
+const DEMO_DAY_MS = 24 * 60 * 60 * 1000
+
+/**
+ * Deterministic observation dates for the demo memory, so the time cursor has a history to
+ * scrub: fresh knowledge from the last six weeks, stale knowledge from three to five months
+ * back, unknown freshness stays undated (timeless).
+ */
+const datedDemoNode = (node: AdvisorGraphNode, index: number): AdvisorGraphNode => {
+  if (node.observedAt !== undefined || node.freshness === undefined) return node
+  if (node.freshness === 'unknown') return node
+  const daysBack = node.freshness === 'stale' ? 90 + ((index * 13) % 60) : (index * 11) % 45
+  const observedAt = new Date(Date.parse(DEMO_GENERATED_AT) - daysBack * DEMO_DAY_MS).toISOString()
+  return { ...node, observedAt }
+}
+
 export function buildAdvisorDemoGraph(): AdvisorGraph {
   const nodes: AdvisorGraphNode[] = [
     // Personal snapshot
@@ -802,7 +817,7 @@ export function buildAdvisorDemoGraph(): AdvisorGraph {
   ]
 
   return {
-    nodes,
+    nodes: nodes.map(datedDemoNode),
     links,
     meta: {
       origin: 'demo',
