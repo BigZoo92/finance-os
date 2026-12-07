@@ -111,8 +111,9 @@ describe('/maison', () => {
   it('renders the demo from local fixtures without calling /home', async () => {
     apiFetchMock.mockImplementation(respondAs('demo'))
     renderPage()
-    expect(await screen.findByText('Mode démo')).toBeTruthy()
-    expect(screen.getByText('Données de démonstration')).toBeTruthy()
+    expect(await screen.findByText('Données de démonstration')).toBeTruthy()
+    // The shell owns the persistent `Mode démo` badge (top bar and mobile nav), never the page.
+    expect(screen.queryByText('Mode démo')).toBeNull()
     expect(await screen.findByText('Historique quotidien')).toBeTruthy()
     expect(screen.getByText('Coût estimé du mois')).toBeTruthy()
     expect(screen.getAllByText('Tarifs fictifs de démonstration').length).toBeGreaterThan(0)

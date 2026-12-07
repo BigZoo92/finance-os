@@ -79,7 +79,7 @@ export function SceneFrame<P extends object>({
       >
         <styled.figcaption textStyle="xs" color="muted.foreground">
           {webgl
-            ? 'Glisser pour tourner, molette ou pincement pour zoomer. Vue 2D disponible.'
+            ? 'Glisser pour tourner. Pincer, ou cliquer puis molette, pour zoomer. Vue 2D disponible.'
             : 'Vue 2D (WebGL indisponible)'}
         </styled.figcaption>
         {webgl ? (

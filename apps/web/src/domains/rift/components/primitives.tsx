@@ -434,7 +434,7 @@ export function ToggleButton({
     <Button
       type="button"
       size="sm"
-      variant={pressed ? 'default' : 'outline'}
+      variant={pressed ? 'accent' : 'outline'}
       aria-pressed={pressed}
       onClick={onClick}
     >

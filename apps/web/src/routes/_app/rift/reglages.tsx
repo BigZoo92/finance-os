@@ -142,7 +142,7 @@ function OwnerSettingsView({ settings }: { settings: OwnerSettings }) {
             />
             Collecte activée
           </styled.label>
-          <Button type="submit" size="sm" disabled={target.isPending}>
+          <Button type="submit" size="sm" variant="accent" disabled={target.isPending}>
             Enregistrer
           </Button>
           <styled.span
@@ -274,7 +274,12 @@ function OwnerSettingsView({ settings }: { settings: OwnerSettings }) {
             />
             Le partenaire a donné son accord
           </styled.label>
-          <Button type="submit" size="sm" disabled={!duoConfirmed || duo.isPending}>
+          <Button
+            type="submit"
+            size="sm"
+            variant="accent"
+            disabled={!duoConfirmed || duo.isPending}
+          >
             Enregistrer l’accord
           </Button>
         </styled.form>

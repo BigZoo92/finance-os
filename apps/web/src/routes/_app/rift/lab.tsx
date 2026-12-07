@@ -530,7 +530,7 @@ function Notebook({ data }: { data: RiftLab }) {
           <FilterFields legend="Groupe B" value={right} onChange={setRight} />
         </styled.div>
         <styled.div display="flex" gap="3" alignItems="center" flexWrap="wrap">
-          <Button type="submit" size="sm" disabled={run.isPending}>
+          <Button type="submit" size="sm" variant="accent" disabled={run.isPending}>
             Comparer
           </Button>
           {auth.data?.mode === 'admin' ? (

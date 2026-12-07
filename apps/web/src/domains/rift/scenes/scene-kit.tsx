@@ -57,7 +57,7 @@ export function usePalette() {
 }
 
 /**
- * Drag to rotate, wheel or pinch to zoom, arrow keys to rotate, +/- to zoom.
+ * Drag to rotate, pinch (or the wheel once focused) to zoom, arrow keys to rotate, +/- to zoom.
  * Every change calls `invalidate()` once: no continuous rendering.
  */
 function Orbit({ children, initialZoom = 6 }: { children: ReactNode; initialZoom?: number }) {
@@ -96,7 +96,12 @@ function Orbit({ children, initialZoom = 6 }: { children: ReactNode; initialZoom
     const up = () => {
       dragging = false
     }
+    const keyTarget = (element.closest('[tabindex="0"]') as HTMLElement | null) ?? element
+    // The page keeps its scroll: the wheel zooms only once the viewer engaged the scene
+    // (focused it by click or Tab) or pinches on a trackpad (ctrlKey wheel).
     const wheel = (event: WheelEvent) => {
+      const engaged = event.ctrlKey || keyTarget.contains(document.activeElement)
+      if (!engaged) return
       event.preventDefault()
       zoom(event.deltaY > 0 ? 1.08 : 0.92)
     }
@@ -115,7 +120,6 @@ function Orbit({ children, initialZoom = 6 }: { children: ReactNode; initialZoom
     element.addEventListener('pointerup', up)
     element.addEventListener('pointercancel', up)
     element.addEventListener('wheel', wheel, { passive: false })
-    const keyTarget = (element.closest('[tabindex="0"]') as HTMLElement | null) ?? element
     keyTarget.addEventListener('keydown', key)
     invalidate()
     return () => {
@@ -149,7 +153,8 @@ export function SceneCanvas({
       aria-label={label}
       role="img"
       tabIndex={0}
-      style={{ touchAction: 'none', outlineOffset: '-2px' }}
+      // Vertical swipes scroll the page, horizontal drags rotate (never trap the page).
+      style={{ touchAction: 'pan-y', outlineOffset: '-2px' }}
     >
       <ambientLight intensity={0.75} />
       <directionalLight position={[4, 6, 5]} intensity={1.1} />
