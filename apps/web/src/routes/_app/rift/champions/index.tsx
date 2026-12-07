@@ -65,12 +65,14 @@ function Champions({ data }: { data: RiftChampions }) {
   const navigate = useNavigate()
   const pool = new Set(data.personal.filter(row => row.games >= 5).map(row => row.championId))
   const soulmates = new Set(data.soulmates.recommendations.map(item => item.championId))
-  const scale = Math.max(
-    ...data.galaxy.points.map(point =>
-      Math.max(Math.abs(point.x), Math.abs(point.y), Math.abs(point.z))
-    ),
-    1
-  )
+  // Scale by the spread (root mean square), not the extreme point, so the cloud fills the frame.
+  const scale =
+    Math.sqrt(
+      data.galaxy.points.reduce(
+        (sum, point) => sum + point.x ** 2 + point.y ** 2 + point.z ** 2,
+        0
+      ) / Math.max(1, data.galaxy.points.length * 3)
+    ) * 1.8 || 1
   const points: CloudPoint[] = data.galaxy.points.map(point => ({
     id: String(point.championId),
     label: `${point.name}, ${fmtInt(point.n)} parties de référence${pool.has(point.championId) ? ', dans votre pool' : ''}${soulmates.has(point.championId) ? ', âme sœur' : ''}`,

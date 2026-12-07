@@ -59,35 +59,35 @@ Format: `ID | capability | owner | status | evidence (paths, tests) | note`.
 
 | ID | Capability | Owner | Status | Evidence | Note |
 |---|---|---|---|---|---|
-| L-01 | Riot API inventory and policy (Account, Summoner, League, Mastery, Match, Timeline, Challenges, DDragon) | rift | not-started | | |
-| L-02 | Ingestion with region routing, PUUID, rate limits, resume, provenance | rift + collector | not-started | | |
-| L-03 | Synthetic showcase dataset covering every journey | rift | not-started | | |
-| L-04 | Summoner Universe entry sequence and cockpit | rift | not-started | | |
-| L-05 | Player DNA (combat, economy, macro, adaptation) and sculpture with time evolution | rift | not-started | | |
-| L-06 | Champion DNA galaxy and Champion Soulmate recommender | rift | not-started | | |
-| L-07 | Champion Pool Laboratory | rift | not-started | | |
-| L-08 | Rift Replay Lab, Time Travel, observed vs interpolated | rift | not-started | | |
-| L-09 | Rift Heatmap modes | rift | not-started | | |
-| L-10 | Gold & XP Terrain | rift | not-started | | |
-| L-11 | Moment Explorer | rift | not-started | | |
-| L-12 | Statistical Twin and Twin Universe with sample sizes | rift | not-started | | |
-| L-13 | Alternative Reality Lab and Multiverse Viewer (observational, non-causal) | rift | not-started | | |
-| L-14 | Meta Intelligence, Meta Observatory, Meta Weather | rift | not-started | | |
-| L-15 | Build Explorer | rift | not-started | | |
-| L-16 | Meta Genome | rift | not-started | | |
-| L-17 | Patch Impact, Personal Patch Impact, Patch Time Machine | rift | not-started | | |
-| L-18 | Pattern Detector and Pattern Room (confidence, sample size, multiple comparisons) | rift | not-started | | |
-| L-19 | Adaptive AI Coach and Coaching Studio (evidence-first, works without LLM) | rift | not-started | | |
-| L-20 | Progression Quests, Quest Constellation, Personal Mastery Tree | rift | not-started | | |
-| L-21 | Champion Mastery Universe, Museum, Evolution | rift | not-started | | |
-| L-22 | Duo Intelligence and Duo Constellation with consent | rift | not-started | | |
-| L-23 | Rift Museum, Year in the Rift, Data Memories | rift | not-started | | |
-| L-24 | AI Data Storyteller, Personal Esports Documentary (no fake clips) | rift | not-started | | |
-| L-25 | Experimental Lab: archetypes, trajectory clustering, visual similarity, ecosystem graph, meta anomalies, research notebook | rift | not-started | | |
-| L-26 | Experiences: Data Nebula, Match DNA, Performance Ocean, Temporal Wormhole, Champion Gravity, Statistical Mirrors, Patch Shockwave, Decision Forest, Data Sculpture Studio, Infinite Rift | rift | not-started | | |
-| L-27 | Proactive insights, user-controlled | rift | not-started | | |
-| L-28 | Legal pages for real collection (privacy, terms, Riot notice) | rift | not-started | | |
-| L-29 | Publication settings and public preview | rift | not-started | | |
+| L-01 | Riot API inventory and policy (Account, Summoner, League, Mastery, Match, Timeline, Challenges, DDragon) | rift | implemented-fixture-verified | `packages/rift/src/riot/{schemas,normalize,resource-keys}.ts`, `normalize.test.ts` | Account, League, Mastery, Match, Timeline, DDragon champion.json normalized on Riot-shaped fixtures. Summoner-V4 and Challenges-V1 inventoried, not used (Riot ID and PUUID replace summoner names). Policy checked 2026-12-07 on developer.riotgames.com/policies/general (updated 2025-05-29) and /docs/lol, /docs/portal. |
+| L-02 | Ingestion with region routing, PUUID, rate limits, resume, provenance | rift + collector | implemented-awaiting-credentials | `apps/worker/src/rift/{plan,normalizer,register}.ts`, `normalizer.test.ts`, owner target route `PUT /rift/owner/target` | Rift side: `ingest_target` written with public ids and platform to region routing, idempotent normalizer marks `processed_at`, issues recorded. Fetching, rate limits and resume are the Go collector (Q-02). Needs migrations 0056/0057, worker registration and a Riot key in the collector. |
+| L-03 | Synthetic showcase dataset covering every journey | rift | implemented-verified | `packages/rift/src/showcase/*`, `analytics.test.ts`, `to-domain.test.ts` | Showcase#BZOO, 300 Riot-shaped games with timelines over 16.19 to 16.23, 2 000-match labelled population, planted known truths, deterministic seed. |
+| L-04 | Summoner Universe entry sequence and cockpit | rift | implemented-fixture-verified | `apps/web/src/domains/rift/components/cockpit.tsx`, `routes/_app/rift/index.tsx`, `e2e/rift-journey.spec.ts` | Entry orbit of the last 20 real games (reduced motion: immediate), daily cockpit without WebGL. |
+| L-05 | Player DNA (combat, economy, macro, adaptation) and sculpture with time evolution | rift | implemented-fixture-verified | `analytics/player-dna.ts`, `routes/_app/rift/identite.tsx`, `scenes/dna-sculpture-scene.tsx` | Percentile vs same-role population, SE intervals, n, confidence, evolution by patch and by 50 games (planted farming gain recovered), Statistical Mirrors table. |
+| L-06 | Champion DNA galaxy and Champion Soulmate recommender | rift | implemented-fixture-verified | `analytics/champions.ts`, `routes/_app/rift/champions/*` | Z-scored 9-feature space, cosine similarity, deterministic PCA galaxy (instanced R3F, 2D SVG alternative), Soulmate with shared and divergent features. |
+| L-07 | Champion Pool Laboratory | rift | implemented-fixture-verified | `analytics/champions.ts#poolLab`, champions page | Pick-weighted coverage with shrunk matchups, gaps, redundancy, best addition. |
+| L-08 | Rift Replay Lab, Time Travel, observed vs interpolated | rift | implemented-fixture-verified | `analytics/replay.ts`, `components/replay-lab.tsx`, `view-models.test.ts`, e2e | Solid markers on frames, hollow dashed between frames, explicit "not a video" note. |
+| L-09 | Rift Heatmap modes | rift | implemented-fixture-verified | `analytics/replay.ts#heatmap`, `routes/_app/rift/parties/index.tsx` | Presence, kills, deaths, objectives on a schematic map (no Riot artwork). |
+| L-10 | Gold & XP Terrain | rift | implemented-fixture-verified | `goldXpTerrain`, match page | Team gold difference columns plus per-player gold and XP table with curves. |
+| L-11 | Moment Explorer | rift | implemented-fixture-verified | `momentExplorer`, match page | Fights, objectives, towers ranked by empirical win probability change (labelled estimate), jump to replay time. |
+| L-12 | Statistical Twin and Twin Universe with sample sizes | rift | implemented-fixture-verified | `analytics/twin.ts`, `routes/_app/rift/multivers.tsx` | Documented distance, champion then class then role matching, n, quantile bands, context differences. |
+| L-13 | Alternative Reality Lab and Multiverse Viewer (observational, non-causal) | rift | implemented-fixture-verified | `multiverse()`, Decision Forest on multivers page | Exhaustive branches with Wilson intervals, explicit non-causal disclaimer. |
+| L-14 | Meta Intelligence, Meta Observatory, Meta Weather | rift | implemented-fixture-verified | `analytics/meta.ts`, `routes/_app/rift/meta.tsx` | Patch, tier, role filters, pick, ban, win with Wilson, weather with BH and volume guard. Real-data meta waits for a lawful population (owner matches only today). |
+| L-15 | Build Explorer | rift | implemented-fixture-verified | `buildExplorer`, champion page, `GET /rift/meta/builds` | Core build plus keystone, shrunk rates, min n. Planted bot lane build advantage recovered. |
+| L-16 | Meta Genome | rift | implemented-fixture-verified | `metaGenome`, meta page | Pick-weighted champion DNA per patch, overlapping dimensions, descriptive only. |
+| L-17 | Patch Impact, Personal Patch Impact, Patch Time Machine | rift | implemented-fixture-verified | `patchImpact*`, `personalPatchImpact`, `patchTimeMachine`, meta Patchs view | Planted Ahri nerf and Jinx buff recovered with intervals; Patch Shockwave view lists BH-ranked movers. |
+| L-18 | Pattern Detector and Pattern Room (confidence, sample size, multiple comparisons) | rift | implemented-fixture-verified | `analytics/patterns.ts`, découvertes page | Effect size, CI, n, BH q; planted fatigue and Zed matchup detected, side-of-map null control not detected. |
+| L-19 | Adaptive AI Coach and Coaching Studio (evidence-first, works without LLM) | rift | implemented-fixture-verified | `analytics/coach.ts`, Coach Studio | Five questions, claims typed observed/computed/estimate/hypothesis with n, interval, evidence; "données insuffisantes" under thresholds. No LLM. |
+| L-20 | Progression Quests, Quest Constellation, Personal Mastery Tree | rift | implemented-fixture-verified | `analytics/progression.ts`, progression page | Adaptive targets from own distribution, progress on later games, unofficial tree with prerequisites; constellation drawn on the tree. |
+| L-21 | Champion Mastery Universe, Museum, Evolution | rift | implemented-fixture-verified | champions page (mastery table, Champion Gravity), champion time machine | Mastery-V4 points against observed results; evolution through per-patch personal series. |
+| L-22 | Duo Intelligence and Duo Constellation with consent | rift | implemented-fixture-verified | `duoStats`, `GET /rift/duo`, owner duo consent routes | Consent-only, non-consented partner never appears (test). Duo Constellation superseded-by-equivalent: duo pairs table via `/rift/duo` (no dedicated page yet). |
+| L-23 | Rift Museum, Year in the Rift, Data Memories | rift | implemented-fixture-verified | `analytics/story.ts`, musée page | Real records only, each linked to its match. |
+| L-24 | AI Data Storyteller, Personal Esports Documentary (no fake clips) | rift | implemented-fixture-verified | `narrateMatch`, `seasonDocumentary` | Deterministic, evidence on every sentence. Owner LLM mode not built (disabled by default, out of scope without a reviewed model budget). |
+| L-25 | Experimental Lab: archetypes, trajectory clustering, visual similarity, ecosystem graph, meta anomalies, research notebook | rift | implemented-fixture-verified | `analytics/lab.ts`, lab page, owner notebook routes | Seeded k-means, Euclidean curve search, lift graph, z-score anomalies with volume guard, saved queries (owner). |
+| L-26 | Experiences: Data Nebula, Match DNA, Performance Ocean, Temporal Wormhole, Champion Gravity, Statistical Mirrors, Patch Shockwave, Decision Forest, Data Sculpture Studio, Infinite Rift | rift | implemented-fixture-verified | lab, match, champions, identité, meta, multivers, musée, infini pages | Nebula and Infinite Rift in R3F with 2D alternatives, the others SVG; Sculpture Studio exports SVG. |
+| L-27 | Proactive insights, user-controlled | rift | implemented-fixture-verified | `analytics/insights.ts`, découvertes controls, owner preferences | Category mute and minimum strength; owner saves preferences; each insight carries the continuity loop links. |
+| L-28 | Legal pages for real collection (privacy, terms, Riot notice) | rift | implemented-verified | `routes/_app/rift/legal.tsx`, shell footer | Drafts, no approval claimed; Riot notice on every RIFT//OS screen. |
+| L-29 | Publication settings and public preview | rift | implemented-awaiting-data | `PUT /rift/owner/publication`, `GET /rift/owner/publication/preview`, réglages page, router tests | Off by default, preview before publishing. Real public data also needs a Riot production key (blocker). |
 
 ## Chess (C) — annex C
 

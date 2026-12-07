@@ -118,7 +118,7 @@ export default function PointCloudScene({
   }, [hovered])
   return (
     <div ref={ref} style={{ width: '100%', height: '100%', position: 'relative' }}>
-      <SceneCanvas label={label} zoom={4.4}>
+      <SceneCanvas label={label} zoom={3.6}>
         <Axes color={palette.muted} />
         <Points
           points={points}

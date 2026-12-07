@@ -12,7 +12,11 @@ describe('rift query factories', () => {
   })
 
   it('keys every query under the rift namespace with its filters', () => {
-    expect(riftQueries.games({ role: 'MIDDLE', patch: '16.21' }).queryKey).toEqual(['rift', 'games', { role: 'MIDDLE', patch: '16.21' }])
+    expect(riftQueries.games({ role: 'MIDDLE', patch: '16.21' }).queryKey).toEqual([
+      'rift',
+      'games',
+      { role: 'MIDDLE', patch: '16.21' },
+    ])
     expect(riftKeys.game('EUW1_1', 12)).toEqual(['rift', 'game', 'EUW1_1', 12])
   })
 
@@ -28,7 +32,12 @@ describe('rift query factories', () => {
   })
 
   it('sends notebook filters as JSON query parameters, never a body', async () => {
-    await fetchNotebookRun({ title: 'A', metric: 'winRate', left: { minSessionIndex: 3 }, right: {} })
+    await fetchNotebookRun({
+      title: 'A',
+      metric: 'winRate',
+      left: { minSessionIndex: 3 },
+      right: {},
+    })
     const [url] = apiFetch.mock.calls[0] as [string]
     expect(url.startsWith('/rift/lab/notebook?')).toBe(true)
     expect(new URL(url, 'http://x').searchParams.get('left')).toBe('{"minSessionIndex":3}')

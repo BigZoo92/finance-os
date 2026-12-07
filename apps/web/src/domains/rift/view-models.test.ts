@@ -1,6 +1,6 @@
+import { positionsAt, type ReplayData } from '@finance-os/rift/analytics'
 import { createRiftViews, datasetFromShowcase } from '@finance-os/rift/dto'
 import { getShowcaseDataset } from '@finance-os/rift/showcase'
-import { positionsAt, type ReplayData } from '@finance-os/rift/analytics'
 import { describe, expect, it, vi } from 'vitest'
 import { fmtInterval, fmtPct, fmtPoints, fmtSigned, toBadgeProvenance } from './format'
 import {
@@ -53,8 +53,18 @@ describe('rift view models', () => {
   })
 
   it('links every discovery to matches, replay, comparison, coach and quest', () => {
-    const links = continuityLinks({ matchIds: ['EUW1_1', 'EUW1_2'], coachQuestion: 'tilt', questMetric: 'csPerMin' })
-    expect(links).toEqual({ matches: ['EUW1_1', 'EUW1_2'], replay: 'EUW1_2', comparison: 'EUW1_1', coach: 'tilt', quest: 'csPerMin' })
+    const links = continuityLinks({
+      matchIds: ['EUW1_1', 'EUW1_2'],
+      coachQuestion: 'tilt',
+      questMetric: 'csPerMin',
+    })
+    expect(links).toEqual({
+      matches: ['EUW1_1', 'EUW1_2'],
+      replay: 'EUW1_2',
+      comparison: 'EUW1_1',
+      coach: 'tilt',
+      quest: 'csPerMin',
+    })
   })
 
   it('projects map coordinates with y up in game and down in SVG', () => {
@@ -77,17 +87,27 @@ describe('rift view models', () => {
   it('normalizes the nebula into a unit cube', () => {
     const cloud = nebulaCloud(views.lab().nebula)
     expect(cloud.length).toBeGreaterThan(250)
-    for (const point of cloud) for (const axis of [point.x, point.y, point.z]) expect(Math.abs(axis)).toBeLessThanOrEqual(1.0001)
+    for (const point of cloud)
+      for (const axis of [point.x, point.y, point.z])
+        expect(Math.abs(axis)).toBeLessThanOrEqual(1.0001)
   })
 
   it('keeps rolling win rates undefined until the window has enough games', () => {
-    const rolling = rollingWinRate([true, false, true, true, false, true, true, true, false, true, true, true], 20)
+    const rolling = rollingWinRate(
+      [true, false, true, true, false, true, true, true, false, true, true, true],
+      20
+    )
     expect(rolling.slice(0, 9).every(value => value === null)).toBe(true)
     expect(rolling[11]).toBeCloseTo(9 / 12, 6)
   })
 
   it('maps DNA scores to sculpture radii, missing scores to a neutral value', () => {
-    expect(sculptureRadii([{ id: 'combat', score: 100 }, { id: 'macro', score: null }])).toEqual([
+    expect(
+      sculptureRadii([
+        { id: 'combat', score: 100 },
+        { id: 'macro', score: null },
+      ])
+    ).toEqual([
       { id: 'combat', radius: 1 },
       { id: 'macro', radius: 0.35 },
     ])
