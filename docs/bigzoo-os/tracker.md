@@ -2,7 +2,7 @@
 
 ## Status (read this block alone to resume)
 
-- **State**: mission incomplete. Wave 1 merged and wired; migrations 0054-0059. Wave 2 merged: security review + fixes + re-check, skills coverage, docs/ADRs/graphs/guide, integration QA. Running: E2E/visual QA, chess 3D. Full workspace suite green on the integrated branch (about 3,970 tests, 0 failures; typecheck and lint clean) at ce631ad2.
+- **State**: mission incomplete. Wave 1 merged and wired; migrations 0054-0059. Wave 2 merged: security review + fixes + re-check, skills coverage, docs/ADRs/graphs/guide, integration QA. Chess 3D merged (ad0a3f5a, patches 0b417f6a). Rift privacy residuals merged (12c8487b, migration 0060 a60da9f8). Running: E2E/visual QA only. Full workspace suite green on the integrated branch (about 3,970 tests, 0 failures; typecheck and lint clean) at ce631ad2.
 - **Branch**: `feat/bigzoo-os-grand-transformation` from `main` 03a045fc. Agent branches merge into it; nothing is pushed.
 - **Contract**: `contract.md` v1. **Requirements**: `requirements.md`.
 - **Resume**: `git log --oneline main..feat/bigzoo-os-grand-transformation`, then this block, then the open tasks below. Run git outside the sandbox (xcode-select stub).
@@ -100,7 +100,8 @@ Fixes merged (3452c516): 1-6, 8-10 with red-to-green tests; migration 0059 `rift
 | Client bundle budget fails: 1273.9 kB gzip total vs 1095 kB, because the total counts lazy Rift and Chess route chunks | CI `check:bundle-budget` red | wave 2: route-scoped budgets (shell, Finance, Maison unchanged; separate domain budgets) |
 | Migrations not applied to a real PostgreSQL (no Docker or Postgres here) | SQL stores untested | CI integration job; owner staging |
 | Rift: no Duo Constellation page, owner LLM storyteller not built (optional) | L-22, L-24 partial | wave 2 or later |
-| Security P2 residuals: Riot key type gated per run, not per stored record; published owner Riot ID plus match start times can re-identify matches; Rift query keys lack the scope | public Rift privacy | after E2E merge: coarsen `startedAt` in published DTOs, publish only records collected under a production key, scope rift keys |
+| Rift query keys lack the scope (finding 7 remainder) | owner/visitor cache separation on Rift-only pages until refetch | after the E2E merge |
+| Riot key type is not stamped per raw document: a production → development → production key sequence publishes records fetched during the middle development run | public Rift | collector stamps keyType per document; until then do not switch back to a development key after enabling publication |
 | `.env.example` not updated (every agent and the lead were denied reading it) | example config | owner adds the names listed in `docs/configuration.md` |
 | `gh` unauthenticated, no push authorized | no PR | owner pushes |
 
