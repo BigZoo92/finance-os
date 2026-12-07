@@ -49,8 +49,16 @@ const tooltipContent = cva({
     color: 'popover.foreground',
     shadow: 'floating',
     transformOrigin: 'var(--radix-tooltip-content-transform-origin)',
-    '&[data-state=delayed-open]': { animationName: 'scaleIn', animationDuration: 'fast', animationTimingFunction: 'outQuart' },
-    '&[data-state=closed]': { animationName: 'fadeOut', animationDuration: 'fast', animationTimingFunction: 'outQuart' },
+    '&[data-state=delayed-open]': {
+      animationName: 'scaleIn',
+      animationDuration: 'fast',
+      animationTimingFunction: 'outQuart',
+    },
+    '&[data-state=closed]': {
+      animationName: 'fadeOut',
+      animationDuration: 'fast',
+      animationTimingFunction: 'outQuart',
+    },
   },
 })
 

@@ -21,7 +21,13 @@ type StatusTone = 'positive' | 'attention' | 'negative' | 'progress' | 'neutral'
 
 const statusText = cva({
   // One line, one glance: a status never splits between its dot and its label.
-  base: { display: 'inline-flex', alignItems: 'center', gap: '7px', textStyle: 'xs', whiteSpace: 'nowrap' },
+  base: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: '7px',
+    textStyle: 'xs',
+    whiteSpace: 'nowrap',
+  },
   variants: {
     tone: {
       positive: { color: 'positive' },

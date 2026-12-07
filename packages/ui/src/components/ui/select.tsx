@@ -72,8 +72,16 @@ const selectContent = cva({
     shadow: 'overlay',
     maxH: 'var(--radix-select-content-available-height)',
     transformOrigin: 'var(--radix-select-content-transform-origin)',
-    '&[data-state=open]': { animationName: 'scaleIn', animationDuration: 'normal', animationTimingFunction: 'outQuart' },
-    '&[data-state=closed]': { animationName: 'fadeOut', animationDuration: 'fast', animationTimingFunction: 'outQuart' },
+    '&[data-state=open]': {
+      animationName: 'scaleIn',
+      animationDuration: 'normal',
+      animationTimingFunction: 'outQuart',
+    },
+    '&[data-state=closed]': {
+      animationName: 'fadeOut',
+      animationDuration: 'fast',
+      animationTimingFunction: 'outQuart',
+    },
     transitionDuration: 'fast',
   },
   variants: {

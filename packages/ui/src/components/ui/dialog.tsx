@@ -36,8 +36,16 @@ const dialogOverlay = cva({
     inset: '0',
     zIndex: 'modal',
     bg: 'black/55',
-    '&[data-state=open]': { animationName: 'fadeIn', animationDuration: 'normal', animationTimingFunction: 'outQuart' },
-    '&[data-state=closed]': { animationName: 'fadeOut', animationDuration: 'fast', animationTimingFunction: 'outQuart' },
+    '&[data-state=open]': {
+      animationName: 'fadeIn',
+      animationDuration: 'normal',
+      animationTimingFunction: 'outQuart',
+    },
+    '&[data-state=closed]': {
+      animationName: 'fadeOut',
+      animationDuration: 'fast',
+      animationTimingFunction: 'outQuart',
+    },
   },
 })
 
@@ -65,8 +73,16 @@ const dialogContent = cva({
     outlineStyle: 'none',
     '@media (forced-colors: active)': { outline: '2px solid transparent', outlineOffset: '2px' },
     md: { p: '6' },
-    '&[data-state=open]': { animationName: 'scaleIn', animationDuration: 'normal', animationTimingFunction: 'outQuart' },
-    '&[data-state=closed]': { animationName: 'scaleOut', animationDuration: 'fast', animationTimingFunction: 'outQuart' },
+    '&[data-state=open]': {
+      animationName: 'scaleIn',
+      animationDuration: 'normal',
+      animationTimingFunction: 'outQuart',
+    },
+    '&[data-state=closed]': {
+      animationName: 'scaleOut',
+      animationDuration: 'fast',
+      animationTimingFunction: 'outQuart',
+    },
   },
 })
 

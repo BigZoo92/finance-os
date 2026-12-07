@@ -110,7 +110,10 @@ function Progress({
         className={progressTrack}
       >
         {percent !== null && (
-          <div className={progressFill({ tone })} style={{ transform: `scaleX(${percent / 100})` }} />
+          <div
+            className={progressFill({ tone })}
+            style={{ transform: `scaleX(${percent / 100})` }}
+          />
         )}
       </div>
       {showValue && (

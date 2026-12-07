@@ -592,7 +592,10 @@ describe('Advisor narrative when the language model is down', () => {
         createIntelligenceRoute({
           useCases: {
             ...adminUseCases(),
-            writeNarrative: async () => ({ ok: false as const, code: 'NARRATOR_UNAVAILABLE' as const }),
+            writeNarrative: async () => ({
+              ok: false as const,
+              code: 'NARRATOR_UNAVAILABLE' as const,
+            }),
           },
           lab: strict<LabUseCases>('lab', {}),
         })
