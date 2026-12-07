@@ -143,6 +143,11 @@ export const riftOwnerSettings = pgTable(
     id: smallint('id').primaryKey().default(1),
     publicationEnabled: boolean('publication_enabled').notNull().default(false),
     publishedAt: timestamp('published_at', { withTimezone: true }),
+    /**
+     * Per-installation secret salt for opaque public match ids (security finding 9).
+     * Written once when publication is first enabled; never sent to a client.
+     */
+    publicIdSalt: text('public_id_salt'),
     insightPreferences: jsonb('insight_preferences')
       .$type<{ mutedCategories: string[]; minStrength: 'low' | 'medium' | 'high' }>()
       .notNull()

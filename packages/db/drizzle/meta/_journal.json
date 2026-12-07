@@ -414,6 +414,13 @@
       "when": 1796668622124,
       "tag": "0058_chess_lab",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1796670360623,
+      "tag": "0059_rift_public_id_salt",
+      "breakpoints": true
     }
   ]
 }
