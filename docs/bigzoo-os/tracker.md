@@ -63,7 +63,7 @@ flowchart TD
 ## Decisions
 
 - Bundle budgets are route-scoped (integration QA 5061e4fc): shell 348.9 kB, Finance 771.8 kB, Maison 30.8 kB, Rift 324.4 kB, Chess 29.4 kB gzip, each budget at measurement + 5%. Accepted: Finance grew 53.7 kB, of which 43.9 kB is the lazy Mémoire graph now sharing a full `three.module` chunk with Rift (fiber keeps every three export); the Finance initial route did not take three.js. Follow-up option: give Mémoire its own tree-shaken three import.
-- Security re-check residuals fixed by the lead: repair gate rejects non-canonical paths (42f351e0); a poison Chess.com archive no longer blocks normalization (00d9d6c3 rebased into the QA merge, reporting in ce631ad2).
+- Security re-check residuals fixed by the lead: repair gate rejects non-canonical paths (42f351e0); a poison Chess.com archive no longer blocks normalization (5fa13eaf, re-applied in the QA merge 30372fac, reporting in ce631ad2).
 
 - Finance Mémoire keeps its pre-existing lazy three.js import (dynamic, three core only): allowed explicitly by the bundle isolation check.
 - Baseline e2e failure (not ours): `ui3-core-finance` expects a disabled "Ajouter un objectif" on /objectifs, not rendered in demo since d50e2d55.
