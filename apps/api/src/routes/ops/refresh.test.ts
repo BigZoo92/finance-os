@@ -12,6 +12,8 @@ const config = {
   advisorEnabled: true,
   socialEnabled: false,
   assetValuationEnabled: true,
+  // Production default: legacy recommendation jobs are retired (skipped).
+  legacyAdvisorRecommendationsEnabled: false,
 }
 
 const createRuntime = (
@@ -248,10 +250,11 @@ describe('createOpsRefreshRoute', () => {
     expect(payload.jobs.map(job => job.jobId)).toContain('powens')
     expect(calls.indexOf('powens')).toBeLessThan(calls.indexOf('transactions-categorization'))
     expect(calls).toContain('investment-learning-review')
-    expect(calls).toContain('investment-action-plan')
-    expect(calls.indexOf('investment-learning-review')).toBeLessThan(
-      calls.indexOf('investment-action-plan')
-    )
+    // Retired legacy action plan: skipped as superseded, never generated (the
+    // rollback ordering is covered in refresh-registry.test.ts).
+    expect(calls).not.toContain('investment-action-plan')
+    expect(payload.jobs.find(job => job.jobId === 'investment-action-plan')?.status).toBe('skipped')
+    expect(payload.jobs.find(job => job.jobId === 'advisor-context')?.status).toBe('skipped')
   })
 
   it('supports a dry-run plan without executing jobs', async () => {
@@ -291,7 +294,8 @@ describe('createOpsRefreshRoute', () => {
     expect(payload.jobs.find(job => job.jobId === 'investment-learning-review')?.status).toBe(
       'pending'
     )
-    expect(payload.jobs.find(job => job.jobId === 'investment-action-plan')?.status).toBe('pending')
+    // The retired legacy job is announced as skipped rather than scheduled.
+    expect(payload.jobs.find(job => job.jobId === 'investment-action-plan')?.status).toBe('skipped')
     expect(refreshCalls).toBe(0)
     expect(staleRecoveryCalls).toBe(0)
   })

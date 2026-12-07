@@ -11,6 +11,7 @@ export type WorkerFeatureFlagsAudit = {
   aiKnowledgeQaRetrievalEnabled: boolean
   aiDailyAutoRunEnabled: boolean
   aiDailyIntervalMs: number
+  legacyAdvisorRecommendationsEnabled: boolean
   aiPostMortemAutoRunEnabled: boolean
   aiPostMortemCron: string
   aiPostMortemTimezone: string
@@ -70,6 +71,7 @@ export const buildWorkerFeatureFlagsAudit = (
   aiKnowledgeQaRetrievalEnabled: env.AI_KNOWLEDGE_QA_RETRIEVAL_ENABLED,
   aiDailyAutoRunEnabled: env.AI_DAILY_AUTO_RUN_ENABLED,
   aiDailyIntervalMs: env.AI_DAILY_INTERVAL_MS,
+  legacyAdvisorRecommendationsEnabled: env.LEGACY_ADVISOR_RECOMMENDATIONS_ENABLED,
   aiPostMortemAutoRunEnabled: env.AI_POST_MORTEM_AUTO_RUN_ENABLED,
   aiPostMortemCron: env.AI_POST_MORTEM_CRON,
   aiPostMortemTimezone: env.AI_POST_MORTEM_TIMEZONE,

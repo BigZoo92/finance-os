@@ -6,8 +6,21 @@ import { proxyApiRequest } from '@/lib/api-proxy'
  * The upstream URL comes from API_INTERNAL_URL in the server environment, so
  * one web build serves every deployment.
  */
-const proxy = ({ request, params }: { request: Request; params: { _splat?: string } }) =>
-  proxyApiRequest({ request, splat: params._splat })
+const proxy = ({
+  request,
+  params,
+  context,
+}: {
+  request: Request
+  params: { _splat?: string }
+  // The request middleware (start.ts) puts its request id in the server context.
+  context?: { requestId?: string }
+}) =>
+  proxyApiRequest({
+    request,
+    splat: params._splat,
+    ...(context?.requestId ? { requestId: context.requestId } : {}),
+  })
 
 export const Route = createFileRoute('/api/$')({
   server: {

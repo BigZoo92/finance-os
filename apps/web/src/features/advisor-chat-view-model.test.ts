@@ -203,6 +203,88 @@ describe('toAdvisorChatMessageViewModel', () => {
   })
 })
 
+describe('decision-grounded answers', () => {
+  const EPISODE_ID = '3f0c9a5e-7b1d-4c2a-9e8f-1a2b3c4d5e6f'
+
+  it('links the decision episode and its recommendations to the decision page', () => {
+    const result = toAdvisorChatMessageViewModel(
+      buildMessage({
+        citations: [
+          { sourceType: 'decision_episode', sourceId: EPISODE_ID, label: 'Décision du 2026-10-01' },
+          {
+            sourceType: 'recommendation',
+            sourceId: `${EPISODE_ID}:CONTRIBUTE:pea:etf-world`,
+            label: 'Verser 500 € sur le PEA (ETF Monde).',
+          },
+        ],
+      })
+    )
+
+    expect(result.details?.citations).toEqual([
+      { label: 'Décision du 1 oct. 2026', decisionEpisodeId: EPISODE_ID },
+      { label: 'Verser 500 € sur le PEA (ETF Monde).', decisionEpisodeId: EPISODE_ID },
+    ])
+    const serialized = JSON.stringify(result)
+    expect(serialized).not.toContain('sourceType')
+    expect(serialized).not.toContain('CONTRIBUTE:pea')
+  })
+
+  it('opens nothing for legacy citations or an identifier the decision page cannot open', () => {
+    const result = toAdvisorChatMessageViewModel(
+      buildMessage({
+        citations: [
+          { sourceType: 'brief', sourceId: 'brief-12', label: 'Brief du jour' },
+          { sourceType: 'decision_episode', sourceId: 'ep/../admin', label: 'Décision ancienne' },
+          { sourceType: 'recommendation', sourceId: 'no-episode-prefix', label: 'Ancienne piste' },
+        ],
+      })
+    )
+
+    expect(result.details?.citations).toEqual([
+      { label: 'Brief du jour' },
+      { label: 'Décision ancienne' },
+      { label: 'Ancienne piste' },
+    ])
+  })
+
+  it('labels an answer without provider as deterministic, never a model answer', () => {
+    const deterministic = toAdvisorChatMessageViewModel(
+      buildMessage({ provider: null, model: null })
+    )
+    const absent = toAdvisorChatMessageViewModel(
+      buildMessage({
+        provider: undefined,
+        model: undefined,
+      } as unknown as Partial<DashboardAdvisorChatMessageResponse>)
+    )
+    const modelAnswer = toAdvisorChatMessageViewModel(
+      buildMessage({ provider: 'openai', model: 'gpt-internal-model' })
+    )
+    const user = toAdvisorChatMessageViewModel(buildMessage({ role: 'user' }))
+
+    expect(deterministic.deterministic).toBe(true)
+    expect(absent.deterministic).toBe(true)
+    expect(modelAnswer).not.toHaveProperty('deterministic')
+    expect(user).not.toHaveProperty('deterministic')
+  })
+
+  it('shows no estimate block when the API kept no simulation', () => {
+    const result = toAdvisorChatMessageViewModel(
+      buildMessage({
+        content: 'Décision du 1 octobre 2026 : verser 500 € sur le PEA.',
+        citations: [
+          { sourceType: 'decision_episode', sourceId: 'ep-10', label: 'Décision du 2026-10-01' },
+        ],
+        caveats: ['Réponse déterministe : elle reprend la décision enregistrée.'],
+        simulations: [],
+      })
+    )
+
+    expect(result.details).not.toHaveProperty('simulations')
+    expect(result.details?.caveats).toHaveLength(1)
+  })
+})
+
 describe('ADVISOR_CHAT_EMPTY_SUGGESTIONS', () => {
   it('contains concise French prompts without forbidden punctuation', () => {
     expect(ADVISOR_CHAT_EMPTY_SUGGESTIONS).toHaveLength(4)

@@ -18,9 +18,10 @@ import { randomUUID } from 'node:crypto'
 import { schema } from '@finance-os/db'
 import { and, eq, sql } from 'drizzle-orm'
 import { Elysia, t } from 'elysia'
-import { getRequestMeta } from '../../../auth/context'
+import { getAuth, getRequestMeta } from '../../../auth/context'
 import { demoOrReal } from '../../../auth/demo-mode'
-import { rejectInvalidCredentials, requireAdmin } from '../../../auth/guard'
+import { rejectInvalidCredentials, requireAdminOrServiceAccess } from '../../../auth/guard'
+import { hasServiceAccess } from '../../../auth/service-routes'
 import { logApiEvent } from '../../../observability/logger'
 import {
   computePreviousDayWindow,
@@ -373,6 +374,8 @@ export const createXTwitterDailySyncRoute = ({
 
       return demoOrReal({
         context,
+        // The worker scheduler calls this service route with the private token.
+        isDemoMode: ctx => getAuth(ctx).mode !== 'admin' && !hasServiceAccess(ctx),
         demo: () => {
           context.set.status = 403
           return {
@@ -383,7 +386,7 @@ export const createXTwitterDailySyncRoute = ({
           }
         },
         real: async () => {
-          requireAdmin(context)
+          requireAdminOrServiceAccess(context)
           const body = context.body
           const dryRun = body.dryRun !== false && body.runMode !== 'manual_full_previous_day'
           const runMode: PreviousDayRunMode = body.runMode

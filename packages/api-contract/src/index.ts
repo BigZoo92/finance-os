@@ -8,6 +8,7 @@
 export * from './analytics'
 export * from './dashboard'
 export * from './goals'
+export * from './intelligence'
 export * from './investments'
 export * from './markets'
 export * from './valuation'

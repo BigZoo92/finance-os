@@ -23,6 +23,8 @@ import type {
 } from '@finance-os/api-contract/investments'
 
 export type {
+  DashboardManualAssetLedgerSync,
+  DashboardManualAssetLedgerWrapper,
   DashboardManualAssetResponse,
   DashboardManualAssetsResponse,
   DashboardRange,
@@ -718,10 +720,16 @@ export type DashboardAdvisorOverviewResponse = {
   }
   assumptionCount: number
   chatEnabled: boolean
-}
+} & DashboardSupersededMarker
 
-export type DashboardAdvisorRecommendationsResponse = {
-  items: DashboardAdvisorRecommendationResponse[]
+/**
+ * Added by the API to legacy recommendation payloads while the decision system is the single
+ * source of current recommendations (`supersededBy` is its read route): the payload is history
+ * only. Absent when the API rollback switch restores the legacy channels.
+ */
+export type DashboardSupersededMarker = {
+  superseded?: true
+  supersededBy?: string
 }
 
 export type DashboardAdvisorRunsResponse = {
@@ -1046,7 +1054,7 @@ export type DashboardInvestmentPlanResponse = {
   hypotheses?: Array<Record<string, unknown>>
   calibration?: DashboardInvestmentScorecard | null
   warnings?: string[]
-}
+} & DashboardSupersededMarker
 
 export type DashboardInvestmentHypothesesResponse = {
   requestId: string
@@ -1121,7 +1129,7 @@ export type DashboardInvestmentStatusResponse = {
   }
   staleProviders: string[]
   failedJobs: string[]
-}
+} & DashboardSupersededMarker
 
 export type DashboardAdvisorEvalsResponse = {
   cases: DashboardAdvisorEvalCaseResponse[]
@@ -1274,11 +1282,21 @@ export type DashboardAdvisorManualOperationResponse = {
   outputDigest: Record<string, unknown> | null
 }
 
-export type DashboardAdvisorRunDailyResponse = {
-  ok: boolean
-  requestId: string
-  run: DashboardAdvisorRunSummaryResponse
-}
+export type DashboardAdvisorRunDailyResponse =
+  | {
+      ok: boolean
+      requestId: string
+      run: DashboardAdvisorRunSummaryResponse
+    }
+  | {
+      /** The legacy daily run is retired: nothing was generated or stored. */
+      ok: true
+      requestId: string
+      status: 'skipped'
+      reason: 'superseded_by_decision_system'
+      supersededBy: string
+      run: null
+    }
 
 export type DashboardAdvisorRelabelResponse = {
   ok: boolean

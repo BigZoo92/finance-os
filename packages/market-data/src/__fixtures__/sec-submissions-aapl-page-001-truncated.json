@@ -1,0 +1,18 @@
+{
+  "accessionNumber": ["9999999997-15-013472", "0001209191-15-071245"],
+  "filingDate": ["2015-09-18", "2015-09-17"],
+  "reportDate": ["", "2015-09-15"],
+  "acceptanceDateTime": ["2015-09-18T18:06:12.000Z", "2015-09-18T02:31:14.000Z"],
+  "act": ["34", ""],
+  "form": ["CERTNYS", "4"],
+  "fileNumber": ["001-36743", ""],
+  "filmNumber": ["15008273", ""],
+  "items": ["", ""],
+  "core_type": ["CERTNYS", "4"],
+  "size": [1347, 8997],
+  "isXBRL": [0, 0],
+  "isInlineXBRL": [0, 0],
+  "isXBRLNumeric": [null, null],
+  "primaryDocument": ["9999999997-15-013472.paper", "xslF345X03/doc4.xml"],
+  "primaryDocDescription": ["AUTO-GENERATED PAPER DOCUMENT", "FORM 4 SUBMISSION"]
+}

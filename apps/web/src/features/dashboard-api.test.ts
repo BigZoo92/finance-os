@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { apiFetchMock, getDemoDashboardNewsMock, MockApiRequestError } = vi.hoisted(() => {
+const { apiFetchMock, getDemoDashboardSummaryMock, MockApiRequestError } = vi.hoisted(() => {
   class HoistedApiRequestError extends Error {
     status: number | 'network_error'
     code?: string
@@ -31,7 +31,7 @@ const { apiFetchMock, getDemoDashboardNewsMock, MockApiRequestError } = vi.hoist
 
   return {
     apiFetchMock: vi.fn(),
-    getDemoDashboardNewsMock: vi.fn(),
+    getDemoDashboardSummaryMock: vi.fn(),
     MockApiRequestError: HoistedApiRequestError,
   }
 })
@@ -42,15 +42,16 @@ vi.mock('@/lib/api', () => ({
   ApiRequestError: MockApiRequestError,
 }))
 
+// Only the demo Advisor builders still read the demo summary; the fetchers never do.
 vi.mock('./demo-data', () => ({
-  getDemoDashboardNews: () => getDemoDashboardNewsMock(),
-  getDemoDashboardSummary: vi.fn(),
-  getDemoDashboardTransactions: vi.fn(),
+  getDemoDashboardSummary: (...args: unknown[]) => getDemoDashboardSummaryMock(...args),
 }))
 
 import {
   fetchDashboardAdvisorKnowledgeAnswer,
   fetchDashboardNews,
+  fetchDashboardSummary,
+  fetchDashboardTransactions,
   putDashboardInvestmentStrategy,
 } from './dashboard-api'
 import type { DashboardInvestmentStrategyUpdateInput } from './dashboard-types'
@@ -58,7 +59,6 @@ import type { DashboardInvestmentStrategyUpdateInput } from './dashboard-types'
 describe('fetchDashboardNews', () => {
   beforeEach(() => {
     apiFetchMock.mockReset()
-    getDemoDashboardNewsMock.mockReset()
   })
 
   it('forwards rich filter params to the cache-only news endpoint', async () => {
@@ -84,23 +84,44 @@ describe('fetchDashboardNews', () => {
       '/dashboard/news?topic=macro&source=ECB&sourceType=central_bank&domain=macroeconomy&eventType=policy_decision&minSeverity=60&region=europe&ticker=MSFT&sector=Cloud+software&direction=risk&from=2026-04-01T00%3A00%3A00.000Z&to=2026-04-09T00%3A00%3A00.000Z&limit=24'
     )
   })
+})
 
-  it('falls back to deterministic demo data on API failure', async () => {
-    const demoPayload = { source: 'demo_fixture', items: [{ id: 'demo-news' }] }
-    getDemoDashboardNewsMock.mockReturnValue(demoPayload)
-    apiFetchMock.mockRejectedValue(
-      new MockApiRequestError({
-        message: 'provider unavailable',
-        status: 503,
-      })
+describe('dashboard readers on API failure (admin path)', () => {
+  beforeEach(() => {
+    apiFetchMock.mockReset()
+  })
+
+  it.each([
+    ['news', () => fetchDashboardNews({ topic: 'macro' })],
+    ['summary', () => fetchDashboardSummary('30d')],
+    ['transactions', () => fetchDashboardTransactions({ range: '30d', limit: 30 })],
+  ])('rethrows the normalized error for %s instead of returning demo data', async (_, read) => {
+    const failure = new MockApiRequestError({ message: 'provider unavailable', status: 503 })
+    apiFetchMock.mockRejectedValue(failure)
+
+    await expect(read()).rejects.toBe(failure)
+    expect(getDemoDashboardSummaryMock).not.toHaveBeenCalled()
+  })
+
+  it.each([401, 403, 'network_error'] as const)(
+    'propagates a %s failure for the summary instead of masking it',
+    async status => {
+      const failure = new MockApiRequestError({ message: 'unavailable', status })
+      apiFetchMock.mockRejectedValue(failure)
+
+      await expect(fetchDashboardSummary('7d')).rejects.toBe(failure)
+      expect(getDemoDashboardSummaryMock).not.toHaveBeenCalled()
+    }
+  )
+
+  it('requests one transactions page with its cursor and no demo-only parameter', async () => {
+    apiFetchMock.mockResolvedValue({ items: [], nextCursor: null })
+
+    await fetchDashboardTransactions({ range: '90d', limit: 30, cursor: '2026-02-18|12006' })
+
+    expect(apiFetchMock).toHaveBeenCalledWith(
+      '/dashboard/transactions?range=90d&limit=30&cursor=2026-02-18%7C12006'
     )
-
-    const result = await fetchDashboardNews({
-      topic: 'macro',
-    })
-
-    expect(result).toBe(demoPayload)
-    expect(getDemoDashboardNewsMock).toHaveBeenCalledTimes(1)
   })
 })
 

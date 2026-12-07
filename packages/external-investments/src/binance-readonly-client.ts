@@ -19,10 +19,33 @@ export const BINANCE_READONLY_ALLOWED_ENDPOINTS = new Set([
   '/sapi/v1/capital/deposit/hisrec',
   '/sapi/v1/capital/withdraw/history',
   '/sapi/v1/capital/config/getall',
+  // Read-only history used by the full-history export (binance-history-export.ts).
+  // Each is a signed USER_DATA GET that only lists past records; none of them
+  // can quote, convert, transfer, withdraw or place anything.
+  // Convert trade history. Quotes and conversions are separate POST paths
+  // (/sapi/v1/convert/getQuote, /acceptQuote, /limit/*) that stay rejected.
+  '/sapi/v1/convert/tradeFlow',
+  // Dust-to-BNB conversion log; the conversion itself is POST /sapi/v1/asset/dust.
+  '/sapi/v1/asset/dribblet',
+  // Distribution history (airdrops, rewards, dividends credited to the account).
+  '/sapi/v1/asset/assetDividend',
+  // Fiat deposit/withdrawal history (bank transfers, cards).
+  '/sapi/v1/fiat/orders',
+  // Fiat buy/sell history (crypto bought or sold with a card or bank account).
+  '/sapi/v1/fiat/payments',
 ])
 
+// Defense in depth behind the allowlist: any path segment naming an execution
+// or fund-moving capability is rejected even if it were allowlisted by mistake.
 const BINANCE_FORBIDDEN_PATTERN =
-  /\/(order|openOrders|withdraw\/apply|transfer|convert|margin|fapi|dapi|staking|simple-earn|asset\/transfer)\b/i
+  /\/(order|orderList|openOrders|openOrderList|sor|withdraw\/apply|transfer|convert|dust|margin|fapi|dapi|futures|staking|eth-staking|simple-earn|lending|loan|bswap|sub-account|asset\/transfer|credit-apply|giftcard)\b/i
+
+/**
+ * Exact read-only history paths that contain a forbidden keyword. Only these
+ * literal strings bypass the keyword guard; every other path under the same
+ * keyword (for example /sapi/v1/convert/getQuote) stays rejected.
+ */
+const BINANCE_READONLY_HISTORY_KEYWORD_EXCEPTIONS = new Set(['/sapi/v1/convert/tradeFlow'])
 
 export type BinanceRequestParams = Record<string, string | number | boolean | undefined>
 
@@ -53,7 +76,9 @@ export const assertBinanceReadonlyEndpoint = ({
     })
   }
 
-  if (BINANCE_FORBIDDEN_PATTERN.test(path) || !BINANCE_READONLY_ALLOWED_ENDPOINTS.has(path)) {
+  const forbiddenKeyword =
+    BINANCE_FORBIDDEN_PATTERN.test(path) && !BINANCE_READONLY_HISTORY_KEYWORD_EXCEPTIONS.has(path)
+  if (forbiddenKeyword || !BINANCE_READONLY_ALLOWED_ENDPOINTS.has(path)) {
     throw new ExternalInvestmentProviderError({
       provider: 'binance',
       code: 'PROVIDER_PERMISSION_UNSAFE',
@@ -131,6 +156,103 @@ export type BinanceCoinInfo = {
   networkList?: Array<{ network?: string; depositEnable?: boolean; withdrawEnable?: boolean }>
 }
 
+export type BinanceConvertTrade = {
+  quoteId: string
+  /** int64: values above 2^53 lose precision once parsed; `quoteId` is the stable key. */
+  orderId?: number | string
+  orderStatus: string
+  fromAsset: string
+  fromAmount: string
+  toAsset: string
+  toAmount: string
+  ratio?: string
+  inverseRatio?: string
+  createTime: number
+}
+
+export type BinanceConvertTradeFlow = {
+  list?: BinanceConvertTrade[]
+  startTime?: number
+  endTime?: number
+  limit?: number
+  moreData?: boolean
+}
+
+export type BinanceDustLogDetail = {
+  transId?: number
+  fromAsset: string
+  amount: string
+  transferedAmount: string
+  serviceChargeAmount?: string
+  operateTime?: number
+  targetAsset?: string
+}
+
+export type BinanceDustLogEntry = {
+  transId: number
+  operateTime: number
+  totalTransferedAmount?: string
+  totalServiceChargeAmount?: string
+  userAssetDribbletDetails?: BinanceDustLogDetail[]
+}
+
+export type BinanceDustLog = {
+  total?: number
+  userAssetDribblets?: BinanceDustLogEntry[]
+}
+
+export type BinanceAssetDividend = {
+  id: number
+  tranId: number
+  asset: string
+  amount: string
+  divTime: number
+  enInfo?: string
+  direction?: number
+}
+
+export type BinanceAssetDividendPage = {
+  rows?: BinanceAssetDividend[]
+  total?: number
+}
+
+export type BinanceFiatOrder = {
+  orderNo: string
+  fiatCurrency: string
+  indicatedAmount?: string
+  amount: string
+  totalFee?: string
+  method?: string
+  status: string
+  createTime: number
+  updateTime?: number
+}
+
+export type BinanceFiatPayment = {
+  orderNo: string
+  sourceAmount: string
+  fiatCurrency: string
+  obtainAmount: string
+  cryptoCurrency: string
+  totalFee?: string
+  price?: string
+  status: string
+  paymentMethod?: string
+  createTime: number
+  updateTime?: number
+}
+
+export type BinanceFiatHistoryPage<TRecord> = {
+  code?: string
+  message?: string
+  data?: TRecord[]
+  total?: number
+  success?: boolean
+}
+
+/** `0` lists deposits (orders) or buys (payments); `1` withdrawals or sells. */
+export type BinanceFiatTransactionType = 0 | 1
+
 export const createBinanceReadonlyClient = ({
   apiKey,
   apiSecret,
@@ -171,7 +293,9 @@ export const createBinanceReadonlyClient = ({
 
   const readJson = async <TResponse>(response: Response) => {
     if (!response.ok) {
-      const retryable = response.status === 418 || response.status === 429 || response.status >= 500
+      // 429 is transient. 418 means the IP is already banned for ignoring 429s:
+      // retrying only extends the ban, so it is reported but never retried.
+      const retryable = response.status === 429 || response.status >= 500
       throw new ExternalInvestmentProviderError({
         provider: 'binance',
         code:
@@ -242,12 +366,41 @@ export const createBinanceReadonlyClient = ({
 
   return {
     getAccountInfo: () => signedGet<BinanceAccountInfo>('/api/v3/account'),
-    getTrades: (params: { symbol: string; startTime?: number; endTime?: number; limit?: number }) =>
-      signedGet<BinanceTrade[]>('/api/v3/myTrades', params),
-    getDeposits: (params: { startTime?: number; endTime?: number; limit?: number } = {}) =>
-      signedGet<BinanceCashFlow[]>('/sapi/v1/capital/deposit/hisrec', params),
-    getWithdrawals: (params: { startTime?: number; endTime?: number; limit?: number } = {}) =>
-      signedGet<BinanceCashFlow[]>('/sapi/v1/capital/withdraw/history', params),
+    /** `fromId` returns trades with id >= fromId (oldest first); without it, the most recent. */
+    getTrades: (params: {
+      symbol: string
+      fromId?: number
+      startTime?: number
+      endTime?: number
+      limit?: number
+    }) => signedGet<BinanceTrade[]>('/api/v3/myTrades', params),
+    getDeposits: (
+      params: { startTime?: number; endTime?: number; offset?: number; limit?: number } = {}
+    ) => signedGet<BinanceCashFlow[]>('/sapi/v1/capital/deposit/hisrec', params),
+    getWithdrawals: (
+      params: { startTime?: number; endTime?: number; offset?: number; limit?: number } = {}
+    ) => signedGet<BinanceCashFlow[]>('/sapi/v1/capital/withdraw/history', params),
+    getConvertTradeFlow: (params: { startTime: number; endTime: number; limit?: number }) =>
+      signedGet<BinanceConvertTradeFlow>('/sapi/v1/convert/tradeFlow', params),
+    getDustLog: (params: { startTime?: number; endTime?: number } = {}) =>
+      signedGet<BinanceDustLog>('/sapi/v1/asset/dribblet', params),
+    getAssetDividends: (
+      params: { asset?: string; startTime?: number; endTime?: number; limit?: number } = {}
+    ) => signedGet<BinanceAssetDividendPage>('/sapi/v1/asset/assetDividend', params),
+    getFiatOrders: (params: {
+      transactionType: BinanceFiatTransactionType
+      beginTime?: number
+      endTime?: number
+      page?: number
+      rows?: number
+    }) => signedGet<BinanceFiatHistoryPage<BinanceFiatOrder>>('/sapi/v1/fiat/orders', params),
+    getFiatPayments: (params: {
+      transactionType: BinanceFiatTransactionType
+      beginTime?: number
+      endTime?: number
+      page?: number
+      rows?: number
+    }) => signedGet<BinanceFiatHistoryPage<BinanceFiatPayment>>('/sapi/v1/fiat/payments', params),
     getAllCoinsInfo: () => signedGet<BinanceCoinInfo[]>('/sapi/v1/capital/config/getall'),
     getExchangeInfo: (params: { symbol?: string; symbols?: string } = {}) =>
       publicGet<Record<string, unknown>>('/api/v3/exchangeInfo', params),

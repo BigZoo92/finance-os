@@ -6,7 +6,7 @@
  */
 
 import { schema } from '@finance-os/db'
-import { and, desc, eq, sql } from 'drizzle-orm'
+import { and, desc, eq, isNull, lt, or, sql } from 'drizzle-orm'
 import { createDashboardTradingLabRepository } from '../repositories/dashboard-trading-lab-repository'
 import type { ApiDb } from '../types'
 
@@ -89,8 +89,13 @@ export const runAttentionAutoGenerator = async ({
       .select()
       .from(schema.newsProviderState)
       .where(
-        sql`(${schema.newsProviderState.lastSuccessAt} IS NULL OR ${schema.newsProviderState.lastSuccessAt} < ${cutoff})
-            AND ${schema.newsProviderState.enabled} = true`
+        and(
+          or(
+            isNull(schema.newsProviderState.lastSuccessAt),
+            lt(schema.newsProviderState.lastSuccessAt, cutoff)
+          ),
+          eq(schema.newsProviderState.enabled, true)
+        )
       )
       .limit(20)
 

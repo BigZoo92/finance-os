@@ -1,7 +1,7 @@
 import { Elysia } from 'elysia'
 import { getRequestMeta } from '../../../../auth/context'
 import { demoOrReal } from '../../../../auth/demo-mode'
-import { requireAdminOrInternalToken } from '../../../../auth/guard'
+import { requireAdminOrServiceAccess } from '../../../../auth/guard'
 import { getExternalInvestmentsRuntime } from '../context'
 import {
   externalInvestmentProviderParamSchema,
@@ -42,7 +42,7 @@ export const createExternalInvestmentsSyncRoute = () =>
             }
           },
           real: async () => {
-            requireAdminOrInternalToken(context)
+            requireAdminOrServiceAccess(context)
             const runtime = getExternalInvestmentsRuntime(context)
 
             if (!runtime.config.enabled) {
@@ -85,7 +85,7 @@ export const createExternalInvestmentsSyncRoute = () =>
             }
           },
           real: async () => {
-            requireAdminOrInternalToken(context)
+            requireAdminOrServiceAccess(context)
             const runtime = getExternalInvestmentsRuntime(context)
 
             if (!runtime.config.enabled || !runtime.config.providerEnabled[provider]) {

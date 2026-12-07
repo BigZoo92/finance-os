@@ -16,7 +16,7 @@ The exact repository prefix comes from `GHCR_IMAGE_NAME`; tags are a release tag
 
 ## Runtime topology
 
-`web` is the only public service. API, worker, ops-alerts, knowledge-service, quant-service, Neo4j, Qdrant, PostgreSQL, and Redis remain on the internal network. Schema migrations run once per release in the `migrate` service (`bun packages/db/src/migrate.ts`, the same API image); the API starts only after it completes successfully and never migrates at startup.
+`web` is the only public service. API, worker, ops-alerts, knowledge-service, quant-service, Neo4j, Qdrant, PostgreSQL, and Redis remain on the internal network. The `/api` proxy never relays a visitor's `x-forwarded-for`, `x-real-ip` or `forwarded`: it sends the API (login rate limit) the TCP peer, or, when the peer is on a private network (the edge proxy), the last `x-forwarded-for` entry the edge wrote. Publish `WEB_PORT` to the edge only (for example `WEB_PORT=127.0.0.1:3000`): a host port reached through Docker's userland proxy also appears private. API `/db/health` queries PostgreSQL and requires the private token. PostgreSQL archives its WAL to the separate `postgres_wal_archive` volume, prepared by the one-shot `postgres-wal-archive-init` service before the server starts ([Operations](operations.md#point-in-time-recovery-wal-archive)). Schema migrations run once per release in the `migrate` service (`bun packages/db/src/migrate.ts`, the same API image); the API starts only after it completes successfully and never migrates at startup.
 
 Health contracts:
 
@@ -27,7 +27,7 @@ Health contracts:
 
 ## Normal release
 
-1. CI validates root tooling, skills/docs drift, lint, types, the migration journal (drift check and a fresh PostgreSQL apply), tests, Python checks, builds, E2E demo smoke, and Docker build smoke.
+1. CI (`.github/workflows/ci.yml`) blocks the merge and the release on: the secret scan, root tooling, skills/docs drift, lint, format, types, unit tests, the migration journal (drift check and a fresh PostgreSQL apply), the named gates (PIT and leakage canaries, security, SSR privacy, graph reconstruction, decision replay, forecast scoring, simulation invariants, operations), the integration job on PostgreSQL 16 and Neo4j 5.26 (db, API and worker integration suites, leakage canaries through the databases, graph rebuild, restore drill), Python checks, builds, the client bundle denylist and budget, E2E demo flows, and the Docker build smoke. Branch protection requires the single `CI gate` check, which passes only when all of them passed; the optional Rust `Hypercube` job never blocks.
 2. Release builds and optionally pushes all five images.
 3. The workflow updates Dokploy Compose and `APP_IMAGE_TAG`.
 4. Dokploy pulls immutable images and restarts the stack.
@@ -44,6 +44,10 @@ pnpm docker:check
 pnpm docker:build:smoke
 ```
 
+`pnpm check:ci` mirrors the database-free part of CI; the integration gates run with `pnpm ci:gate <id>` against a disposable PostgreSQL and Neo4j (see [Operations](operations.md#useful-checks)).
+
+Migration 0051 (`0051_paper_execution_journal`) only adds tables (`exec_paper_fill`, `ops_backup_run`), a nullable column (`exec_intent_event.occurred_at`) and append-only triggers, and lets the order guard accept one write of `exec_intent.broker_order_id`; the previous release never writes that column, so rolling the image back across it is safe. Enabling WAL archiving (`archive_mode`) takes effect when PostgreSQL restarts with the new Compose file.
+
 For routing/proxy changes also exercise `pnpm smoke:api` locally against the intended runtime.
 
 ## Post-deploy checks
@@ -52,8 +56,8 @@ For routing/proxy changes also exercise `pnpm smoke:api` locally against the int
 2. Check web `/healthz` and the proxied API health path.
 3. Confirm API, worker heartbeat, PostgreSQL, Redis, knowledge, quant, Neo4j, Qdrant, and ops-alerts health.
 4. Open demo mode first; it must work even if providers are unavailable.
-5. In admin mode inspect provider diagnostics and data quality before running manual refresh.
-6. Run `scripts/smoke-prod.mjs` with the target URL and credentials supplied through the documented environment contract.
+5. In admin mode inspect provider diagnostics and data quality before running manual refresh, then `/ops/production-health` (WAL archiving active, backups recorded) and `/dashboard/execution/paper/status` (environment `simulation` unless paper was deliberately configured; `live: does_not_exist`).
+6. Run `pnpm smoke:prod --base https://<host>/api` with credentials supplied through the documented environment contract. The base is the API behind the web edge; the web `/health` and `/version` probes run against the host root.
 
 ## Rollback
 

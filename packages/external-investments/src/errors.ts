@@ -49,6 +49,7 @@ export const toExternalInvestmentErrorCode = (error: unknown): ExternalInvestmen
  *   - PROVIDER_PARTIAL_DATA    → partial
  *   - PROVIDER_STALE_DATA      → partial (data older than expected)
  *   - PROVIDER_RATE_LIMITED    → partial (retry later)
+ *   - PROVIDER_STATEMENT_NOT_READY → partial (IBKR still generating; retry later)
  *   - VALUATION_PARTIAL        → partial
  *   - ADVISOR_BUNDLE_STALE     → partial
  *   - any other                → failed (hard error)
@@ -56,6 +57,7 @@ export const toExternalInvestmentErrorCode = (error: unknown): ExternalInvestmen
 export const isSoftExternalInvestmentError = (code: ExternalInvestmentErrorCode): boolean =>
   code === 'PROVIDER_NO_ACTIVITY' ||
   code === 'PROVIDER_PARTIAL_DATA' ||
+  code === 'PROVIDER_STATEMENT_NOT_READY' ||
   code === 'PROVIDER_STALE_DATA' ||
   code === 'PROVIDER_RATE_LIMITED' ||
   code === 'VALUATION_PARTIAL' ||

@@ -1,10 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import type { DashboardSummaryResponse } from '../dashboard-types'
+import { getDemoDashboardSummary } from '../demo-data'
 import {
+  getPositionAssetClass,
+  getPositionIsin,
   getUnpositionedPowensInvestmentAssets,
+  groupBridgedPositionsByAssetId,
   type PowensInvestmentAsset,
   sumPowensInvestmentAssetValuations,
 } from './powens-investment-assets'
+import { buildInvestmentsViewModel } from './view-model'
 
 type DashboardAsset = DashboardSummaryResponse['assets'][number]
 type DashboardPosition = DashboardSummaryResponse['positions'][number]
@@ -84,6 +89,64 @@ describe('powens investment assets', () => {
     const positions = [createPosition({ assetId: 1 })]
 
     expect(getUnpositionedPowensInvestmentAssets({ assets, positions })).toEqual([assets[1]])
+  })
+
+  it('reads the ISIN and asset class the worker stored on a mirrored line', () => {
+    const line = createPosition({
+      metadata: { isin: 'LU1681043599', instrumentKind: 'etf', assetClass: 'etf' },
+    })
+    expect(getPositionIsin(line)).toBe('LU1681043599')
+    expect(getPositionAssetClass(line)).toBe('etf')
+    expect(getPositionIsin(createPosition({ metadata: { isin: null } }))).toBeNull()
+    expect(getPositionAssetClass(createPosition({ metadata: { assetClass: 'magic' } }))).toBe(
+      'unknown'
+    )
+  })
+
+  it('groups open bridged lines by account asset', () => {
+    const grouped = groupBridgedPositionsByAssetId([
+      createPosition({ positionId: 1, assetId: 1 }),
+      createPosition({ positionId: 2, assetId: 1 }),
+      createPosition({ positionId: 3, assetId: 2, enabled: false }),
+      createPosition({ positionId: 4, assetId: null }),
+    ])
+    expect([...grouped.entries()].map(([assetId, lines]) => [assetId, lines.length])).toEqual([
+      [1, 2],
+    ])
+  })
+
+  it('lists PEA lines with their ISIN and value instead of the opaque account row', () => {
+    const summary = getDemoDashboardSummary('30d')
+    summary.assets = [createAsset({ assetId: 1, valuation: 5230.5, valueBase: 5230.5 })]
+    summary.positions = [
+      createPosition({
+        positionId: 10,
+        name: 'AMUNDI MSCI WORLD',
+        currentValue: 4970.7,
+        // Bridged lines are valued through their asset: no base value of their own.
+        valueBase: null,
+        valuationStatus: null,
+        metadata: { isin: 'LU1681043599', instrumentKind: 'etf', assetClass: 'etf' },
+      }),
+      createPosition({
+        positionId: 11,
+        name: 'Liquidités',
+        currentValue: 259.8,
+        valueBase: null,
+        valuationStatus: null,
+        metadata: { isin: null, instrumentKind: 'cash', assetClass: 'cash' },
+      }),
+    ]
+    const model = buildInvestmentsViewModel({
+      summary,
+      externalPositions: [],
+      externalBundle: null,
+    })
+    expect(model.positions.map(row => [row.asset, row.symbol, row.assetClass, row.value])).toEqual([
+      ['AMUNDI MSCI WORLD', 'LU1681043599', 'etf', 4970.7],
+      ['Liquidités', null, 'cash', 259.8],
+    ])
+    expect(model.totalKnownValue).toBeCloseTo(5230.5)
   })
 
   it('sums only finite valuations', () => {

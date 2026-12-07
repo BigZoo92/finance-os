@@ -26,6 +26,7 @@ import {
   dashboardAdvisorSpendQueryOptionsWithMode,
   dashboardCostOverviewQueryOptionsWithMode,
 } from '@/features/dashboard-query-options'
+import { prefetchPanelQuery } from '@/features/route-prefetch'
 import { useIsMobile } from '@/lib/use-is-mobile'
 
 export const Route = createFileRoute('/_app/couts')({
@@ -34,9 +35,10 @@ export const Route = createFileRoute('/_app/couts')({
     const mode: AuthMode | undefined =
       auth.mode === 'admin' ? 'admin' : auth.mode === 'demo' ? 'demo' : undefined
     if (!mode) return
-    await Promise.allSettled([
-      context.queryClient.ensureQueryData(dashboardAdvisorSpendQueryOptionsWithMode({ mode })),
-      context.queryClient.ensureQueryData(dashboardCostOverviewQueryOptionsWithMode({ mode })),
+    // Each cost panel shows its own unavailable state; a failure never reaches the SSR payload.
+    await Promise.all([
+      prefetchPanelQuery(context.queryClient, dashboardAdvisorSpendQueryOptionsWithMode({ mode })),
+      prefetchPanelQuery(context.queryClient, dashboardCostOverviewQueryOptionsWithMode({ mode })),
     ])
   },
   component: CostsPage,

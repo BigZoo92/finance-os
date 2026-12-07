@@ -3,6 +3,9 @@ import {
   createAnthropicMessagesClient,
   createOpenAiResponsesClient,
 } from '@finance-os/ai/providers'
+import type { InvestmentsDecisionView } from '@finance-os/api-contract/intelligence'
+import { createLedgerRepository } from '@finance-os/db/ledger'
+import { createProviderCallBudget } from '@finance-os/db/market-data'
 import { createExternalInvestmentsRepository } from '@finance-os/external-investments/repository'
 import { buildAdvisorKnowledgeContextQuery } from '@finance-os/finance-engine'
 import { computeProviderDiagnostics } from '@finance-os/provider-runtime'
@@ -133,6 +136,7 @@ export const createDashboardRouteRuntime = ({
   marketDataDefaultWatchlistIds,
   marketDataFredSeriesIds,
   eodhdApiKey,
+  eodhdDailyCallBudget,
   twelveDataApiKey,
   aiAdvisorEnabled,
   aiAdvisorAdminOnly,
@@ -177,6 +181,8 @@ export const createDashboardRouteRuntime = ({
   fxRatesEnabled,
   fxRatesEcbUrl,
   fxRatesStaleAfterSeconds,
+  legacyAdvisorRecommendationsEnabled,
+  getLatestDecisionView,
 }: {
   db: ApiDb
   redisClient: RedisClient
@@ -225,6 +231,8 @@ export const createDashboardRouteRuntime = ({
   marketDataDefaultWatchlistIds: string[]
   marketDataFredSeriesIds: string[]
   eodhdApiKey: string | undefined
+  /** Hard daily cap on EODHD calls, shared through `provider_call_budget` (default 20). */
+  eodhdDailyCallBudget?: number | undefined
   twelveDataApiKey: string | undefined
   aiAdvisorEnabled: boolean
   aiAdvisorAdminOnly: boolean
@@ -269,6 +277,9 @@ export const createDashboardRouteRuntime = ({
   fxRatesEnabled: boolean
   fxRatesEcbUrl: string
   fxRatesStaleAfterSeconds: number
+  legacyAdvisorRecommendationsEnabled: boolean
+  /** Latest stored decision episode (admin), from the decision system's use case. */
+  getLatestDecisionView: () => Promise<InvestmentsDecisionView>
 }): DashboardRouteRuntime => {
   // Shared secret for knowledge/quant calls; omitted (not `undefined`) when unset so
   // `exactOptionalPropertyTypes` stays satisfied at every config spread below.
@@ -426,6 +437,8 @@ export const createDashboardRouteRuntime = ({
   })
   const manualAssets = createDashboardManualAssetUseCases({
     repository: readModel,
+    // Shared manual assets reach the advisor through the point-in-time ledger.
+    ledger: { ledger: createLedgerRepository(db), now: () => new Date() },
   })
   const createGoal = createCreateDashboardGoalUseCase({
     createGoal: readModel.createGoal,
@@ -545,6 +558,10 @@ export const createDashboardRouteRuntime = ({
     marketDataFredEnabled,
     marketDataUsFreshOverlayEnabled,
     eodhdApiKey,
+    eodhdCallBudget: createProviderCallBudget(db, {
+      provider: 'eodhd',
+      dailyLimit: eodhdDailyCallBudget ?? 20,
+    }),
     twelveDataApiKey,
     fredApiKey: newsProviderFredApiKey,
   })
@@ -616,6 +633,7 @@ export const createDashboardRouteRuntime = ({
       (await externalInvestments.getLatestContextBundle())?.bundle ?? null,
     getTransactions,
     getKnowledgeContextBundle,
+    getLatestDecisionView,
     config: {
       advisorEnabled: aiAdvisorEnabled,
       adminOnly: aiAdvisorAdminOnly,
@@ -624,6 +642,7 @@ export const createDashboardRouteRuntime = ({
       chatEnabled: aiChatEnabled,
       challengerEnabled: aiChallengerEnabled,
       relabelEnabled: aiRelabelEnabled,
+      legacyRecommendationsEnabled: legacyAdvisorRecommendationsEnabled,
       dailyBudgetUsd: aiBudgetDailyUsd,
       monthlyBudgetUsd: aiBudgetMonthlyUsd,
       challengerDisableRatio: aiBudgetDisableChallengerRatio,
@@ -989,12 +1008,16 @@ export const createDashboardRouteRuntime = ({
       advisorDecisionJournal.listAdvisorDecisionJournal({ mode, requestId, limit }),
   })
 
-  // Macro Prompt 6 — Advisor replay. Read-only deterministic review.
+  // Macro Prompt 6 — Advisor replay. Read-only deterministic review. While the
+  // legacy channel is retired it reviews the stored recommendation history
+  // (never a live legacy recommendation).
   const advisorReplay = createAdvisorReplayUseCase({
     now: () => new Date(),
     getDataQuality: async ({ mode, requestId }) => getDataQuality({ mode, requestId }),
     getRecommendations: async ({ mode, requestId, limit }) =>
-      advisor.getAdvisorRecommendations({ mode, requestId, limit }),
+      legacyAdvisorRecommendationsEnabled || mode === 'demo'
+        ? advisor.getAdvisorRecommendations({ mode, requestId, limit })
+        : advisorRepository.listRecommendations(limit),
     listDecisionJournal: async ({ mode, requestId, limit }) =>
       advisorDecisionJournal.listAdvisorDecisionJournal({ mode, requestId, limit }),
     listPostMortems: async ({ mode, requestId, limit }) =>
@@ -1050,7 +1073,11 @@ export const createDashboardRouteRuntime = ({
       getManualAssets: async () => manualAssets.getManualAssets(),
       createManualAsset: async input => manualAssets.createManualAsset(input),
       updateManualAsset: async (assetId, input) => manualAssets.updateManualAsset(assetId, input),
-      deleteManualAsset: async assetId => manualAssets.deleteManualAsset(assetId),
+      deleteManualAsset: async (assetId, input) =>
+        manualAssets.deleteManualAsset(
+          assetId,
+          input.requestId ? { requestId: input.requestId } : {}
+        ),
       getTransactions,
       requestTransactionsBackgroundRefresh,
       updateTransactionClassification,

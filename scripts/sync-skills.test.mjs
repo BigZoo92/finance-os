@@ -3,7 +3,12 @@ import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { readCanonicalSkills, reconcileSkills, validatePortableEntryNames } from './sync-skills.mjs'
+import {
+  readCanonicalSkills,
+  readExternalSkillNames,
+  reconcileSkills,
+  validatePortableEntryNames,
+} from './sync-skills.mjs'
 
 const skillText = (name, description = `Use for ${name}.`) =>
   `---\nname: ${name}\ndescription: ${description}\n---\n\n# ${name}\n`
@@ -76,6 +81,45 @@ test('check derives drift, missing, and extras from source without a manifest', 
     assert.equal(target.before.missing.length, 0)
     assert.equal(target.before.extra.length, 0)
   }
+})
+
+test('sync and check leave skills-lock.json external skills untouched', async t => {
+  const fixture = await makeFixture()
+  t.after(() => rm(fixture.repoRoot, { recursive: true, force: true }))
+  await reconcile(fixture, true)
+
+  const lockPath = join(fixture.repoRoot, 'skills-lock.json')
+  await writeFile(lockPath, JSON.stringify({ version: 1, skills: { community: {} } }))
+  const externalSkills = await readExternalSkillNames(lockPath)
+  assert.deepEqual(externalSkills, ['community'])
+
+  await mkdir(join(fixture.targets[1], 'community', 'references'), { recursive: true })
+  await writeFile(join(fixture.targets[1], 'community', 'SKILL.md'), skillText('community'))
+  await writeFile(join(fixture.targets[1], 'community', 'references', 'a.md'), 'ref')
+  await mkdir(join(fixture.targets[0], 'stray'), { recursive: true })
+
+  const options = {
+    sourceRoot: fixture.sourceRoot,
+    targetRoots: fixture.targets,
+    allowedTargetRoots: fixture.targets,
+    repoRoot: fixture.repoRoot,
+    externalSkills,
+  }
+  const checked = await reconcileSkills({ ...options, write: false })
+  assert.deepEqual(checked.targets[0].before.extra, ['stray'])
+  assert.deepEqual(checked.targets[1].before.extra, [])
+
+  await reconcileSkills({ ...options, write: true })
+  assert.equal(
+    await readFile(join(fixture.targets[1], 'community', 'references', 'a.md'), 'utf8'),
+    'ref'
+  )
+
+  await assert.rejects(
+    reconcileSkills({ ...options, externalSkills: ['alpha'], write: false }),
+    /collide with canonical skills: alpha/
+  )
+  assert.deepEqual(await readExternalSkillNames(join(fixture.repoRoot, 'missing.json')), [])
 })
 
 test('sync removes an extra link without following its target', async t => {

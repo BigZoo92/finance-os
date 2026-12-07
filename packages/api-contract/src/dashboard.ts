@@ -297,6 +297,34 @@ export type DashboardTransactionsResponse = z.infer<typeof dashboardTransactions
 
 // --- Manual assets -----------------------------------------------------------
 
+/**
+ * Ledger wrapper a manual asset is shared to the advisor under. Cash-like
+ * wrappers first (one cash line), then investment wrappers (one opaque line).
+ */
+export const DASHBOARD_MANUAL_ASSET_LEDGER_WRAPPERS = [
+  'LIVRET_A',
+  'LDDS',
+  'LEP',
+  'CURRENT',
+  'SAVINGS_OTHER',
+  'ASSURANCE_VIE',
+  'PER',
+  'PEA',
+  'PEA_PME',
+  'CTO',
+  'CRYPTO',
+] as const
+export const dashboardManualAssetLedgerWrapperSchema = z.enum(
+  DASHBOARD_MANUAL_ASSET_LEDGER_WRAPPERS
+)
+export type DashboardManualAssetLedgerWrapper = z.infer<
+  typeof dashboardManualAssetLedgerWrapperSchema
+>
+
+/** Outcome of mirroring a manual asset write to the decision ledger (fail-soft). */
+export const dashboardManualAssetLedgerSyncSchema = z.enum(['synced', 'not_shared', 'failed'])
+export type DashboardManualAssetLedgerSync = z.infer<typeof dashboardManualAssetLedgerSyncSchema>
+
 export const dashboardManualAssetResponseSchema = z.object({
   assetId: z.number(),
   type: dashboardAssetTypeSchema,
@@ -310,6 +338,10 @@ export const dashboardManualAssetResponseSchema = z.object({
   enabled: z.boolean(),
   note: z.string().nullable(),
   category: z.string().nullable(),
+  /** Null when the asset is not shared with the advisor. */
+  ledgerWrapper: dashboardManualAssetLedgerWrapperSchema.nullable(),
+  /** Present on writes only: whether the advisor ledger was updated. */
+  ledger: dashboardManualAssetLedgerSyncSchema.optional(),
   metadata: metadataSchema,
   createdAt: z.string(),
   updatedAt: z.string(),

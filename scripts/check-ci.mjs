@@ -2,6 +2,7 @@
 import { spawnSync } from 'node:child_process'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { CI_GATES } from './ci-gates.mjs'
 
 const resolvePnpmExec = env =>
   env.npm_execpath
@@ -15,6 +16,10 @@ const resolvePnpmExec = env =>
       }
 
 export const ciSteps = [
+  {
+    name: 'Secret scan (tracked files)',
+    args: ['check:secrets'],
+  },
   {
     name: 'Install dependencies',
     args: ['install', '--frozen-lockfile'],
@@ -48,6 +53,10 @@ export const ciSteps = [
     args: ['docker:check'],
   },
   {
+    name: 'Compose environment parity',
+    args: ['env:check:parity'],
+  },
+  {
     name: 'Moon graph and constraints',
     args: ['moon:validate'],
   },
@@ -67,6 +76,11 @@ export const ciSteps = [
     name: 'Test',
     args: ['-r', '--if-present', 'test'],
   },
+  // The named merge gates that need no database (the integration job runs the others).
+  ...CI_GATES.filter(gate => !gate.services).map(gate => ({
+    name: `Gate: ${gate.name}`,
+    args: ['ci:gate', gate.id],
+  })),
   {
     name: 'Python checks',
     args: ['python:check'],

@@ -23,6 +23,7 @@ export interface PowensRoutesDependencies {
 
 export type PowensClient = {
   exchangeCodeForToken: (code: string) => Promise<PowensTokenResponse>
+  listUserConnectionIds: (accessToken: string) => Promise<string[]>
   listConnectionAccounts: (connectionId: string, accessToken: string) => Promise<PowensAccount[]>
   listAccountTransactions: (params: {
     accountId: string

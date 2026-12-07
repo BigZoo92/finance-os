@@ -33,6 +33,7 @@ import {
   getSafeIntegrationError,
   type IntegrationPrimaryAction,
   type IntegrationProviderId,
+  type IntegrationSecondaryAction,
 } from '@/features/integrations-view-model'
 import {
   deletePowensConnection,
@@ -49,6 +50,7 @@ import {
 } from '@/features/powens/manual-sync-cooldown'
 import { powensQueryKeys, powensStatusQueryOptionsWithMode } from '@/features/powens/query-options'
 import type { PowensConnectionStatus } from '@/features/powens/types'
+import { prefetchPanelQuery } from '@/features/route-prefetch'
 import { pushToast } from '@/lib/toast-store'
 import { useIsMobile } from '@/lib/use-is-mobile'
 
@@ -58,9 +60,12 @@ export const Route = createFileRoute('/_app/integrations')({
     const mode: AuthMode | undefined =
       auth.mode === 'admin' ? 'admin' : auth.mode === 'demo' ? 'demo' : undefined
     if (!mode) return
-    await Promise.allSettled([
-      context.queryClient.ensureQueryData(powensStatusQueryOptionsWithMode({ mode })),
-      context.queryClient.ensureQueryData(externalInvestmentsStatusQueryOptionsWithMode({ mode })),
+    await Promise.all([
+      prefetchPanelQuery(context.queryClient, powensStatusQueryOptionsWithMode({ mode })),
+      prefetchPanelQuery(
+        context.queryClient,
+        externalInvestmentsStatusQueryOptionsWithMode({ mode })
+      ),
     ])
   },
   component: IntegrationsPage,
@@ -155,7 +160,11 @@ function IntegrationsPage() {
     ])
 
   const connectMutation = useMutation({
-    mutationFn: async (action: Extract<IntegrationPrimaryAction, 'connect' | 'reconnect'>) => {
+    mutationFn: async (
+      action:
+        | Extract<IntegrationPrimaryAction, 'connect' | 'reconnect'>
+        | IntegrationSecondaryAction
+    ) => {
       if (!isAdmin) throw new Error('ADMIN_REQUIRED')
       const payload = await fetchPowensConnectUrl({})
       return { ...payload, action }
@@ -163,7 +172,12 @@ function IntegrationsPage() {
     onSuccess: payload => window.location.assign(payload.url),
     onError: (_error, action) => {
       pushToast({
-        title: action === 'reconnect' ? 'Reconnexion impossible' : 'Connexion impossible',
+        title:
+          action === 'reconnect'
+            ? 'Reconnexion impossible'
+            : action === 'add_bank'
+              ? 'Ajout impossible'
+              : 'Connexion impossible',
         description: getSafeIntegrationError(action),
         tone: 'error',
       })
@@ -300,6 +314,18 @@ function IntegrationsPage() {
               provider.primaryAction === 'sync' &&
               powensSyncState.blocked
             )
+          const secondaryAction = provider.secondaryAction
+          const secondaryAllowed =
+            secondaryAction !== null &&
+            canRunIntegrationAction({
+              isAdmin,
+              pending,
+              safeMode: provider.safeMode,
+              action: secondaryAction,
+            })
+          const secondaryPending =
+            connectMutation.isPending && connectMutation.variables === secondaryAction
+          const primaryPending = pending && !secondaryPending
           return (
             <article key={provider.id} className={providerCard}>
               <styled.div
@@ -326,6 +352,7 @@ function IntegrationsPage() {
               <styled.div
                 mt="auto"
                 display="flex"
+                flexWrap="wrap"
                 alignItems="center"
                 justifyContent="space-between"
                 gap="2"
@@ -339,17 +366,30 @@ function IntegrationsPage() {
                 >
                   Détails
                 </Button>
-                {isAdmin && provider.primaryAction !== 'none' ? (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={!actionAllowed}
-                    onClick={() => runPrimaryAction(provider.id, provider.primaryAction)}
-                  >
-                    {pending ? 'En cours' : provider.primaryActionLabel}
-                  </Button>
-                ) : null}
+                <styled.div display="flex" flexWrap="wrap" justifyContent="flex-end" gap="2">
+                  {isAdmin && secondaryAction ? (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      disabled={!secondaryAllowed}
+                      onClick={() => connectMutation.mutate(secondaryAction)}
+                    >
+                      {secondaryPending ? 'En cours' : provider.secondaryActionLabel}
+                    </Button>
+                  ) : null}
+                  {isAdmin && provider.primaryAction !== 'none' ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={!actionAllowed}
+                      onClick={() => runPrimaryAction(provider.id, provider.primaryAction)}
+                    >
+                      {primaryPending ? 'En cours' : provider.primaryActionLabel}
+                    </Button>
+                  ) : null}
+                </styled.div>
               </styled.div>
             </article>
           )

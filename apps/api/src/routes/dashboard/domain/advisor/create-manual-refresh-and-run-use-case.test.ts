@@ -341,4 +341,43 @@ describe('createAdvisorManualRefreshAndRunUseCases', () => {
       )?.status
     ).toBe('completed')
   })
+
+  it('completes the mission and marks the advisor step skipped when the legacy run is retired', async () => {
+    const store = createRepositoryStore()
+
+    const useCases = createAdvisorManualRefreshAndRunUseCases({
+      repository: store.repository as DashboardAdvisorRepository,
+      readModel: {
+        listPowensConnections: async () => [],
+      } as unknown as DashboardReadRepository,
+      enqueueAllConnectionsSync: async () => undefined,
+      runAdvisorDaily: async () => ({
+        ok: true,
+        requestId: 'req-retired',
+        status: 'skipped',
+        reason: 'superseded_by_decision_system',
+        supersededBy: '/dashboard/intelligence/investments',
+        run: null,
+      }),
+      redisClient: {
+        set: async () => 'OK',
+        eval: async () => 1,
+      } as unknown as RedisClient,
+    })
+
+    await useCases.startManualRefreshAndRun({ requestId: 'req-retired', triggerSource: 'manual' })
+    const operation = await waitForTerminalOperation(store.read)
+    const advisorStep = operation.steps.find(
+      (step: DashboardAdvisorManualOperationResponse['steps'][number]) =>
+        step.stepKey === 'advisor_run'
+    )
+
+    expect(operation.status).not.toBe('failed')
+    expect(operation.advisorRunId).toBeNull()
+    expect(advisorStep?.status).toBe('skipped')
+    expect(advisorStep?.details).toEqual({
+      reason: 'superseded_by_decision_system',
+      supersededBy: '/dashboard/intelligence/investments',
+    })
+  })
 })

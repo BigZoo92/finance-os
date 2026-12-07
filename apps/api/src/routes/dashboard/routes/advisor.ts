@@ -1,9 +1,14 @@
 import { Elysia } from 'elysia'
-import { getAuth, getInternalAuth, getRequestMeta } from '../../../auth/context'
-import { requireAdmin, requireAdminOrInternalToken } from '../../../auth/guard'
+import { getAuth, getRequestMeta } from '../../../auth/context'
+import { requireAdmin, requireAdminOrServiceAccess } from '../../../auth/guard'
+import { hasServiceAccess } from '../../../auth/service-routes'
 import { logApiEvent } from '../../../observability/logger'
 import { getDashboardRuntime } from '../context'
-import { isDecisionJournalValidationError } from '../domain/advisor'
+import {
+  DECISION_SYSTEM_RESPONSE_PATH,
+  isDecisionJournalValidationError,
+  SUPERSEDED_BY_DECISION_SYSTEM,
+} from '../domain/advisor'
 import {
   dashboardAdvisorBehaviorAnalyticsQuerySchema,
   dashboardAdvisorChatBodySchema,
@@ -61,8 +66,7 @@ const ensureAdvisorAccess = ({
   }
 
   const auth = getAuth(context)
-  const internalAuth = getInternalAuth(context)
-  if (adminOnly && auth.mode !== 'admin' && !internalAuth.hasValidToken) {
+  if (adminOnly && auth.mode !== 'admin' && !hasServiceAccess(context)) {
     return buildAdvisorRouteError({
       context,
       status: 403,
@@ -105,7 +109,7 @@ const ensureAdminMutationAccess = ({
   message: string
 }) => {
   try {
-    requireAdminOrInternalToken(context)
+    requireAdminOrServiceAccess(context)
     return null
   } catch {
     return buildAdvisorRouteError({
@@ -150,11 +154,14 @@ export const createAdvisorRoute = (
     adminOnly,
     chatEnabled,
     relabelEnabled,
+    legacyRecommendationsEnabled = false,
   }: {
     advisorEnabled: boolean
     adminOnly: boolean
     chatEnabled: boolean
     relabelEnabled: boolean
+    /** Rollback switch of the retired legacy channels (LEGACY_ADVISOR_RECOMMENDATIONS_ENABLED). */
+    legacyRecommendationsEnabled?: boolean
   } = {
     advisorEnabled: true,
     adminOnly: false,
@@ -871,14 +878,13 @@ export const createAdvisorRoute = (
           })
         }
         const auth = getAuth(context)
-        const internalAuth = getInternalAuth(context)
         const requestMeta = getRequestMeta(context)
         // PR7 — internal-token-only callers (worker) elevate to admin mode for THIS route.
         // The use-case throws on `mode === 'demo'` as a defensive belt-and-suspenders check;
         // the route guard already accepts internal token, so the only legitimate caller with
         // `auth.mode='demo'` is the worker — and we want it to proceed as admin.
         const effectiveMode: 'admin' | 'demo' =
-          auth.mode === 'admin' || internalAuth.hasValidToken ? 'admin' : auth.mode
+          auth.mode === 'admin' || hasServiceAccess(context) ? 'admin' : auth.mode
         return dashboard.useCases.runAdvisorPostMortem({
           mode: effectiveMode,
           requestId: requestMeta.requestId,
@@ -991,6 +997,20 @@ export const createAdvisorRoute = (
         })
         if (adminError) {
           return adminError
+        }
+
+        // The legacy journal stays readable; answers to current recommendations
+        // are recorded by the decision system (owner response).
+        if (!legacyRecommendationsEnabled) {
+          return {
+            ...buildAdvisorRouteError({
+              context,
+              status: 410,
+              code: SUPERSEDED_BY_DECISION_SYSTEM,
+              message: `The legacy decision journal is read-only. Answer current recommendations with POST ${DECISION_SYSTEM_RESPONSE_PATH}.`,
+            }),
+            supersededBy: DECISION_SYSTEM_RESPONSE_PATH,
+          }
         }
 
         const dashboard = getDashboardRuntime(context)

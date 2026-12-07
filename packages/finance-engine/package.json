@@ -4,7 +4,23 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./accounts": "./src/accounts/index.ts",
+    "./attribution": "./src/attribution/index.ts",
+    "./automation": "./src/automation/index.ts",
+    "./backtest": "./src/backtest/index.ts",
+    "./counterfactual": "./src/counterfactual/index.ts",
+    "./decision": "./src/decision/index.ts",
+    "./decision/meta": "./src/decision/meta/index.ts",
+    "./decision/meta-engine": "./src/decision/meta-engine/index.ts",
+    "./evaluation": "./src/evaluation/index.ts",
+    "./forecast": "./src/forecast/index.ts",
+    "./forecast-market": "./src/forecast/market/index.ts",
+    "./knowledge": "./src/knowledge/index.ts",
+    "./market": "./src/market/index.ts",
+    "./regime": "./src/regime/index.ts",
+    "./regulatory": "./src/regulatory/index.ts",
+    "./tax": "./src/tax/index.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",

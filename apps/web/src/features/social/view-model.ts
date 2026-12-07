@@ -307,18 +307,51 @@ export const searchFromFilters = (
 // Human copy for admin mutations (no HTTP codes, no provider payloads)
 // ---------------------------------------------------------------------------
 
+const LOOKUP_UNAVAILABLE = 'Vérification indisponible pour le moment'
+
+/**
+ * Actionable copy per lookup failure, keyed by the API `code`. The lookup route
+ * answers every failure with a non-2xx status, so the dialog reads this code
+ * from the thrown `ApiRequestError` rather than from a resolved payload.
+ */
+const LOOKUP_FAILURE_COPY: Record<string, string> = {
+  INVALID_HANDLE: 'Identifiant invalide : 1 à 15 lettres, chiffres ou _',
+  NOT_FOUND: 'Compte introuvable sur X',
+  SUSPENDED: 'Compte suspendu par X',
+  PAYMENT_REQUIRED:
+    'Crédits API X épuisés : rechargez le solde du compte développeur X, puis réessayez',
+  TOKEN_MISSING: "Clé d'accès API X absente de la configuration serveur",
+  TOKEN_INVALID: "Clé d'accès API X refusée : régénérez-la dans la console développeur X",
+  FORBIDDEN: "Accès refusé par X : l'app doit être rattachée à un projet avec accès à l'API X v2",
+  RATE_LIMITED: 'Limite de requêtes X atteinte, réessayez dans quelques minutes',
+  BUDGET_EXCEEDED: 'Plafond quotidien de vérifications X atteint, réessayez demain',
+  DEMO_MODE_FORBIDDEN: 'Action réservée à la session administrateur',
+}
+
+const LOOKUP_STATUS_TO_CODE: Record<string, string> = {
+  unverified_invalid_handle: 'INVALID_HANDLE',
+  unverified_not_found: 'NOT_FOUND',
+  unverified_suspended: 'SUSPENDED',
+  unverified_payment_required: 'PAYMENT_REQUIRED',
+  unverified_token_invalid: 'TOKEN_INVALID',
+  unverified_forbidden: 'FORBIDDEN',
+  unverified_rate_limited: 'RATE_LIMITED',
+  unverified_budget_exceeded: 'BUDGET_EXCEEDED',
+}
+
 export const describeLookupOutcome = (status: string | undefined, ok: boolean): string => {
   if (ok) return 'Compte vérifié sur X'
-  switch (status) {
-    case 'unverified_not_found':
-      return 'Compte introuvable sur X'
-    case 'unverified_invalid_handle':
-      return 'Identifiant invalide'
-    case 'unverified_rate_limited':
-      return 'Vérification temporairement indisponible, réessayez plus tard'
-    default:
-      return 'Vérification indisponible pour le moment'
-  }
+  const code = status ? LOOKUP_STATUS_TO_CODE[status] : undefined
+  return (code && LOOKUP_FAILURE_COPY[code]) ?? LOOKUP_UNAVAILABLE
+}
+
+/** Copy for a failed lookup request, from the normalized API error `code`. */
+export const describeLookupError = (error: unknown): string => {
+  const code =
+    error && typeof error === 'object' && 'code' in error && typeof error.code === 'string'
+      ? error.code
+      : undefined
+  return (code && LOOKUP_FAILURE_COPY[code]) ?? LOOKUP_UNAVAILABLE
 }
 
 export const describeCreateFailure = (code: string | undefined): string => {

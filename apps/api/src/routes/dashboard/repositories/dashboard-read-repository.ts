@@ -1,6 +1,11 @@
 import { schema } from '@finance-os/db'
 import { and, asc, desc, eq, gte, inArray, isNull, lt, or, sql } from 'drizzle-orm'
-import type { ApiDb, DashboardReadRepository, DashboardTransactionCursor } from '../types'
+import type {
+  ApiDb,
+  DashboardManualAssetPersistenceInput,
+  DashboardReadRepository,
+  DashboardTransactionCursor,
+} from '../types'
 
 const toCursorPredicate = (cursor: DashboardTransactionCursor | null) => {
   if (!cursor) {
@@ -83,6 +88,19 @@ const getManualAssetRowById = async ({ db, assetId }: { db: ApiDb; assetId: numb
     .limit(1)
 
   return row ?? null
+}
+
+/** Note, category and advisor wrapper in `asset.metadata`; null when all are empty. */
+const toManualAssetMetadata = (
+  input: DashboardManualAssetPersistenceInput,
+  ledgerWrapper: unknown
+) => {
+  const metadata = {
+    ...(input.note !== null ? { note: input.note } : {}),
+    ...(input.category !== null ? { category: input.category } : {}),
+    ...(typeof ledgerWrapper === 'string' ? { ledgerWrapper } : {}),
+  }
+  return Object.keys(metadata).length > 0 ? metadata : null
 }
 
 export const createDashboardReadRepository = ({ db }: { db: ApiDb }): DashboardReadRepository => {
@@ -198,13 +216,7 @@ export const createDashboardReadRepository = ({ db }: { db: ApiDb }): DashboardR
           valuation: input.valuation,
           valuationAsOf: input.valuationAsOf,
           enabled: input.enabled,
-          metadata:
-            input.note === null && input.category === null
-              ? null
-              : {
-                  ...(input.note !== null ? { note: input.note } : {}),
-                  ...(input.category !== null ? { category: input.category } : {}),
-                },
+          metadata: toManualAssetMetadata(input, input.ledgerWrapper),
           updatedAt: now,
         })
         .returning({ id: schema.asset.id })
@@ -225,6 +237,11 @@ export const createDashboardReadRepository = ({ db }: { db: ApiDb }): DashboardR
     },
 
     async updateManualAsset(assetId, input) {
+      // An absent wrapper keeps the stored one (clients that predate the field).
+      const ledgerWrapper =
+        input.ledgerWrapper !== undefined
+          ? input.ledgerWrapper
+          : (await getManualAssetRowById({ db, assetId }))?.metadata?.ledgerWrapper
       const [updated] = await db
         .update(schema.asset)
         .set({
@@ -234,13 +251,7 @@ export const createDashboardReadRepository = ({ db }: { db: ApiDb }): DashboardR
           valuation: input.valuation,
           valuationAsOf: input.valuationAsOf,
           enabled: input.enabled,
-          metadata:
-            input.note === null && input.category === null
-              ? null
-              : {
-                  ...(input.note !== null ? { note: input.note } : {}),
-                  ...(input.category !== null ? { category: input.category } : {}),
-                },
+          metadata: toManualAssetMetadata(input, ledgerWrapper),
           updatedAt: new Date(),
         })
         .where(and(eq(schema.asset.id, assetId), eq(schema.asset.origin, 'manual')))

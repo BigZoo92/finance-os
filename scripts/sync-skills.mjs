@@ -20,6 +20,7 @@ export const PROJECTION_ROOTS = [
   join(REPO_ROOT, '.claude', 'skills'),
   join(REPO_ROOT, '.agents', 'skills'),
 ]
+export const SKILLS_LOCK_PATH = join(REPO_ROOT, 'skills-lock.json')
 
 const SKILL_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 const WINDOWS_RESERVED_NAME = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$/i
@@ -231,6 +232,33 @@ export const readCanonicalSkills = async sourceRoot => {
   return skills
 }
 
+// Community skills installed by `npx skills add` are owned by skills-lock.json, not by sync.
+export const readExternalSkillNames = async lockPath => {
+  let content
+  try {
+    content = await readFile(lockPath, 'utf8')
+  } catch (error) {
+    if (error?.code === 'ENOENT') return []
+    throw error
+  }
+  let lock
+  try {
+    lock = JSON.parse(content)
+  } catch (error) {
+    throw new Error(`Invalid JSON in ${lockPath}: ${error.message}`, { cause: error })
+  }
+  const skills = lock?.skills
+  if (!skills || typeof skills !== 'object' || Array.isArray(skills)) {
+    throw new Error(`Skills lock must contain a "skills" object: ${lockPath}`)
+  }
+  const names = Object.keys(skills).sort()
+  for (const name of names) {
+    if (!SKILL_NAME.test(name))
+      throw new Error(`Invalid external skill name in ${lockPath}: ${name}`)
+  }
+  return names
+}
+
 const buildExpected = skills => {
   const files = new Map()
   const directories = new Set()
@@ -246,10 +274,11 @@ const buildExpected = skills => {
   return { files, directories }
 }
 
-const walkProjection = async ({ current, root, actual }) => {
+const walkProjection = async ({ current, root, actual, ignored = new Set() }) => {
   const entries = await readdir(current, { withFileTypes: true })
   entries.sort((a, b) => a.name.localeCompare(b.name))
   for (const entry of entries) {
+    if (current === root && ignored.has(entry.name)) continue
     const fullPath = join(current, entry.name)
     const rel = relative(root, fullPath).split(sep).join('/')
     const stats = await lstat(fullPath)
@@ -266,10 +295,12 @@ const walkProjection = async ({ current, root, actual }) => {
   }
 }
 
-export const inspectProjection = async ({ targetRoot, expected }) => {
+export const inspectProjection = async ({ targetRoot, expected, externalSkills = [] }) => {
   const actual = new Map()
-  if (await exists(targetRoot))
-    await walkProjection({ current: targetRoot, root: targetRoot, actual })
+  if (await exists(targetRoot)) {
+    const ignored = new Set(externalSkills)
+    await walkProjection({ current: targetRoot, root: targetRoot, actual, ignored })
+  }
 
   const report = { ok: [], drifted: [], missing: [], extra: [] }
   for (const [rel, expectedContent] of expected.files) {
@@ -308,7 +339,7 @@ const removeEntry = async ({ fullPath, boundary }) => {
   await rmdir(fullPath)
 }
 
-const syncProjection = async ({ targetRoot, expected, inspection }) => {
+const syncProjection = async ({ targetRoot, expected, inspection, externalSkills }) => {
   const removable = new Set(inspection.report.extra)
   for (const rel of inspection.report.drifted) {
     const entry = inspection.actual.get(rel)
@@ -325,7 +356,7 @@ const syncProjection = async ({ targetRoot, expected, inspection }) => {
     if (entry?.type !== 'file' || !entry.content.equals(content)) await writeFile(fullPath, content)
   }
 
-  const after = await inspectProjection({ targetRoot, expected })
+  const after = await inspectProjection({ targetRoot, expected, externalSkills })
   if (after.report.drifted.length || after.report.missing.length || after.report.extra.length) {
     throw new Error(`Projection did not converge: ${targetRoot}`)
   }
@@ -337,6 +368,7 @@ export const reconcileSkills = async ({
   targetRoots,
   allowedTargetRoots,
   repoRoot,
+  externalSkills = [],
   write = false,
 }) => {
   if (!Array.isArray(allowedTargetRoots) || allowedTargetRoots.length === 0) {
@@ -344,11 +376,17 @@ export const reconcileSkills = async ({
   }
   await validateSkillRoots({ sourceRoot, targetRoots, allowedTargetRoots, repoRoot })
   const skills = await readCanonicalSkills(sourceRoot)
+  const collisions = skills.filter(skill => externalSkills.includes(skill.name))
+  if (collisions.length) {
+    throw new Error(
+      `External skills collide with canonical skills: ${collisions.map(skill => skill.name).join(', ')}`
+    )
+  }
   const expected = buildExpected(skills)
   const targets = []
 
   for (const targetRoot of targetRoots) {
-    const inspection = await inspectProjection({ targetRoot, expected })
+    const inspection = await inspectProjection({ targetRoot, expected, externalSkills })
     targets.push({ targetRoot, inspection, before: inspection.report })
   }
 
@@ -363,6 +401,7 @@ export const reconcileSkills = async ({
           targetRoot: target.targetRoot,
           expected,
           inspection: target.inspection,
+          externalSkills,
         })
       : target.before
     delete target.inspection
@@ -421,15 +460,20 @@ const main = async () => {
   if (!['check', 'sync'].includes(command)) {
     throw new Error('Usage: node scripts/sync-skills.mjs <check|sync|list>')
   }
+  const externalSkills = await readExternalSkillNames(SKILLS_LOCK_PATH)
 
   const result = await reconcileSkills({
     sourceRoot: CANONICAL_SKILLS_ROOT,
     targetRoots: PROJECTION_ROOTS,
     allowedTargetRoots: PROJECTION_ROOTS,
     repoRoot: REPO_ROOT,
+    externalSkills,
     write: command === 'sync',
   })
   printReport(result, { reconciled: command === 'sync' })
+  if (externalSkills.length) {
+    console.log(`skills-lock.json: ${externalSkills.length} external skills left untouched`)
+  }
   const dirty = totals(result.targets)
   if (command === 'check' && (dirty.drifted || dirty.missing || dirty.extra)) process.exitCode = 1
 }

@@ -87,6 +87,7 @@ test.describe('Radar desktop dark', () => {
   })
 
   test('shows the calm state when nothing is notable', async ({ page }) => {
+    // The demo reads the API's deterministic overview: an empty signal list is injected into it.
     await page.goto('/', { waitUntil: 'networkidle' })
     await page.route('**/api/dashboard/markets/overview', async route => {
       const response = await route.fetch()

@@ -25,6 +25,7 @@ import { dashboardDerivedRecomputeStatusQueryOptionsWithMode } from '@/features/
 import { externalInvestmentsStatusQueryOptionsWithMode } from '@/features/external-investments/query-options'
 import { createHealthViewModel } from '@/features/health-view-model'
 import { powensStatusQueryOptionsWithMode } from '@/features/powens/query-options'
+import { prefetchPanelQuery } from '@/features/route-prefetch'
 import {
   valuationStatusQueryOptionsWithMode,
   valuationUnresolvedQueryOptionsWithMode,
@@ -40,15 +41,14 @@ export const Route = createFileRoute('/_app/sante')({
       auth.mode === 'admin' ? 'admin' : auth.mode === 'demo' ? 'demo' : undefined
     if (!mode) return
     const options = { mode }
-    await Promise.allSettled([
-      context.queryClient.ensureQueryData(powensStatusQueryOptionsWithMode(options)),
-      context.queryClient.ensureQueryData(externalInvestmentsStatusQueryOptionsWithMode(options)),
-      context.queryClient.ensureQueryData(
-        dashboardDerivedRecomputeStatusQueryOptionsWithMode(options)
-      ),
-      context.queryClient.ensureQueryData(valuationStatusQueryOptionsWithMode(options)),
-      context.queryClient.ensureQueryData(valuationUnresolvedQueryOptionsWithMode(options)),
-      context.queryClient.ensureQueryData(xHealthQueryOptionsWithMode(options)),
+    const { queryClient } = context
+    await Promise.all([
+      prefetchPanelQuery(queryClient, powensStatusQueryOptionsWithMode(options)),
+      prefetchPanelQuery(queryClient, externalInvestmentsStatusQueryOptionsWithMode(options)),
+      prefetchPanelQuery(queryClient, dashboardDerivedRecomputeStatusQueryOptionsWithMode(options)),
+      prefetchPanelQuery(queryClient, valuationStatusQueryOptionsWithMode(options)),
+      prefetchPanelQuery(queryClient, valuationUnresolvedQueryOptionsWithMode(options)),
+      prefetchPanelQuery(queryClient, xHealthQueryOptionsWithMode(options)),
     ])
   },
   component: HealthPage,

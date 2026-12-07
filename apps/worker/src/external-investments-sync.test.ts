@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'bun:test'
+import { ExternalInvestmentProviderError } from '@finance-os/external-investments'
 import {
   buildExternalInvestmentRequestSyncKey,
   claimExternalInvestmentRequestSync,
+  providerFailureStatus,
+  resolveExternalInvestmentLockTtlSeconds,
   resolveExternalInvestmentWorkerServerConfig,
+  toIbkrAllQueriesFailedError,
 } from './external-investments-sync'
 
 const createRedisStub = () => {
@@ -109,5 +113,69 @@ describe('external investment worker environment configuration', () => {
       apiKey: 'api-key',
       apiSecret: 'api-secret',
     })
+  })
+})
+
+describe('IBKR statement wait in the worker', () => {
+  const ibkrPayload = (queryIds: string[]) => ({
+    provider: 'ibkr' as const,
+    kind: 'ibkr_flex' as const,
+    flexToken: 'flex-token',
+    queryIds,
+  })
+  const waitEnv = { IBKR_FLEX_STATEMENT_WAIT_MS: 150_000, IBKR_FLEX_TIMEOUT_MS: 30_000 }
+
+  it('keeps the connection lease longer than the statement wait of every query', () => {
+    expect(
+      resolveExternalInvestmentLockTtlSeconds({ payload: ibkrPayload(['q1']), env: waitEnv })
+    ).toBe(15 * 60)
+
+    const three = resolveExternalInvestmentLockTtlSeconds({
+      payload: ibkrPayload(['q1', 'q2', 'q3']),
+      env: waitEnv,
+    })
+    // 3 x (150 s wait + 4 x 30 s requests) + 5 min margin.
+    expect(three).toBe(3 * 270 + 300)
+
+    const longWait = resolveExternalInvestmentLockTtlSeconds({
+      payload: ibkrPayload(['q1']),
+      env: { IBKR_FLEX_STATEMENT_WAIT_MS: 900_000, IBKR_FLEX_TIMEOUT_MS: 30_000 },
+    })
+    expect(longWait * 1000).toBeGreaterThan(900_000)
+  })
+
+  it('keeps the fixed lease for Binance', () => {
+    expect(
+      resolveExternalInvestmentLockTtlSeconds({
+        payload: {
+          provider: 'binance',
+          kind: 'binance_spot',
+          apiKey: 'api-key',
+          apiSecret: 'api-secret',
+        },
+        env: waitEnv,
+      })
+    ).toBe(15 * 60)
+  })
+
+  it('records a statement that is not ready as a clear retryable reason, not a normalization failure', () => {
+    const notReady = new ExternalInvestmentProviderError({
+      provider: 'ibkr',
+      code: 'PROVIDER_STATEMENT_NOT_READY',
+      message:
+        'Relevé IBKR pas encore prêt : génération toujours en cours après 150 s d’attente. Relancez la synchronisation plus tard.',
+      retryable: true,
+    })
+
+    const failure = providerFailureStatus(toIbkrAllQueriesFailedError(notReady))
+
+    expect(failure.errorCode).toBe('PROVIDER_STATEMENT_NOT_READY')
+    expect(failure.errorMessage).toContain('Relevé IBKR pas encore prêt')
+  })
+
+  it('falls back to a schema error when no query ran', () => {
+    expect(providerFailureStatus(toIbkrAllQueriesFailedError(null)).errorCode).toBe(
+      'PROVIDER_SCHEMA_CHANGED'
+    )
   })
 })

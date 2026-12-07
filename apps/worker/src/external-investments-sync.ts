@@ -1,11 +1,14 @@
 import { randomUUID } from 'node:crypto'
 import { type createDbClient, schema } from '@finance-os/db'
+import { createLedgerRepository } from '@finance-os/db/ledger'
 import type { getWorkerEnv } from '@finance-os/env'
 import {
   createBinanceUsdEurFxFetcher,
   createSnapshotFxFetcher,
   type ExternalInvestmentCredentialPayload,
+  type ExternalInvestmentNormalizedSnapshot,
   type ExternalInvestmentProvider,
+  ExternalInvestmentProviderError,
   type ExternalInvestmentsJob,
   enrichBinanceValuations,
   enrichMarketQuotedValuations,
@@ -32,6 +35,9 @@ import {
 import { resolveExternalInvestmentServerConfig } from '@finance-os/external-investments/server-config'
 import { acquireRedisLock, type RedisLockClient } from '@finance-os/redis'
 import { eq, or } from 'drizzle-orm'
+import { mapBinanceSnapshot } from './ledger/binance'
+import { mapIbkrStatement, readIbkrStatementFacts } from './ledger/ibkr'
+import { createLedgerWriter } from './ledger/writer'
 
 type WorkerDb = ReturnType<typeof createDbClient>['db']
 type WorkerEnv = ReturnType<typeof getWorkerEnv>
@@ -52,8 +58,48 @@ type ExternalInvestmentEnvironmentRecord = {
 type WorkerLog = (
   event: Record<string, unknown> & { level: 'debug' | 'info' | 'warn' | 'error'; msg: string }
 ) => void
+/** What a successful sync persisted, kept for the ledger double write. */
+type LedgerSyncInput =
+  | {
+      provider: 'ibkr'
+      statements: Array<{
+        snapshot: ExternalInvestmentNormalizedSnapshot
+        statement: Record<string, unknown>
+        fetchedAt: Date
+      }>
+    }
+  | { provider: 'binance'; snapshot: ExternalInvestmentNormalizedSnapshot; fetchedAt: Date }
 
 const EXTERNAL_INVESTMENT_LOCK_TTL_SECONDS = 15 * 60
+/** Headroom on top of the IBKR wait estimate: normalization, DB writes, ledger write. */
+const EXTERNAL_INVESTMENT_LOCK_MARGIN_SECONDS = 5 * 60
+/**
+ * Per-query request allowance on top of the statement wait: SendRequest plus a
+ * few slow GetStatement polls, each bounded by IBKR_FLEX_TIMEOUT_MS.
+ */
+const IBKR_FLEX_REQUESTS_PER_QUERY_ALLOWANCE = 4
+
+/**
+ * The connection lease is also the cancellation signal for in-flight provider
+ * calls, so it must outlast the IBKR statement wait of every configured query.
+ * Binance keeps the fixed 15 min lease.
+ */
+export const resolveExternalInvestmentLockTtlSeconds = ({
+  payload,
+  env,
+}: {
+  payload: ExternalInvestmentCredentialPayload
+  env: Pick<WorkerEnv, 'IBKR_FLEX_STATEMENT_WAIT_MS' | 'IBKR_FLEX_TIMEOUT_MS'>
+}) => {
+  if (payload.provider !== 'ibkr') return EXTERNAL_INVESTMENT_LOCK_TTL_SECONDS
+  const perQueryMs =
+    env.IBKR_FLEX_STATEMENT_WAIT_MS +
+    IBKR_FLEX_REQUESTS_PER_QUERY_ALLOWANCE * env.IBKR_FLEX_TIMEOUT_MS
+  const estimateSeconds =
+    Math.ceil((Math.max(1, payload.queryIds.length) * perQueryMs) / 1000) +
+    EXTERNAL_INVESTMENT_LOCK_MARGIN_SECONDS
+  return Math.max(EXTERNAL_INVESTMENT_LOCK_TTL_SECONDS, estimateSeconds)
+}
 const EXTERNAL_INVESTMENT_LOCK_PREFIX = 'external-investments:lock:connection:'
 const EXTERNAL_INVESTMENT_REQUEST_LOCK_TTL_SECONDS = 6 * 60 * 60
 const EXTERNAL_INVESTMENT_REQUEST_LOCK_PREFIX = 'external-sync:'
@@ -126,10 +172,25 @@ export const resolveExternalInvestmentWorkerServerConfig = (
 
 const sanitizeError = (error: unknown) => toSafeExternalInvestmentErrorMessage(error).slice(0, 1000)
 
-const providerFailureStatus = (error: unknown) => ({
+/** The code and safe message persisted on the sync run, connection and provider health. */
+export const providerFailureStatus = (error: unknown) => ({
   errorCode: toExternalInvestmentErrorCode(error),
   errorMessage: sanitizeError(error),
 })
+
+/**
+ * The error an IBKR connection sync fails with when no query produced data.
+ * The first query's provider error is kept as is so its code and safe message
+ * (e.g. PROVIDER_STATEMENT_NOT_READY) reach the sync-run row instead of an
+ * opaque NORMALIZATION_FAILED.
+ */
+export const toIbkrAllQueriesFailedError = (firstQueryError: unknown) =>
+  firstQueryError ??
+  new ExternalInvestmentProviderError({
+    provider: 'ibkr',
+    code: 'PROVIDER_SCHEMA_CHANGED',
+    message: 'No IBKR Flex query is configured for this connection.',
+  })
 
 export const buildExternalInvestmentRequestSyncKey = ({
   requestId,
@@ -222,12 +283,33 @@ export const createExternalInvestmentsSyncWorker = ({
     staleAfterMinutes: env.EXTERNAL_INVESTMENTS_STALE_AFTER_MINUTES,
     providerConfigured: serverConfig.configured,
   })
+  const ledgerWriter = createLedgerWriter({ ledger: createLedgerRepository(db), log })
 
-  const acquireConnectionLock = (connectionId: number) =>
+  /** Double write into the point-in-time ledger; fail-soft, never throws. */
+  const writeLedger = (
+    input: LedgerSyncInput,
+    { connectionId, requestId }: { connectionId: number; requestId?: string }
+  ) =>
+    ledgerWriter.ingest(
+      {
+        source: input.provider,
+        kind: input.provider === 'ibkr' ? 'ibkr.flex_sync' : 'binance.spot_sync',
+        ...(requestId ? { requestId } : {}),
+        logContext: { connectionId },
+      },
+      () =>
+        input.provider === 'ibkr'
+          ? input.statements.map(({ snapshot, statement, fetchedAt }) =>
+              mapIbkrStatement({ snapshot, facts: readIbkrStatementFacts(statement), fetchedAt })
+            )
+          : [mapBinanceSnapshot({ snapshot: input.snapshot, fetchedAt: input.fetchedAt })]
+    )
+
+  const acquireConnectionLock = (record: ExternalInvestmentEnvironmentRecord) =>
     acquireRedisLock({
       client: redisClient,
-      key: `${EXTERNAL_INVESTMENT_LOCK_PREFIX}${connectionId}`,
-      ttlSeconds: EXTERNAL_INVESTMENT_LOCK_TTL_SECONDS,
+      key: `${EXTERNAL_INVESTMENT_LOCK_PREFIX}${record.connection.id}`,
+      ttlSeconds: resolveExternalInvestmentLockTtlSeconds({ payload: record.payload, env }),
     })
 
   const marketQuoteLookup: MarketQuoteLookup = async ({ symbol, isin, conid }) => {
@@ -289,9 +371,13 @@ export const createExternalInvestmentsSyncWorker = ({
       baseUrl: payload.baseUrl ?? env.IBKR_FLEX_BASE_URL,
       userAgent: payload.userAgent ?? env.IBKR_FLEX_USER_AGENT,
       timeoutMs: env.IBKR_FLEX_TIMEOUT_MS,
+      statementWaitMs: env.IBKR_FLEX_STATEMENT_WAIT_MS,
+      statementRetryDelayMs: env.IBKR_FLEX_STATEMENT_POLL_INTERVAL_MS,
       ...(signal ? { signal } : {}),
     })
     let rowCounts: Record<string, number> = {}
+    /** The first failing query's error, rethrown as is when every query failed. */
+    let firstQueryError: unknown = null
     const degradedReasons: string[] = []
     let successCount = 0
     /**
@@ -302,10 +388,12 @@ export const createExternalInvestmentsSyncWorker = ({
      * to ingest.
      */
     let softSuccessCount = 0
+    const ledgerStatements: Extract<LedgerSyncInput, { provider: 'ibkr' }>['statements'] = []
 
     for (const queryId of payload.queryIds) {
       try {
         const statement = await client.runQuery(queryId)
+        const fetchedAt = new Date()
         let snapshot = normalizeIbkrFlexStatement({
           connectionId: String(connection.id),
           generatedAt,
@@ -347,6 +435,7 @@ export const createExternalInvestmentsSyncWorker = ({
         })
         rowCounts = aggregateCounts(rowCounts, counts)
         successCount += 1
+        ledgerStatements.push({ snapshot, statement, fetchedAt })
       } catch (error) {
         const code = toExternalInvestmentErrorCode(error)
         const soft = isSoftExternalInvestmentError(code)
@@ -373,6 +462,7 @@ export const createExternalInvestmentsSyncWorker = ({
         // count as failures of this specific query — the connection might
         // be intermittently broken.
         degradedReasons.push(code)
+        firstQueryError ??= error
         log({
           level: soft ? 'warn' : 'warn',
           msg: 'external investments ibkr flex query failed',
@@ -392,12 +482,13 @@ export const createExternalInvestmentsSyncWorker = ({
     // Last-Business-Day-only setup with no weekend trades hits the
     // softSuccessCount path and should NOT be marked failed.
     if (successCount === 0 && softSuccessCount === 0) {
-      throw new Error(degradedReasons[0] ?? 'PROVIDER_SCHEMA_CHANGED')
+      throw toIbkrAllQueriesFailedError(firstQueryError)
     }
 
     return {
       rowCounts,
       degradedReasons,
+      ledger: { provider: 'ibkr', statements: ledgerStatements } satisfies LedgerSyncInput,
     }
   }
 
@@ -521,6 +612,7 @@ export const createExternalInvestmentsSyncWorker = ({
       withdrawals,
       coins,
     })
+    const fetchedAt = new Date()
 
     let snapshot = baseSnapshot
     if (env.EXTERNAL_INVESTMENTS_BINANCE_VALUATION_ENABLED) {
@@ -564,25 +656,31 @@ export const createExternalInvestmentsSyncWorker = ({
       }
     }
 
+    const persistedSnapshot: ExternalInvestmentNormalizedSnapshot = {
+      ...snapshot,
+      degradedReasons: Array.from(new Set([...snapshot.degradedReasons, ...degradedReasons])),
+      warnings:
+        tradesResult.trades.length === 0
+          ? [
+              ...snapshot.warnings,
+              'Binance trade import found no valid pair history; cost basis remains unknown without supported trade history.',
+            ]
+          : snapshot.warnings,
+    }
     const rowCounts = await repository.upsertCanonicalSnapshot({
       connection,
-      snapshot: {
-        ...snapshot,
-        degradedReasons: Array.from(new Set([...snapshot.degradedReasons, ...degradedReasons])),
-        warnings:
-          tradesResult.trades.length === 0
-            ? [
-                ...snapshot.warnings,
-                'Binance trade import found no valid pair history; cost basis remains unknown without supported trade history.',
-              ]
-            : snapshot.warnings,
-      },
+      snapshot: persistedSnapshot,
       ...(requestId ? { requestId } : {}),
     })
 
     return {
       rowCounts,
       degradedReasons: Array.from(new Set([...snapshot.degradedReasons, ...degradedReasons])),
+      ledger: {
+        provider: 'binance',
+        snapshot: persistedSnapshot,
+        fetchedAt,
+      } satisfies LedgerSyncInput,
     }
   }
 
@@ -649,7 +747,7 @@ export const createExternalInvestmentsSyncWorker = ({
       triggerSource,
     })
 
-    const lock = await acquireConnectionLock(connection.id)
+    const lock = await acquireConnectionLock(record)
     if (!lock) {
       await repository.finishSyncRun({
         runId,
@@ -759,6 +857,12 @@ export const createExternalInvestmentsSyncWorker = ({
         durationMs,
         rowCounts: result.rowCounts,
         degradedReasons,
+      })
+
+      // Once the legacy writes have succeeded; the lock still covers it.
+      await writeLedger(result.ledger, {
+        connectionId: connection.id,
+        ...(requestId ? { requestId } : {}),
       })
     } catch (error) {
       const failure = providerFailureStatus(error)

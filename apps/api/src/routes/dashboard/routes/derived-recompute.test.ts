@@ -138,7 +138,7 @@ describe('createDerivedRecomputeRoute', () => {
     expect(getStatusCalls).toBe(0)
   })
 
-  it('allows the real status path through with a valid internal token', async () => {
+  it('keeps a token-only caller on the demo status path', async () => {
     let getStatusCalls = 0
     const app = createDerivedRecomputeTestApp({
       mode: 'demo',
@@ -155,8 +155,8 @@ describe('createDerivedRecomputeRoute', () => {
     const payload = (await response.json()) as DashboardDerivedRecomputeStatusResponse
 
     expect(response.status).toBe(200)
-    expect(payload.currentSnapshot?.snapshotVersion).toBe('derived-20260326T101500Z')
-    expect(getStatusCalls).toBe(1)
+    expect(payload).toEqual(getDashboardDerivedRecomputeStatusMock())
+    expect(getStatusCalls).toBe(0)
   })
 
   it('blocks recompute execution in demo mode with the safe error shape', async () => {

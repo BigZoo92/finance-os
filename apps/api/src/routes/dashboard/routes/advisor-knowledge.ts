@@ -1,6 +1,6 @@
 import { Elysia } from 'elysia'
-import { getAuth, getInternalAuth, getRequestMeta } from '../../../auth/context'
-import { requireAdminOrInternalToken } from '../../../auth/guard'
+import { getAuth, getRequestMeta } from '../../../auth/context'
+import { requireAdminOrServiceAccess } from '../../../auth/guard'
 import { logApiEvent, toErrorLogFields } from '../../../observability/logger'
 import type {
   AdvisorKnowledgeGraphDto,
@@ -76,8 +76,7 @@ const ensureAdvisorAccess = ({
   }
 
   const auth = getAuth(context)
-  const internalAuth = getInternalAuth(context)
-  if (adminOnly && auth.mode !== 'admin' && !internalAuth.hasValidToken) {
+  if (adminOnly && auth.mode !== 'admin') {
     return buildKnowledgeRouteError({
       context,
       status: 403,
@@ -97,7 +96,7 @@ const ensureAdminMutationAccess = ({
   message: string
 }) => {
   try {
-    requireAdminOrInternalToken(context)
+    requireAdminOrServiceAccess(context)
     return null
   } catch {
     return buildKnowledgeRouteError({

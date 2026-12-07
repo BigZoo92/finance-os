@@ -158,7 +158,6 @@ services:
       VITE_LEARNING_LOOP_UI_ENABLED: ${VITE_LEARNING_LOOP_UI_ENABLED:-true}
       VITE_SOCIAL_BENCHMARK_EXPLAINABILITY_ENABLED: ${VITE_SOCIAL_BENCHMARK_EXPLAINABILITY_ENABLED:-true}
       VITE_CTA_POLICY_REGISTRY_V1: ${VITE_CTA_POLICY_REGISTRY_V1:-true}
-      PRIVATE_ACCESS_TOKEN: ${PRIVATE_ACCESS_TOKEN:-}
       LOG_LEVEL: ${LOG_LEVEL:-info}
       APP_DEBUG: ${APP_DEBUG:-0}
     depends_on:
@@ -197,6 +196,12 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+    # PostgreSQL is reachable on the internal network only: without it the
+    # `postgres` host does not resolve, the migration fails and the API never starts.
+    networks:
+      - finance_os_internal
+    security_opt:
+      - no-new-privileges:true
 
   api:
     <<: *resource-api
@@ -381,6 +386,7 @@ services:
       MARKET_DATA_DEFAULT_WATCHLIST_IDS: ${MARKET_DATA_DEFAULT_WATCHLIST_IDS:-}
       MARKET_DATA_FRED_SERIES_IDS: ${MARKET_DATA_FRED_SERIES_IDS:-}
       EODHD_API_KEY: ${EODHD_API_KEY:-}
+      EODHD_DAILY_CALL_BUDGET: ${EODHD_DAILY_CALL_BUDGET:-20}
       TWELVEDATA_API_KEY: ${TWELVEDATA_API_KEY:-}
       FRED_API_KEY: ${FRED_API_KEY:-}
       ALPHA_VANTAGE_API_KEY: ${ALPHA_VANTAGE_API_KEY:-}
@@ -396,6 +402,17 @@ services:
       AI_ADVISOR_FORCE_LOCAL_ONLY: ${AI_ADVISOR_FORCE_LOCAL_ONLY:-false}
       AI_ADVISOR_V2_ENABLED: ${AI_ADVISOR_V2_ENABLED:-false}
       AI_POST_MORTEM_ENABLED: ${AI_POST_MORTEM_ENABLED:-false}
+      AI_DECISION_NARRATIVE_ENABLED: ${AI_DECISION_NARRATIVE_ENABLED:-false}
+      GRAPH_PROJECTION_ENABLED: ${GRAPH_PROJECTION_ENABLED:-false}
+      GRAPH_PROJECTION_HTTP_URL: ${GRAPH_PROJECTION_HTTP_URL:-http://neo4j:7474}
+      # Paper execution boundary (API only, disabled: no route submits a paper order).
+      # Anything incomplete resolves to simulation; there is no live value.
+      BROKER_ENVIRONMENT: ${BROKER_ENVIRONMENT:-simulation}
+      IBKR_PAPER_GATEWAY_URL: ${IBKR_PAPER_GATEWAY_URL:-}
+      IBKR_PAPER_GATEWAY_ALLOWED_HOSTS: ${IBKR_PAPER_GATEWAY_ALLOWED_HOSTS:-}
+      IBKR_PAPER_ACCOUNT_ID: ${IBKR_PAPER_ACCOUNT_ID:-}
+      IBKR_PAPER_TIMEOUT_MS: ${IBKR_PAPER_TIMEOUT_MS:-10000}
+      PAPER_TRADING_AUTHORIZATION_PUBLIC_KEY: ${PAPER_TRADING_AUTHORIZATION_PUBLIC_KEY:-}
       AI_POST_MORTEM_HORIZON_DAYS: ${AI_POST_MORTEM_HORIZON_DAYS:-30}
       AI_POST_MORTEM_BATCH_LIMIT: ${AI_POST_MORTEM_BATCH_LIMIT:-10}
       AI_POST_MORTEM_MODEL: ${AI_POST_MORTEM_MODEL:-claude-sonnet-4-6}
@@ -548,6 +565,34 @@ services:
       ATTENTION_SYSTEM_ENABLED: ${ATTENTION_SYSTEM_ENABLED:-true}
       ATTENTION_REBUILD_AUTO_ENABLED: ${ATTENTION_REBUILD_AUTO_ENABLED:-false}
       ATTENTION_REBUILD_INTERVAL_MS: ${ATTENTION_REBUILD_INTERVAL_MS:-600000}
+      # Decision cycle and Discord relay (off by default; webhook URLs are secrets).
+      DECISION_CYCLE_ENABLED: ${DECISION_CYCLE_ENABLED:-false}
+      DECISION_CYCLE_INTERVAL_MS: ${DECISION_CYCLE_INTERVAL_MS:-3600000}
+      DECISION_MONTHLY_DAY: ${DECISION_MONTHLY_DAY:-1}
+      DECISION_MONTHLY_HOUR: ${DECISION_MONTHLY_HOUR:-8}
+      # Graph projection into Neo4j (off by default; credentials NEO4J_* from .env).
+      GRAPH_PROJECTION_ENABLED: ${GRAPH_PROJECTION_ENABLED:-false}
+      GRAPH_PROJECTION_INTERVAL_MS: ${GRAPH_PROJECTION_INTERVAL_MS:-300000}
+      GRAPH_PROJECTION_HTTP_URL: ${GRAPH_PROJECTION_HTTP_URL:-http://neo4j:7474}
+      # World knowledge pipeline (off by default; model tiers stay not_configured without a key).
+      KNOWLEDGE_PIPELINE_ENABLED: ${KNOWLEDGE_PIPELINE_ENABLED:-false}
+      KNOWLEDGE_PIPELINE_INTERVAL_MS: ${KNOWLEDGE_PIPELINE_INTERVAL_MS:-21600000}
+      SEC_EDGAR_USER_AGENT: ${SEC_EDGAR_USER_AGENT:-}
+      KNOWLEDGE_EXTRACTION_DAILY_BUDGET_USD: ${KNOWLEDGE_EXTRACTION_DAILY_BUDGET_USD:-1}
+      KNOWLEDGE_EXTRACTION_MONTHLY_BUDGET_USD: ${KNOWLEDGE_EXTRACTION_MONTHLY_BUDGET_USD:-20}
+      NOTIFICATION_RELAY_ENABLED: ${NOTIFICATION_RELAY_ENABLED:-false}
+      NOTIFICATION_RELAY_INTERVAL_MS: ${NOTIFICATION_RELAY_INTERVAL_MS:-60000}
+      # Production health: critical checks go to #finance-system through the outbox.
+      PRODUCTION_HEALTH_ALERTS_ENABLED: ${PRODUCTION_HEALTH_ALERTS_ENABLED:-true}
+      PRODUCTION_HEALTH_ALERTS_INTERVAL_MS: ${PRODUCTION_HEALTH_ALERTS_INTERVAL_MS:-3600000}
+      DISCORD_WEBHOOK_FLASH_URL: ${DISCORD_WEBHOOK_FLASH_URL:-}
+      DISCORD_WEBHOOK_MONTHLY_URL: ${DISCORD_WEBHOOK_MONTHLY_URL:-}
+      DISCORD_WEBHOOK_SYSTEM_URL: ${DISCORD_WEBHOOK_SYSTEM_URL:-}
+      # Regulatory registers (ESMA, AMF): daily snapshots and state-change detection.
+      FORECASTS_ENABLED: ${FORECASTS_ENABLED:-true}
+      MARKET_LLM_CHALLENGER_ENABLED: ${MARKET_LLM_CHALLENGER_ENABLED:-false}
+      REGULATORY_REGISTERS_ENABLED: ${REGULATORY_REGISTERS_ENABLED:-false}
+      REGULATORY_REGISTERS_RAW_DIR: ${REGULATORY_REGISTERS_RAW_DIR:-/var/lib/finance-os/registers}
       AI_ADVISOR_ENABLED: ${AI_ADVISOR_ENABLED:-true}
       AI_ADVISOR_FORCE_LOCAL_ONLY: ${AI_ADVISOR_FORCE_LOCAL_ONLY:-false}
       AI_KNOWLEDGE_QA_RETRIEVAL_ENABLED: ${AI_KNOWLEDGE_QA_RETRIEVAL_ENABLED:-true}
@@ -561,6 +606,8 @@ services:
       IBKR_FLEX_BASE_URL: ${IBKR_FLEX_BASE_URL:-https://ndcdyn.interactivebrokers.com}
       IBKR_FLEX_USER_AGENT: ${IBKR_FLEX_USER_AGENT:-Finance-OS External Investments/1.0}
       IBKR_FLEX_TIMEOUT_MS: ${IBKR_FLEX_TIMEOUT_MS:-30000}
+      IBKR_FLEX_STATEMENT_WAIT_MS: ${IBKR_FLEX_STATEMENT_WAIT_MS:-150000}
+      IBKR_FLEX_STATEMENT_POLL_INTERVAL_MS: ${IBKR_FLEX_STATEMENT_POLL_INTERVAL_MS:-5000}
       IBKR_FLEX_TOKEN: ${IBKR_FLEX_TOKEN:-}
       IBKR_FLEX_QUERY_IDS: ${IBKR_FLEX_QUERY_IDS:-}
       BINANCE_SPOT_ENABLED: ${BINANCE_SPOT_ENABLED:-true}
@@ -594,6 +641,7 @@ services:
       - finance_os_internal
     volumes:
       - worker_run_v2:/var/run/finance-os
+      - regulatory_registers_raw:/var/lib/finance-os/registers
     healthcheck:
       test: ['CMD', 'bun', 'infra/docker/healthchecks/worker-heartbeat-healthcheck.mjs']
       interval: 20s
@@ -632,7 +680,11 @@ services:
       ALERTS_WORKER_HEARTBEAT_FILE: /var/run/finance-os/worker-heartbeat
       ALERTS_WORKER_STALE_AFTER_MS: ${ALERTS_WORKER_STALE_AFTER_MS:-120000}
       ALERTS_DISK_FREE_PERCENT_THRESHOLD: ${ALERTS_DISK_FREE_PERCENT_THRESHOLD:-10}
-      ALERTS_DISK_PATHS: ${ALERTS_DISK_PATHS:-/mnt/postgres,/mnt/redis}
+      ALERTS_DISK_PATHS: ${ALERTS_DISK_PATHS:-/mnt/postgres,/mnt/redis,/mnt/wal-archive}
+      # Optional: backup-status.json from scripts/db-backup.ts, mounted read-only (docs/operations.md).
+      ALERTS_BACKUP_STATUS_FILE: ${ALERTS_BACKUP_STATUS_FILE:-}
+      ALERTS_BACKUP_MAX_AGE_HOURS: ${ALERTS_BACKUP_MAX_AGE_HOURS:-26}
+      ALERTS_RESTORE_VERIFY_MAX_AGE_DAYS: ${ALERTS_RESTORE_VERIFY_MAX_AGE_DAYS:-8}
     depends_on:
       web:
         condition: service_healthy
@@ -650,6 +702,7 @@ services:
       - worker_run_v2:/var/run/finance-os:ro
       - postgres_data:/mnt/postgres:ro
       - redis_data:/mnt/redis:ro
+      - postgres_wal_archive:/mnt/wal-archive:ro
     security_opt:
       - no-new-privileges:true
 
@@ -796,6 +849,10 @@ services:
       NEO4J_server_memory_heap_initial__size: ${NEO4J_HEAP_INITIAL:-512m}
       NEO4J_server_memory_heap_max__size: ${NEO4J_HEAP_MAX:-1024m}
       NEO4J_server_memory_pagecache_size: ${NEO4J_PAGECACHE:-512m}
+      # Bounded transaction logs: the default kept 0.8 to 5.9 GB in the graph bake-off.
+      NEO4J_db_tx__log_rotation_retention__policy: ${NEO4J_TX_LOG_RETENTION:-512M size}
+      # Server-side ceiling for any transaction (an aborted HTTP call does not stop its query).
+      NEO4J_db_transaction_timeout: ${NEO4J_TX_TIMEOUT:-120s}
     expose:
       - '7474'
       - '7687'
@@ -833,12 +890,39 @@ services:
     security_opt:
       - no-new-privileges:true
 
+  # The WAL archive volume belongs to the postgres user before the server starts.
+  postgres-wal-archive-init:
+    image: postgres:16-alpine
+    restart: 'no'
+    user: '0:0'
+    command:
+      [
+        'sh',
+        '-c',
+        'mkdir -p /wal-archive && chown -R postgres:postgres /wal-archive && chmod 700 /wal-archive',
+      ]
+    logging: *default-logging
+    volumes:
+      - postgres_wal_archive:/wal-archive
+    security_opt:
+      - no-new-privileges:true
+
   postgres:
     <<: *resource-postgres
     image: postgres:16-alpine
     restart: unless-stopped
     logging: *default-logging
     shm_size: 256m
+    # WAL archiving to a separate volume (point-in-time recovery from a base
+    # backup, docs/operations.md). A segment is closed at least every 5 minutes
+    # of activity (archive_timeout: a 5-minute RPO); an archiving failure keeps
+    # the WAL in pg_wal and is reported by production health (pg_stat_archiver)
+    # and the disk alert. Segments are archived gzip-compressed (`<segment>.gz`,
+    # a forced-switch segment is mostly zeros), written to a temporary name and
+    # renamed, never overwritten: a segment already archived succeeds only when
+    # its content is identical (a retried archive after a crash), otherwise the
+    # archiver fails and alerts. `$$` is a literal `$` for Compose. Retention is
+    # pruned after each verified base backup (`scripts/db-backup.ts basebackup`).
     command:
       [
         'postgres',
@@ -848,6 +932,14 @@ services:
         'effective_cache_size=768MB',
         '-c',
         'work_mem=4MB',
+        '-c',
+        'wal_level=replica',
+        '-c',
+        'archive_mode=on',
+        '-c',
+        'archive_command=f=/var/lib/postgresql/wal-archive/%f.gz; if [ -f $$f ]; then gzip -dc $$f | cmp -s - %p; else gzip -c %p > $$f.tmp && mv $$f.tmp $$f; fi',
+        '-c',
+        'archive_timeout=300',
       ]
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-finance_os}
@@ -856,10 +948,14 @@ services:
       TZ: ${TZ:-UTC}
     volumes:
       - postgres_data:/var/lib/postgresql/data
+      - postgres_wal_archive:/var/lib/postgresql/wal-archive
+    depends_on:
+      postgres-wal-archive-init:
+        condition: service_completed_successfully
     networks:
       - finance_os_internal
     healthcheck:
-      test: ['CMD-SHELL', 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      test: ['CMD-SHELL', 'pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"']
       interval: 10s
       timeout: 5s
       retries: 10
@@ -906,8 +1002,10 @@ networks:
 
 volumes:
   postgres_data:
+  postgres_wal_archive:
   redis_data:
   worker_run_v2:
+  regulatory_registers_raw:
   knowledge_graph_data:
   knowledge_neo4j_data:
   knowledge_neo4j_logs:

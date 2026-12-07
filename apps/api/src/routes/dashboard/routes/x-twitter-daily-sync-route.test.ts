@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test'
+import { Elysia } from 'elysia'
 import type { XTwitterFetch } from '../services/providers/x-twitter-profile-client'
-import { __testing } from './x-twitter-daily-sync-route'
+import { __testing, createXTwitterDailySyncRoute } from './x-twitter-daily-sync-route'
 
 const { persistTweetsAsSignalItems, autoResolveMissingExternalIds } = __testing
 
@@ -336,5 +337,71 @@ describe('autoResolveMissingExternalIds', () => {
     expect(result.resolvedCount).toBe(0)
     expect(ledgerWrites).toHaveLength(1)
     expect(ledgerWrites[0]?.errorCode).toBe('TOKEN_INVALID')
+  })
+})
+
+describe('daily previous-day sync route access', () => {
+  const env = {
+    X_DAILY_BUDGET_USD: 1,
+    X_MONTHLY_BUDGET_USD: 10,
+    X_MAX_POST_READS_PER_DAY: 10,
+    X_MAX_USER_READS_PER_DAY: 10,
+    X_MAX_PAGES_PER_USER_PER_DAY: 1,
+    X_MAX_TWEETS_PER_AUTHOR_PER_DAY: 5,
+    X_REQUIRE_MANUAL_CONFIRMATION_OVER_ESTIMATE_USD: 1,
+    X_ADVISOR_RELEVANCE_THRESHOLD: 0.5,
+    X_ADVISOR_MAX_TWEETS_PER_DAY: 5,
+    X_DAILY_PREVIOUS_DAY_TIMEZONE: 'Europe/Paris',
+  }
+
+  const createApp = ({ prefix, onReal }: { prefix: string; onReal: () => void }) =>
+    new Elysia(prefix ? { prefix } : {})
+      .derive(() => ({
+        auth: { mode: 'demo' as const },
+        internalAuth: { hasValidToken: true, tokenSource: 'x-internal-token' },
+        requestMeta: { requestId: 'req-x-access', startedAtMs: 0 },
+      }))
+      .use(
+        createXTwitterDailySyncRoute({
+          db: {} as never,
+          env,
+          now: () => new Date('2026-10-10T08:00:00Z'),
+          // The real branch is reached once followed accounts are fetched.
+          fetchFollowedAccounts: async () => {
+            onReal()
+            throw new Error('stop-after-access-check')
+          },
+        })
+      )
+
+  const post = (app: { handle: (request: Request) => Promise<Response> }, url: string) =>
+    app.handle(
+      new Request(url, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ dryRun: true }),
+      })
+    )
+
+  it('lets the worker token reach the real branch on the service route', async () => {
+    let reachedReal = false
+    const app = createApp({ prefix: '/dashboard', onReal: () => (reachedReal = true) })
+    const response = await post(
+      app,
+      'http://api.internal/dashboard/signals/x-twitter/daily-previous-day-sync'
+    )
+    expect(reachedReal).toBe(true)
+    expect(response.status).not.toBe(403)
+  })
+
+  it('keeps the token powerless outside the declared service path', async () => {
+    let reachedReal = false
+    const app = createApp({ prefix: '/elsewhere', onReal: () => (reachedReal = true) })
+    const response = await post(
+      app,
+      'http://api.internal/elsewhere/signals/x-twitter/daily-previous-day-sync'
+    )
+    expect(reachedReal).toBe(false)
+    expect(response.status).toBe(403)
   })
 })

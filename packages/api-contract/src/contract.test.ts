@@ -197,6 +197,7 @@ const manualAssets = {
       enabled: true,
       note: null,
       category: null,
+      ledgerWrapper: null,
       metadata: null,
       createdAt: AS_OF,
       updatedAt: AS_OF,
@@ -565,6 +566,21 @@ describe('api contract schemas', () => {
   it('parses transactions and manual assets', () => {
     expect(dashboardTransactionsResponseSchema.parse(transactions)).toEqual(transactions)
     expect(dashboardManualAssetsResponseSchema.parse(manualAssets).items[0]?.valuation).toBeNull()
+    const [watch] = manualAssets.items
+    if (!watch) throw new Error('missing manual asset fixture')
+    const ldds: DashboardManualAssetsResponse['items'][number] = {
+      ...watch,
+      valuation: 12_000,
+      ledgerWrapper: 'LDDS',
+      ledger: 'synced',
+    }
+    expect(dashboardManualAssetsResponseSchema.parse({ items: [ldds] }).items[0]).toEqual(ldds)
+    expect(() =>
+      dashboardManualAssetsResponseSchema.parse({ items: [{ ...ldds, ledgerWrapper: 'OTHER' }] })
+    ).toThrow()
+    expect(() =>
+      dashboardManualAssetsResponseSchema.parse({ items: [{ ...ldds, ledger: 'maybe' }] })
+    ).toThrow()
   })
 
   it('parses analytics with an unknown net worth', () => {

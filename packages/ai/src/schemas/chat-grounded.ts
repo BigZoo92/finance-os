@@ -17,14 +17,15 @@ export const chatGroundedAnswerJsonSchema = {
         additionalProperties: false,
         required: ['sourceType', 'sourceId', 'label'],
         properties: {
+          // Only the stored decision episode and its recommendations can be cited.
           sourceType: {
             type: 'string',
-            enum: ['recommendation', 'brief', 'snapshot', 'signal', 'assumption'],
+            enum: ['decision_episode', 'recommendation'],
           },
           sourceId: {
             type: 'string',
             minLength: 1,
-            maxLength: 120,
+            maxLength: 256,
           },
           label: {
             type: 'string',
@@ -53,6 +54,8 @@ export const chatGroundedAnswerJsonSchema = {
       },
       maxItems: 6,
     },
+    // Restated figures only: the API keeps an entry only when every number in it
+    // appears in the decision episode, and drops it otherwise.
     simulations: {
       type: 'array',
       items: {

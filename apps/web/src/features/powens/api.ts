@@ -1,5 +1,4 @@
-import { apiFetch, ApiRequestError } from '@/lib/api'
-import { getDemoPowensAuditTrail, getDemoPowensStatus, getDemoPowensSyncRuns } from '../demo-data'
+import { apiFetch } from '@/lib/api'
 import { createPowensRequestId } from './reconnect-banner'
 import type {
   PowensAuditTrailResponse,
@@ -10,31 +9,16 @@ import type {
   PowensDisconnectResponse,
 } from './types'
 
-export const fetchPowensStatus = async () => {
-  const requestId = createPowensRequestId('status')
+// Admin path only: demo fixtures come from the query factories' demo branch. A failed read
+// propagates as the normalized `ApiRequestError`: never demo connections, a zero backlog or a
+// synthesized diagnostic that would present the outage as provider state.
 
-  try {
-    return await apiFetch<PowensStatusResponse>('/integrations/powens/status', {
-      headers: {
-        'x-request-id': requestId,
-      },
-    })
-  } catch (error) {
-    if (error instanceof ApiRequestError) {
-      if (
-        error.status === 'network_error' ||
-        error.status === 401 ||
-        error.status === 403 ||
-        error.status === 404 ||
-        error.status >= 500
-      ) {
-        return getDemoPowensStatus()
-      }
-    }
-
-    return getDemoPowensStatus()
-  }
-}
+export const fetchPowensStatus = () =>
+  apiFetch<PowensStatusResponse>('/integrations/powens/status', {
+    headers: {
+      'x-request-id': createPowensRequestId('status'),
+    },
+  })
 
 export const fetchPowensConnectUrl = ({ requestId }: { requestId?: string } = {}) => {
   const resolvedRequestId = requestId ?? createPowensRequestId('reconnect')
@@ -87,107 +71,14 @@ export const deletePowensConnection = (connectionId: string) => {
   )
 }
 
-export const fetchPowensSyncRuns = async () => {
-  try {
-    return await apiFetch<PowensSyncRunsResponse>('/integrations/powens/sync-runs')
-  } catch (error) {
-    if (error instanceof ApiRequestError) {
-      if (
-        error.status === 'network_error' ||
-        error.status === 401 ||
-        error.status === 403 ||
-        error.status === 404 ||
-        error.status >= 500
-      ) {
-        return getDemoPowensSyncRuns()
-      }
-    }
+export const fetchPowensSyncRuns = () =>
+  apiFetch<PowensSyncRunsResponse>('/integrations/powens/sync-runs')
 
-    return getDemoPowensSyncRuns()
-  }
-}
+export const fetchPowensSyncBacklog = () =>
+  apiFetch<PowensSyncBacklogResponse>('/integrations/powens/backlog')
 
-export const fetchPowensSyncBacklog = async () => {
-  try {
-    return await apiFetch<PowensSyncBacklogResponse>('/integrations/powens/backlog')
-  } catch (error) {
-    if (error instanceof ApiRequestError) {
-      if (
-        error.status === 'network_error' ||
-        error.status === 401 ||
-        error.status === 403 ||
-        error.status === 404 ||
-        error.status >= 500
-      ) {
-        return { syncBacklogCount: 0 }
-      }
-    }
+export const fetchPowensAuditTrail = () =>
+  apiFetch<PowensAuditTrailResponse>('/integrations/powens/audit-trail?limit=20')
 
-    return { syncBacklogCount: 0 }
-  }
-}
-
-export const fetchPowensAuditTrail = async () => {
-  try {
-    return await apiFetch<PowensAuditTrailResponse>('/integrations/powens/audit-trail?limit=20')
-  } catch (error) {
-    if (error instanceof ApiRequestError) {
-      if (
-        error.status === 'network_error' ||
-        error.status === 401 ||
-        error.status === 403 ||
-        error.status === 404 ||
-        error.status >= 500
-      ) {
-        return getDemoPowensAuditTrail()
-      }
-    }
-
-    return getDemoPowensAuditTrail()
-  }
-}
-
-export const fetchPowensDiagnostics = async () => {
-  try {
-    return await apiFetch<PowensDiagnosticsResponse>('/integrations/powens/diagnostics')
-  } catch (error) {
-    if (error instanceof ApiRequestError) {
-      if (error.status === 'network_error') {
-        return {
-          enabled: true,
-          mode: 'admin',
-          provider: 'powens',
-          outcome: 'timeout',
-          issueType: 'timeout',
-          guidance: 'Network timeout while contacting provider. Retry is safe.',
-          retryable: true,
-          lastCheckedAt: new Date().toISOString(),
-        } satisfies PowensDiagnosticsResponse
-      }
-
-      if (error.status === 401 || error.status === 403) {
-        return {
-          enabled: true,
-          mode: 'admin',
-          provider: 'powens',
-          outcome: 'auth_error',
-          issueType: 'auth',
-          guidance: 'Provider credentials need admin attention. Reconnect the institution.',
-          retryable: false,
-          lastCheckedAt: new Date().toISOString(),
-        } satisfies PowensDiagnosticsResponse
-      }
-    }
-
-    return {
-      enabled: true,
-      mode: 'admin',
-      provider: 'powens',
-      outcome: 'provider_error',
-      issueType: 'provider',
-      guidance: 'Provider diagnostics failed unexpectedly. Dashboard remains usable.',
-      retryable: true,
-      lastCheckedAt: new Date().toISOString(),
-    } satisfies PowensDiagnosticsResponse
-  }
-}
+export const fetchPowensDiagnostics = () =>
+  apiFetch<PowensDiagnosticsResponse>('/integrations/powens/diagnostics')

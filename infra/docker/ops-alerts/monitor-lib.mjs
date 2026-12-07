@@ -110,6 +110,46 @@ export const evaluateDiskFreePercent = ({ freePercent, thresholdPercent }) => {
   }
 }
 
+/**
+ * Backup freshness from the `backup-status.json` that scripts/db-backup.ts keeps
+ * next to the dumps (mounted read-only into this container). Independent of
+ * the database, so it still alerts when PostgreSQL itself is down. A missing
+ * or unreadable status, an old backup, an old restore verification or a
+ * failed one are all critical.
+ */
+export const evaluateBackupStatus = ({ now, status, backupMaxAgeMs, verifyMaxAgeMs }) => {
+  const backupAt = Date.parse(status?.latestBackup?.completedAt ?? '')
+  const verifyAt = Date.parse(status?.latestVerify?.completedAt ?? '')
+  const backupAgeMs = Number.isFinite(backupAt) ? now - backupAt : null
+  const verifyAgeMs = Number.isFinite(verifyAt) ? now - verifyAt : null
+  const verifyPassed =
+    typeof status?.latestVerify?.passed === 'boolean' ? status.latestVerify.passed : null
+  const reason =
+    status === null
+      ? 'missing_or_invalid_status'
+      : backupAgeMs === null
+        ? 'no_backup_recorded'
+        : backupAgeMs > backupMaxAgeMs
+          ? 'stale_backup'
+          : verifyAgeMs === null
+            ? 'no_restore_verification'
+            : verifyPassed === false
+              ? 'restore_verification_failed'
+              : verifyAgeMs > verifyMaxAgeMs
+                ? 'stale_restore_verification'
+                : 'healthy'
+  return { active: reason !== 'healthy', reason, backupAgeMs, verifyAgeMs, verifyPassed }
+}
+
+export const parseBackupStatus = raw => {
+  try {
+    const parsed = JSON.parse(raw)
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null
+  } catch {
+    return null
+  }
+}
+
 export const formatPercent = value => {
   if (!Number.isFinite(value)) {
     return 'n/a'
@@ -186,5 +226,51 @@ export const buildAlertPayload = ({
         footer: { text: source },
       },
     ],
+  }
+}
+
+/**
+ * `ALERTS_WEBHOOK_HEADERS_JSON`: extra webhook headers (often an Authorization
+ * secret). A malformed value is reported without any part of it: the JSON
+ * parser's message quotes the input.
+ */
+export const parseHeaderEntries = raw => {
+  if (!raw || raw.trim().length === 0) {
+    return {}
+  }
+
+  let parsed
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    throw new Error('ALERTS_WEBHOOK_HEADERS_JSON is invalid: not valid JSON (value not shown)')
+  }
+
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error('ALERTS_WEBHOOK_HEADERS_JSON is invalid: headers must be a JSON object')
+  }
+
+  return Object.fromEntries(
+    Object.entries(parsed).filter(entry => typeof entry[1] === 'string' && entry[1].length > 0)
+  )
+}
+
+/**
+ * Posts one alert to the webhook within `timeoutMs`: a hanging receiver must not
+ * stall the monitor loop (and every later alert) indefinitely.
+ */
+export const postWebhook = async ({ url, headers, payload, timeoutMs, fetchImpl = fetch }) => {
+  const response = await fetchImpl(url, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json; charset=utf-8',
+      ...headers,
+    },
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(timeoutMs),
+  })
+
+  if (!response.ok) {
+    throw new Error(`webhook returned ${response.status}`)
   }
 }

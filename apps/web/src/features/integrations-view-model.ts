@@ -1,3 +1,8 @@
+import {
+  EXTERNAL_PROVIDER_NO_HOLDINGS_DETAIL,
+  isExternalProviderNoActivityOnly,
+  isExternalProviderWithoutHoldings,
+} from './external-investments/holdings-state'
 import type {
   ExternalInvestmentProvider,
   ExternalInvestmentStatusResponse,
@@ -6,6 +11,8 @@ import type { PowensStatusResponse } from './powens/types'
 
 export type IntegrationProviderId = 'powens' | ExternalInvestmentProvider
 export type IntegrationPrimaryAction = 'connect' | 'reconnect' | 'sync' | 'none'
+/** Opens the Powens connect flow for one more bank while the existing ones stay connected. */
+export type IntegrationSecondaryAction = 'add_bank'
 export type IntegrationProviderState =
   | 'connected'
   | 'up_to_date'
@@ -26,6 +33,8 @@ export type IntegrationProviderModel = {
   detail: string
   primaryAction: IntegrationPrimaryAction
   primaryActionLabel: string | null
+  secondaryAction: IntegrationSecondaryAction | null
+  secondaryActionLabel: string | null
   safeMode: boolean
 }
 
@@ -56,6 +65,8 @@ const externalProvider = (
     label,
     role,
     lastSyncAt: health?.lastSuccessAt ?? connection?.lastSuccessAt ?? null,
+    secondaryAction: null,
+    secondaryActionLabel: null,
     safeMode,
   }
   if (configured === undefined) {
@@ -76,6 +87,17 @@ const externalProvider = (
       primaryActionLabel: null,
     }
   }
+  // IBKR answered "statement generation in progress" for the whole wait budget:
+  // nothing is broken, the next sync usually gets the statement.
+  if (health?.status === 'failing' && health.lastErrorCode === 'PROVIDER_STATEMENT_NOT_READY') {
+    return {
+      ...base,
+      state: 'attention',
+      detail: 'Relevé IBKR pas encore prêt. Relancez dans quelques minutes.',
+      primaryAction: 'sync',
+      primaryActionLabel: 'Relancer',
+    }
+  }
   if (health?.status === 'failing') {
     return {
       ...base,
@@ -85,7 +107,9 @@ const externalProvider = (
       primaryActionLabel: 'Relancer',
     }
   }
-  if (health?.status === 'degraded') {
+  // A period without any activity (IBKR) is reported as degraded, yet nothing is missing.
+  const noActivityOnly = isExternalProviderNoActivityOnly(provider, response?.connections)
+  if (health?.status === 'degraded' && !noActivityOnly) {
     return {
       ...base,
       state: 'attention',
@@ -94,11 +118,14 @@ const externalProvider = (
       primaryActionLabel: 'Synchroniser',
     }
   }
-  if (health?.status === 'healthy') {
+  if (health?.status === 'healthy' || health?.status === 'degraded') {
     return {
       ...base,
       state: 'up_to_date',
-      detail: 'Connexion opérationnelle',
+      // Say it when the sync worked but found nothing, rather than look like missing data.
+      detail: isExternalProviderWithoutHoldings(provider, response?.connections)
+        ? EXTERNAL_PROVIDER_NO_HOLDINGS_DETAIL
+        : 'Connexion opérationnelle',
       primaryAction: 'sync',
       primaryActionLabel: 'Synchroniser',
     }
@@ -135,6 +162,8 @@ export const createIntegrationProviders = ({
         detail: 'Statut indisponible',
         primaryAction: 'none',
         primaryActionLabel: null,
+        secondaryAction: null,
+        secondaryActionLabel: null,
         safeMode: false,
       }
     : {
@@ -170,6 +199,11 @@ export const createIntegrationProviders = ({
           : connections.length === 0
             ? 'Connecter'
             : 'Synchroniser',
+        // With no bank yet, "Connecter" already opens the connect flow. Once one bank exists,
+        // adding another must stay reachable next to "Synchroniser" or "Reconnecter".
+        ...(connections.length > 0 && !powens.safeModeActive
+          ? { secondaryAction: 'add_bank' as const, secondaryActionLabel: 'Ajouter une banque' }
+          : { secondaryAction: null, secondaryActionLabel: null }),
         safeMode: powens.safeModeActive,
       }
 
@@ -185,13 +219,16 @@ export const canRunIntegrationAction = ({
   isAdmin: boolean
   pending: boolean
   safeMode: boolean
-  action: IntegrationPrimaryAction
+  action: IntegrationPrimaryAction | IntegrationSecondaryAction
 }) => isAdmin && !pending && !safeMode && action !== 'none'
 
-export const getSafeIntegrationError = (action: IntegrationPrimaryAction | 'disconnect') => {
+export const getSafeIntegrationError = (
+  action: IntegrationPrimaryAction | IntegrationSecondaryAction | 'disconnect'
+) => {
   switch (action) {
     case 'connect':
     case 'reconnect':
+    case 'add_bank':
       return 'La connexion n’a pas pu être ouverte. Réessayez dans quelques instants.'
     case 'disconnect':
       return 'La connexion n’a pas pu être retirée. Réessayez dans quelques instants.'

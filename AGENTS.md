@@ -44,7 +44,8 @@
 ## Skills and GitNexus
 
 - Canonical skills: `.agentic/source/skills/<name>/SKILL.md`.
-- `.claude/skills` and `.agents/skills` are fully generated projections; never edit them directly.
+- `.claude/skills` and `.agents/skills` are generated projections; never edit them directly.
+- Community skills come from `npx skills add <repo> --skill <name>` and are listed in `skills-lock.json`. Sync and check ignore them; their names must not collide with a canonical skill.
 - Use `pnpm agent:skills:sync`, `pnpm agent:skills:check`, and `pnpm agent:skills:list`.
 - Use GitNexus query/context for unfamiliar flows, upstream impact before editing functions/classes/methods, and change detection before handoff.
 - Refresh only through `pnpm gitnexus:analyze`; raw analyze writes competing agent files.

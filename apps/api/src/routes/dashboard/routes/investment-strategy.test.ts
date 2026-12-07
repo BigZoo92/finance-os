@@ -20,10 +20,13 @@ const buildApp = ({
   mode,
   hasValidInternalToken = false,
   useCases,
+  legacyRecommendationsEnabled,
 }: {
   mode: 'demo' | 'admin'
   hasValidInternalToken?: boolean
   useCases: Partial<DashboardUseCases>
+  /** Omitted = route default (legacy action plan retired, like production). */
+  legacyRecommendationsEnabled?: boolean
 }) =>
   new Elysia()
     .derive(() => ({
@@ -38,7 +41,11 @@ const buildApp = ({
       },
     }))
     .use(createDashboardRuntimePlugin(buildRuntime(useCases)))
-    .use(createInvestmentStrategyRoute())
+    .use(
+      createInvestmentStrategyRoute(
+        legacyRecommendationsEnabled === undefined ? {} : { legacyRecommendationsEnabled }
+      )
+    )
 
 describe('createInvestmentStrategyRoute', () => {
   it('GET /advisor/investment-strategy forwards demo mode to the read use-case', async () => {
@@ -100,7 +107,7 @@ describe('createInvestmentStrategyRoute', () => {
     expect(called).toBe(false)
   })
 
-  it('POST /advisor/investment-plan/generate accepts an internal token and forwards admin mode', async () => {
+  it('POST /advisor/investment-plan/generate rejects a token-only caller and never runs the use case', async () => {
     const received: { mode: 'demo' | 'admin' | null; dryRun: boolean | undefined } = {
       mode: null,
       dryRun: undefined,
@@ -129,13 +136,10 @@ describe('createInvestmentStrategyRoute', () => {
         body: JSON.stringify({ trigger: 'internal', dryRun: true }),
       })
     )
-    const payload = (await response.json()) as { source: string; plan: { noAutoTrade: boolean } }
 
-    expect(response.status).toBe(200)
-    expect(received.mode).toBe('admin')
-    expect(received.dryRun).toBe(true)
-    expect(payload.source).toBe('dry_run')
-    expect(payload.plan.noAutoTrade).toBe(true)
+    expect(response.status).toBe(403)
+    expect(received.mode).toBeNull()
+    expect(received.dryRun).toBeUndefined()
   })
 
   it('GET /advisor/assets/search forwards the query without requiring admin mode', async () => {
@@ -231,5 +235,109 @@ describe('createInvestmentStrategyRoute', () => {
 
     expect(response.status).toBe(403)
     expect(called).toBe(false)
+  })
+
+  describe('retired legacy action plan', () => {
+    const generateRequest = () =>
+      new Request('http://finance-os.local/advisor/investment-plan/generate', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ trigger: 'manual' }),
+      })
+
+    it('POST /advisor/investment-plan/generate answers 410 for the admin and never generates', async () => {
+      let called = false
+      const app = buildApp({
+        mode: 'admin',
+        useCases: {
+          generateInvestmentPlan: async () => {
+            called = true
+            return {}
+          },
+        },
+      })
+
+      const response = await app.handle(generateRequest())
+      const payload = (await response.json()) as Record<string, unknown>
+
+      expect(response.status).toBe(410)
+      expect(payload).toMatchObject({
+        ok: false,
+        code: 'SUPERSEDED_BY_DECISION_SYSTEM',
+        requestId: 'req-investment-route-test',
+        supersededBy: '/dashboard/intelligence/investments',
+      })
+      expect(String(payload.message)).toContain('/dashboard/intelligence/investments')
+      expect(called).toBe(false)
+    })
+
+    it('POST /advisor/investment-plan/generate still runs behind the rollback switch', async () => {
+      let called = false
+      const app = buildApp({
+        mode: 'admin',
+        legacyRecommendationsEnabled: true,
+        useCases: {
+          generateInvestmentPlan: async input => {
+            called = true
+            return { requestId: input.requestId, mode: input.mode, source: 'db' }
+          },
+        },
+      })
+
+      const response = await app.handle(generateRequest())
+
+      expect(response.status).toBe(200)
+      expect(called).toBe(true)
+    })
+
+    for (const mode of ['demo', 'admin'] as const) {
+      it(`GET plan and status keep the stored history, marked superseded (${mode})`, async () => {
+        const received: Array<'demo' | 'admin'> = []
+        const app = buildApp({
+          mode,
+          useCases: {
+            latestInvestmentPlan: async input => {
+              received.push(input.mode)
+              return { requestId: input.requestId, mode: input.mode, plan: { id: 3, items: [] } }
+            },
+            getInvestmentStatus: async input => ({
+              requestId: input.requestId,
+              mode: input.mode,
+              latestActionPlan: { id: 3 },
+            }),
+          },
+        })
+
+        for (const path of [
+          '/advisor/investment-plan',
+          '/advisor/investment-plan/latest',
+          '/advisor/investment-status',
+        ]) {
+          const response = await app.handle(new Request(`http://finance-os.local${path}`))
+          const payload = (await response.json()) as Record<string, unknown>
+          expect(response.status).toBe(200)
+          expect(payload.mode).toBe(mode)
+          expect(payload.superseded).toBe(true)
+          expect(payload.supersededBy).toBe('/dashboard/intelligence/investments')
+        }
+        expect(received).toEqual([mode, mode])
+      })
+    }
+
+    it('GET /advisor/investment-plan is unmarked behind the rollback switch', async () => {
+      const app = buildApp({
+        mode: 'admin',
+        legacyRecommendationsEnabled: true,
+        useCases: {
+          latestInvestmentPlan: async input => ({ requestId: input.requestId, plan: null }),
+        },
+      })
+
+      const payload = (await (
+        await app.handle(new Request('http://finance-os.local/advisor/investment-plan'))
+      ).json()) as Record<string, unknown>
+
+      expect(payload.superseded).toBeUndefined()
+    })
   })
 })

@@ -83,6 +83,9 @@ importers:
       '@finance-os/api-contract':
         specifier: workspace:*
         version: link:../../packages/api-contract
+      '@finance-os/broker':
+        specifier: workspace:*
+        version: link:../../packages/broker
       '@finance-os/db':
         specifier: workspace:*
         version: link:../../packages/db
@@ -138,6 +141,9 @@ importers:
       '@finance-os/api-contract':
         specifier: workspace:*
         version: link:../../packages/api-contract
+      '@finance-os/finance-engine':
+        specifier: workspace:*
+        version: link:../../packages/finance-engine
       '@finance-os/prelude':
         specifier: workspace:*
         version: link:../../packages/prelude
@@ -189,6 +195,12 @@ importers:
       '@tanstack/store':
         specifier: 0.11.1
         version: 0.11.1
+      '@ui-sdk/core':
+        specifier: 0.1.0-beta.24
+        version: 0.1.0-beta.24
+      '@ui-sdk/react':
+        specifier: 0.1.0-beta.24
+        version: 0.1.0-beta.24(@types/react@19.2.18)(@ui-sdk/core@0.1.0-beta.24)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       cmdk:
         specifier: ^1.1.1
         version: 1.1.1(@types/react-dom@19.2.7(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
@@ -274,6 +286,9 @@ importers:
 
   apps/worker:
     dependencies:
+      '@finance-os/ai':
+        specifier: workspace:*
+        version: link:../../packages/ai
       '@finance-os/db':
         specifier: workspace:*
         version: link:../../packages/db
@@ -283,12 +298,21 @@ importers:
       '@finance-os/external-investments':
         specifier: workspace:*
         version: link:../../packages/external-investments
+      '@finance-os/finance-engine':
+        specifier: workspace:*
+        version: link:../../packages/finance-engine
+      '@finance-os/market-data':
+        specifier: workspace:*
+        version: link:../../packages/market-data
       '@finance-os/powens':
         specifier: workspace:*
         version: link:../../packages/powens
       '@finance-os/prelude':
         specifier: workspace:*
         version: link:../../packages/prelude
+      '@finance-os/provider-runtime':
+        specifier: workspace:*
+        version: link:../../packages/provider-runtime
       '@finance-os/redis':
         specifier: workspace:*
         version: link:../../packages/redis
@@ -307,6 +331,12 @@ importers:
       zod:
         specifier: 'catalog:'
         version: 4.6.5
+
+  packages/broker:
+    dependencies:
+      '@finance-os/finance-engine':
+        specifier: workspace:*
+        version: link:../finance-engine
 
   packages/config-ts: {}
 
@@ -351,6 +381,12 @@ importers:
         version: 5.5.11
 
   packages/finance-engine: {}
+
+  packages/market-data:
+    dependencies:
+      '@finance-os/finance-engine':
+        specifier: workspace:*
+        version: link:../finance-engine
 
   packages/powens:
     dependencies:
@@ -3925,6 +3961,20 @@ packages:
     engines: {node: '>=16.20.0'}
     cpu: [x64]
     os: [win32]
+
+  '@ui-sdk/core@0.1.0-beta.24':
+    resolution: {integrity: sha512-TuWtM1As1YzkciHUqEgdNho7KbhPYa23LDHAHZTc+Yo+epnKhEYP9EHJxHJaBc0DNqzkAueF+cnNnWSebCIKTQ==}
+
+  '@ui-sdk/react@0.1.0-beta.24':
+    resolution: {integrity: sha512-6vYEgrOlZV+pj9JD4+f2WSAgLlq1ILoX6COdzfB0dawks/mnlcOUWGRVlWJd2mFVYkf5YMfMA841D6rrrCPHcA==}
+    peerDependencies:
+      '@types/react': '>=19.2.10'
+      '@ui-sdk/core': ^0.1.0-beta.24
+      react: '>=19'
+      react-dom: '>=19'
+    peerDependenciesMeta:
+      '@types/react':
+        optional: true
 
   '@vitejs/plugin-react@6.1.1':
     resolution: {integrity: sha512-yxLaQV9gkhS8ezJqCM6+ndU7mDY6gqAg75NQ+0IjwEI8IYOmQCgkRwHKVSfWXW076DsqMo0Dk+0FK1U+M5RgFw==}
@@ -9778,6 +9828,16 @@ snapshots:
 
   '@typescript/typescript-win32-x64@7.0.2':
     optional: true
+
+  '@ui-sdk/core@0.1.0-beta.24': {}
+
+  '@ui-sdk/react@0.1.0-beta.24(@types/react@19.2.18)(@ui-sdk/core@0.1.0-beta.24)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)':
+    dependencies:
+      '@ui-sdk/core': 0.1.0-beta.24
+      react: 19.2.8
+      react-dom: 19.2.8(react@19.2.8)
+    optionalDependencies:
+      '@types/react': 19.2.18
 
   '@vitejs/plugin-react@6.1.1(@rolldown/plugin-babel@0.2.4(@babel/core@7.29.7(supports-color@8.1.1))(@babel/runtime@7.28.6)(rolldown@1.2.11)(vite@8.3.1(@types/node@24.13.6)(esbuild@0.27.3)(jiti@2.7.0)(tsx@4.21.0)))(babel-plugin-react-compiler@1.0.0)(oxc-transform-react@0.145.0)(vite@8.3.1(@types/node@24.13.6)(esbuild@0.27.3)(jiti@2.7.0)(tsx@4.21.0))':
     dependencies:

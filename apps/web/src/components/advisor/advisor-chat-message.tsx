@@ -1,6 +1,7 @@
 import { css, cva } from '@finance-os/styled-system/css'
 import { styled } from '@finance-os/styled-system/jsx'
 import { ChevronDownPixelIcon } from '@finance-os/ui/icons/pixel'
+import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import {
   type AdvisorChatMessageViewModel,
@@ -44,6 +45,20 @@ const userBubble = css({
   lineHeight: 'relaxed',
   color: 'foreground',
   sm: { maxW: '72%' },
+})
+
+// A citation of the stored decision opens it on the decision page.
+const citationLink = css({
+  display: 'inline-flex',
+  minH: '11',
+  alignItems: 'center',
+  rounded: 'control',
+  color: 'primary',
+  textUnderlineOffset: '4px',
+  outlineStyle: 'none',
+  _hover: { textDecorationLine: 'underline' },
+  _focusVisible: { boxShadow: '0 0 0 2px color-mix(in srgb, {colors.ring} 70%, transparent)' },
+  sm: { minH: '0' },
 })
 
 // Tailwind's `divide-y` drew the rule under every item but the last.
@@ -140,6 +155,11 @@ function FinanceOsResponse({ message }: { message: AdvisorChatMessageViewModel }
       <styled.p whiteSpace="pre-wrap" fontSize="15px" lineHeight="1.75rem">
         {message.content}
       </styled.p>
+      {message.deterministic ? (
+        <styled.p mt="2" className={eyebrow}>
+          Réponse déterministe
+        </styled.p>
+      ) : null}
 
       {details?.simulations ? (
         <styled.section
@@ -218,7 +238,19 @@ function FinanceOsResponse({ message }: { message: AdvisorChatMessageViewModel }
         <MessageDetails label="Références mentionnées">
           <styled.ul spaceY="1.5" textStyle="sm" color="muted.foreground">
             {details.citations.map(item => (
-              <li key={item.label}>{item.label}</li>
+              <li key={item.label}>
+                {item.decisionEpisodeId ? (
+                  <Link
+                    to="/investissements"
+                    search={{ decision: item.decisionEpisodeId }}
+                    className={citationLink}
+                  >
+                    {item.label}
+                  </Link>
+                ) : (
+                  item.label
+                )}
+              </li>
             ))}
           </styled.ul>
         </MessageDetails>

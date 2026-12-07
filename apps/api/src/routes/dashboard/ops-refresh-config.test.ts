@@ -10,6 +10,7 @@ const baseInput = {
   marketDataRefreshEnabled: true,
   aiAdvisorEnabled: true,
   assetValuationEnabled: true,
+  legacyAdvisorRecommendationsEnabled: false,
 }
 
 describe('createDashboardOpsRefreshConfig', () => {
@@ -29,5 +30,14 @@ describe('createDashboardOpsRefreshConfig', () => {
         signalsSocialPollingEnabled: false,
       }).socialEnabled
     ).toBe(false)
+  })
+
+  it('passes the legacy recommendation rollback switch through unchanged', () => {
+    const config = { ...baseInput, signalsSocialPollingEnabled: false }
+    expect(createDashboardOpsRefreshConfig(config).legacyAdvisorRecommendationsEnabled).toBe(false)
+    expect(
+      createDashboardOpsRefreshConfig({ ...config, legacyAdvisorRecommendationsEnabled: true })
+        .legacyAdvisorRecommendationsEnabled
+    ).toBe(true)
   })
 })

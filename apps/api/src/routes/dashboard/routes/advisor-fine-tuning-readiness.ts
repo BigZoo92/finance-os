@@ -5,7 +5,7 @@
 // not export data, and does not call a model.
 
 import { Elysia } from 'elysia'
-import { getAuth, getInternalAuth, getRequestMeta } from '../../../auth/context'
+import { getAuth, getRequestMeta } from '../../../auth/context'
 import { getDashboardRuntime } from '../context'
 
 const buildErr = ({
@@ -27,11 +27,10 @@ const buildErr = ({
 export const createAdvisorFineTuningReadinessRoute = () =>
   new Elysia().get('/advisor/fine-tuning-readiness', async context => {
     const auth = getAuth(context)
-    const internalAuth = getInternalAuth(context)
     const requestMeta = getRequestMeta(context)
     const runtime = getDashboardRuntime(context)
 
-    const isAdmin = auth.mode === 'admin' || internalAuth.hasValidToken
+    const isAdmin = auth.mode === 'admin'
     if (!isAdmin) {
       return buildErr({
         context,

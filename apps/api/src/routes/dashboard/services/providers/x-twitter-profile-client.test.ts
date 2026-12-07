@@ -192,18 +192,110 @@ describe('createXTwitterProfileClient.lookupHandle', () => {
     if (outcome.ok) throw new Error('unreachable')
     expect(outcome.code).toBe('TOKEN_INVALID')
     expect(outcome.statusCode).toBe(401)
+    expect(outcome.userReads).toBe(0)
   })
 
-  it('maps 402 to PAYMENT_REQUIRED and still counts the user read', async () => {
+  it('maps a 402 credits-depleted problem to PAYMENT_REQUIRED without billing a user read', async () => {
     const client = createXTwitterProfileClient({
       bearerToken: 'tok',
-      fetcher: async () => ({ status: 402, body: {} }),
+      fetcher: async () => ({
+        status: 402,
+        body: {
+          title: 'Payment Required',
+          type: 'https://api.x.com/2/problems/credits-depleted',
+          detail: 'credits depleted',
+          status: 402,
+        },
+      }),
+    })
+    const outcome = await client.lookupHandle('@aleabitoreddit')
+    if (outcome.ok) throw new Error('unreachable')
+    expect(outcome.code).toBe('PAYMENT_REQUIRED')
+    expect(outcome.statusCode).toBe(402)
+    expect(outcome.message).toBe('X profile lookup failed with status 402 (credits-depleted).')
+    expect(outcome.userReads).toBe(0)
+    expect(outcome.estimatedCostUsd).toBe(0)
+  })
+
+  it('maps a 403 client-not-enrolled problem to FORBIDDEN with its reason and no cost', async () => {
+    const client = createXTwitterProfileClient({
+      bearerToken: 'tok',
+      fetcher: async () => ({
+        status: 403,
+        body: {
+          title: 'Client Forbidden',
+          type: 'https://api.twitter.com/2/problems/client-forbidden',
+          reason: 'client-not-enrolled',
+        },
+      }),
     })
     const outcome = await client.lookupHandle('test')
     if (outcome.ok) throw new Error('unreachable')
-    expect(outcome.code).toBe('PAYMENT_REQUIRED')
-    expect(outcome.userReads).toBe(1)
-    expect(outcome.estimatedCostUsd).toBe(0.01)
+    expect(outcome.code).toBe('FORBIDDEN')
+    expect(outcome.message).toContain('(client-forbidden/client-not-enrolled)')
+    expect(outcome.userReads).toBe(0)
+  })
+
+  it('maps a 200 resource-not-found problem to NOT_FOUND without billing', async () => {
+    const client = createXTwitterProfileClient({
+      bearerToken: 'tok',
+      fetcher: async () => ({
+        status: 200,
+        body: {
+          errors: [
+            {
+              value: 'ghost_handle',
+              detail: 'Could not find user with username: [ghost_handle].',
+              title: 'Not Found Error',
+              type: 'https://api.twitter.com/2/problems/resource-not-found',
+            },
+          ],
+        },
+      }),
+    })
+    const outcome = await client.lookupHandle('ghost_handle')
+    if (outcome.ok) throw new Error('unreachable')
+    expect(outcome.code).toBe('NOT_FOUND')
+    expect(outcome.statusCode).toBe(200)
+    expect(outcome.userReads).toBe(0)
+    expect(outcome.estimatedCostUsd).toBe(0)
+  })
+
+  it('maps a 200 suspended-user problem to SUSPENDED without billing', async () => {
+    const client = createXTwitterProfileClient({
+      bearerToken: 'tok',
+      fetcher: async () => ({
+        status: 200,
+        body: {
+          errors: [
+            {
+              value: 'banned_one',
+              detail: 'User has been suspended: [banned_one].',
+              title: 'Forbidden',
+              type: 'https://api.twitter.com/2/problems/resource-not-found',
+            },
+          ],
+        },
+      }),
+    })
+    const outcome = await client.lookupHandle('banned_one')
+    if (outcome.ok) throw new Error('unreachable')
+    expect(outcome.code).toBe('SUSPENDED')
+    expect(outcome.userReads).toBe(0)
+  })
+
+  it('requests the canonical username for "@AleaBitoReddit" and parses its profile', async () => {
+    const fetcher = mock<XTwitterFetch>(async () => ({
+      status: 200,
+      body: { data: { id: '42', username: 'aleabitoreddit', name: 'Alea' } },
+    }))
+    const client = createXTwitterProfileClient({ bearerToken: 'tok', fetcher })
+    const outcome = await client.lookupHandle('  @AleaBitoReddit ')
+    if (!outcome.ok) throw new Error('unreachable')
+    expect(outcome.profile.id).toBe('42')
+    expect(fetcher.mock.calls[0]?.[0].url).toStartWith(
+      'https://api.x.com/2/users/by/username/aleabitoreddit?user.fields='
+    )
   })
 
   it('maps 429 to RATE_LIMITED', async () => {

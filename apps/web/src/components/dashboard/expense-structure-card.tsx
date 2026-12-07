@@ -19,7 +19,14 @@ const emptyFrame = css({
   p: '5',
 })
 
-export function ExpenseStructureCard({ model }: { model: ExpensePeriodViewModel }) {
+export function ExpenseStructureCard({
+  model,
+  state,
+}: {
+  model: ExpensePeriodViewModel
+  /** Summary state: without a summary the model is empty, which is not "no expense". */
+  state: 'ready' | 'pending' | 'unavailable'
+}) {
   return (
     <section aria-labelledby="expense-structure-title">
       <styled.div
@@ -34,7 +41,15 @@ export function ExpenseStructureCard({ model }: { model: ExpensePeriodViewModel 
         </h2>
         {model.structureIsPartial ? <Status tone="neutral" label="Principaux postes" /> : null}
       </styled.div>
-      {model.currency === null ? (
+      {state === 'pending' ? (
+        <div className={emptyFrame}>
+          <Status tone="progress" label="Chargement" />
+        </div>
+      ) : state === 'unavailable' ? (
+        <div className={emptyFrame}>
+          <Status tone="negative" label="Structure indisponible" />
+        </div>
+      ) : model.currency === null ? (
         <div className={emptyFrame}>
           <Status tone="attention" label="Structure indisponible pour plusieurs devises" />
         </div>

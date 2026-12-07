@@ -4,6 +4,7 @@ import viteReact from '@vitejs/plugin-react'
 import { nitro } from 'nitro/vite'
 import { defineConfig } from 'vite'
 import { reactCompilerOptions } from './react-compiler.config.ts'
+import { staticFileRouteRules } from './src/lib/security-headers.ts'
 
 // `/api/*` is served by the runtime proxy in src/routes/api/$.ts (API_INTERNAL_URL is
 // read per request), so neither a dev-server proxy nor a build-time Nitro route
@@ -54,6 +55,8 @@ export default defineConfig(({ command }) => ({
       // otherwise re-emitted a bare `tslib` import that Node resolved to an
       // untraced file at boot.
       noExternals: ['tslib'],
+      // Static files bypass the request middleware: same baseline security headers.
+      routeRules: staticFileRouteRules(),
     }),
     // Styles are Panda CSS, extracted at build time by its PostCSS plugin
     // (postcss.config.cjs); there is no CSS framework plugin in the Vite graph.

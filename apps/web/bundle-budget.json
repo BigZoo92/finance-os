@@ -1,7 +1,7 @@
 {
-  "$comment": "Measured on 2026-09-26 after the Vite 8 migration: 58 JS chunks, 880 kB gzip (2.9 MB raw), CSS 27 kB gzip, largest chunk (3D knowledge graph runtime, lazy) 345 kB gzip. Budgets keep ~10% headroom; raise them in the change that explains the growth.",
-  "jsGzipBytes": 990000,
-  "jsRawBytes": 3400000,
+  "$comment": "Measured on 2026-10-22 after the AlphaFabric decision surfaces (Investments v2 plan and comparison, the Performance dashboard with its three SVG charts, the report lines: +3 lazy chunks, +78 kB raw, +22 kB gzip over alphafabric/v1 at 3301 kB raw): 85 JS chunks, 1006 kB gzip (3378 kB raw), CSS 22 kB gzip, largest chunk (3D knowledge graph runtime, lazy) 346 kB gzip, as check-bundle-budget reports them. Budgets keep ~10% headroom on JS gzip; raise them in the change that explains the growth.",
+  "jsGzipBytes": 1095000,
+  "jsRawBytes": 3750000,
   "cssGzipBytes": 40000,
   "largestJsChunkGzipBytes": 390000
 }

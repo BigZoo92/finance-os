@@ -1,6 +1,6 @@
 import { Elysia, t } from 'elysia'
 import { getAuth, getRequestMeta } from '../../auth/context'
-import { requireAdminOrInternalToken } from '../../auth/guard'
+import { requireAdminOrServiceAccess } from '../../auth/guard'
 import type { DashboardRouteRuntime } from '../dashboard/types'
 import { createRefreshJobRegistry } from './refresh-registry'
 
@@ -84,6 +84,7 @@ export const createOpsRefreshRoute = ({
     advisorEnabled: boolean
     socialEnabled: boolean
     assetValuationEnabled: boolean
+    legacyAdvisorRecommendationsEnabled: boolean
   }
 }) => {
   const registry = createRefreshJobRegistry({ runtime, config })
@@ -103,7 +104,7 @@ export const createOpsRefreshRoute = ({
       if (auth.mode !== 'admin') {
         return demoResponse(requestId, registry)
       }
-      requireAdminOrInternalToken(context)
+      requireAdminOrServiceAccess(context)
       return registry.getStatus({ requestId, mode: 'admin' })
     })
     .get(
@@ -120,7 +121,7 @@ export const createOpsRefreshRoute = ({
             requestId,
           }
         }
-        requireAdminOrInternalToken(context)
+        requireAdminOrServiceAccess(context)
         const run = runtime.useCases.getAdvisorManualOperationById
           ? await runtime.useCases.getAdvisorManualOperationById({
               mode: 'admin',
@@ -149,7 +150,7 @@ export const createOpsRefreshRoute = ({
       if (auth.mode !== 'admin') {
         return demoResponse(requestId, registry)
       }
-      requireAdminOrInternalToken(context)
+      requireAdminOrServiceAccess(context)
       return registry.getStatus({ requestId, mode: 'admin' })
     })
     .post(
@@ -157,7 +158,7 @@ export const createOpsRefreshRoute = ({
       async context => {
         const requestId = getRequestMeta(context).requestId
         try {
-          requireAdminOrInternalToken(context)
+          requireAdminOrServiceAccess(context)
         } catch {
           context.set.status = 403
           return {
@@ -200,7 +201,7 @@ export const createOpsRefreshRoute = ({
             requestId,
           }
         }
-        requireAdminOrInternalToken(context)
+        requireAdminOrServiceAccess(context)
         await recoverStaleRunsBeforeRefresh({
           runtime,
           requestId,
@@ -231,7 +232,7 @@ export const createOpsRefreshRoute = ({
             requestId,
           }
         }
-        requireAdminOrInternalToken(context)
+        requireAdminOrServiceAccess(context)
 
         const staleAfterMs = context.body?.staleAfterMs ?? DEFAULT_STALE_AFTER_MS
 
@@ -322,7 +323,7 @@ export const createOpsRefreshRoute = ({
             requestId,
           }
         }
-        requireAdminOrInternalToken(context)
+        requireAdminOrServiceAccess(context)
 
         if (!runtime.useCases.cancelAdvisorManualOperation) {
           context.set.status = 501

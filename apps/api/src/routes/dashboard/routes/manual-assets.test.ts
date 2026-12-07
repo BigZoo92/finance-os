@@ -18,6 +18,7 @@ const sampleManualAsset: DashboardManualAssetResponse = {
   enabled: true,
   note: 'Valorisation saisie manuellement',
   category: 'private_markets',
+  ledgerWrapper: null,
   metadata: {
     note: 'Valorisation saisie manuellement',
     category: 'private_markets',
@@ -148,6 +149,103 @@ describe('createManualAssetsRoute', () => {
     expect(response.status).toBe(200)
     expect(payload.name).toBe('Private equity sidecar')
     expect(payload.valuation).toBe(12500)
+  })
+
+  const postBody = (extra: Record<string, unknown>) =>
+    new Request('http://finance-os.local/manual-assets', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        assetType: 'cash',
+        name: 'LDDS',
+        currency: 'EUR',
+        valuation: 12000,
+        valuationAsOf: null,
+        note: null,
+        category: null,
+        enabled: true,
+        ...extra,
+      }),
+    })
+
+  it('accepts every advisor wrapper, null and an absent field', async () => {
+    const received: unknown[] = []
+    const app = createApp({
+      mode: 'admin',
+      runtime: createRuntime({
+        createManualAsset: async input => {
+          received.push('ledgerWrapper' in input ? input.ledgerWrapper : 'absent')
+          return {
+            ...sampleManualAsset,
+            ledgerWrapper: input.ledgerWrapper ?? null,
+            ledger: input.ledgerWrapper ? 'synced' : 'not_shared',
+          }
+        },
+      }),
+    })
+    const wrappers = [
+      'LIVRET_A',
+      'LDDS',
+      'LEP',
+      'CURRENT',
+      'SAVINGS_OTHER',
+      'ASSURANCE_VIE',
+      'PER',
+      'PEA',
+      'PEA_PME',
+      'CTO',
+      'CRYPTO',
+    ]
+    for (const ledgerWrapper of [...wrappers, null]) {
+      const response = await app.handle(postBody({ ledgerWrapper }))
+      expect(response.status).toBe(200)
+    }
+    const response = await app.handle(postBody({}))
+    const payload = (await response.json()) as DashboardManualAssetResponse
+    expect(response.status).toBe(200)
+    expect(payload.ledger).toBe('not_shared')
+    expect(received).toEqual([...wrappers, null, 'absent'])
+  })
+
+  it('rejects an unknown advisor wrapper', async () => {
+    let called = false
+    const app = createApp({
+      mode: 'admin',
+      runtime: createRuntime({
+        createManualAsset: async () => {
+          called = true
+          return sampleManualAsset
+        },
+      }),
+    })
+    for (const ledgerWrapper of ['OTHER', 'ldds', 42]) {
+      const response = await app.handle(postBody({ ledgerWrapper }))
+      expect(response.status).toBe(422)
+    }
+    expect(called).toBe(false)
+  })
+
+  it('reports the ledger outcome of a delete', async () => {
+    const app = createApp({
+      mode: 'admin',
+      runtime: createRuntime({
+        deleteManualAsset: async (assetId, input) => ({
+          ok: true,
+          assetId,
+          ledger: input.requestId === 'req-manual-assets-test' ? 'not_shared' : 'failed',
+        }),
+      }),
+    })
+    const response = await app.handle(
+      new Request('http://finance-os.local/manual-assets/42', { method: 'DELETE' })
+    )
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({
+      ok: true,
+      requestId: 'req-manual-assets-test',
+      assetId: 42,
+      ledger: 'not_shared',
+    })
   })
 
   it('blocks manual asset creation in demo mode', async () => {

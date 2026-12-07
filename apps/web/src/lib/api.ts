@@ -14,12 +14,12 @@ type ApiBaseUrlResolution = {
   source: ApiBaseUrlSource
 }
 
+// SSR calls carry the visitor's own cookie and never a server credential, so
+// the API resolves exactly the visitor's mode (demo or admin).
 type SsrRequestContext = {
   requestOrigin?: string
   requestCookieHeader?: string | null
   requestId?: string
-  /** Internal API token resolved server-side by the Start request middleware. */
-  internalToken?: string
 }
 
 type ApiRequestErrorStatus = number | 'network_error'
@@ -272,7 +272,6 @@ const createRequestHeaders = ({
 }) => {
   const headers = new Headers(init?.headers)
   let cookiesForwarded = false
-  let internalTokenForwarded = false
 
   headers.set('Accept', 'application/json')
 
@@ -284,7 +283,6 @@ const createRequestHeaders = ({
     return {
       headers,
       cookiesForwarded,
-      internalTokenForwarded,
     }
   }
 
@@ -301,15 +299,9 @@ const createRequestHeaders = ({
     headers.set('Origin', requestContext.requestOrigin)
   }
 
-  if (requestContext.internalToken) {
-    headers.set('x-internal-token', requestContext.internalToken)
-    internalTokenForwarded = true
-  }
-
   return {
     headers,
     cookiesForwarded,
-    internalTokenForwarded,
   }
 }
 
@@ -381,7 +373,6 @@ export const apiRequest = async <TResponse>(
         baseUrl: baseResolution.baseUrl,
         baseUrlSource: baseResolution.source,
         cookiesForwarded: requestHeaders.cookiesForwarded,
-        internalTokenForwarded: requestHeaders.internalTokenForwarded,
         status: 'network_error',
         ...withDefined('requestId', requestContext?.requestId),
         ...withDefined('code', apiError.code),
@@ -425,7 +416,6 @@ export const apiRequest = async <TResponse>(
         baseUrl: baseResolution.baseUrl,
         baseUrlSource: baseResolution.source,
         cookiesForwarded: requestHeaders.cookiesForwarded,
-        internalTokenForwarded: requestHeaders.internalTokenForwarded,
         status: response.status,
         ...withDefined('requestId', apiError.requestId),
         ...withDefined('code', apiError.code),
@@ -461,7 +451,6 @@ export const apiRequest = async <TResponse>(
       baseUrl: baseResolution.baseUrl,
       baseUrlSource: baseResolution.source,
       cookiesForwarded: requestHeaders.cookiesForwarded,
-      internalTokenForwarded: requestHeaders.internalTokenForwarded,
       status: response.status,
       ...withDefined(
         'requestId',

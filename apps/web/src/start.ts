@@ -1,44 +1,12 @@
 import { createMiddleware, createStart } from '@tanstack/react-start'
-import { applyWebSecurityHeaders } from '@/lib/security-headers'
+import { resolveRequestId } from '@/lib/request-id'
+import { createCspNonce } from '@/lib/security-headers'
 import { logSsrError } from '@/lib/ssr-logger'
+import { finalizeWebResponse } from '@/lib/ssr-response'
 
-const resolveRequestId = (request: Request) => {
-  const provided = request.headers.get('x-request-id')?.trim()
-  if (provided && provided.length > 0) {
-    return provided
-  }
-
-  return crypto.randomUUID()
-}
-
-const NO_STORE_PATH_PREFIXES = [
-  '/login',
-  '/powens/callback',
-  '/api/auth',
-  '/api/integrations/powens',
-]
-const NO_STORE_EXACT_PATHS = new Set(['/'])
-
-const shouldSetNoStore = ({ path, response }: { path: string; response: Response }) => {
-  if (NO_STORE_EXACT_PATHS.has(path)) {
-    return true
-  }
-
-  if (NO_STORE_PATH_PREFIXES.some(prefix => path.startsWith(prefix))) {
-    return true
-  }
-
-  const contentType = response.headers.get('content-type')?.toLowerCase() ?? ''
-  return contentType.includes('text/html')
-}
-
-// Server-only: the internal API token is read here, inside the request
-// middleware, so its name and value never enter an isomorphic module or the
-// client bundle. SSR fetches read it from the request context.
-const resolveInternalToken = () => {
-  const value = process.env.PRIVATE_ACCESS_TOKEN?.trim() || process.env.API_INTERNAL_TOKEN?.trim()
-  return value && value.length > 0 ? value : undefined
-}
+// SSR API calls act with the visitor's own credentials (the forwarded session
+// cookie) and never with the server's private access token: a token on these
+// calls made token-elevated API reads return admin data to anonymous visitors.
 
 // Requests slower than this are logged as structured warnings (never with
 // payloads); the `server-timing` header carries the measured duration.
@@ -47,49 +15,58 @@ const slowRequestThresholdMs = () => {
   return Number.isFinite(configured) && configured > 0 ? configured : 2_000
 }
 
-const requestAuthContextMiddleware = createMiddleware({ type: 'request' }).server(
+export const requestAuthContextMiddleware = createMiddleware({ type: 'request' }).server(
   async ({ request, next }) => {
     const startedAt = performance.now()
     const requestUrl = new URL(request.url)
     const requestPath = `${requestUrl.pathname}${requestUrl.search}`
     const requestId = resolveRequestId(request)
-    const internalToken = resolveInternalToken()
+    // One nonce per response: the router puts it on every script it renders
+    // (router.tsx), the content security policy allows only those scripts.
+    const cspNonce = createCspNonce()
 
     try {
-      const response = await next({
+      // `next()` resolves to the middleware context ({ request, pathname,
+      // context, response }), not to a Response: the headers go on
+      // `result.response`.
+      const result = await next({
         context: {
           requestOrigin: requestUrl.origin,
           requestPath,
           requestCookieHeader: request.headers.get('cookie'),
           requestId,
-          ...(internalToken ? { internalToken } : {}),
+          cspNonce,
         },
       })
 
-      if (response instanceof Response) {
-        response.headers.set('x-request-id', requestId)
-        applyWebSecurityHeaders(response, { request, nodeEnv: process.env.NODE_ENV })
-
-        if (shouldSetNoStore({ path: requestUrl.pathname, response })) {
-          response.headers.set('cache-control', 'no-store')
-          response.headers.set('pragma', 'no-cache')
-          response.headers.set('vary', 'Cookie')
-        }
-
-        const durationMs = Math.round(performance.now() - startedAt)
-        response.headers.set('server-timing', `app;dur=${durationMs}`)
-        if (durationMs >= slowRequestThresholdMs()) {
-          console.warn('[web:ssr] slow request', {
-            method: request.method,
-            route: requestUrl.pathname,
-            status: response.status,
-            durationMs,
-            requestId,
-          })
-        }
+      const response = result.response
+      if (!(response instanceof Response)) {
+        return result
       }
 
-      return response
+      const durationMs = Math.round(performance.now() - startedAt)
+      const finalized = finalizeWebResponse(response, {
+        request,
+        requestId,
+        path: requestUrl.pathname,
+        durationMs,
+        nodeEnv: process.env.NODE_ENV,
+        cspNonce,
+      })
+
+      if (durationMs >= slowRequestThresholdMs()) {
+        console.warn('[web:ssr] slow request', {
+          method: request.method,
+          route: requestUrl.pathname,
+          status: finalized.status,
+          durationMs,
+          requestId,
+        })
+      }
+
+      // A copied response (immutable headers, such as a redirect) replaces the
+      // original one; otherwise the context keeps its response.
+      return finalized === response ? result : finalized
     } catch (error) {
       logSsrError({
         source: 'request',

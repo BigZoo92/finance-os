@@ -12,6 +12,7 @@ const makeEnv = (overrides: Partial<FakeEnv> = {}): FakeEnv =>
     AI_KNOWLEDGE_QA_RETRIEVAL_ENABLED: true,
     AI_DAILY_AUTO_RUN_ENABLED: false,
     AI_DAILY_INTERVAL_MS: 900000,
+    LEGACY_ADVISOR_RECOMMENDATIONS_ENABLED: false,
     AI_POST_MORTEM_AUTO_RUN_ENABLED: false,
     AI_POST_MORTEM_CRON: '0 7 * * *',
     AI_POST_MORTEM_TIMEZONE: 'Europe/Paris',
@@ -47,6 +48,7 @@ describe('buildWorkerFeatureFlagsAudit', () => {
     expect(audit.dailyIntelligenceEnabled).toBe(true)
     expect(audit.newsAutoIngestEnabled).toBe(true)
     expect(audit.advisorXSignalsMode).toBe('enforced')
+    expect(audit.legacyAdvisorRecommendationsEnabled).toBe(false)
   })
 
   it('exposes the post-mortem scheduler gate the way the scheduler reads it', () => {

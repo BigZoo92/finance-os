@@ -15,7 +15,9 @@ const fixedClockEnv = visualRegression
     }
   : {}
 const apiPort = Number(process.env.E2E_API_PORT ?? 3001)
-const webBaseUrl = `http://127.0.0.1:${webPort}`
+// A running stack (admin-live.spec.ts against a local API + database): no servers are started.
+const externalBaseUrl = process.env.E2E_BASE_URL?.trim().replace(/\/+$/, '') || null
+const webBaseUrl = externalBaseUrl ?? `http://127.0.0.1:${webPort}`
 const apiBaseUrl = `http://127.0.0.1:${apiPort}`
 
 const commonDemoEnv = {
@@ -104,39 +106,41 @@ export default defineConfig({
       use: { ...devices['Desktop Chrome'] },
     },
   ],
-  webServer: [
-    {
-      name: 'api',
-      command: 'pnpm --filter @finance-os/api start',
-      url: `${apiBaseUrl}/health`,
-      timeout: 60_000,
-      reuseExistingServer: false,
-      stdout: 'pipe',
-      stderr: 'pipe',
-      env: {
-        ...process.env,
-        ...apiDemoEnv,
-      },
-    },
-    {
-      name: 'web',
-      command: `pnpm --filter @finance-os/web build && pnpm --filter @finance-os/web start --host 127.0.0.1 --port ${webPort}`,
-      url: `${webBaseUrl}/health`,
-      timeout: 180_000,
-      reuseExistingServer: false,
-      stdout: 'pipe',
-      stderr: 'pipe',
-      env: {
-        ...process.env,
-        ...commonDemoEnv,
-        ...fixedClockEnv,
-        NODE_ENV: 'production',
-        API_INTERNAL_URL: apiBaseUrl,
-        VITE_API_BASE_URL: '/api',
-        VITE_APP_ORIGIN: webBaseUrl,
-        VITE_APP_TITLE: 'finance-os',
-        VITE_AI_ADVISOR_ENABLED: 'false',
-      },
-    },
-  ],
+  webServer: externalBaseUrl
+    ? []
+    : [
+        {
+          name: 'api',
+          command: 'pnpm --filter @finance-os/api start',
+          url: `${apiBaseUrl}/health`,
+          timeout: 60_000,
+          reuseExistingServer: false,
+          stdout: 'pipe',
+          stderr: 'pipe',
+          env: {
+            ...process.env,
+            ...apiDemoEnv,
+          },
+        },
+        {
+          name: 'web',
+          command: `pnpm --filter @finance-os/web build && pnpm --filter @finance-os/web start --host 127.0.0.1 --port ${webPort}`,
+          url: `${webBaseUrl}/health`,
+          timeout: 180_000,
+          reuseExistingServer: false,
+          stdout: 'pipe',
+          stderr: 'pipe',
+          env: {
+            ...process.env,
+            ...commonDemoEnv,
+            ...fixedClockEnv,
+            NODE_ENV: 'production',
+            API_INTERNAL_URL: apiBaseUrl,
+            VITE_API_BASE_URL: '/api',
+            VITE_APP_ORIGIN: webBaseUrl,
+            VITE_APP_TITLE: 'finance-os',
+            VITE_AI_ADVISOR_ENABLED: 'false',
+          },
+        },
+      ],
 })

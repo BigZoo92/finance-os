@@ -5,6 +5,10 @@
       "command": "npx",
       "args": ["-y", "gitnexus@1.4.10", "mcp"],
       "env": {}
+    },
+    "shaders": {
+      "type": "http",
+      "url": "https://shaders.com/mcp"
     }
   }
 }

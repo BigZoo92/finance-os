@@ -1,0 +1,18 @@
+{
+  "name": "@finance-os/broker",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./fake-gateway": "./src/fake-gateway.ts",
+    "./live-gate": "./src/live-gate.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
+    "test": "bun test src"
+  },
+  "dependencies": {
+    "@finance-os/finance-engine": "workspace:*"
+  }
+}

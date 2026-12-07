@@ -44,6 +44,7 @@ const MANUAL_OPERATION_STEPS = [
     label: 'Contexte investissements',
   },
   {
+    // Skipped while the legacy recommendation channel is retired.
     stepKey: 'advisor_run',
     label: 'Analyse advisor',
   },
@@ -536,6 +537,15 @@ const runAdvisorStep = async ({
     requestId,
     triggerSource,
   })
+
+  // Retired legacy run: the refresh mission still completes, the step is skipped.
+  if (result.run === null) {
+    return {
+      status: 'skipped',
+      details: { reason: result.reason, supersededBy: result.supersededBy },
+      advisorRunId: null,
+    }
+  }
 
   return {
     status:

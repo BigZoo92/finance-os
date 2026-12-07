@@ -1,10 +1,17 @@
 import type { DashboardSummaryResponse, DashboardValuationStatus } from '../dashboard-types'
+import { isExternalProviderWithoutHoldings } from '../external-investments/holdings-state'
 import type {
   ExternalInvestmentAssetClass,
+  ExternalInvestmentConnection,
   ExternalInvestmentContextBundle,
   ExternalInvestmentPosition,
+  ExternalInvestmentProvider,
 } from '../external-investments/types'
-import { getUnpositionedPowensInvestmentAssets } from './powens-investment-assets'
+import {
+  getPositionAssetClass,
+  getPositionIsin,
+  getUnpositionedPowensInvestmentAssets,
+} from './powens-investment-assets'
 
 export type InvestmentPositionRow = {
   id: string
@@ -33,6 +40,8 @@ export type InvestmentsViewModel = {
   positions: InvestmentPositionRow[]
   providerAllocation: InvestmentAllocation[]
   assetClassAllocation: InvestmentAllocation[]
+  /** Connected providers whose last sync worked and found nothing to show. */
+  emptyProviders: Array<{ provider: ExternalInvestmentProvider; label: string }>
 }
 
 const externalValue = (position: ExternalInvestmentPosition): number | null => {
@@ -46,7 +55,9 @@ const externalValue = (position: ExternalInvestmentPosition): number | null => {
 const internalValue = (position: DashboardSummaryResponse['positions'][number]): number | null => {
   const native = position.currentValue ?? position.lastKnownValue
   if (native === null) return null
-  if (position.valueBase !== undefined) return position.valueBase
+  // A line bridged to an account asset is valued through that asset, so it
+  // carries no base value of its own: a EUR line is its own base value.
+  if (position.valueBase !== undefined && position.valueBase !== null) return position.valueBase
   return position.currency === 'EUR' ? native : null
 }
 
@@ -97,10 +108,12 @@ export const buildInvestmentsViewModel = ({
   summary,
   externalPositions,
   externalBundle,
+  externalConnections,
 }: {
   summary: DashboardSummaryResponse | null | undefined
   externalPositions: ExternalInvestmentPosition[]
   externalBundle: ExternalInvestmentContextBundle | null | undefined
+  externalConnections?: readonly ExternalInvestmentConnection[] | null | undefined
 }): InvestmentsViewModel => {
   const rows: InvestmentPositionRow[] = []
 
@@ -149,8 +162,8 @@ export const buildInvestmentsViewModel = ({
     rows.push({
       id: `internal-${position.positionId}`,
       asset: position.name,
-      symbol: null,
-      assetClass: 'unknown',
+      symbol: getPositionIsin(position),
+      assetClass: getPositionAssetClass(position),
       provider: position.provider ?? 'manual',
       account: position.accountName,
       value,
@@ -240,5 +253,12 @@ export const buildInvestmentsViewModel = ({
     positions: rows,
     providerAllocation: buildAllocation(providerValues, totalKnownValue ?? 0),
     assetClassAllocation: buildAllocation(classValues, totalKnownValue ?? 0),
+    emptyProviders: (['ibkr', 'binance'] as const)
+      .filter(
+        provider =>
+          !externalPositions.some(position => position.provider === provider) &&
+          isExternalProviderWithoutHoldings(provider, externalConnections)
+      )
+      .map(provider => ({ provider, label: allocationLabel(provider) })),
   }
 }

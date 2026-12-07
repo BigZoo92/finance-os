@@ -100,6 +100,38 @@ describe('triggerDashboardAdvisorDailyRun', () => {
     expect(events.at(-1)?.msg).toBe('worker advisor daily run triggered')
   })
 
+  it('logs the API skip of the retired legacy run as info, not as a failure', async () => {
+    const redis = createInMemoryRedisClient()
+    const events: Array<Record<string, unknown>> = []
+
+    const result = await triggerDashboardAdvisorDailyRun({
+      redisClient: redis.client,
+      apiInternalUrl: 'http://api.internal.local',
+      log: event => {
+        events.push(event)
+      },
+      fetchImpl: async () =>
+        new Response(
+          JSON.stringify({
+            ok: true,
+            status: 'skipped',
+            reason: 'superseded_by_decision_system',
+            run: null,
+          }),
+          { status: 200 }
+        ),
+      requestId: 'req-advisor-skipped',
+    })
+
+    expect(result.status).toBe('triggered')
+    expect(events.at(-1)).toMatchObject({
+      level: 'info',
+      msg: 'worker advisor daily run skipped by api',
+      reason: 'superseded_by_decision_system',
+    })
+    expect(events.some(event => event.level === 'error')).toBe(false)
+  })
+
   it('releases the lock when the trigger fails', async () => {
     const redis = createInMemoryRedisClient()
 
@@ -123,6 +155,7 @@ describe('startDashboardAdvisorScheduler', () => {
     const timer = startDashboardAdvisorScheduler({
       externalIntegrationsSafeMode: false,
       advisorEnabled: false,
+      legacyRecommendationsEnabled: true,
       autoRunEnabled: true,
       intervalMs: 1000,
       trigger: async () => undefined,
@@ -135,12 +168,43 @@ describe('startDashboardAdvisorScheduler', () => {
     expect(events[0]?.reason).toBe('AI_ADVISOR_ENABLED=false')
   })
 
+  it('stays off while the legacy advisor run is retired (decision system)', () => {
+    const events: Array<Record<string, unknown>> = []
+    const triggerCalls: string[] = []
+
+    const timer = startDashboardAdvisorScheduler({
+      externalIntegrationsSafeMode: false,
+      advisorEnabled: true,
+      legacyRecommendationsEnabled: false,
+      autoRunEnabled: true,
+      intervalMs: 1000,
+      trigger: async () => {
+        triggerCalls.push('called')
+        return { status: 'triggered' }
+      },
+      log: event => {
+        events.push(event)
+      },
+      setIntervalFn: () => {
+        throw new Error('no interval expected')
+      },
+    })
+
+    expect(timer).toBeNull()
+    expect(triggerCalls).toEqual([])
+    expect(events[0]).toMatchObject({
+      level: 'info',
+      reason: 'LEGACY_ADVISOR_RECOMMENDATIONS_ENABLED=false',
+    })
+  })
+
   it('returns null with an explicit reason when auto-run is disabled', () => {
     const events: Array<Record<string, unknown>> = []
 
     const timer = startDashboardAdvisorScheduler({
       externalIntegrationsSafeMode: false,
       advisorEnabled: true,
+      legacyRecommendationsEnabled: true,
       autoRunEnabled: false,
       intervalMs: 1000,
       trigger: async () => undefined,
@@ -161,6 +225,7 @@ describe('startDashboardAdvisorScheduler', () => {
     const timer = startDashboardAdvisorScheduler({
       externalIntegrationsSafeMode: false,
       advisorEnabled: true,
+      legacyRecommendationsEnabled: true,
       autoRunEnabled: true,
       intervalMs: 900000,
       trigger: async () => {
@@ -198,6 +263,7 @@ describe('startDashboardAdvisorScheduler', () => {
     const timer = startDashboardAdvisorScheduler({
       externalIntegrationsSafeMode: false,
       advisorEnabled: true,
+      legacyRecommendationsEnabled: true,
       autoRunEnabled: true,
       intervalMs: 900000,
       trigger: async () => {

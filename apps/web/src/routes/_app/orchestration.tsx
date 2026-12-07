@@ -30,12 +30,16 @@ import {
   createOrchestrationJobs,
   describeOrchestrationStatus,
   formatOpsDuration,
+  isSupersededJobResult,
   type OrchestrationJobModel,
 } from '@/features/ops-refresh/orchestration-view-model'
 import { opsRefreshStatusQueryOptionsWithMode } from '@/features/ops-refresh/query-options'
 import {
+  getFullRefreshFeedback,
+  getOpsMutationErrorMessage,
   getRecoveryFeedbackMessage,
   isRefreshStatusActive,
+  type OpsFeedback,
 } from '@/features/ops-refresh/view-state'
 import { runValuationRefresh } from '@/features/valuation/api'
 import { valuationQueryKeys } from '@/features/valuation/query-options'
@@ -147,7 +151,7 @@ function OrchestrationPage() {
   const queryClient = useQueryClient()
   const isMobile = useIsMobile()
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null)
-  const [feedback, setFeedback] = useState<string | null>(null)
+  const [feedback, setFeedback] = useState<OpsFeedback | null>(null)
   const authQuery = useQuery(authMeQueryOptions())
   const authViewState = resolveAuthViewState({
     isPending: authQuery.isPending,
@@ -164,42 +168,49 @@ function OrchestrationPage() {
   const latestOperationId = latestOperation?.operationId ?? null
   const operationActive = isRefreshStatusActive(latestOperation?.status)
   const refreshAfterMutation = () => invalidateAndRefetchAfterOpsMutation(queryClient)
+  const showError = (action: string, error: unknown) =>
+    setFeedback({ label: getOpsMutationErrorMessage(action, error), tone: 'negative' })
 
   const fullMutation = useMutation({
     mutationFn: runFullRefresh,
-    onSuccess: async () => {
-      setFeedback('L’ensemble des jobs a terminé son exécution.')
+    onSuccess: async result => {
+      setFeedback(getFullRefreshFeedback(result))
       await refreshAfterMutation()
     },
-    onError: () => setFeedback('Le lancement global n’a pas pu démarrer.'),
+    onError: error => showError('Le lancement global n’a pas pu démarrer.', error),
   })
   const jobMutation = useMutation({
     mutationFn: (jobId: string) => runRefreshJob(jobId),
     onSuccess: async result => {
       setFeedback(
         result.status === 'failed' || result.status === 'timed_out'
-          ? 'Le job n’a pas abouti.'
-          : 'Le job a répondu.'
+          ? { label: 'Le job n’a pas abouti.', tone: 'negative' }
+          : {
+              label: isSupersededJobResult(result)
+                ? 'Job remplacé par le système de décision, rien n’a été calculé.'
+                : 'Le job a répondu.',
+              tone: 'neutral',
+            }
       )
       await refreshAfterMutation()
     },
-    onError: () => setFeedback('Le job n’a pas pu démarrer.'),
+    onError: error => showError('Le job n’a pas pu démarrer.', error),
   })
   const recoverMutation = useMutation({
     mutationFn: () => recoverStaleRuns(),
     onSuccess: async result => {
-      setFeedback(getRecoveryFeedbackMessage(result))
+      setFeedback({ label: getRecoveryFeedbackMessage(result), tone: 'neutral' })
       await refreshAfterMutation()
     },
-    onError: () => setFeedback('La récupération n’a pas pu démarrer.'),
+    onError: error => showError('La récupération n’a pas pu démarrer.', error),
   })
   const cancelMutation = useMutation({
     mutationFn: (operationId: string) => cancelRefreshRun(operationId),
     onSuccess: async () => {
-      setFeedback('L’exécution a été annulée.')
+      setFeedback({ label: 'L’exécution a été annulée.', tone: 'neutral' })
       await refreshAfterMutation()
     },
-    onError: () => setFeedback('L’annulation n’a pas abouti.'),
+    onError: error => showError('L’annulation n’a pas abouti.', error),
   })
   const valuationDryRunMutation = useMutation({
     mutationFn: () => runValuationRefresh({ dryRun: true }),
@@ -278,7 +289,7 @@ function OrchestrationPage() {
       ) : null}
       {feedback ? (
         <div className={feedbackBar} aria-live="polite">
-          <Status tone="neutral" label={feedback} />
+          <Status tone={feedback.tone} label={feedback.label} />
         </div>
       ) : null}
 
@@ -412,7 +423,11 @@ function OrchestrationPage() {
                 ) : null}
                 {selectedJob.action.kind === 'navigate' ? (
                   <Button asChild variant="outline" size="sm">
-                    <Link to={selectedJob.action.to}>Gérer la connexion</Link>
+                    <Link to={selectedJob.action.to}>
+                      {selectedJob.action.to === '/investissements'
+                        ? 'Ouvrir la décision'
+                        : 'Gérer la connexion'}
+                    </Link>
                   </Button>
                 ) : null}
 
@@ -427,7 +442,7 @@ function OrchestrationPage() {
                   ) : (
                     <styled.div mt="2" borderYWidth="1px" borderColor="border/60">
                       {selectedJob.history.slice(0, 4).map(run => {
-                        const described = describeOrchestrationStatus(run.status, true)
+                        const described = describeOrchestrationStatus(run.status, true, run.details)
                         return (
                           <div
                             key={`${run.jobId}-${run.finishedAt}-${run.durationMs}`}

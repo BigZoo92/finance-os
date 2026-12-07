@@ -380,6 +380,10 @@ const externalInvestmentsShape = {
     .min(1, 'IBKR_FLEX_USER_AGENT is required')
     .default('Finance-OS External Investments/1.0'),
   IBKR_FLEX_TIMEOUT_MS: z.coerce.number().int().positive().default(30000),
+  /** Total wait for IBKR to finish generating a Flex statement (error 1019) per query. */
+  IBKR_FLEX_STATEMENT_WAIT_MS: z.coerce.number().int().positive().max(900_000).default(150_000),
+  /** First pause between GetStatement polls; later pauses back off by 1.5x up to 30 s. */
+  IBKR_FLEX_STATEMENT_POLL_INTERVAL_MS: z.coerce.number().int().min(1000).max(60_000).default(5000),
   IBKR_FLEX_TOKEN: z.string().trim().min(1).optional(),
   IBKR_FLEX_QUERY_IDS: z
     .string()
@@ -769,6 +773,8 @@ export const getApiEnv = () => {
         ])
       ),
     EODHD_API_KEY: z.string().min(1).optional(),
+    // Hard daily cap on EODHD calls, shared by every caller (free plan: 20 a day).
+    EODHD_DAILY_CALL_BUDGET: z.coerce.number().int().min(0).default(20),
     TWELVEDATA_API_KEY: z.string().min(1).optional(),
     FX_RATES_ENABLED: z
       .string()
@@ -830,6 +836,42 @@ export const getApiEnv = () => {
       .string()
       .optional()
       .transform(value => (value === undefined ? false : toBooleanEnv(value))),
+    // Plain-language narrative of stored decisions (no figure, verified before display).
+    AI_DECISION_NARRATIVE_ENABLED: z
+      .string()
+      .optional()
+      .transform(value => (value === undefined ? false : toBooleanEnv(value))),
+    // Legacy recommendation channels (investment action plan, daily advisor
+    // recommendation run, legacy decision journal writes). Off by default: the
+    // decision system (/dashboard/intelligence/*) is the only source of current
+    // recommendations; legacy history stays readable. `true` is a rollback switch.
+    LEGACY_ADVISOR_RECOMMENDATIONS_ENABLED: z
+      .string()
+      .optional()
+      .transform(value => (value === undefined ? false : toBooleanEnv(value))),
+    // Meta decision engine over the Wealth Core in each decision cycle (registered market
+    // forecasts, scenario comparison with doing nothing, shadow decisions). On by default; it
+    // only acts when market data and forecasts exist and falls back to the core on any error.
+    // `false` is the rollback switch: the core decides alone.
+    DECISION_META_ENGINE_ENABLED: z
+      .string()
+      .optional()
+      .transform(value => (value === undefined ? true : toBooleanEnv(value))),
+    // Serving graph (Neo4j HTTP API, rebuildable projection of the assertion journal): read-only
+    // questions of the explorer. Credentials are NEO4J_USERNAME / NEO4J_PASSWORD.
+    GRAPH_PROJECTION_ENABLED: z
+      .string()
+      .optional()
+      .transform(value => (value === undefined ? false : toBooleanEnv(value))),
+    GRAPH_PROJECTION_HTTP_URL: urlEnv('GRAPH_PROJECTION_HTTP_URL').default('http://127.0.0.1:7474'),
+    // Paper execution boundary (`@finance-os/broker` resolves and validates these, failing
+    // closed to `simulation`). No value enables live, and configuration alone never submits.
+    BROKER_ENVIRONMENT: z.string().trim().min(1).optional(),
+    IBKR_PAPER_GATEWAY_URL: z.string().trim().min(1).optional(),
+    IBKR_PAPER_GATEWAY_ALLOWED_HOSTS: z.string().trim().min(1).optional(),
+    IBKR_PAPER_ACCOUNT_ID: z.string().trim().min(1).optional(),
+    IBKR_PAPER_TIMEOUT_MS: z.string().trim().min(1).optional(),
+    PAPER_TRADING_AUTHORIZATION_PUBLIC_KEY: z.string().trim().min(1).optional(),
     AI_POST_MORTEM_HORIZON_DAYS: z.coerce.number().int().positive().default(30),
     AI_POST_MORTEM_BATCH_LIMIT: z.coerce.number().int().positive().max(100).default(10),
     AI_POST_MORTEM_MODEL: z.string().min(1).default('claude-sonnet-4-6'),
@@ -1080,6 +1122,11 @@ export const getWorkerEnv = () =>
       .string()
       .optional()
       .transform(value => (value === undefined ? false : toBooleanEnv(value))),
+    // Same switch as the API: while off, the legacy daily advisor run is not scheduled.
+    LEGACY_ADVISOR_RECOMMENDATIONS_ENABLED: z
+      .string()
+      .optional()
+      .transform(value => (value === undefined ? false : toBooleanEnv(value))),
     AI_DAILY_INTERVAL_MS: z.coerce
       .number()
       .int()
@@ -1098,6 +1145,79 @@ export const getWorkerEnv = () =>
       .int()
       .positive()
       .default(10 * 60 * 1000),
+    // Decision cycle: hourly checks (an episode is appended only on change),
+    // one monthly cycle after DECISION_MONTHLY_DAY at DECISION_MONTHLY_HOUR (Paris).
+    DECISION_CYCLE_ENABLED: z
+      .string()
+      .optional()
+      .transform(value => (value === undefined ? false : toBooleanEnv(value))),
+    DECISION_CYCLE_INTERVAL_MS: z.coerce
+      .number()
+      .int()
+      .positive()
+      .default(60 * 60 * 1000),
+    DECISION_MONTHLY_DAY: z.coerce.number().int().min(1).max(28).default(1),
+    DECISION_MONTHLY_HOUR: z.coerce.number().int().min(0).max(23).default(8),
+    // Notification outbox relay to Discord. Webhook URLs are secrets (worker only).
+    NOTIFICATION_RELAY_ENABLED: z
+      .string()
+      .optional()
+      .transform(value => (value === undefined ? false : toBooleanEnv(value))),
+    NOTIFICATION_RELAY_INTERVAL_MS: z.coerce
+      .number()
+      .int()
+      .positive()
+      .default(60 * 1000),
+    DISCORD_WEBHOOK_FLASH_URL: z.url().optional(),
+    DISCORD_WEBHOOK_MONTHLY_URL: z.url().optional(),
+    DISCORD_WEBHOOK_SYSTEM_URL: z.url().optional(),
+    // Production health: critical anomalies of the data plane go to #finance-system through
+    // the outbox (one P0 message per check and day); the relay delivers them.
+    PRODUCTION_HEALTH_ALERTS_ENABLED: z
+      .string()
+      .optional()
+      .transform(value => (value === undefined ? true : toBooleanEnv(value))),
+    PRODUCTION_HEALTH_ALERTS_INTERVAL_MS: z.coerce
+      .number()
+      .int()
+      .positive()
+      .default(60 * 60 * 1000),
+    // Graph projection: projects new journal statements into Neo4j on each tick, verifies the
+    // projection against the journal once a day. Off by default.
+    GRAPH_PROJECTION_ENABLED: z
+      .string()
+      .optional()
+      .transform(value => (value === undefined ? false : toBooleanEnv(value))),
+    GRAPH_PROJECTION_INTERVAL_MS: z.coerce
+      .number()
+      .int()
+      .positive()
+      .default(5 * 60 * 1000),
+    GRAPH_PROJECTION_HTTP_URL: urlEnv('GRAPH_PROJECTION_HTTP_URL').default('http://127.0.0.1:7474'),
+    NEO4J_USERNAME: z.string().min(1).optional(),
+    NEO4J_PASSWORD: z.string().min(1).optional(),
+    // World knowledge pipeline (alphafabric AF-07): world seed, SEC filings and stored news
+    // captured as raw episodes, deterministic then model extraction into the research
+    // quarantine, deterministic promotion. Off by default and off in safe mode.
+    KNOWLEDGE_PIPELINE_ENABLED: z
+      .string()
+      .optional()
+      .transform(value => (value === undefined ? false : toBooleanEnv(value))),
+    KNOWLEDGE_PIPELINE_INTERVAL_MS: z.coerce
+      .number()
+      .int()
+      .positive()
+      .default(6 * 60 * 60 * 1000),
+    // EDGAR fair-access policy: a declared User-Agent with a contact; without it no SEC request is sent.
+    SEC_EDGAR_USER_AGENT: z.string().min(1).max(200).optional(),
+    // Root of the content-addressed raw episode bytes; unset = not kept on disk.
+    KNOWLEDGE_RAW_DIR: z.string().min(1).optional(),
+    // Model tiers of the extraction router: none without a key (tasks return not_configured).
+    AI_ANTHROPIC_API_KEY: z.string().min(1).optional(),
+    AI_OPENAI_API_KEY: z.string().min(1).optional(),
+    AI_USD_TO_EUR_RATE: z.coerce.number().positive().default(0.92),
+    KNOWLEDGE_EXTRACTION_DAILY_BUDGET_USD: z.coerce.number().nonnegative().default(1),
+    KNOWLEDGE_EXTRACTION_MONTHLY_BUDGET_USD: z.coerce.number().nonnegative().default(20),
     AI_DAILY_MARKET_OPEN_WINDOW_ENABLED: z
       .string()
       .optional()
@@ -1148,6 +1268,29 @@ export const getWorkerEnv = () =>
       .int()
       .positive()
       .default(30 * 60),
+    // Household-flow forecasts (research registry): reads the ledger, appends
+    // forecasts and resolutions, no external call. On by default: evidence
+    // needs months of resolved forecasts.
+    FORECASTS_ENABLED: z
+      .string()
+      .optional()
+      .transform(value => (value === undefined ? true : toBooleanEnv(value))),
+    // Language-model challenger of the market forecasts: one routed model call per
+    // instrument and horizon a day, scored in shadow, under the knowledge extraction
+    // budgets. Off by default and off in safe mode; needs AI_ANTHROPIC_API_KEY or
+    // AI_OPENAI_API_KEY on the worker.
+    MARKET_LLM_CHALLENGER_ENABLED: z
+      .string()
+      .optional()
+      .transform(value => (value === undefined ? false : toBooleanEnv(value))),
+    // Regulatory registers (ESMA interim MiCA register, AMF PSAN/CASP export):
+    // daily download, snapshots and state-change detection. Off by default.
+    REGULATORY_REGISTERS_ENABLED: z
+      .string()
+      .optional()
+      .transform(value => (value === undefined ? false : toBooleanEnv(value))),
+    // Root of the content-addressed raw register files; unset = not kept on disk.
+    REGULATORY_REGISTERS_RAW_DIR: z.string().min(1).optional(),
     // PR7 — Advisor Post-Mortem worker scheduler. Off by default. The route + the LLM call
     // remain server-owned; the worker only sends an internal HTTP POST.
     AI_POST_MORTEM_AUTO_RUN_ENABLED: z

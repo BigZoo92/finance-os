@@ -196,12 +196,15 @@ const createApp = ({
   mode,
   runtime,
   internalAuth,
+  prefix,
 }: {
   mode: 'admin' | 'demo'
   runtime?: DashboardRouteRuntime
   internalAuth?: { hasValidToken: boolean; tokenSource: string | null }
+  /** Production mounts the dashboard routes under /dashboard. */
+  prefix?: string
 }) =>
-  new Elysia()
+  new Elysia(prefix ? { prefix } : {})
     .derive(() => ({
       auth: { mode } as const,
       internalAuth: internalAuth ?? { hasValidToken: false, tokenSource: null },
@@ -284,10 +287,11 @@ describe('createAdvisorRoute · post-mortem', () => {
       mode: 'demo',
       runtime: createPostMortemRuntime({ calls, runStub: { kind: 'completed' } }),
       internalAuth: { hasValidToken: true, tokenSource: 'x-internal-token' },
+      prefix: '/dashboard',
     })
 
     const response = await app.handle(
-      new Request('http://finance-os.local/advisor/post-mortem/run', {
+      new Request('http://finance-os.local/dashboard/advisor/post-mortem/run', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ trigger: 'internal' }),
@@ -335,10 +339,11 @@ describe('createAdvisorRoute · post-mortem', () => {
       mode: 'demo',
       runtime,
       internalAuth: { hasValidToken: true, tokenSource: 'x-internal-token' },
+      prefix: '/dashboard',
     })
 
     const response = await app.handle(
-      new Request('http://finance-os.local/advisor/post-mortem/run', {
+      new Request('http://finance-os.local/dashboard/advisor/post-mortem/run', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ trigger: 'scheduled' }),

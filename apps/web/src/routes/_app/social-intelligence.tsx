@@ -29,6 +29,7 @@ import { PageHeader } from '@/components/surfaces/page-header'
 import { authMeQueryOptions } from '@/features/auth-query-options'
 import { resolveAuthViewState } from '@/features/auth-view-state'
 import { RADAR_EVENTS_QUERY } from '@/features/radar/view-model'
+import { prefetchPanelQuery } from '@/features/route-prefetch'
 import { deleteSignalSource, updateSignalSource } from '@/features/signals-api'
 import {
   signalItemsQueryOptions,
@@ -52,9 +53,10 @@ export const Route = createFileRoute('/_app/social-intelligence')({
   validateSearch: (raw: Record<string, unknown>) => parseSocialSearch(raw),
   loader: async ({ context }) => {
     await context.queryClient.fetchQuery(authMeQueryOptions())
-    await Promise.allSettled([
-      context.queryClient.ensureQueryData(signalSourcesQueryOptions()),
-      context.queryClient.ensureQueryData(signalItemsQueryOptions(RADAR_EVENTS_QUERY)),
+    // The library shows its own unavailable state; a failure never reaches the SSR payload.
+    await Promise.all([
+      prefetchPanelQuery(context.queryClient, signalSourcesQueryOptions()),
+      prefetchPanelQuery(context.queryClient, signalItemsQueryOptions(RADAR_EVENTS_QUERY)),
     ])
   },
   component: SocialIntelligencePage,

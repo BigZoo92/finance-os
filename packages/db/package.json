@@ -6,14 +6,25 @@
   "exports": {
     ".": "./src/index.ts",
     "./client": "./src/client.ts",
-    "./schema": "./src/schema/index.ts"
+    "./schema": "./src/schema/index.ts",
+    "./ledger": "./src/ledger/index.ts",
+    "./decision": "./src/decision/index.ts",
+    "./execution": "./src/execution/index.ts",
+    "./migrate": "./src/migrate.ts",
+    "./ops": "./src/ops/index.ts",
+    "./research": "./src/research/index.ts",
+    "./graph-projection": "./src/graph-projection/index.ts",
+    "./market-data": "./src/market-data/index.ts",
+    "./knowledge": "./src/knowledge/index.ts",
+    "./alpha": "./src/alpha/index.ts"
   },
   "scripts": {
     "db:generate": "drizzle-kit generate --config=drizzle.config.cjs",
-    "db:migrate": "bun src/migrate.ts",
+    "db:migrate": "bun --env-file=../../.env src/migrate.ts",
     "db:check": "drizzle-kit check --config=drizzle.config.cjs",
     "db:studio": "drizzle-kit studio --config=drizzle.config.cjs",
-    "db:seed:recurring-costs": "bun src/seeds/recurring-provider-cost.ts",
+    "db:seed:recurring-costs": "bun --env-file=../../.env src/seeds/recurring-provider-cost.ts",
+    "db:seed:intelligence": "bun --env-file=../../.env src/seeds/intelligence-seeds.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
     "test": "bun test src"
   },

@@ -24,6 +24,12 @@ export type {
 } from './investment-strategy-inputs'
 export { createInvestmentStrategyUseCases } from './investment-strategy-use-cases'
 export {
+  DECISION_SYSTEM_INVESTMENTS_PATH,
+  DECISION_SYSTEM_RESPONSE_PATH,
+  SUPERSEDED_BY_DECISION_SYSTEM,
+  SUPERSEDED_MARKER,
+} from './legacy-superseded'
+export {
   getDemoKnowledgeContextBundle,
   getDemoKnowledgeExplain,
   getDemoKnowledgeQuery,

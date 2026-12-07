@@ -2,6 +2,11 @@ import { randomUUID } from 'node:crypto'
 import { writeFile } from 'node:fs/promises'
 import { createServer, type Server } from 'node:http'
 import { createDbClient, schema } from '@finance-os/db'
+import { createDecisionRepository } from '@finance-os/db/decision'
+import { createGraphProjector, createNeo4jHttpClient } from '@finance-os/db/graph-projection'
+import { createLedgerRepository } from '@finance-os/db/ledger'
+import { createProductionHealthRepository } from '@finance-os/db/ops'
+import { createGraphJournalRepository } from '@finance-os/db/research'
 import {
   EXTERNAL_INVESTMENTS_JOB_QUEUE_KEY,
   parseExternalInvestmentsJob,
@@ -35,12 +40,29 @@ import {
 import { env } from './env'
 import { createExternalInvestmentsSyncWorker } from './external-investments-sync'
 import { buildWorkerFeatureFlagsAudit } from './feature-flags-audit'
+import { startForecastJobs } from './forecasts/job'
+import {
+  startDecisionCycleScheduler,
+  triggerDecisionCycle,
+} from './intelligence/decision-cycle-scheduler'
+import {
+  runGraphProjection,
+  startGraphProjectionScheduler,
+} from './intelligence/graph-projection-job'
+import { relayDueNotifications, startNotificationRelay } from './intelligence/notification-relay'
+import { mapPowensSync, type PowensLedgerTransactionRow } from './ledger/powens'
+import { createLedgerWriter } from './ledger/writer'
 import {
   startDashboardMarketsScheduler,
   triggerDashboardMarketsRefresh,
 } from './market-refresh-scheduler'
 import { startDashboardNewsScheduler, triggerDashboardNewsIngest } from './news-ingest-scheduler'
 import { logWorkerEvent } from './observability/logger'
+import { toSafeErrorMessage } from './observability/safe-error-message'
+import {
+  runProductionHealthAlerts,
+  startProductionHealthAlerts,
+} from './ops/production-health-alerts'
 import { startPostMortemScheduler, triggerAdvisorPostMortemRun } from './post-mortem-scheduler'
 import {
   collectNormalizedIbans,
@@ -48,7 +70,12 @@ import {
   normalizePowensIban,
 } from './powens-account-dedupe'
 import { resolveAssetTypeFromPowensAccountType } from './powens-account-type'
+import { upsertPowensAccountAssets } from './powens-asset-upsert'
 import { startPowensAutoSyncScheduler } from './powens-auto-sync-scheduler'
+import {
+  fetchPowensAccountInvestments,
+  mirrorPowensInvestmentPositions,
+} from './powens-investments-sync'
 import {
   buildProviderRawImportRow,
   deriveAccountBalance,
@@ -84,6 +111,11 @@ const externalInvestmentsSyncWorker = createExternalInvestmentsSyncWorker({
   env,
   log: logWorkerEvent,
 })
+const ledgerWriter = createLedgerWriter({
+  ledger: createLedgerRepository(dbClient.db),
+  log: logWorkerEvent,
+})
+const decisionRepository = createDecisionRepository(dbClient.db)
 
 const TRANSACTION_BATCH_SIZE = 800
 const POWENS_TRANSACTION_PAGE_LIMIT = 250
@@ -109,6 +141,7 @@ const LAST_SYNC_ENDED_CONNECTION_KEY = 'powens:metrics:sync:last_ended_connectio
 const LAST_SYNC_RESULT_KEY = 'powens:metrics:sync:last_result'
 const SYNC_RUNS_LIST_KEY = 'powens:metrics:sync:runs'
 const SYNC_RUN_KEY_PREFIX = 'powens:metrics:sync:run:'
+const NOTIFICATION_DELIVERY_METRIC_PREFIX = 'notifications:metrics:delivery:count:'
 const SYNC_RUN_RETENTION_SECONDS = 30 * 24 * 60 * 60
 const SYNC_RUN_MAX_ITEMS = 40
 const WORKER_HEALTHCHECK_FILE = process.env.WORKER_HEALTHCHECK_FILE ?? '/tmp/worker-heartbeat'
@@ -124,6 +157,10 @@ let dailyIntelligenceSchedulerTimer: ReturnType<typeof setInterval> | null = nul
 let postMortemSchedulerTimer: ReturnType<typeof setInterval> | null = null
 let socialSchedulerTimer: ReturnType<typeof setInterval> | null = null
 let attentionSchedulerTimer: ReturnType<typeof setInterval> | null = null
+let decisionCycleTimer: ReturnType<typeof setInterval> | null = null
+let notificationRelayTimer: ReturnType<typeof setInterval> | null = null
+let graphProjectionTimer: ReturnType<typeof setInterval> | null = null
+let productionHealthTimer: ReturnType<typeof setInterval> | null = null
 let statusServer: Server | null = null
 let keepRunning = true
 
@@ -283,11 +320,6 @@ const toConnectionStatus = (error: unknown): 'error' | 'reconnect_required' => {
   }
 
   return 'error'
-}
-
-const toSafeErrorMessage = (error: unknown) => {
-  const raw = error instanceof Error ? error.message : String(error)
-  return raw.length > 2000 ? raw.slice(0, 2000) : raw
 }
 
 const toErrorFingerprint = (message: string) => {
@@ -695,46 +727,11 @@ const upsertAccounts = async (connectionId: string, accounts: PowensAccount[]) =
       },
     })
 
-  await dbClient.db
-    .insert(schema.asset)
-    .values(
-      dedupedAccounts.map(account => ({
-        assetType: account.assetType,
-        origin: 'provider' as const,
-        source: 'banking',
-        provider: 'powens',
-        providerConnectionId: connectionId,
-        providerExternalAssetId: account.powensAccountId,
-        powensConnectionId: connectionId,
-        powensAccountId: account.powensAccountId,
-        name: account.name,
-        currency: account.currency,
-        valuation: account.balance,
-        valuationAsOf: now,
-        enabled: account.enabled,
-        raw: account.raw,
-        updatedAt: now,
-      }))
-    )
-    .onConflictDoUpdate({
-      target: [
-        schema.asset.provider,
-        schema.asset.providerConnectionId,
-        schema.asset.providerExternalAssetId,
-      ],
-      set: {
-        source: sql`excluded.source`,
-        powensConnectionId: sql`excluded.powens_connection_id`,
-        powensAccountId: sql`excluded.powens_account_id`,
-        name: sql`excluded.name`,
-        currency: sql`excluded.currency`,
-        valuation: sql`excluded.valuation`,
-        valuationAsOf: sql`excluded.valuation_as_of`,
-        enabled: sql`excluded.enabled`,
-        raw: sql`excluded.raw`,
-        updatedAt: now,
-      },
-    })
+  await upsertPowensAccountAssets(dbClient.db, {
+    connectionId,
+    accounts: dedupedAccounts,
+    now,
+  })
 
   return accountValues
 }
@@ -861,6 +858,77 @@ const buildTransactionInsert = (params: {
   }
 }
 
+/**
+ * A Powens webview session can add several banks to one Powens user, but its callback names
+ * only the last connection. Every connection of that user shares the token, so a sync lists
+ * them and records the ones Finance-OS never saw, then queues their sync. A connection the
+ * owner disconnected (archived) is never brought back. Fail-soft: the current sync goes on.
+ */
+const discoverSiblingPowensConnections = async (params: {
+  connectionId: string
+  accessToken: string
+  accessTokenEncrypted: string
+  requestId?: string
+}) => {
+  try {
+    await recordPowensCall()
+    const userConnectionIds = await powensClient.listUserConnectionIds(params.accessToken)
+    const candidates = userConnectionIds.filter(id => id !== params.connectionId)
+    if (candidates.length === 0) {
+      return
+    }
+    const known = await dbClient.db
+      .select({ powensConnectionId: schema.powensConnection.powensConnectionId })
+      .from(schema.powensConnection)
+      .where(inArray(schema.powensConnection.powensConnectionId, candidates))
+    const knownIds = new Set(known.map(row => row.powensConnectionId))
+    const discovered = candidates.filter(id => !knownIds.has(id))
+    if (discovered.length === 0) {
+      return
+    }
+    const now = new Date()
+    await dbClient.db
+      .insert(schema.powensConnection)
+      .values(
+        discovered.map(id => ({
+          source: 'banking',
+          provider: 'powens',
+          powensConnectionId: id,
+          providerConnectionId: id,
+          accessTokenEncrypted: params.accessTokenEncrypted,
+          status: 'connected' as const,
+          updatedAt: now,
+        }))
+      )
+      .onConflictDoNothing({ target: schema.powensConnection.powensConnectionId })
+    for (const id of discovered) {
+      await redisClient.client.rPush(
+        POWENS_JOB_QUEUE_KEY,
+        serializePowensJob({
+          type: 'powens.syncConnection',
+          connectionId: id,
+          ...(params.requestId !== undefined ? { requestId: params.requestId } : {}),
+        })
+      )
+    }
+    logWorkerEvent({
+      level: 'info',
+      msg: 'worker discovered sibling powens connections',
+      connectionId: params.connectionId,
+      discoveredCount: discovered.length,
+      requestId: params.requestId ?? 'n/a',
+    })
+  } catch (error) {
+    logWorkerEvent({
+      level: 'warn',
+      msg: 'worker sibling powens connection discovery failed',
+      connectionId: params.connectionId,
+      requestId: params.requestId ?? 'n/a',
+      errMessage: toSafeErrorMessage(error),
+    })
+  }
+}
+
 const syncConnection = async (params: {
   connectionId: string
   requestId?: string
@@ -891,6 +959,7 @@ const syncConnection = async (params: {
         provider: schema.powensConnection.provider,
         powensConnectionId: schema.powensConnection.powensConnectionId,
         providerConnectionId: schema.powensConnection.providerConnectionId,
+        providerInstitutionName: schema.powensConnection.providerInstitutionName,
         accessTokenEncrypted: schema.powensConnection.accessTokenEncrypted,
         lastSyncStatus: schema.powensConnection.lastSyncStatus,
         lastSyncReasonCode: schema.powensConnection.lastSyncReasonCode,
@@ -960,6 +1029,12 @@ const syncConnection = async (params: {
       .where(eq(schema.powensConnection.powensConnectionId, connectionId))
 
     const accessToken = decryptString(connection.accessTokenEncrypted, env.APP_ENCRYPTION_KEY)
+    await discoverSiblingPowensConnections({
+      connectionId,
+      accessToken,
+      accessTokenEncrypted: connection.accessTokenEncrypted,
+      ...(requestId !== undefined ? { requestId } : {}),
+    })
     await recordPowensCall()
     const accounts = await powensClient.listConnectionAccounts(connectionId, accessToken)
     const upsertedAccounts = await upsertAccounts(connectionId, accounts)
@@ -1013,6 +1088,8 @@ const syncConnection = async (params: {
     }
 
     const batchBuffer: TransactionInsert[] = []
+    // Every normalized transaction of this sync, for the ledger write after success.
+    const ledgerTransactions: PowensLedgerTransactionRow[] = []
     const rawImportBatchBuffer: ProviderRawImportInsert[] = []
     const bookingDatesByAccountId = new Map<string, string[]>()
     const transactionIntegrityObservations: Array<{
@@ -1033,6 +1110,7 @@ const syncConnection = async (params: {
         maxDate,
         limit: POWENS_TRANSACTION_PAGE_LIMIT,
       })
+      const transactionsFetchedAt = new Date()
 
       const fallbackCurrency = accountCurrencyById.get(account.powensAccountId) ?? 'EUR'
 
@@ -1081,6 +1159,7 @@ const syncConnection = async (params: {
         }
 
         batchBuffer.push(row)
+        ledgerTransactions.push({ ...row, availableAt: transactionsFetchedAt })
         const existingBookingDates = bookingDatesByAccountId.get(account.powensAccountId)
         if (existingBookingDates) {
           existingBookingDates.push(row.bookingDate)
@@ -1106,6 +1185,42 @@ const syncConnection = async (params: {
 
     if (rawImportBatchBuffer.length > 0) {
       await upsertProviderRawImports(rawImportBatchBuffer)
+    }
+
+    // Investment lines of PEA/CTO/life insurance/PER accounts: their balance
+    // is invested, not cash. A failed read degrades that account only.
+    const investmentsByAccountId = await fetchPowensAccountInvestments({
+      accounts: upsertedAccounts,
+      listAccountInvestments: accountId =>
+        powensClient.listAccountInvestments(accountId, accessToken),
+      beforeCall: recordPowensCall,
+      onFailure: failure =>
+        logWorkerEvent({
+          level: 'warn',
+          msg: 'worker powens investments unavailable',
+          connectionId,
+          requestId: requestId ?? 'n/a',
+          syncId: runId,
+          reason: failure.reason,
+          statusCode: failure.statusCode ?? 'n/a',
+        }),
+    })
+    try {
+      await mirrorPowensInvestmentPositions(dbClient.db, {
+        connectionId,
+        accounts: upsertedAccounts,
+        investments: investmentsByAccountId,
+        now: new Date(),
+      })
+    } catch (error) {
+      logWorkerEvent({
+        level: 'warn',
+        msg: 'worker powens investment positions mirror failed',
+        connectionId,
+        requestId: requestId ?? 'n/a',
+        syncId: runId,
+        errMessage: toSafeErrorMessage(error),
+      })
     }
 
     const transactionGaps = [...bookingDatesByAccountId.entries()].flatMap(
@@ -1208,6 +1323,25 @@ const syncConnection = async (params: {
       transactionGapCount: transactionGaps.length,
       integrityIssueCount: integrityIssues.length,
     })
+
+    // Double write into the point-in-time ledger once the legacy writes have
+    // succeeded. Fail-soft: the writer catches and logs its own failures.
+    await ledgerWriter.ingest(
+      {
+        source: 'powens',
+        kind: 'powens.connection_sync',
+        ...(requestId ? { requestId } : {}),
+        logContext: { connectionId, syncId: runId },
+      },
+      () => [
+        mapPowensSync({
+          institution: connection.providerInstitutionName,
+          accounts: upsertedAccounts,
+          transactions: ledgerTransactions,
+          investments: investmentsByAccountId,
+        }),
+      ]
+    )
   } catch (error) {
     const failedAt = new Date()
     const failureStatus = toConnectionStatus(error)
@@ -1447,6 +1581,7 @@ const startAdvisorScheduler = () => {
   advisorSchedulerTimer = startDashboardAdvisorScheduler({
     externalIntegrationsSafeMode: env.EXTERNAL_INTEGRATIONS_SAFE_MODE,
     advisorEnabled: env.AI_ADVISOR_ENABLED,
+    legacyRecommendationsEnabled: env.LEGACY_ADVISOR_RECOMMENDATIONS_ENABLED,
     autoRunEnabled: env.AI_DAILY_AUTO_RUN_ENABLED,
     intervalMs: env.AI_DAILY_INTERVAL_MS,
     marketOpenWindowEnabled: env.AI_DAILY_MARKET_OPEN_WINDOW_ENABLED,
@@ -1551,6 +1686,97 @@ const startAttentionScheduler = () => {
           : {}),
       }),
   })
+
+  decisionCycleTimer = startDecisionCycleScheduler({
+    enabled: env.DECISION_CYCLE_ENABLED,
+    intervalMs: env.DECISION_CYCLE_INTERVAL_MS,
+    trigger: () =>
+      triggerDecisionCycle({
+        redisClient: redisClient.client,
+        apiInternalUrl: env.API_INTERNAL_URL,
+        monthlyDay: env.DECISION_MONTHLY_DAY,
+        monthlyHour: env.DECISION_MONTHLY_HOUR,
+        log: logWorkerEvent,
+        ...(env.PRIVATE_ACCESS_TOKEN ? { privateAccessToken: env.PRIVATE_ACCESS_TOKEN } : {}),
+      }),
+    log: logWorkerEvent,
+  })
+
+  graphProjectionTimer = startGraphProjectionScheduler({
+    enabled: env.GRAPH_PROJECTION_ENABLED,
+    configured: Boolean(env.NEO4J_USERNAME && env.NEO4J_PASSWORD),
+    intervalMs: env.GRAPH_PROJECTION_INTERVAL_MS,
+    run: () =>
+      runGraphProjection({
+        redisClient: redisClient.client,
+        projector: createGraphProjector({
+          neo4j: createNeo4jHttpClient({
+            url: env.GRAPH_PROJECTION_HTTP_URL,
+            username: env.NEO4J_USERNAME ?? '',
+            password: env.NEO4J_PASSWORD ?? '',
+          }),
+          journal: createGraphJournalRepository(dbClient.db),
+          now: () => new Date(),
+          newId: () => randomUUID(),
+        }),
+        log: logWorkerEvent,
+      }),
+    log: logWorkerEvent,
+  })
+
+  const graphProjectionConfigured =
+    env.GRAPH_PROJECTION_ENABLED && Boolean(env.NEO4J_USERNAME && env.NEO4J_PASSWORD)
+  productionHealthTimer = startProductionHealthAlerts({
+    enabled: env.PRODUCTION_HEALTH_ALERTS_ENABLED,
+    intervalMs: env.PRODUCTION_HEALTH_ALERTS_INTERVAL_MS,
+    run: () =>
+      runProductionHealthAlerts({
+        health: createProductionHealthRepository(dbClient.db),
+        decision: decisionRepository,
+        projectorStatus: graphProjectionConfigured
+          ? () =>
+              createGraphProjector({
+                neo4j: createNeo4jHttpClient({
+                  url: env.GRAPH_PROJECTION_HTTP_URL,
+                  username: env.NEO4J_USERNAME ?? '',
+                  password: env.NEO4J_PASSWORD ?? '',
+                }),
+                journal: createGraphJournalRepository(dbClient.db),
+                now: () => new Date(),
+                newId: () => randomUUID(),
+              }).status()
+          : null,
+        now: new Date(),
+        log: logWorkerEvent,
+      }),
+    log: logWorkerEvent,
+  })
+
+  notificationRelayTimer = startNotificationRelay({
+    enabled: env.NOTIFICATION_RELAY_ENABLED,
+    intervalMs: env.NOTIFICATION_RELAY_INTERVAL_MS,
+    relay: () =>
+      relayDueNotifications({
+        decision: decisionRepository,
+        webhooks: {
+          ...(env.DISCORD_WEBHOOK_FLASH_URL
+            ? { discord_flash: env.DISCORD_WEBHOOK_FLASH_URL }
+            : {}),
+          ...(env.DISCORD_WEBHOOK_MONTHLY_URL
+            ? { discord_monthly: env.DISCORD_WEBHOOK_MONTHLY_URL }
+            : {}),
+          ...(env.DISCORD_WEBHOOK_SYSTEM_URL
+            ? { discord_system: env.DISCORD_WEBHOOK_SYSTEM_URL }
+            : {}),
+        },
+        log: logWorkerEvent,
+        countDelivery: ({ channel, outcome, errorCode }) =>
+          incrementDailyMetric(
+            `${NOTIFICATION_DELIVERY_METRIC_PREFIX}${channel}:${outcome}:${errorCode ?? 'OK'}:`
+          ),
+      }),
+    log: logWorkerEvent,
+  })
 }
 
 const startSocialScheduler = () => {
@@ -1591,6 +1817,156 @@ const startXDailySyncSchedulerInstance = () => {
       }),
     log: logWorkerEvent,
   })
+}
+
+let forecastsJob: { stop: () => void } | null = null
+const startForecastsJob = async () => {
+  if (!env.FORECASTS_ENABLED) {
+    logWorkerEvent({ level: 'info', msg: 'worker forecasts job disabled', reason: 'env_off' })
+    return
+  }
+  // The language-model challenger: opt-in, never in safe mode, only with a model key.
+  let llm: Awaited<ReturnType<typeof marketLlmRouter>> = null
+  try {
+    llm = await marketLlmRouter()
+  } catch (error) {
+    logWorkerEvent({
+      level: 'error',
+      msg: 'worker market LLM challenger setup failed',
+      errorCode: error instanceof Error ? error.name : 'UNKNOWN',
+    })
+  }
+  forecastsJob = startForecastJobs({
+    db: dbClient.db,
+    log: logWorkerEvent,
+    ...(llm ? { llm } : {}),
+  })
+}
+
+const marketLlmRouter = async () => {
+  if (!env.MARKET_LLM_CHALLENGER_ENABLED || env.EXTERNAL_INTEGRATIONS_SAFE_MODE) return null
+  // Loaded on demand: a worker without the challenger never loads the model clients.
+  const pipeline = await import('./knowledge/pipeline')
+  const tiers = pipeline.llmTierBindings({
+    anthropicApiKey: env.AI_ANTHROPIC_API_KEY,
+    openAiApiKey: env.AI_OPENAI_API_KEY,
+    usdToEurRate: env.AI_USD_TO_EUR_RATE,
+  })
+  logWorkerEvent({
+    level: Object.keys(tiers).length > 0 ? 'info' : 'warn',
+    msg: 'worker market LLM challenger configured',
+    modelTiers: Object.keys(tiers).length > 0 ? Object.keys(tiers) : 'not_configured',
+  })
+  if (Object.keys(tiers).length === 0) return null
+  return pipeline.createPipelineRouter({
+    db: dbClient.db,
+    tiers,
+    budget: {
+      dailyUsd: env.KNOWLEDGE_EXTRACTION_DAILY_BUDGET_USD,
+      monthlyUsd: env.KNOWLEDGE_EXTRACTION_MONTHLY_BUDGET_USD,
+    },
+    now: () => new Date(),
+  })
+}
+
+let regulatoryRegistersJob: { stop: () => void } | null = null
+const startRegulatoryRegistersJob = async () => {
+  if (!env.REGULATORY_REGISTERS_ENABLED || env.EXTERNAL_INTEGRATIONS_SAFE_MODE) {
+    logWorkerEvent({
+      level: 'info',
+      msg: 'worker regulatory registers job disabled',
+      reason: env.REGULATORY_REGISTERS_ENABLED ? 'safe_mode' : 'env_off',
+    })
+    return
+  }
+  try {
+    // Loaded on demand so a worker with the job off never loads the register
+    // parsers; a failure to load is logged instead of stopping the worker.
+    const { startRegisterRefreshJobs } = await import('./registers/job')
+    regulatoryRegistersJob = startRegisterRefreshJobs({
+      db: dbClient.db,
+      rawDirectory: env.REGULATORY_REGISTERS_RAW_DIR ?? null,
+      log: logWorkerEvent,
+    })
+  } catch (error) {
+    logWorkerEvent({
+      level: 'error',
+      msg: 'worker regulatory registers job unavailable',
+      errMessage: toSafeErrorMessage(error),
+    })
+  }
+}
+
+let knowledgePipelineJob: { stop: () => void } | null = null
+const startKnowledgePipelineJob = async () => {
+  if (!env.KNOWLEDGE_PIPELINE_ENABLED || env.EXTERNAL_INTEGRATIONS_SAFE_MODE) {
+    logWorkerEvent({
+      level: 'info',
+      msg: 'worker knowledge pipeline disabled',
+      reason: env.KNOWLEDGE_PIPELINE_ENABLED ? 'safe_mode' : 'env_off',
+    })
+    return
+  }
+  try {
+    // Loaded on demand: a worker with the pipeline off never loads extraction or providers.
+    const [pipeline, marketData, rawStore] = await Promise.all([
+      import('./knowledge/pipeline'),
+      import('@finance-os/market-data'),
+      import('./registers/raw-store'),
+    ])
+    const tiers = pipeline.llmTierBindings({
+      anthropicApiKey: env.AI_ANTHROPIC_API_KEY,
+      openAiApiKey: env.AI_OPENAI_API_KEY,
+      usdToEurRate: env.AI_USD_TO_EUR_RATE,
+    })
+    const http = marketData.createHttpClient()
+    const raw = env.KNOWLEDGE_RAW_DIR
+      ? rawStore.createFileRawArtifactStore({ root: env.KNOWLEDGE_RAW_DIR })
+      : null
+    logWorkerEvent({
+      level: env.SEC_EDGAR_USER_AGENT ? 'info' : 'warn',
+      msg: 'worker knowledge pipeline configured',
+      secCapture: env.SEC_EDGAR_USER_AGENT ? 'on' : 'off: SEC_EDGAR_USER_AGENT missing',
+      modelTiers: Object.keys(tiers).length > 0 ? Object.keys(tiers) : 'not_configured',
+      rawArtifacts: raw ? 'kept' : 'not kept',
+    })
+    knowledgePipelineJob = pipeline.startKnowledgePipeline({
+      enabled: true,
+      safeMode: false,
+      db: dbClient.db,
+      intervalMs: env.KNOWLEDGE_PIPELINE_INTERVAL_MS,
+      log: logWorkerEvent,
+      run: () =>
+        pipeline.runKnowledgePipelineOnce({
+          db: dbClient.db,
+          router: pipeline.createPipelineRouter({
+            db: dbClient.db,
+            tiers,
+            budget: {
+              dailyUsd: env.KNOWLEDGE_EXTRACTION_DAILY_BUDGET_USD,
+              monthlyUsd: env.KNOWLEDGE_EXTRACTION_MONTHLY_BUDGET_USD,
+            },
+            now: () => new Date(),
+          }),
+          config: {
+            http,
+            secUserAgent: env.SEC_EDGAR_USER_AGENT ?? null,
+            rawStore: raw,
+            secLookbackDays: 30,
+            newsLookbackHours: 48,
+            newsLimit: 500,
+          },
+          now: () => new Date(),
+          log: logWorkerEvent,
+        }),
+    })
+  } catch (error) {
+    logWorkerEvent({
+      level: 'error',
+      msg: 'worker knowledge pipeline unavailable',
+      errMessage: toSafeErrorMessage(error),
+    })
+  }
 }
 
 const consumeJobs = async () => {
@@ -1706,6 +2082,9 @@ const start = async () => {
   startSocialScheduler()
   startAttentionScheduler()
   startXDailySyncSchedulerInstance()
+  await startRegulatoryRegistersJob()
+  await startForecastsJob()
+  await startKnowledgePipelineJob()
   await consumeJobs()
 }
 
@@ -1762,10 +2141,37 @@ const shutdown = async (signal: string) => {
     attentionSchedulerTimer = null
   }
 
+  if (decisionCycleTimer) {
+    clearInterval(decisionCycleTimer)
+    decisionCycleTimer = null
+  }
+
+  if (graphProjectionTimer) {
+    clearInterval(graphProjectionTimer)
+    graphProjectionTimer = null
+  }
+
+  if (productionHealthTimer) {
+    clearInterval(productionHealthTimer)
+    productionHealthTimer = null
+  }
+
+  if (notificationRelayTimer) {
+    clearInterval(notificationRelayTimer)
+    notificationRelayTimer = null
+  }
+
   if (xDailySyncSchedulerTimer) {
     xDailySyncSchedulerTimer.stop()
     xDailySyncSchedulerTimer = null
   }
+
+  regulatoryRegistersJob?.stop()
+  forecastsJob?.stop()
+  forecastsJob = null
+  knowledgePipelineJob?.stop()
+  knowledgePipelineJob = null
+  regulatoryRegistersJob = null
 
   statusServer?.close()
   statusServer = null

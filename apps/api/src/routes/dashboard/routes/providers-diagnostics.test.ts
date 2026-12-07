@@ -171,15 +171,14 @@ describe('GET /dashboard/providers/diagnostics', () => {
     expect(payload.caveats.length).toBeGreaterThan(0)
   })
 
-  it('valid internal token without admin auth still gets admin shape', async () => {
+  it('gives a token-only caller the demo shape, never the admin one', async () => {
     const registry = buildRegistry([
       buildProvider('knowledge-service', 'knowledge.context_bundle.read', 'ok'),
     ])
     const app = buildApp({ mode: 'demo', hasValidInternalToken: true, registry })
     const response = await app.handle(new Request('http://finance-os.local/providers/diagnostics'))
     const payload = (await response.json()) as DiagnosticsResponse
-    expect(payload.mode).toBe('admin')
-    expect(payload.providers).toHaveLength(1)
+    expect(payload.mode).toBe('demo')
   })
 
   // Macro Prompt 4 — sensitive providers foundation.

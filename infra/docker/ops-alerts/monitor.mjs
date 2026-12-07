@@ -4,41 +4,22 @@ import process from 'node:process'
 import {
   buildAlertPayload,
   DEFAULT_ALERTS,
+  evaluateBackupStatus,
   evaluateDiskFreePercent,
   evaluateWorkerHeartbeat,
   formatPercent,
   is5xxBurstActive,
   isHealthcheckAlertActive,
   nextConsecutiveFailures,
+  parseBackupStatus,
   parseBooleanEnv,
+  parseHeaderEntries,
   parsePositiveNumberEnv,
+  postWebhook,
   register5xxEvent,
 } from './monitor-lib.mjs'
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
-
-const parseHeaderEntries = raw => {
-  if (!raw || raw.trim().length === 0) {
-    return {}
-  }
-
-  try {
-    const parsed = JSON.parse(raw)
-
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      throw new Error('headers must be a JSON object')
-    }
-
-    return Object.fromEntries(
-      Object.entries(parsed)
-        .filter(entry => typeof entry[1] === 'string' && entry[1].length > 0)
-        .map(([key, value]) => [key, value])
-    )
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
-    throw new Error(`ALERTS_WEBHOOK_HEADERS_JSON is invalid: ${message}`, { cause: error })
-  }
-}
 
 const parseProbeTargets = (raw, fallback) => {
   if (!raw || raw.trim().length === 0) {
@@ -96,6 +77,11 @@ const config = {
     'http://finance-os-api:3001/health',
   ]),
   diskPaths: parseDiskPaths(process.env.ALERTS_DISK_PATHS),
+  // Optional: the backup-status.json written by scripts/db-backup.ts (read-only mount).
+  backupStatusFile: process.env.ALERTS_BACKUP_STATUS_FILE?.trim() ?? '',
+  backupMaxAgeMs: parsePositiveNumberEnv(process.env.ALERTS_BACKUP_MAX_AGE_HOURS, 26) * 3_600_000,
+  restoreVerifyMaxAgeMs:
+    parsePositiveNumberEnv(process.env.ALERTS_RESTORE_VERIFY_MAX_AGE_DAYS, 8) * 86_400_000,
 }
 
 if (config.enabled && config.webhookUrl.length === 0) {
@@ -163,18 +149,12 @@ const sendWebhook = async payload => {
     return
   }
 
-  const response = await fetch(config.webhookUrl, {
-    method: 'POST',
-    headers: {
-      'content-type': 'application/json; charset=utf-8',
-      ...config.webhookHeaders,
-    },
-    body: JSON.stringify(payload),
+  await postWebhook({
+    url: config.webhookUrl,
+    headers: config.webhookHeaders,
+    payload,
+    timeoutMs: config.httpTimeoutMs,
   })
-
-  if (!response.ok) {
-    throw new Error(`webhook returned ${response.status}`)
-  }
 }
 
 const transitionAlert = async ({ key, family, severity, active, summary, details, now }) => {
@@ -393,6 +373,42 @@ const checkDisk = async now => {
   }
 }
 
+const checkBackups = async now => {
+  if (config.backupStatusFile.length === 0) {
+    return
+  }
+
+  let status = null
+  try {
+    status = parseBackupStatus(await readFile(config.backupStatusFile, 'utf8'))
+  } catch {
+    status = null
+  }
+  const outcome = evaluateBackupStatus({
+    now: now.getTime(),
+    status,
+    backupMaxAgeMs: config.backupMaxAgeMs,
+    verifyMaxAgeMs: config.restoreVerifyMaxAgeMs,
+  })
+
+  await transitionAlert({
+    key: 'family:backup',
+    family: 'backup_stale',
+    severity: 'critical',
+    active: outcome.active,
+    summary: outcome.active
+      ? 'Sauvegarde ou verification de restauration absente, ancienne ou en echec'
+      : 'Sauvegarde et verification de restauration revenues a la normale',
+    details: {
+      reason: outcome.reason,
+      backupAgeMs: outcome.backupAgeMs,
+      verifyAgeMs: outcome.verifyAgeMs,
+      verifyPassed: outcome.verifyPassed,
+    },
+    now,
+  })
+}
+
 const runOnce = async () => {
   const now = new Date()
 
@@ -400,6 +416,7 @@ const runOnce = async () => {
   await checkHealthchecks(now)
   await checkWorkerHeartbeat(now)
   await checkDisk(now)
+  await checkBackups(now)
 }
 
 const idleForever = async () => {
@@ -424,6 +441,7 @@ logEvent('info', {
   diskFreePercentThreshold: config.diskFreePercentThreshold,
   workerHeartbeatFile: config.workerHeartbeatFile,
   workerStaleAfterMs: config.workerStaleAfterMs,
+  backupStatusMonitored: config.backupStatusFile.length > 0,
 })
 
 while (true) {

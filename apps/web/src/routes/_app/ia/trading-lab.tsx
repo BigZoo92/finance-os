@@ -18,6 +18,7 @@ import { authMeQueryOptions } from '@/features/auth-query-options'
 import type { AuthMode } from '@/features/auth-types'
 import { getLearningLoopUiFlags } from '@/features/learning-loop-config'
 import { shouldShowHypothesisLabOnTradingLab } from '@/features/learning-loop-visibility'
+import { prefetchPanelQuery } from '@/features/route-prefetch'
 import type { AttentionItem } from '@/features/trading-lab-api'
 import {
   attentionItemsQueryOptions,
@@ -28,13 +29,15 @@ import {
 } from '@/features/trading-lab-query-options'
 
 export const Route = createFileRoute('/_app/ia/trading-lab')({
+  // Research panels only: a failed read never rejects the loader nor reaches the SSR payload.
   loader: async ({ context }) => {
-    await Promise.allSettled([
-      context.queryClient.ensureQueryData(tradingLabStrategiesQueryOptions()),
-      context.queryClient.ensureQueryData(tradingLabBacktestsQueryOptions()),
-      context.queryClient.ensureQueryData(tradingLabScenariosQueryOptions()),
-      context.queryClient.ensureQueryData(tradingLabCapabilitiesQueryOptions()),
-      context.queryClient.ensureQueryData(attentionItemsQueryOptions({ status: 'open' })),
+    const { queryClient } = context
+    await Promise.all([
+      prefetchPanelQuery(queryClient, tradingLabStrategiesQueryOptions()),
+      prefetchPanelQuery(queryClient, tradingLabBacktestsQueryOptions()),
+      prefetchPanelQuery(queryClient, tradingLabScenariosQueryOptions()),
+      prefetchPanelQuery(queryClient, tradingLabCapabilitiesQueryOptions()),
+      prefetchPanelQuery(queryClient, attentionItemsQueryOptions({ status: 'open' })),
     ])
   },
   component: TradingLabPage,

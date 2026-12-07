@@ -50,7 +50,14 @@
     "packages/ui/src/styles/preflight.css",
     // Local, untracked editor settings.
     ".claude/settings.local.json",
+    ".vscode/mcp.json",
     "e2e/__visual__/**",
-    "test-results/**"
+    "test-results/**",
+    // Community skills (skills-lock.json): kept exactly as their upstream ships them.
+    "skills/**",
+    ".github/skills/**",
+    ".agents/skills/**",
+    ".claude/skills/**",
+    "skills-lock.json"
   ]
 }

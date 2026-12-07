@@ -1,5 +1,6 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { getAuth, getInternalAuth, getRequestMeta } from './context'
+import { hasServiceAccess } from './service-routes'
 import type { ApiEnv, InternalTokenSource } from './types'
 
 const ADMIN_REQUIRED_MESSAGE = 'Admin session required'
@@ -99,22 +100,32 @@ export const readInternalTokenFromRequest = (
   }
 }
 
+/**
+ * Constant-time comparison of a presented secret with the configured one. Both
+ * sides are hashed first, so neither the content nor the length leaks through
+ * timing. A missing side never matches.
+ */
+export const secretTokensMatch = (
+  provided: string | null | undefined,
+  expected: string | null | undefined
+) => {
+  if (!provided || !expected) {
+    return false
+  }
+
+  const providedDigest = createHash('sha256').update(provided).digest()
+  const expectedDigest = createHash('sha256').update(expected).digest()
+
+  return timingSafeEqual(providedDigest, expectedDigest)
+}
+
 export const isInternalTokenValid = ({
   providedToken,
   env,
 }: {
   providedToken: string | null
   env: Pick<ApiEnv, 'PRIVATE_ACCESS_TOKEN'>
-}) => {
-  if (!providedToken || !env.PRIVATE_ACCESS_TOKEN) {
-    return false
-  }
-
-  const providedDigest = createHash('sha256').update(providedToken).digest()
-  const expectedDigest = createHash('sha256').update(env.PRIVATE_ACCESS_TOKEN).digest()
-
-  return timingSafeEqual(providedDigest, expectedDigest)
-}
+}) => secretTokensMatch(providedToken, env.PRIVATE_ACCESS_TOKEN)
 
 export const isDemoModeForbiddenError = (error: unknown): error is DemoModeForbiddenError => {
   return error instanceof DemoModeForbiddenError
@@ -142,8 +153,12 @@ export const rejectInvalidCredentials = <TContext extends object>(context: TCont
   }
 }
 
-export const requireAdminOrInternalToken = <TContext extends object>(context: TContext) => {
-  if (getAuth(context).mode === 'admin' || getInternalAuth(context).hasValidToken) {
+/**
+ * Admin session, or the private access token on an explicit service route
+ * (SERVICE_TOKEN_ROUTES). The token is never an admin session elsewhere.
+ */
+export const requireAdminOrServiceAccess = <TContext extends object>(context: TContext) => {
+  if (getAuth(context).mode === 'admin' || hasServiceAccess(context)) {
     return
   }
 

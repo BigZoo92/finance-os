@@ -13,6 +13,7 @@ import {
   isInternalTokenValid,
   isInvalidCredentialsError,
   readInternalTokenFromRequest,
+  secretTokensMatch,
 } from './auth/guard'
 import {
   createAllowedBrowserOrigins,
@@ -20,6 +21,7 @@ import {
   isUnsafeHttpMethod,
 } from './auth/origin'
 import { createAuthRoutes } from './auth/routes'
+import { hasServiceAccess } from './auth/service-routes'
 import { env } from './env'
 import { buildApiFeatureFlagsAudit, detectCriticalFeatureFlagWarnings } from './feature-flags-audit'
 import { isApiDebugEnabled, logApiEvent, toErrorLogFields } from './observability/logger'
@@ -69,10 +71,13 @@ const withApiCompatibilityPaths = (paths: string[]) => {
   return expanded
 }
 
-const ALWAYS_PUBLIC_PATHS = withApiCompatibilityPaths(['/health', '/db/health'])
+// `/db/health` queries PostgreSQL: it is an internal probe (private token), never a
+// public path a demo visitor could use to reach the database.
+const ALWAYS_PUBLIC_PATHS = withApiCompatibilityPaths(['/health'])
 const DEV_AUTH_PUBLIC_PATHS = withApiCompatibilityPaths(['/auth/login', '/auth/logout', '/auth/me'])
 const DEV_DEBUG_PUBLIC_PATHS = withApiCompatibilityPaths(['/debug/auth'])
 const INTERNAL_TOKEN_PROTECTED_PATHS = withApiCompatibilityPaths([
+  '/db/health',
   '/debug/metrics',
   '/debug/health',
   '/debug/auth',
@@ -171,7 +176,7 @@ const canAccessRoutesDebug = (request: Request) => {
   }
 
   const debugTokenHeader = request.headers.get('x-finance-os-debug-token')?.trim()
-  if (env.DEBUG_METRICS_TOKEN && debugTokenHeader === env.DEBUG_METRICS_TOKEN) {
+  if (secretTokensMatch(debugTokenHeader, env.DEBUG_METRICS_TOKEN)) {
     return true
   }
 
@@ -370,6 +375,7 @@ const registerAppRoutes = (app: Elysia) => {
         marketDataDefaultWatchlistIds: env.MARKET_DATA_DEFAULT_WATCHLIST_IDS,
         marketDataFredSeriesIds: env.MARKET_DATA_FRED_SERIES_IDS,
         eodhdApiKey: env.EODHD_API_KEY,
+        eodhdDailyCallBudget: env.EODHD_DAILY_CALL_BUDGET,
         twelveDataApiKey: env.TWELVEDATA_API_KEY,
         aiAdvisorEnabled: env.AI_ADVISOR_ENABLED,
         aiAdvisorAdminOnly: env.AI_ADVISOR_ADMIN_ONLY,
@@ -422,6 +428,24 @@ const registerAppRoutes = (app: Elysia) => {
         fxRatesEnabled: env.FX_RATES_ENABLED,
         fxRatesEcbUrl: env.FX_RATES_ECB_URL,
         fxRatesStaleAfterSeconds: env.FX_RATES_STALE_AFTER_SECONDS,
+        appCommitSha: env.APP_COMMIT_SHA,
+        decisionNarrativeEnabled: env.AI_DECISION_NARRATIVE_ENABLED,
+        graphProjection: {
+          enabled: env.GRAPH_PROJECTION_ENABLED,
+          httpUrl: env.GRAPH_PROJECTION_HTTP_URL,
+          ...(env.NEO4J_USERNAME ? { username: env.NEO4J_USERNAME } : {}),
+          ...(env.NEO4J_PASSWORD ? { password: env.NEO4J_PASSWORD } : {}),
+        },
+        legacyAdvisorRecommendationsEnabled: env.LEGACY_ADVISOR_RECOMMENDATIONS_ENABLED,
+        brokerEnv: {
+          BROKER_ENVIRONMENT: env.BROKER_ENVIRONMENT,
+          IBKR_PAPER_GATEWAY_URL: env.IBKR_PAPER_GATEWAY_URL,
+          IBKR_PAPER_GATEWAY_ALLOWED_HOSTS: env.IBKR_PAPER_GATEWAY_ALLOWED_HOSTS,
+          IBKR_PAPER_ACCOUNT_ID: env.IBKR_PAPER_ACCOUNT_ID,
+          IBKR_PAPER_TIMEOUT_MS: env.IBKR_PAPER_TIMEOUT_MS,
+          PAPER_TRADING_AUTHORIZATION_PUBLIC_KEY: env.PAPER_TRADING_AUTHORIZATION_PUBLIC_KEY,
+        },
+        decisionMetaEngineEnabled: env.DECISION_META_ENGINE_ENABLED,
       })
     )
     .use(
@@ -460,7 +484,18 @@ const registerAppRoutes = (app: Elysia) => {
 
   const withSystemRoutes = registerSystemRoutes(withFeatureRoutes as unknown as Elysia, env)
 
-  return withSystemRoutes.get('/db/health', async () => {
+  return withSystemRoutes.get('/db/health', async context => {
+    // Internal probe only: without the private token no query reaches PostgreSQL
+    // (the token gate above also covers it when PRIVATE_ACCESS_TOKEN is set).
+    if (!getInternalAuth(context).hasValidToken) {
+      context.set.status = 401
+      return {
+        ok: false,
+        code: 'INTERNAL_TOKEN_REQUIRED',
+        message: 'Internal token required',
+        requestId: getRequestMeta(context).requestId,
+      }
+    }
     const result = await sql<{ now: string }[]>`
         select now()::text as now
       `
@@ -656,7 +691,9 @@ const app = new Elysia()
       return
     }
 
-    if (getInternalAuth(context).hasValidToken) {
+    // Server-to-server callers carry no browser origin: only the explicit
+    // service routes skip the same-origin check, with the private token.
+    if (hasServiceAccess(context)) {
       return
     }
 
@@ -727,76 +764,9 @@ const app = new Elysia()
       requestId,
     })
   })
-  .use(registerAppRoutes(new Elysia()))
-  .use(registerAppRoutes(new Elysia({ prefix: '/api' }) as unknown as Elysia))
-  .get('/__routes', ({ request, set }) => {
-    if (!canAccessRoutesDebug(request)) {
-      set.status = 403
-      return {
-        status: 'error',
-        message: 'Route debug endpoint requires x-finance-os-debug-token or internal token',
-      }
-    }
-
-    set.headers['cache-control'] = 'no-store'
-    const routes = listRegisteredRoutes(app)
-    return {
-      count: routes.length,
-      version: getRuntimeVersion(),
-      routes,
-    }
-  })
-  .get('/api/__routes', ({ request, set }) => {
-    if (!canAccessRoutesDebug(request)) {
-      set.status = 403
-      return {
-        status: 'error',
-        message: 'Route debug endpoint requires x-finance-os-debug-token or internal token',
-      }
-    }
-
-    set.headers['cache-control'] = 'no-store'
-    const routes = listRegisteredRoutes(app)
-    return {
-      count: routes.length,
-      version: getRuntimeVersion(),
-      routes,
-    }
-  })
-  .get('/debug/routes', ({ request, set }) => {
-    if (!canAccessRoutesDebug(request)) {
-      set.status = 403
-      return {
-        status: 'error',
-        message: 'Route debug endpoint requires x-finance-os-debug-token or internal token',
-      }
-    }
-
-    set.headers['cache-control'] = 'no-store'
-    const routes = listRegisteredRoutes(app)
-    return {
-      count: routes.length,
-      version: getRuntimeVersion(),
-      routes,
-    }
-  })
-  .get('/api/debug/routes', ({ request, set }) => {
-    if (!canAccessRoutesDebug(request)) {
-      set.status = 403
-      return {
-        status: 'error',
-        message: 'Route debug endpoint requires x-finance-os-debug-token or internal token',
-      }
-    }
-
-    set.headers['cache-control'] = 'no-store'
-    const routes = listRegisteredRoutes(app)
-    return {
-      count: routes.length,
-      version: getRuntimeVersion(),
-      routes,
-    }
-  })
+  // Registered before the routes: an Elysia hook applies only to the routes added after it,
+  // so an error handler placed after `.use(registerAppRoutes(...))` never normalizes their
+  // errors (raw messages, possibly SQL, were returned as text/plain 500).
   .onError(context => {
     const requestId = getRequestMeta(context).requestId ?? resolveRequestId(context.request)
     const startedAtMs = getRequestMeta(context).startedAtMs
@@ -871,6 +841,76 @@ const app = new Elysia()
       requestId,
       details,
     })
+  })
+  .use(registerAppRoutes(new Elysia()))
+  .use(registerAppRoutes(new Elysia({ prefix: '/api' }) as unknown as Elysia))
+  .get('/__routes', ({ request, set }) => {
+    if (!canAccessRoutesDebug(request)) {
+      set.status = 403
+      return {
+        status: 'error',
+        message: 'Route debug endpoint requires x-finance-os-debug-token or internal token',
+      }
+    }
+
+    set.headers['cache-control'] = 'no-store'
+    const routes = listRegisteredRoutes(app)
+    return {
+      count: routes.length,
+      version: getRuntimeVersion(),
+      routes,
+    }
+  })
+  .get('/api/__routes', ({ request, set }) => {
+    if (!canAccessRoutesDebug(request)) {
+      set.status = 403
+      return {
+        status: 'error',
+        message: 'Route debug endpoint requires x-finance-os-debug-token or internal token',
+      }
+    }
+
+    set.headers['cache-control'] = 'no-store'
+    const routes = listRegisteredRoutes(app)
+    return {
+      count: routes.length,
+      version: getRuntimeVersion(),
+      routes,
+    }
+  })
+  .get('/debug/routes', ({ request, set }) => {
+    if (!canAccessRoutesDebug(request)) {
+      set.status = 403
+      return {
+        status: 'error',
+        message: 'Route debug endpoint requires x-finance-os-debug-token or internal token',
+      }
+    }
+
+    set.headers['cache-control'] = 'no-store'
+    const routes = listRegisteredRoutes(app)
+    return {
+      count: routes.length,
+      version: getRuntimeVersion(),
+      routes,
+    }
+  })
+  .get('/api/debug/routes', ({ request, set }) => {
+    if (!canAccessRoutesDebug(request)) {
+      set.status = 403
+      return {
+        status: 'error',
+        message: 'Route debug endpoint requires x-finance-os-debug-token or internal token',
+      }
+    }
+
+    set.headers['cache-control'] = 'no-store'
+    const routes = listRegisteredRoutes(app)
+    return {
+      count: routes.length,
+      version: getRuntimeVersion(),
+      routes,
+    }
   })
 
 const registeredRoutes = listRegisteredRoutes(app)

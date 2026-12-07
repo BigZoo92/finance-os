@@ -66,6 +66,19 @@ describe('getWorkerEnv', () => {
     expect(env.EXTERNAL_INVESTMENTS_VALUATION_TARGET_CURRENCY).toBe('EUR')
     expect(env.POWENS_WEBVIEW_BASE_URL).toBe('https://webview.powens.com/connect')
     expect(env.ADVISOR_X_SIGNALS_MODE).toBe('shadow')
+    expect(env.LEGACY_ADVISOR_RECOMMENDATIONS_ENABLED).toBe(false)
+  })
+
+  it('keeps the legacy advisor recommendation channels behind an explicit rollback switch', () => {
+    expect(
+      withEnv({ ...workerBase, LEGACY_ADVISOR_RECOMMENDATIONS_ENABLED: 'true' }, getWorkerEnv)
+        .LEGACY_ADVISOR_RECOMMENDATIONS_ENABLED
+    ).toBe(true)
+    expect(withEnv(apiBase, getApiEnv).LEGACY_ADVISOR_RECOMMENDATIONS_ENABLED).toBe(false)
+    expect(
+      withEnv({ ...apiBase, LEGACY_ADVISOR_RECOMMENDATIONS_ENABLED: 'true' }, getApiEnv)
+        .LEGACY_ADVISOR_RECOMMENDATIONS_ENABLED
+    ).toBe(true)
   })
 
   it('treats an empty value as unset and normalizes flags, lists and currencies', () => {

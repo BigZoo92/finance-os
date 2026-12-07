@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { ExternalInvestmentProvider } from '@finance-os/external-investments'
 import { logApiEvent } from '../../observability/logger'
 import type { DashboardAdvisorManualOperationResponse } from '../dashboard/advisor-contract'
+import { DECISION_SYSTEM_INVESTMENTS_PATH } from '../dashboard/domain/advisor'
 import type { DashboardRouteRuntime } from '../dashboard/types'
 
 /**
@@ -265,6 +266,22 @@ export const evaluatePreflight = ({
   return null
 }
 
+/**
+ * Legacy recommendation jobs retired in favour of the decision system: while
+ * LEGACY_ADVISOR_RECOMMENDATIONS_ENABLED is off they are skipped (status
+ * `skipped`, reason `superseded`) instead of generating plans or advisor runs.
+ */
+const SUPERSEDED_REFRESH_JOB_IDS: ReadonlySet<string> = new Set([
+  'investment-action-plan',
+  'advisor-context',
+])
+
+const supersededJob = {
+  status: 'skipped' as const,
+  message: 'Superseded by the decision system: legacy recommendations are no longer generated.',
+  details: { reason: 'superseded', supersededBy: DECISION_SYSTEM_INVESTMENTS_PATH },
+}
+
 export const createRefreshJobRegistry = ({
   runtime,
   config,
@@ -279,8 +296,12 @@ export const createRefreshJobRegistry = ({
     advisorEnabled: boolean
     socialEnabled: boolean
     assetValuationEnabled: boolean
+    legacyAdvisorRecommendationsEnabled: boolean
   }
 }) => {
+  const isSuperseded = (jobId: string) =>
+    !config.legacyAdvisorRecommendationsEnabled && SUPERSEDED_REFRESH_JOB_IDS.has(jobId)
+
   const topologicalHistory: RefreshRunExecutionResponse[] = []
   const jobs: RefreshJobDefinition[] = [
     {
@@ -571,6 +592,10 @@ export const createRefreshJobRegistry = ({
       })
     }
 
+    if (isSuperseded(jobId)) {
+      return createResult({ jobId, requestId, startedAtMs, ...supersededJob })
+    }
+
     try {
       if (jobId === 'powens') {
         const enqueued = await runtime.useCases.requestTransactionsBackgroundRefresh({ requestId })
@@ -825,6 +850,9 @@ export const createRefreshJobRegistry = ({
           setTimeout(() => reject(new JobTimeoutError(job.timeoutMs)), job.timeoutMs)
         })
         const result = await Promise.race([advisorPromise, timeoutPromise])
+        if (result.run === null) {
+          return createResult({ jobId, requestId, startedAtMs, ...supersededJob })
+        }
 
         return createResult({
           jobId,
@@ -905,19 +933,23 @@ export const createRefreshJobRegistry = ({
 
     if (dryRun) {
       for (const job of plan) {
+        const superseded = job.enabled && isSuperseded(job.id)
         results.push(
           createResult({
             jobId: job.id,
-            status: job.enabled ? 'pending' : 'disabled',
+            status: !job.enabled ? 'disabled' : superseded ? 'skipped' : 'pending',
             requestId,
             startedAtMs,
-            message: job.enabled
-              ? 'Dry-run only: job would be scheduled.'
-              : 'Dry-run only: job is disabled by configuration.',
+            message: !job.enabled
+              ? 'Dry-run only: job is disabled by configuration.'
+              : superseded
+                ? `Dry-run only: ${supersededJob.message}`
+                : 'Dry-run only: job would be scheduled.',
             details: {
               dependencies: job.dependencies,
               scheduleGroup: job.scheduleGroup,
               timeoutMs: job.timeoutMs,
+              ...(superseded ? supersededJob.details : {}),
             },
             runId,
           })

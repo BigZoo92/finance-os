@@ -324,6 +324,8 @@ export const getDemoDashboardSummary = (range: DashboardRange): DemoDashboardSum
         enabled: true,
         metadata: {
           pricingMode: 'manual_snapshot',
+          isin: 'LU1681043599',
+          assetClass: 'etf',
         },
       },
       {

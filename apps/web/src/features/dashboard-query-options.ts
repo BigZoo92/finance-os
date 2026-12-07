@@ -14,7 +14,6 @@ import {
   fetchDashboardAdvisorManualOperationById,
   fetchDashboardAdvisorAssetsSearch,
   fetchDashboardAdvisorAssetWatchlist,
-  fetchDashboardAdvisorRecommendations,
   fetchDashboardAdvisorRuns,
   fetchDashboardAdvisorSignals,
   fetchDashboardAdvisorSpend,
@@ -38,7 +37,6 @@ import {
   getDemoDashboardAdvisorEvalsTrends,
   getDemoDashboardAdvisorKnowledgeTopics,
   getDemoDashboardManualAssets,
-  getDemoDashboardAdvisorRecommendations,
   getDemoDashboardAdvisorRuns,
   getDemoDashboardAdvisorSignals,
   getDemoDashboardAdvisorSpend,
@@ -53,22 +51,13 @@ import {
   getDemoDashboardDerivedRecomputeStatus,
   getDemoDashboardNews,
   getDemoDashboardSummary,
+  getDemoDashboardTransactions,
 } from './demo-data'
 import {
   getDemoAdvisorDecisionJournal,
   getDemoAdvisorPostMortems,
   getDemoTradingLabHypotheses,
 } from './learning-loop-demo-data'
-
-export type DemoTransactionsScenario =
-  | 'default'
-  | 'empty'
-  | 'subscriptions'
-  | 'parse_error'
-  | 'student_budget'
-  | 'freelancer_cashflow'
-  | 'family_planning'
-  | 'retiree_stability'
 
 export const dashboardQueryKeys = {
   all: ['dashboard'] as const,
@@ -110,22 +99,8 @@ export const dashboardQueryKeys = {
       params?.limit ?? 20,
     ] as const,
   advisor: (range: DashboardRange) => [...dashboardQueryKeys.all, 'advisor', range] as const,
-  transactions: (params: {
-    range: DashboardRange
-    limit: number
-    demoScenario?: DemoTransactionsScenario
-    demoProfile?: string
-  }) =>
-    [
-      ...dashboardQueryKeys.all,
-      'transactions',
-      params.range,
-      params.limit,
-      params.demoScenario ?? null,
-      params.demoProfile ?? null,
-    ] as const,
-  advisorRecommendations: (limit: number) =>
-    [...dashboardQueryKeys.all, 'advisor-recommendations', limit] as const,
+  transactions: (params: { range: DashboardRange; limit: number }) =>
+    [...dashboardQueryKeys.all, 'transactions', params.range, params.limit] as const,
   advisorAssumptions: (limit: number) =>
     [...dashboardQueryKeys.all, 'advisor-assumptions', limit] as const,
   advisorSignals: (limit: number) => [...dashboardQueryKeys.all, 'advisor-signals', limit] as const,
@@ -336,28 +311,6 @@ export const dashboardAdvisorQueryOptionsWithMode = ({
       }
 
       return fetchDashboardAdvisor(range)
-    },
-    enabled: mode !== undefined,
-    staleTime: mode === 'demo' ? Number.POSITIVE_INFINITY : 15_000,
-  })
-
-export const dashboardAdvisorRecommendationsQueryOptionsWithMode = ({
-  mode,
-  range = '30d',
-  limit = 12,
-}: {
-  mode?: AuthMode
-  range?: DashboardRange
-  limit?: number
-}) =>
-  queryOptions({
-    queryKey: dashboardQueryKeys.advisorRecommendations(limit),
-    queryFn: () => {
-      if (mode === 'demo') {
-        return getDemoDashboardAdvisorRecommendations(range)
-      }
-
-      return fetchDashboardAdvisorRecommendations(limit)
     },
     enabled: mode !== undefined,
     staleTime: mode === 'demo' ? Number.POSITIVE_INFINITY : 15_000,
@@ -593,10 +546,19 @@ export const dashboardAdvisorBehaviorAnalyticsQueryOptionsWithMode = ({
     retry: 1,
   })
 
+// Demo visitors get the deterministic snapshot without any API call; it is
+// loaded on demand so admin bundles never carry demo data.
 export const dashboardInvestmentStrategyQueryOptionsWithMode = ({ mode }: { mode?: AuthMode }) =>
   queryOptions({
     queryKey: dashboardQueryKeys.investmentStrategy(mode),
-    queryFn: fetchDashboardInvestmentStrategy,
+    queryFn: async () => {
+      if (mode === 'demo') {
+        const { getDemoDashboardInvestmentStrategy } =
+          await import('./investment-strategy-demo-data')
+        return getDemoDashboardInvestmentStrategy()
+      }
+      return fetchDashboardInvestmentStrategy()
+    },
     enabled: mode !== undefined,
     staleTime: mode === 'demo' ? Number.POSITIVE_INFINITY : 30_000,
   })
@@ -626,7 +588,14 @@ export const dashboardAdvisorAssetWatchlistQueryOptionsWithMode = ({ mode }: { m
 export const dashboardInvestmentPlanLatestQueryOptionsWithMode = ({ mode }: { mode?: AuthMode }) =>
   queryOptions({
     queryKey: dashboardQueryKeys.investmentPlanLatest(mode),
-    queryFn: fetchDashboardInvestmentPlanLatest,
+    queryFn: async () => {
+      if (mode === 'demo') {
+        const { getDemoDashboardInvestmentPlanLatest } =
+          await import('./investment-strategy-demo-data')
+        return getDemoDashboardInvestmentPlanLatest()
+      }
+      return fetchDashboardInvestmentPlanLatest()
+    },
     enabled: mode !== undefined,
     staleTime: mode === 'demo' ? Number.POSITIVE_INFINITY : 15_000,
   })
@@ -690,8 +659,6 @@ export const dashboardTransactionsInfiniteQueryOptionsWithMode = (params: {
   range: DashboardRange
   limit: number
   mode?: AuthMode
-  demoScenario?: DemoTransactionsScenario
-  demoProfile?: string
 }) =>
   infiniteQueryOptions({
     queryKey: dashboardQueryKeys.transactions(params),
@@ -703,15 +670,9 @@ export const dashboardTransactionsInfiniteQueryOptionsWithMode = (params: {
         ...(pageParam ? { cursor: pageParam } : {}),
       }
 
-      return fetchDashboardTransactions({
-        ...transactionParams,
-        ...(params.mode === 'demo' && params.demoScenario
-          ? { demoScenario: params.demoScenario }
-          : {}),
-        ...(params.mode === 'demo' && params.demoProfile
-          ? { demoProfile: params.demoProfile }
-          : {}),
-      })
+      return params.mode === 'demo'
+        ? getDemoDashboardTransactions(transactionParams)
+        : fetchDashboardTransactions(transactionParams)
     },
     enabled: params.mode !== undefined,
     getNextPageParam: lastPage => lastPage.nextCursor ?? undefined,

@@ -19,6 +19,9 @@ const createRuntime = ({
       exchangeCodeForToken: async () => {
         throw new Error('unused')
       },
+      listUserConnectionIds: async () => {
+        throw new Error('not used')
+      },
       listConnectionAccounts: async () => {
         throw new Error('unused')
       },

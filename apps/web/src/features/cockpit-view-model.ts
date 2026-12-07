@@ -1,3 +1,4 @@
+import { resolvePowensWealthGroup } from '@finance-os/finance-engine/accounts'
 import type { DashboardSummaryResponse } from './dashboard-types'
 
 type CockpitBreakdownKey = 'available' | 'savings' | 'investments' | 'manual'
@@ -41,52 +42,80 @@ const accountValueInBaseCurrency = (
   account: DashboardSummaryResponse['accounts'][number]
 ): number | null => (account.currency === 'EUR' ? account.balance : null)
 
-const isSavingsAccount = (type: string | null) => type?.toLowerCase() === 'savings'
+type SummaryAccount = DashboardSummaryResponse['accounts'][number]
+type WealthGroup = 'available' | 'savings' | 'investments'
+
+const accountOriginalName = (account: SummaryAccount): string | null => {
+  const value = account.metadata?.originalName
+  return typeof value === 'string' && value.length > 0 ? value : null
+}
+
+/** Powens type refined by the account names, as the ledger wrapper mapping does. */
+const accountWealthGroup = (account: SummaryAccount): WealthGroup =>
+  resolvePowensWealthGroup({
+    type: account.type,
+    name: account.name,
+    originalName: accountOriginalName(account),
+  })
 
 export const buildCockpitViewModel = (
   summary: DashboardSummaryResponse | null | undefined
 ): CockpitViewModel => {
   const accounts = summary?.accounts.filter(account => account.enabled) ?? []
   const accountById = new Map(accounts.map(account => [account.powensAccountId, account]))
-  const assets = summary?.assets.filter(asset => asset.enabled) ?? []
-  const cashAssets = assets.filter(asset => asset.type === 'cash')
+  const allAssets = summary?.assets ?? []
+  const assets = allAssets.filter(asset => asset.enabled)
+  const mirroredAccountIds = new Set(
+    allAssets.flatMap(asset => (asset.powensAccountId ? [asset.powensAccountId] : []))
+  )
 
-  const availableItems: CockpitBreakdownItem[] = []
-  const savingsItems: CockpitBreakdownItem[] = []
-
-  if (cashAssets.length > 0) {
-    for (const asset of cashAssets) {
-      const account = asset.powensAccountId ? accountById.get(asset.powensAccountId) : undefined
-      const item: CockpitBreakdownItem = {
-        id: `asset-${asset.assetId}`,
-        label: asset.providerInstitutionName ?? asset.name,
-        detail: account?.name ?? asset.name,
-        value: assetValueInBaseCurrency(asset),
-      }
-      if (isSavingsAccount(account?.type ?? null)) savingsItems.push(item)
-      else availableItems.push(item)
-    }
-  } else {
-    for (const account of accounts) {
-      const item: CockpitBreakdownItem = {
-        id: `account-${account.powensAccountId}`,
-        label: account.name,
-        detail: account.type,
-        value: accountValueInBaseCurrency(account),
-      }
-      if (isSavingsAccount(account.type)) savingsItems.push(item)
-      else availableItems.push(item)
-    }
+  const groups: Record<WealthGroup, CockpitBreakdownItem[]> = {
+    available: [],
+    savings: [],
+    investments: [],
   }
 
-  const investmentItems = assets
-    .filter(asset => asset.type === 'investment')
-    .map((asset): CockpitBreakdownItem => ({
-      id: `asset-${asset.assetId}`,
-      label: asset.name,
-      detail: asset.providerInstitutionName,
-      value: assetValueInBaseCurrency(asset),
-    }))
+  // Provider assets: the account type decides the group, so a life insurance
+  // persisted as cash by an older sync is still shown as an investment.
+  for (const asset of assets) {
+    if (asset.type === 'manual') continue
+    const account = asset.powensAccountId ? accountById.get(asset.powensAccountId) : undefined
+    const group: WealthGroup = account
+      ? accountWealthGroup(account)
+      : asset.type === 'investment'
+        ? 'investments'
+        : 'available'
+    groups[group].push(
+      group === 'investments'
+        ? {
+            id: `asset-${asset.assetId}`,
+            label: asset.name,
+            detail: asset.providerInstitutionName,
+            value: assetValueInBaseCurrency(asset),
+          }
+        : {
+            id: `asset-${asset.assetId}`,
+            label: asset.providerInstitutionName ?? asset.name,
+            detail: account?.name ?? asset.name,
+            value: assetValueInBaseCurrency(asset),
+          }
+    )
+  }
+
+  // Accounts without an asset mirror (summaries without provider assets).
+  for (const account of accounts) {
+    if (mirroredAccountIds.has(account.powensAccountId)) continue
+    groups[accountWealthGroup(account)].push({
+      id: `account-${account.powensAccountId}`,
+      label: account.name,
+      detail: account.type,
+      value: accountValueInBaseCurrency(account),
+    })
+  }
+
+  const availableItems = groups.available
+  const savingsItems = groups.savings
+  const investmentItems = groups.investments
   const manualItems = assets
     .filter(asset => asset.type === 'manual')
     .map((asset): CockpitBreakdownItem => ({

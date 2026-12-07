@@ -5,13 +5,27 @@ import {
 } from '@finance-os/provider-runtime/policy'
 import { XMLParser } from 'fast-xml-parser'
 import { ExternalInvestmentProviderError } from './errors'
+import { abortableSleep, isAbortError, type Sleep } from './request-pacer'
 import type { ExternalInvestmentFetch } from './types'
 
 const DEFAULT_IBKR_FLEX_BASE_URL = 'https://ndcdyn.interactivebrokers.com'
 const CURRENT_IBKR_FLEX_PATH = '/AccountManagement/FlexWebService'
 const LEGACY_IBKR_FLEX_PATH = '/Universal/servlet'
-const DEFAULT_GET_STATEMENT_MAX_ATTEMPTS = 4
-const DEFAULT_GET_STATEMENT_RETRY_DELAY_MS = 5_000
+/**
+ * GetStatement readiness polling. IBKR answers 1019 ("statement generation in
+ * progress") until the report is built, which can take minutes on a large
+ * account, so the poll waits up to a total budget with a gentle backoff rather
+ * than a fixed attempt count. The cap keeps polls well under the Flex pacing
+ * limit (error 1018: about one request per second and ten per minute per token).
+ */
+export const DEFAULT_IBKR_FLEX_STATEMENT_WAIT_MS = 150_000
+export const DEFAULT_IBKR_FLEX_STATEMENT_POLL_INTERVAL_MS = 5_000
+const STATEMENT_POLL_BACKOFF_FACTOR = 1.5
+const STATEMENT_POLL_MAX_INTERVAL_MS = 30_000
+/** A 1018 pacing answer waits at least this long before the next poll. */
+const STATEMENT_RATE_LIMIT_PAUSE_MS = 30_000
+/** IBKR "try again shortly" codes: the statement exists but is not served yet. */
+const IBKR_NOT_READY_ERROR_CODES = new Set(['1001', '1004', '1009', '1019', '1021'])
 
 const parser = new XMLParser({
   ignoreAttributes: false,
@@ -24,10 +38,17 @@ const parser = new XMLParser({
 const asRecord = (value: unknown): Record<string, unknown> =>
   value && typeof value === 'object' ? (value as Record<string, unknown>) : {}
 
-const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
-
 const toIbkrProviderErrorCode = (errorCode: string, errorMessage: string | null) => {
   const signature = `${errorCode} ${errorMessage ?? ''}`
+  // 1018 "Too many requests have been made from this token" mentions the token
+  // but is pacing, not a credential problem.
+  if (errorCode === '1018' || /too many requests/i.test(signature)) {
+    return 'PROVIDER_RATE_LIMITED'
+  }
+  // 1019 "Statement generation in progress" and its siblings: retry later.
+  if (IBKR_NOT_READY_ERROR_CODES.has(errorCode)) {
+    return 'PROVIDER_STATEMENT_NOT_READY'
+  }
   if (/invalid|token|query|inactive|ip restriction/i.test(signature)) {
     return 'PROVIDER_CREDENTIALS_INVALID'
   }
@@ -74,13 +95,15 @@ export const parseIbkrFlexXml = (xml: string): IbkrFlexParsedResponse => {
   const errorCode = findNestedString(parsed, ['ErrorCode', 'errorCode', 'code'])
   const errorMessage = findNestedString(parsed, ['ErrorMessage', 'errorMessage', 'message'])
   if (errorCode && errorCode !== '0') {
+    const code = toIbkrProviderErrorCode(errorCode, errorMessage)
     throw new ExternalInvestmentProviderError({
       provider: 'ibkr',
-      code: toIbkrProviderErrorCode(errorCode, errorMessage),
+      code,
       message: `IBKR Flex error ${errorCode}: ${errorMessage ?? 'Provider error'}`,
-      retryable: /temporar|try|progress|later|not ready|incomplete|heavy load/i.test(
-        errorMessage ?? ''
-      ),
+      retryable:
+        code === 'PROVIDER_RATE_LIMITED' ||
+        code === 'PROVIDER_STATEMENT_NOT_READY' ||
+        /temporar|try|progress|later|not ready|incomplete|heavy load/i.test(errorMessage ?? ''),
     })
   }
 
@@ -92,8 +115,11 @@ export const parseIbkrFlexXml = (xml: string): IbkrFlexParsedResponse => {
     }
   }
 
+  // Keep the `FlexStatement` key: a response can hold several statements (one
+  // per account, or per day with a daily breakdown), parsed as an array.
   const statement = asRecord(
-    asRecord(parsed.FlexQueryResponse).FlexStatements ?? asRecord(parsed).FlexStatement ?? parsed
+    asRecord(parsed.FlexQueryResponse).FlexStatements ??
+      (parsed.FlexStatement === undefined ? parsed : { FlexStatement: parsed.FlexStatement })
   )
 
   return {
@@ -107,8 +133,14 @@ export type IbkrFlexClientConfig = {
   baseUrl?: string
   userAgent: string
   timeoutMs: number
-  statementMaxAttempts?: number
+  /** Total time spent waiting between GetStatement polls before giving up. */
+  statementWaitMs?: number
+  /** First pause between GetStatement polls; later pauses grow by 1.5x up to 30 s. */
   statementRetryDelayMs?: number
+  /** Optional hard cap on GetStatement polls; the wait budget applies first by default. */
+  statementMaxAttempts?: number
+  /** Injectable for tests; must reject when `signal` aborts. */
+  sleep?: Sleep
   fetchImpl?: ExternalInvestmentFetch
   /** Transport retry policy for each Flex request (the GetStatement readiness loop is separate). */
   retry?: ProviderRetryPolicy
@@ -117,6 +149,14 @@ export type IbkrFlexClientConfig = {
 }
 
 type IbkrFlexEndpoint = 'SendRequest' | 'GetStatement'
+
+/**
+ * Inclusive `fd`/`td` override of a query's saved period, both `yyyymmdd`.
+ * IBKR accepts at most 365 days per request.
+ */
+export type IbkrFlexDateRange = { fromDate: string; toDate: string }
+
+const IBKR_FLEX_DATE_PATTERN = /^\d{8}$/
 
 const resolveIbkrEndpointPath = (baseUrl: string, endpoint: IbkrFlexEndpoint) => {
   const url = new URL(baseUrl)
@@ -175,13 +215,38 @@ const toIbkrProviderError = (error: unknown) => {
   })
 }
 
+/**
+ * The error a GetStatement poll gives up with. A statement still being built
+ * becomes a clear, retryable "not ready" outcome instead of a generic failure;
+ * pacing, timeouts and other errors keep their own code.
+ */
+const toStatementWaitExhaustedError = (
+  lastError: ExternalInvestmentProviderError,
+  waitedMs: number
+) => {
+  if (
+    lastError.code !== 'PROVIDER_STATEMENT_NOT_READY' &&
+    lastError.code !== 'PROVIDER_PARTIAL_DATA'
+  ) {
+    return lastError
+  }
+  return new ExternalInvestmentProviderError({
+    provider: 'ibkr',
+    code: 'PROVIDER_STATEMENT_NOT_READY',
+    message: `Relevé IBKR pas encore prêt : génération toujours en cours après ${Math.round(waitedMs / 1000)} s d’attente. Relancez la synchronisation plus tard.`,
+    retryable: true,
+  })
+}
+
 export const createIbkrFlexClient = ({
   token,
   baseUrl = DEFAULT_IBKR_FLEX_BASE_URL,
   userAgent,
   timeoutMs,
-  statementMaxAttempts = DEFAULT_GET_STATEMENT_MAX_ATTEMPTS,
-  statementRetryDelayMs = DEFAULT_GET_STATEMENT_RETRY_DELAY_MS,
+  statementWaitMs = DEFAULT_IBKR_FLEX_STATEMENT_WAIT_MS,
+  statementRetryDelayMs = DEFAULT_IBKR_FLEX_STATEMENT_POLL_INTERVAL_MS,
+  statementMaxAttempts = Number.POSITIVE_INFINITY,
+  sleep = abortableSleep,
   fetchImpl = fetch,
   retry,
   signal,
@@ -194,7 +259,11 @@ export const createIbkrFlexClient = ({
     })
   }
 
-  const fetchXml = async (url: URL) =>
+  // Bodies are read as bytes so a statement can be archived exactly as served;
+  // decoding matches Response.text() (UTF-8, leading BOM dropped).
+  const utf8 = new TextDecoder()
+
+  const fetchFlexBody = async (url: URL) =>
     runProviderOperationOrThrow({
       provider: 'ibkr',
       operation: 'flex.fetch',
@@ -224,14 +293,25 @@ export const createIbkrFlexClient = ({
             statusCode: response.status,
           })
         }
-        return response.text()
+        return new Uint8Array(await response.arrayBuffer())
       },
     }).catch((error: unknown) => {
       throw toIbkrProviderError(error)
     })
 
-  const requestReport = async (queryId: string) => {
-    const xml = await fetchXml(
+  /** Starts report generation; `range` overrides the query's saved period (`fd`/`td`). */
+  const requestReport = async (queryId: string, range?: IbkrFlexDateRange) => {
+    if (
+      range &&
+      !(
+        IBKR_FLEX_DATE_PATTERN.test(range.fromDate) &&
+        IBKR_FLEX_DATE_PATTERN.test(range.toDate) &&
+        range.fromDate <= range.toDate
+      )
+    ) {
+      throw new RangeError('IBKR Flex date range must be yyyymmdd dates with fromDate <= toDate.')
+    }
+    const body = await fetchFlexBody(
       buildIbkrUrl({
         baseUrl,
         endpoint: 'SendRequest',
@@ -239,10 +319,11 @@ export const createIbkrFlexClient = ({
           t: token,
           q: queryId,
           v: '3',
+          ...(range ? { fd: range.fromDate, td: range.toDate } : {}),
         },
       })
     )
-    const parsed = parseIbkrFlexXml(xml)
+    const parsed = parseIbkrFlexXml(utf8.decode(body))
     if (parsed.kind !== 'request') {
       throw new ExternalInvestmentProviderError({
         provider: 'ibkr',
@@ -253,10 +334,28 @@ export const createIbkrFlexClient = ({
     return parsed.referenceCode
   }
 
-  const getStatement = async (referenceCode: string) => {
-    for (let attempt = 1; attempt <= statementMaxAttempts; attempt += 1) {
+  /** The parsed statement plus the exact response bytes, for raw archiving. */
+  const waitBeforeNextPoll = async (ms: number) => {
+    try {
+      await sleep(ms, signal)
+    } catch (error) {
+      if (signal?.aborted || isAbortError(error)) {
+        throw new ExternalInvestmentProviderError({
+          provider: 'ibkr',
+          code: 'PROVIDER_TIMEOUT',
+          message: 'IBKR Flex request was cancelled before completion.',
+        })
+      }
+      throw error
+    }
+  }
+
+  const getStatementWithRaw = async (referenceCode: string) => {
+    let waitedMs = 0
+    let nextDelayMs = statementRetryDelayMs
+    for (let attempt = 1; ; attempt += 1) {
       try {
-        const xml = await fetchXml(
+        const body = await fetchFlexBody(
           buildIbkrUrl({
             baseUrl,
             endpoint: 'GetStatement',
@@ -267,39 +366,46 @@ export const createIbkrFlexClient = ({
             },
           })
         )
-        const parsed = parseIbkrFlexXml(xml)
+        const parsed = parseIbkrFlexXml(utf8.decode(body))
         if (parsed.kind !== 'statement') {
           throw new ExternalInvestmentProviderError({
             provider: 'ibkr',
-            code: 'PROVIDER_PARTIAL_DATA',
+            code: 'PROVIDER_STATEMENT_NOT_READY',
             message: 'IBKR Flex GetStatement returned another reference code.',
             retryable: true,
           })
         }
-        return parsed.statement
+        return { statement: parsed.statement, body }
       } catch (error) {
-        if (
-          error instanceof ExternalInvestmentProviderError &&
-          error.retryable &&
-          attempt < statementMaxAttempts
-        ) {
-          await sleep(statementRetryDelayMs)
-          continue
+        if (!(error instanceof ExternalInvestmentProviderError) || !error.retryable) {
+          throw error
         }
-        throw error
+        const pauseMs = Math.min(
+          error.code === 'PROVIDER_RATE_LIMITED'
+            ? Math.max(nextDelayMs, STATEMENT_RATE_LIMIT_PAUSE_MS)
+            : nextDelayMs,
+          statementWaitMs - waitedMs
+        )
+        if (attempt >= statementMaxAttempts || pauseMs <= 0) {
+          throw toStatementWaitExhaustedError(error, waitedMs)
+        }
+        await waitBeforeNextPoll(pauseMs)
+        waitedMs += pauseMs
+        nextDelayMs = Math.min(
+          Math.round(nextDelayMs * STATEMENT_POLL_BACKOFF_FACTOR),
+          STATEMENT_POLL_MAX_INTERVAL_MS
+        )
       }
     }
-    throw new ExternalInvestmentProviderError({
-      provider: 'ibkr',
-      code: 'PROVIDER_PARTIAL_DATA',
-      message: 'IBKR Flex GetStatement did not complete before retry budget was exhausted.',
-      retryable: true,
-    })
   }
+
+  const getStatement = async (referenceCode: string) =>
+    (await getStatementWithRaw(referenceCode)).statement
 
   return {
     requestReport,
     getStatement,
+    getStatementWithRaw,
     async runQuery(queryId: string) {
       const referenceCode = await requestReport(queryId)
       return getStatement(referenceCode)

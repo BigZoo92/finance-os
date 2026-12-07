@@ -17,8 +17,6 @@ import type {
   DashboardAdvisorManualOperationResponse,
   DashboardAdvisorManualRefreshAndRunPostResponse,
   DashboardAdvisorOverviewResponse,
-  DashboardAdvisorRecommendationsResponse,
-  DashboardAdvisorRunDailyResponse,
   DashboardAdvisorRunsResponse,
   DashboardAdvisorSignalsResponse,
   DashboardAdvisorSpendAnalyticsResponse,
@@ -31,6 +29,8 @@ import type {
   DashboardInvestmentStatusResponse,
   DashboardInvestmentStrategyResponse,
   DashboardInvestmentStrategyUpdateInput,
+  DashboardManualAssetLedgerSync,
+  DashboardManualAssetLedgerWrapper,
   DashboardManualAssetResponse,
   DashboardManualAssetsResponse,
   DashboardNewsResponse,
@@ -39,11 +39,12 @@ import type {
   DashboardSummaryResponse,
   DashboardTransactionsResponse,
 } from './dashboard-types'
-import {
-  getDemoDashboardNews,
-  getDemoDashboardSummary,
-  getDemoDashboardTransactions,
-} from './demo-data'
+import { getDemoDashboardSummary } from './demo-data'
+
+// The `fetch*` readers are the admin path only. Demo fixtures are served by the query
+// factories' `mode === 'demo'` branch, never as a substitute for a failed request: every
+// failure, 401 included, propagates as the normalized `ApiRequestError` so the panel shows its
+// unavailable state (see `auth-session-loss.ts` for the session expiry flow).
 
 const toSearchParams = (params: Record<string, string | number | undefined>) => {
   const search = new URLSearchParams()
@@ -90,25 +91,7 @@ export const fetchDashboardNews = async (params?: {
     limit: params?.limit,
   })
 
-  try {
-    return await apiFetch<DashboardNewsResponse>(
-      `/dashboard/news${query.length > 0 ? `?${query}` : ''}`
-    )
-  } catch (error) {
-    if (error instanceof ApiRequestError) {
-      if (
-        error.status === 'network_error' ||
-        error.status === 401 ||
-        error.status === 403 ||
-        error.status === 404 ||
-        error.status >= 500
-      ) {
-        return getDemoDashboardNews()
-      }
-    }
-
-    return getDemoDashboardNews()
-  }
+  return apiFetch<DashboardNewsResponse>(`/dashboard/news${query.length > 0 ? `?${query}` : ''}`)
 }
 
 export const postDashboardNewsIngest = async () => {
@@ -132,67 +115,16 @@ export const postDashboardNewsIngest = async () => {
 
 export const fetchDashboardSummary = async (range: DashboardRange) => {
   const query = toSearchParams({ range })
-
-  try {
-    return await apiFetch<DashboardSummaryResponse>(`/dashboard/summary?${query}`)
-  } catch (error) {
-    if (error instanceof ApiRequestError) {
-      if (
-        error.status === 'network_error' ||
-        error.status === 401 ||
-        error.status === 403 ||
-        error.status === 404 ||
-        error.status >= 500
-      ) {
-        return getDemoDashboardSummary(range)
-      }
-    }
-
-    return getDemoDashboardSummary(range)
-  }
+  return apiFetch<DashboardSummaryResponse>(`/dashboard/summary?${query}`)
 }
 
 export const fetchDashboardTransactions = async (params: {
   range: DashboardRange
   limit: number
   cursor?: string
-  demoScenario?:
-    | 'default'
-    | 'empty'
-    | 'subscriptions'
-    | 'parse_error'
-    | 'student_budget'
-    | 'freelancer_cashflow'
-    | 'family_planning'
-    | 'retiree_stability'
-  demoProfile?: string
 }) => {
-  const requestParams = {
-    range: params.range,
-    limit: params.limit,
-    ...(params.cursor ? { cursor: params.cursor } : {}),
-    ...(params.demoScenario ? { demoScenario: params.demoScenario } : {}),
-    ...(params.demoProfile ? { demoProfile: params.demoProfile } : {}),
-  }
-  const query = toSearchParams(requestParams)
-
-  try {
-    return await apiFetch<DashboardTransactionsResponse>(`/dashboard/transactions?${query}`)
-  } catch (error) {
-    if (error instanceof ApiRequestError) {
-      if (
-        error.status === 'network_error' ||
-        error.status === 401 ||
-        error.status === 403 ||
-        error.status === 404 ||
-        error.status >= 500
-      ) {
-        return getDemoDashboardTransactions(requestParams)
-      }
-    }
-
-    return getDemoDashboardTransactions(requestParams)
-  }
+  const query = toSearchParams({ range: params.range, limit: params.limit, cursor: params.cursor })
+  return apiFetch<DashboardTransactionsResponse>(`/dashboard/transactions?${query}`)
 }
 
 const DEMO_ADVISOR_GENERATED_AT = '2026-04-14T08:00:00.000Z'
@@ -315,71 +247,9 @@ export const getDemoDashboardAdvisor = (
       model: null,
       createdAt: DEMO_ADVISOR_GENERATED_AT,
     },
-    topRecommendations: [
-      {
-        id: 1,
-        runId: 0,
-        recommendationKey: 'demo-cash-optimization',
-        type: 'allocation',
-        category: 'cash_optimization',
-        title: 'Reduire le cash qui dort',
-        description: 'Le mode demo suggere un arbitrage progressif du cash excedentaire.',
-        whyNow: 'Le cash drag penalise le rendement reel sur longue duree.',
-        evidence: [
-          `Balance totale: ${Math.round(summary.totals.balance)} EUR`,
-          `Cashflow net: ${Math.round(net)} EUR`,
-        ],
-        assumptions: ['Scenario demo uniquement', 'Pas de provider live'],
-        confidence: 0.66,
-        riskLevel: 'low',
-        expectedImpact: {
-          summary: 'Amelioration graduelle du rendement attendu',
-          value: 1.1,
-          unit: 'pct',
-        },
-        effort: 'low',
-        reversibility: 'high',
-        blockingFactors: [],
-        alternatives: ['DCA mensuel', 'Renforcer le fonds d urgence'],
-        deterministicMetricsUsed: ['totals.balance', 'totals.incomes', 'totals.expenses'],
-        llmModelsUsed: [],
-        challengerStatus: 'skipped',
-        priorityScore: 72,
-        expiresAt: null,
-        createdAt: DEMO_ADVISOR_GENERATED_AT,
-        challenge: null,
-      },
-      {
-        id: 2,
-        runId: 0,
-        recommendationKey: 'demo-spend-review',
-        type: 'spend_review',
-        category: 'spend_reduction',
-        title: 'Revoir le principal poste variable',
-        description: 'Le mode demo conseille une baisse progressive du premier poste variable.',
-        whyNow: 'C est l action la plus reversible si la marge se tend.',
-        evidence: [`Top depenses detectees: ${summary.topExpenseGroups.length}`],
-        assumptions: ['Pas de clustering marchand live'],
-        confidence: 0.61,
-        riskLevel: 'low',
-        expectedImpact: {
-          summary: 'Baisse potentielle des depenses mensuelles',
-          value: 60,
-          unit: 'eur_per_month',
-        },
-        effort: 'medium',
-        reversibility: 'high',
-        blockingFactors: [],
-        alternatives: ['Renegocier les abonnements'],
-        deterministicMetricsUsed: ['topExpenseGroups'],
-        llmModelsUsed: [],
-        challengerStatus: 'skipped',
-        priorityScore: 64,
-        expiresAt: null,
-        createdAt: DEMO_ADVISOR_GENERATED_AT,
-        challenge: null,
-      },
-    ],
+    // Legacy recommendations are retired, in demo too: the decision system is the only
+    // source of current recommendations (`/investissements`).
+    topRecommendations: [],
     snapshot: {
       id: 1,
       runId: 0,
@@ -417,14 +287,10 @@ export const getDemoDashboardAdvisor = (
     },
     assumptionCount: 2,
     chatEnabled: true,
+    superseded: true,
+    supersededBy: '/dashboard/intelligence/investments',
   }
 }
-
-export const getDemoDashboardAdvisorRecommendations = (
-  range: DashboardRange
-): DashboardAdvisorRecommendationsResponse => ({
-  items: getDemoDashboardAdvisor(range).topRecommendations,
-})
 
 export const getDemoDashboardAdvisorAssumptions = (): DashboardAdvisorAssumptionsResponse => ({
   items: [
@@ -905,6 +771,7 @@ export const getDemoDashboardManualAssets = (): DashboardManualAssetsResponse =>
           asset.metadata && typeof asset.metadata.category === 'string'
             ? asset.metadata.category
             : null,
+        ledgerWrapper: null,
         metadata: asset.metadata,
         createdAt: DEMO_ADVISOR_GENERATED_AT,
         updatedAt: DEMO_ADVISOR_GENERATED_AT,
@@ -915,13 +782,6 @@ export const getDemoDashboardManualAssets = (): DashboardManualAssetsResponse =>
 export const fetchDashboardAdvisor = async (range: DashboardRange) => {
   const query = toSearchParams({ range })
   return apiFetch<DashboardAdvisorOverviewResponse>(`/dashboard/advisor?${query}`)
-}
-
-export const fetchDashboardAdvisorRecommendations = async (limit = 12) => {
-  const query = toSearchParams({ limit })
-  return apiFetch<DashboardAdvisorRecommendationsResponse>(
-    `/dashboard/advisor/recommendations?${query}`
-  )
 }
 
 export const fetchDashboardAdvisorAssumptions = async (limit = 24) => {
@@ -1195,18 +1055,6 @@ export const fetchDashboardAdvisorKnowledgeAnswer = async (question: string) => 
   )
 }
 
-export const postDashboardAdvisorRunDaily = async () => {
-  return apiFetch<DashboardAdvisorRunDailyResponse>('/dashboard/advisor/run-daily', {
-    method: 'POST',
-    headers: {
-      'content-type': 'application/json',
-    },
-    body: JSON.stringify({
-      trigger: 'manual',
-    }),
-  })
-}
-
 export const postDashboardAdvisorManualRefreshAndRun = async () => {
   return apiFetch<DashboardAdvisorManualRefreshAndRunPostResponse>(
     '/dashboard/advisor/manual-refresh-and-run',
@@ -1245,6 +1093,7 @@ export const postDashboardManualAsset = async (input: {
   note: string | null
   category: string | null
   enabled: boolean
+  ledgerWrapper: DashboardManualAssetLedgerWrapper | null
 }) => {
   return apiFetch<DashboardManualAssetResponse>('/dashboard/manual-assets', {
     method: 'POST',
@@ -1265,6 +1114,7 @@ export const patchDashboardManualAsset = async (params: {
   note: string | null
   category: string | null
   enabled: boolean
+  ledgerWrapper: DashboardManualAssetLedgerWrapper | null
 }) => {
   return apiFetch<DashboardManualAssetResponse>(`/dashboard/manual-assets/${params.assetId}`, {
     method: 'PATCH',
@@ -1280,17 +1130,20 @@ export const patchDashboardManualAsset = async (params: {
       note: params.note,
       category: params.category,
       enabled: params.enabled,
+      ledgerWrapper: params.ledgerWrapper,
     }),
   })
 }
 
 export const deleteDashboardManualAsset = async (assetId: number) => {
-  return apiFetch<{ ok: boolean; requestId: string; assetId: number }>(
-    `/dashboard/manual-assets/${assetId}`,
-    {
-      method: 'DELETE',
-    }
-  )
+  return apiFetch<{
+    ok: boolean
+    requestId: string
+    assetId: number
+    ledger?: DashboardManualAssetLedgerSync
+  }>(`/dashboard/manual-assets/${assetId}`, {
+    method: 'DELETE',
+  })
 }
 
 export const patchTransactionClassification = async (params: {
@@ -1375,8 +1228,6 @@ export const fetchDashboardDerivedRecomputeStatus = async () => {
 // ----------------------------------------------------------------------------------------------
 
 import type {
-  DashboardAdvisorDecisionJournalCreateInput,
-  DashboardAdvisorDecisionJournalEntryResponse,
   DashboardAdvisorDecisionJournalListResponse,
   DashboardAdvisorDecisionOutcomeCreateInput,
   DashboardAdvisorDecisionOutcomeResponse,
@@ -1416,15 +1267,8 @@ export const fetchAdvisorDecisionJournal = async (params?: {
   return apiFetch<DashboardAdvisorDecisionJournalListResponse>(path)
 }
 
-export const postAdvisorDecisionJournal = async (
-  input: DashboardAdvisorDecisionJournalCreateInput
-) => {
-  return apiFetch<DashboardAdvisorDecisionJournalEntryResponse>('/dashboard/advisor/journal', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(input),
-  })
-}
+// Legacy journal writes are retired (410 SUPERSEDED_BY_DECISION_SYSTEM): answers to current
+// recommendations are recorded on the decision page (`postRecommendationResponse`).
 
 export const postAdvisorDecisionOutcome = async (params: {
   decisionId: number

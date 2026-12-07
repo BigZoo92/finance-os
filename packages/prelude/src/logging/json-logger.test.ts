@@ -90,3 +90,27 @@ describe('toErrorLogFields', () => {
     expect(fields.stack).toBe('Error: failed code=[REDACTED]\n at auth (token=[REDACTED])')
   })
 })
+
+describe('toErrorLogFields for database errors', () => {
+  it('never logs the query parameters of a failed query', () => {
+    const cause = Object.assign(new Error('duplicate key value violates unique constraint'), {
+      code: '23505',
+      table_name: 'owner_response',
+      constraint_name: 'owner_response_pkey',
+    })
+    const error = Object.assign(
+      new Error(
+        'Failed query: insert into "household_profile_version" values ($1)\nparams: 3600.00,LOYER'
+      ),
+      { query: 'insert …', params: ['3600.00', 'LOYER'], cause }
+    )
+    const fields = toErrorLogFields({ error, includeStack: true })
+    expect(JSON.stringify(fields)).not.toMatch(/3600|LOYER|params/)
+    expect(fields).toMatchObject({
+      errCode: '23505',
+      table_name: 'owner_response',
+      constraint_name: 'owner_response_pkey',
+    })
+    expect('stack' in fields).toBe(false)
+  })
+})

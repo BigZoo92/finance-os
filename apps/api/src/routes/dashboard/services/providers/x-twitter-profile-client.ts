@@ -9,10 +9,15 @@
  *
  * Failure modes are explicit so the admin UI can show actionable errors:
  *   - TOKEN_MISSING / TOKEN_INVALID
- *   - PAYMENT_REQUIRED (402) → "credits required" path
+ *   - PAYMENT_REQUIRED (402, e.g. `credits-depleted`) → "credits required" path
  *   - RATE_LIMITED (429)
- *   - NOT_FOUND (404)
+ *   - NOT_FOUND (404, or 200 with a `resource-not-found` problem in `errors[]`)
+ *   - SUSPENDED (200 with a "User has been suspended" problem in `errors[]`)
  *   - PROVIDER_UNAVAILABLE (5xx / network)
+ *
+ * X bills a user read only when it returns the user resource, so every failed
+ * lookup is recorded with zero user reads: counting refused calls would burn
+ * the local `X_MAX_USER_READS_PER_DAY` cap without any X spend.
  */
 
 export type XTwitterProfile = {
@@ -46,6 +51,7 @@ export type XTwitterProfileOutcome =
         | 'FORBIDDEN'
         | 'RATE_LIMITED'
         | 'NOT_FOUND'
+        | 'SUSPENDED'
         | 'PROVIDER_UNAVAILABLE'
         | 'NETWORK_ERROR'
         | 'INVALID_HANDLE'
@@ -148,16 +154,48 @@ const cleanHandle = (input: string) => {
   return result.ok ? result.handle : input.trim().replace(/^@/, '').toLowerCase()
 }
 
-const mapStatusToCode = (
-  status: number
-): XTwitterProfileOutcome extends infer T ? (T extends { code: infer C } ? C : never) : never => {
+type LookupFailureCode = Extract<XTwitterProfileOutcome, { ok: false }>['code']
+
+const mapStatusToCode = (status: number): LookupFailureCode => {
   if (status === 401) return 'TOKEN_INVALID'
   if (status === 402) return 'PAYMENT_REQUIRED'
   if (status === 403) return 'FORBIDDEN'
   if (status === 404) return 'NOT_FOUND'
   if (status === 429) return 'RATE_LIMITED'
-  if (status >= 500) return 'PROVIDER_UNAVAILABLE'
   return 'PROVIDER_UNAVAILABLE'
+}
+
+const readString = (value: unknown, max = 120) =>
+  typeof value === 'string' && value.length > 0 ? value.slice(0, max) : null
+
+/**
+ * Summarize an X problem-details body (`{ title, type, detail, reason }`) into
+ * a short, secret-free hint such as `credits-depleted` or
+ * `client-forbidden/client-not-enrolled`. X never echoes credentials there.
+ */
+const describeProblem = (body: Record<string, unknown>) => {
+  const type = readString(body.type)
+  const kind = type ? type.slice(type.lastIndexOf('/') + 1) : null
+  const parts = [kind, readString(body.reason)].filter((part): part is string => part !== null)
+  return parts.length > 0 ? parts.join('/') : readString(body.title)
+}
+
+/**
+ * Single-user lookups answer an unknown or suspended account with HTTP 200 and
+ * an `errors[]` problem instead of `data`.
+ */
+const classifyUserProblem = (body: Record<string, unknown>): 'NOT_FOUND' | 'SUSPENDED' | null => {
+  const errors = Array.isArray(body.errors) ? body.errors : []
+  for (const entry of errors) {
+    if (!entry || typeof entry !== 'object') continue
+    const problem = entry as Record<string, unknown>
+    if (/suspended/i.test(readString(problem.detail, 300) ?? '')) return 'SUSPENDED'
+    const type = readString(problem.type, 300) ?? ''
+    if (type.endsWith('/resource-not-found') || problem.title === 'Not Found Error') {
+      return 'NOT_FOUND'
+    }
+  }
+  return null
 }
 
 const profileFromResponse = (data: Record<string, unknown>): XTwitterProfile | null => {
@@ -343,34 +381,40 @@ export const createXTwitterProfileClient = ({
 
     if (response.status === 200) {
       const profile = profileFromResponse(response.body)
-      if (!profile) {
+      if (profile) {
         return {
-          ok: false,
-          code: 'PROVIDER_UNAVAILABLE',
-          message: 'X returned 200 but the payload did not parse.',
-          statusCode: 200,
+          ok: true,
+          profile,
           userReads: 1,
           estimatedCostUsd: USER_READ_COST_USD,
         }
       }
+      const problem = classifyUserProblem(response.body)
       return {
-        ok: true,
-        profile,
-        userReads: 1,
-        estimatedCostUsd: USER_READ_COST_USD,
+        ok: false,
+        code: problem ?? 'PROVIDER_UNAVAILABLE',
+        message:
+          problem === 'SUSPENDED'
+            ? `X reports the account "${handle}" as suspended.`
+            : problem === 'NOT_FOUND'
+              ? `X has no user with username "${handle}".`
+              : 'X returned 200 but the payload did not parse.',
+        statusCode: 200,
+        userReads: 0,
+        estimatedCostUsd: 0,
       }
     }
 
+    const problem = describeProblem(response.body)
     return {
       ok: false,
       code: mapStatusToCode(response.status),
-      message: `X profile lookup failed with status ${response.status}.`,
+      message: `X profile lookup failed with status ${response.status}${problem ? ` (${problem})` : ''}.`,
       statusCode: response.status,
-      // 4xx that didn't fail at the load-balancer level still counts as a user
-      // read on most plans. Be conservative — charge the lookup unless it was
-      // an outright network failure (handled above).
-      userReads: response.status === 404 ? 0 : 1,
-      estimatedCostUsd: response.status === 404 ? 0 : USER_READ_COST_USD,
+      // X bills a user read only when it returns the user resource: refused
+      // calls (401/402/403/429/5xx) and unknown users cost nothing.
+      userReads: 0,
+      estimatedCostUsd: 0,
     }
   },
 

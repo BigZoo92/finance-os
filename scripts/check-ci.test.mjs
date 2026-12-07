@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { ciSteps, runCheckCi } from './check-ci.mjs'
+import { CI_GATES } from './ci-gates.mjs'
 
 const silentLogger = { log() {} }
 
@@ -76,4 +77,15 @@ test('successful execution includes the root, skill, docs, Python, and build gat
   assert.ok(called.some(call => call.args.includes('python:check')))
   assert.ok(called.some(call => call.args.includes('build')))
   assert.ok(called.every(call => call.options.env.CI === 'true'))
+})
+
+test('check:ci runs the secret scan first and every gate that needs no database', () => {
+  assert.deepEqual(ciSteps[0].args, ['check:secrets'])
+  for (const gate of CI_GATES.filter(item => !item.services)) {
+    assert.ok(
+      ciSteps.some(step => step.args.join(' ') === `ci:gate ${gate.id}`),
+      gate.id
+    )
+  }
+  assert.ok(ciSteps.some(step => step.args[0] === 'env:check:parity'))
 })

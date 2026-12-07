@@ -483,4 +483,22 @@ export const dashboardManualAssetBodySchema = t.Object({
   note: t.Union([t.String({ maxLength: 280 }), t.Null()]),
   category: t.Union([t.String({ maxLength: 64 }), t.Null()]),
   enabled: t.Boolean(),
+  // Wrapper the asset is shared to the advisor under; null = not shared,
+  // absent = unchanged on update (not shared on create).
+  ledgerWrapper: t.Optional(
+    t.Union([
+      t.Literal('LIVRET_A'),
+      t.Literal('LDDS'),
+      t.Literal('LEP'),
+      t.Literal('CURRENT'),
+      t.Literal('SAVINGS_OTHER'),
+      t.Literal('ASSURANCE_VIE'),
+      t.Literal('PER'),
+      t.Literal('PEA'),
+      t.Literal('PEA_PME'),
+      t.Literal('CTO'),
+      t.Literal('CRYPTO'),
+      t.Null(),
+    ])
+  ),
 })

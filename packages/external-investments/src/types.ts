@@ -33,6 +33,8 @@ export type ExternalInvestmentErrorCode =
   | 'PROVIDER_TIMEOUT'
   | 'PROVIDER_SCHEMA_CHANGED'
   | 'PROVIDER_PARTIAL_DATA'
+  /** IBKR is still generating the Flex statement (1019 and siblings); retry later. */
+  | 'PROVIDER_STATEMENT_NOT_READY'
   | 'PROVIDER_STALE_DATA'
   | 'NORMALIZATION_FAILED'
   | 'VALUATION_PARTIAL'

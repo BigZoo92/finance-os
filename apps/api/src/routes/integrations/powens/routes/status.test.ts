@@ -58,6 +58,9 @@ const createPowensRuntime = ({
       exchangeCodeForToken: async () => {
         throw new Error('not used in status tests')
       },
+      listUserConnectionIds: async () => {
+        throw new Error('not used')
+      },
       listConnectionAccounts: async () => {
         throw new Error('not used in status tests')
       },

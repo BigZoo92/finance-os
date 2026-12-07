@@ -1,7 +1,7 @@
 import { Elysia } from 'elysia'
-import { getAuth, getInternalAuth, getRequestMeta } from '../../../auth/context'
+import { getAuth, getRequestMeta } from '../../../auth/context'
 import { demoOrReal } from '../../../auth/demo-mode'
-import { requireAdminOrInternalToken } from '../../../auth/guard'
+import { requireAdminOrServiceAccess } from '../../../auth/guard'
 import { getDashboardDerivedRecomputeStatusMock } from '../../../mocks/dashboardDerivedRecompute.mock'
 import { getDashboardRuntime } from '../context'
 import {
@@ -11,7 +11,7 @@ import {
 } from '../domain/derived-recompute'
 
 const isDashboardDerivedRecomputeDemoMode = <TContext extends object>(context: TContext) => {
-  return getAuth(context).mode !== 'admin' && !getInternalAuth(context).hasValidToken
+  return getAuth(context).mode !== 'admin'
 }
 
 const resolveTriggerSource = <TContext extends object>(context: TContext): 'admin' | 'internal' => {
@@ -28,7 +28,7 @@ export const createDerivedRecomputeRoute = () =>
         isDemoMode: isDashboardDerivedRecomputeDemoMode,
         demo: () => getDashboardDerivedRecomputeStatusMock(),
         real: async () => {
-          requireAdminOrInternalToken(context)
+          requireAdminOrServiceAccess(context)
           const dashboard = getDashboardRuntime(context)
           return dashboard.useCases.getDerivedRecomputeStatus()
         },
@@ -51,7 +51,7 @@ export const createDerivedRecomputeRoute = () =>
           }
         },
         real: async () => {
-          requireAdminOrInternalToken(context)
+          requireAdminOrServiceAccess(context)
           const dashboard = getDashboardRuntime(context)
 
           try {

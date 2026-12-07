@@ -6,11 +6,15 @@
   "exports": {
     ".": "./src/index.ts",
     "./binance": "./src/binance-readonly-client.ts",
+    "./binance-history": "./src/binance-history-export.ts",
     "./ibkr": "./src/ibkr-flex-client.ts",
+    "./ibkr-flex-archive": "./src/ibkr-flex-archive.ts",
     "./jobs": "./src/jobs.ts",
     "./normalizer": "./src/normalizer.ts",
+    "./raw-artifact-sink": "./src/raw-artifact-sink.ts",
     "./repository": "./src/repository.ts",
-    "./server-config": "./src/server-config.ts"
+    "./server-config": "./src/server-config.ts",
+    "./trade-republic-import": "./src/trade-republic-import.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",

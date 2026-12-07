@@ -11,7 +11,7 @@
 //    closed fields. See the route test for the sentinel sweep.
 
 import { Elysia } from 'elysia'
-import { getAuth, getInternalAuth, getRequestMeta } from '../../../auth/context'
+import { getAuth, getRequestMeta } from '../../../auth/context'
 import { getDashboardRuntime } from '../context'
 
 const buildErr = ({
@@ -40,11 +40,10 @@ const parseWindowDays = (raw: string | null | undefined): number | null => {
 export const createAdvisorReplayRoute = () =>
   new Elysia().get('/advisor/replay', async context => {
     const auth = getAuth(context)
-    const internalAuth = getInternalAuth(context)
     const requestMeta = getRequestMeta(context)
     const runtime = getDashboardRuntime(context)
 
-    const isAdmin = auth.mode === 'admin' || internalAuth.hasValidToken
+    const isAdmin = auth.mode === 'admin'
     if (!isAdmin) {
       return buildErr({
         context,

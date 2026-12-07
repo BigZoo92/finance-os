@@ -14,11 +14,18 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
 
+# Merge and deploy gates. Branch protection requires the single `CI gate` check,
+# which passes only when every required job below passed; the release workflow
+# calls this workflow and deploys nothing unless it succeeds. The named gate
+# steps (`pnpm ci:gate <id>`, scripts/ci-gates.mjs) run on every pull request,
+# whatever Moon's affected selection skipped. Service passwords below are
+# throwaway literals for disposable CI containers, never real credentials.
+
 jobs:
   validate:
     name: Validate
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     env:
       CI: true
       FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
@@ -53,6 +60,9 @@ jobs:
       - name: Setup uv
         uses: astral-sh/setup-uv@v7
 
+      - name: Secret scan (tracked files)
+        run: node scripts/check-secrets.mjs
+
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
@@ -74,6 +84,9 @@ jobs:
       - name: Docker workspace manifest drift check
         run: pnpm docker:check
 
+      - name: Compose environment parity
+        run: pnpm env:check:parity
+
       - name: Moon graph and constraints
         run: pnpm moon:validate
 
@@ -86,23 +99,49 @@ jobs:
       - name: Moon CI (affected project tasks)
         run: pnpm moon:ci
 
+      - name: 'Gate: PIT and leakage canaries'
+        run: pnpm ci:gate pit-leakage
+
+      - name: 'Gate: security'
+        run: pnpm ci:gate security
+
+      - name: 'Gate: SSR privacy'
+        run: pnpm ci:gate ssr-privacy
+
+      - name: 'Gate: graph reconstruction'
+        run: pnpm ci:gate graph-reconstruction
+
+      - name: 'Gate: decision replay'
+        run: pnpm ci:gate decision-replay
+
+      - name: 'Gate: forecast scoring'
+        run: pnpm ci:gate forecast-scoring
+
+      - name: 'Gate: simulation invariants'
+        run: pnpm ci:gate simulation-invariants
+
+      - name: 'Gate: operations'
+        run: pnpm ci:gate operations
+
       - name: Python checks
         run: pnpm python:check
 
-      - name: Client bundle denylist
+      - name: Client bundle denylist (server modules and secret names)
         run: pnpm check:client-bundle
 
       - name: Client bundle budget
         run: pnpm check:bundle-budget
 
-  database:
-    name: Database migrations
+  integration:
+    name: Integration (PostgreSQL 16, Neo4j 5.26)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     env:
       CI: true
       FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
       TEST_DATABASE_URL: postgres://finance_os:finance_os@127.0.0.1:5432/finance_os_test
+      TEST_NEO4J_URL: http://127.0.0.1:7474
+      TEST_NEO4J_PASSWORD: ci-neo4j-throwaway
     services:
       postgres:
         image: postgres:16-alpine
@@ -117,6 +156,20 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 12
+      neo4j:
+        image: neo4j:5.26-community
+        env:
+          NEO4J_AUTH: neo4j/ci-neo4j-throwaway
+          NEO4J_server_memory_heap_initial__size: 256m
+          NEO4J_server_memory_heap_max__size: 512m
+        ports:
+          - 7474:7474
+        options: >-
+          --health-cmd "cypher-shell -u neo4j -p ci-neo4j-throwaway 'RETURN 1'"
+          --health-interval 10s
+          --health-timeout 10s
+          --health-retries 30
+          --health-start-period 20s
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -144,11 +197,36 @@ jobs:
       - name: Apply the migration journal to a fresh PostgreSQL
         run: DATABASE_URL="$TEST_DATABASE_URL" pnpm db:migrate
 
-      - name: Migration journal integration test
-        run: pnpm db:test:integration
+      - name: 'Gate: database integration'
+        run: pnpm ci:gate db-integration
+
+      - name: 'Gate: API integration'
+        run: pnpm ci:gate api-integration
+
+      - name: 'Gate: worker integration'
+        run: pnpm ci:gate worker-integration
+
+      - name: 'Gate: leakage canaries through PostgreSQL and Neo4j'
+        run: pnpm ci:gate leakage-canaries-db
+
+      - name: 'Gate: graph rebuild from PostgreSQL'
+        run: pnpm ci:gate graph-rebuild
+
+      - name: 'Gate: restore drill'
+        env:
+          TEST_PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: pnpm ci:gate restore-drill
+
+      - name: Restore drill (backup, verified restore, corrupted dump rejected)
+        run: >-
+          bun scripts/db-backup.ts drill
+          --container=${{ job.services.postgres.id }}
+          --user=finance_os
+          --database-url="$TEST_DATABASE_URL"
+          --out="$RUNNER_TEMP/finance-os-restore-drill"
 
   e2e-smoke:
-    name: E2E Smoke
+    name: E2E (critical demo flows)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -208,3 +286,39 @@ jobs:
 
       - name: Run Docker build smoke
         run: pnpm docker:build:smoke
+
+  # Optional: the experimental Scenario Hypercube (crates/hypercube, AF-09) is not
+  # on the production path. It runs in parallel, never gates a merge or a release
+  # (continue-on-error, not listed in the CI gate), and uses the runner's Rust.
+  hypercube:
+    name: Hypercube (Rust, optional)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    continue-on-error: true
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Cargo test
+        run: cargo test --locked --manifest-path crates/hypercube/Cargo.toml
+
+      - name: Cargo clippy
+        run: cargo clippy --locked --manifest-path crates/hypercube/Cargo.toml --all-targets -- -D warnings
+
+  ci-gate:
+    name: CI gate
+    runs-on: ubuntu-latest
+    if: always()
+    needs: [validate, integration, e2e-smoke, docker-build-smoke]
+    steps:
+      - name: Every required job passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "required job results: $RESULTS"
+          for result in $RESULTS; do
+            if [ "$result" != "success" ]; then
+              echo "a required CI job did not succeed" >&2
+              exit 1
+            fi
+          done

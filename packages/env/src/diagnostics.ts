@@ -384,6 +384,18 @@ export const FORBIDDEN_KEYS_BY_SERVICE: Record<ServiceName, readonly string[]> =
     'IBKR_FLEX_QUERY_IDS',
     'BINANCE_SPOT_API_KEY',
     'BINANCE_SPOT_API_SECRET',
+    // Paper broker configuration belongs to the API only.
+    'IBKR_PAPER_GATEWAY_URL',
+    'IBKR_PAPER_ACCOUNT_ID',
+    'PAPER_TRADING_AUTHORIZATION_PUBLIC_KEY',
+    // SSR calls act with the visitor's session only; the server-to-server
+    // token on the web container let anonymous renders read admin data.
+    'PRIVATE_ACCESS_TOKEN',
+    'API_INTERNAL_TOKEN',
+    // Discord webhook URLs carry their own token: worker only.
+    'DISCORD_WEBHOOK_FLASH_URL',
+    'DISCORD_WEBHOOK_MONTHLY_URL',
+    'DISCORD_WEBHOOK_SYSTEM_URL',
   ],
   'knowledge-service': [
     'AI_OPENAI_API_KEY',
@@ -398,6 +410,10 @@ export const FORBIDDEN_KEYS_BY_SERVICE: Record<ServiceName, readonly string[]> =
     'IBKR_FLEX_QUERY_IDS',
     'BINANCE_SPOT_API_KEY',
     'BINANCE_SPOT_API_SECRET',
+    // Paper broker configuration belongs to the API only.
+    'IBKR_PAPER_GATEWAY_URL',
+    'IBKR_PAPER_ACCOUNT_ID',
+    'PAPER_TRADING_AUTHORIZATION_PUBLIC_KEY',
   ],
   'quant-service': [
     'AI_OPENAI_API_KEY',
@@ -409,6 +425,10 @@ export const FORBIDDEN_KEYS_BY_SERVICE: Record<ServiceName, readonly string[]> =
     'IBKR_FLEX_QUERY_IDS',
     'BINANCE_SPOT_API_KEY',
     'BINANCE_SPOT_API_SECRET',
+    // Paper broker configuration belongs to the API only.
+    'IBKR_PAPER_GATEWAY_URL',
+    'IBKR_PAPER_ACCOUNT_ID',
+    'PAPER_TRADING_AUTHORIZATION_PUBLIC_KEY',
   ],
   'ops-alerts': [
     'AI_OPENAI_API_KEY',
@@ -424,6 +444,10 @@ export const FORBIDDEN_KEYS_BY_SERVICE: Record<ServiceName, readonly string[]> =
     'IBKR_FLEX_QUERY_IDS',
     'BINANCE_SPOT_API_KEY',
     'BINANCE_SPOT_API_SECRET',
+    // Paper broker configuration belongs to the API only.
+    'IBKR_PAPER_GATEWAY_URL',
+    'IBKR_PAPER_ACCOUNT_ID',
+    'PAPER_TRADING_AUTHORIZATION_PUBLIC_KEY',
   ],
 }
 
@@ -454,6 +478,7 @@ export const API_REQUIRED_KEYS: readonly string[] = [
   'MARKET_DATA_STALE_AFTER_MINUTES',
   'MARKET_DATA_REFRESH_COOLDOWN_SECONDS',
   'EODHD_API_KEY',
+  'EODHD_DAILY_CALL_BUDGET',
   'TWELVEDATA_API_KEY',
   'FRED_API_KEY',
   // X / social
@@ -579,6 +604,8 @@ export const WORKER_REQUIRED_KEYS: readonly string[] = [
   'BINANCE_SPOT_TIMEOUT_MS',
   'IBKR_FLEX_BASE_URL',
   'IBKR_FLEX_TIMEOUT_MS',
+  'IBKR_FLEX_STATEMENT_WAIT_MS',
+  'IBKR_FLEX_STATEMENT_POLL_INTERVAL_MS',
   'IBKR_FLEX_USER_AGENT',
   'IBKR_FLEX_TOKEN',
   'IBKR_FLEX_QUERY_IDS',

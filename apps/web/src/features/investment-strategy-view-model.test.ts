@@ -4,7 +4,6 @@ import {
   actionableStepsForPlan,
   activeGraphStatusForPlan,
   advisorAllocationComparison,
-  advisorFlashState,
   advisorPlanRows,
   buildInvestmentAccountSections,
   creativeIdeasForPlan,
@@ -212,14 +211,6 @@ describe('investment strategy view model', () => {
 
     expect(comparison.plan).toEqual({ value: null, currency: null, reason: 'mixed_currency' })
     expect(comparison.rows.every(row => row.planPct === null)).toBe(true)
-  })
-
-  it('keeps Flash explicitly unavailable without fake items or timers', () => {
-    expect(advisorFlashState()).toEqual({
-      supported: false,
-      items: [],
-      message: 'Aucune opportunité exceptionnelle disponible.',
-    })
   })
 
   it('builds deterministic PEA / IBKR / Binance account sections from the latest plan', () => {

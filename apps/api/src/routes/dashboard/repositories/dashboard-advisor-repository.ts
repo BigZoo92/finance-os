@@ -6,7 +6,7 @@ import {
 } from '@finance-os/ai/manual-operation-recovery'
 import { isAiRunTerminalStatus } from '@finance-os/ai/run-status'
 import { schema } from '@finance-os/db'
-import { and, asc, desc, eq, gte, inArray, sql, type SQL } from 'drizzle-orm'
+import { and, asc, desc, eq, gte, inArray, lt, sql, type SQL } from 'drizzle-orm'
 import { recoverOrphanedManualOperationSteps } from '../../ops/recover-orphaned-manual-operation-steps'
 import type {
   DashboardAdvisorAssumptionsResponse,
@@ -1428,7 +1428,10 @@ export const createDashboardAdvisorRepository = ({
         .where(
           and(
             inArray(schema.aiManualOperation.status, ['queued', 'running']),
-            sql`${schema.aiManualOperation.startedAt} < ${cutoff}`
+            // Typed comparison: the column maps the Date. A raw Date inside a
+            // sql`` template reaches postgres-js unserialized and throws
+            // ERR_INVALID_ARG_TYPE before the query is even sent.
+            lt(schema.aiManualOperation.startedAt, cutoff)
           )
         )
         .orderBy(desc(schema.aiManualOperation.startedAt), desc(schema.aiManualOperation.id))

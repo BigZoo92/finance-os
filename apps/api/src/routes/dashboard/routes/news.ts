@@ -1,6 +1,6 @@
 import { Elysia } from 'elysia'
-import { getAuth, getInternalAuth, getRequestMeta } from '../../../auth/context'
-import { requireAdminOrInternalToken } from '../../../auth/guard'
+import { getAuth, getRequestMeta } from '../../../auth/context'
+import { requireAdminOrServiceAccess } from '../../../auth/guard'
 import { logApiEvent } from '../../../observability/logger'
 import { getDashboardRuntime } from '../context'
 import { selectDashboardNewsDataset } from '../domain/dashboard-dataset-selector'
@@ -99,10 +99,9 @@ export const createNewsRoute = () =>
       '/news/context',
       async context => {
         const auth = getAuth(context)
-        const internalAuth = getInternalAuth(context)
         const requestMeta = getRequestMeta(context)
 
-        if (auth.mode !== 'admin' && !internalAuth.hasValidToken) {
+        if (auth.mode !== 'admin') {
           context.set.status = 403
           return {
             ok: false,
@@ -139,7 +138,7 @@ export const createNewsRoute = () =>
         const trigger = context.body?.trigger ?? 'manual'
 
         try {
-          requireAdminOrInternalToken(context)
+          requireAdminOrServiceAccess(context)
         } catch {
           context.set.status = 403
           return {

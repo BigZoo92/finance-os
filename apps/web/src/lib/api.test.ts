@@ -108,15 +108,16 @@ describe('apiFetch', () => {
     expect(init.cache).toBe('no-store')
   })
 
-  it('forwards SSR cookie, request id and internal token headers on server requests', async () => {
-    // The token is resolved by the server request middleware, never from
-    // process.env inside this isomorphic module.
+  it('forwards the visitor cookie and request id but never a server credential on SSR requests', async () => {
+    // SSR acts with the visitor's own session. A server token on these calls
+    // let token-elevated API reads serve admin data to anonymous visitors, so
+    // neither the environment nor a stale context value may reach the API.
     process.env.PRIVATE_ACCESS_TOKEN = 'env-token-must-be-ignored'
     getGlobalStartContextMock.mockReturnValue({
       requestOrigin: 'http://127.0.0.1:3000',
       requestCookieHeader: 'finance_os_session=session-token',
       requestId: 'req-test-1',
-      internalToken: 'test-private-access-token',
+      internalToken: 'stale-context-token-must-be-ignored',
     })
 
     fetchMock.mockResolvedValue(
@@ -134,7 +135,36 @@ describe('apiFetch', () => {
     const headers = new Headers(init.headers)
     expect(headers.get('cookie')).toBe('finance_os_session=session-token')
     expect(headers.get('x-request-id')).toBe('req-test-1')
-    expect(headers.get('x-internal-token')).toBe('test-private-access-token')
+    expect(headers.get('x-internal-token')).toBeNull()
+    expect(headers.get('x-finance-os-access-token')).toBeNull()
+    expect(headers.get('authorization')).toBeNull()
+  })
+
+  it('sends no credential header on anonymous SSR requests without a cookie', async () => {
+    process.env.PRIVATE_ACCESS_TOKEN = 'env-token-must-be-ignored'
+    getGlobalStartContextMock.mockReturnValue({
+      requestOrigin: 'http://127.0.0.1:3000',
+      requestCookieHeader: null,
+      requestId: 'req-test-anonymous',
+    })
+
+    fetchMock.mockResolvedValue(
+      new Response(JSON.stringify({ mode: 'demo', source: 'demo_fixture' }), {
+        status: 200,
+        headers: {
+          'content-type': 'application/json',
+        },
+      })
+    )
+
+    await apiFetch<{ mode: string }>('/dashboard/advisor/investment-strategy')
+
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit]
+    const headers = new Headers(init.headers)
+    expect(headers.get('cookie')).toBeNull()
+    expect(headers.get('x-internal-token')).toBeNull()
+    expect(headers.get('x-finance-os-access-token')).toBeNull()
+    expect(headers.get('authorization')).toBeNull()
   })
 
   it('retries with /api prefix on SSR when first call returns 404', async () => {

@@ -37,8 +37,6 @@ export const INVESTMENT_ACTION_LABEL: Record<string, string> = {
   insufficient_data: 'Données requises',
 }
 
-export const ADVISOR_FLASH_SUPPORTED = false
-
 const BUCKET_ORDER: InvestmentBucketKey[] = ['core', 'growth', 'asymmetric']
 
 export type AdvisorPlanAmount = {
@@ -312,12 +310,6 @@ export const advisorAllocationComparison = ({
     plan: planAmount,
   }
 }
-
-export const advisorFlashState = () => ({
-  supported: ADVISOR_FLASH_SUPPORTED,
-  items: [] as never[],
-  message: 'Aucune opportunité exceptionnelle disponible.',
-})
 
 export const formatInvestmentPct = (value: number | null | undefined, digits = 1) =>
   typeof value === 'number' && Number.isFinite(value) ? `${value.toFixed(digits)}%` : '-'

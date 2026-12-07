@@ -1,12 +1,4 @@
-import { ApiRequestError, apiFetch } from '@/lib/api'
-import {
-  getDemoExternalInvestmentCashFlows,
-  getDemoExternalInvestmentPositions,
-  getDemoExternalInvestmentStatus,
-  getDemoExternalInvestmentSummary,
-  getDemoExternalInvestmentSyncRuns,
-  getDemoExternalInvestmentTrades,
-} from './demo-data'
+import { apiFetch } from '@/lib/api'
 import type {
   ExternalInvestmentCashFlow,
   ExternalInvestmentListResponse,
@@ -18,79 +10,32 @@ import type {
   ExternalInvestmentTrade,
 } from './types'
 
-const shouldUseDemoFallback = (error: unknown) =>
-  error instanceof ApiRequestError &&
-  (error.status === 'network_error' ||
-    error.status === 401 ||
-    error.status === 403 ||
-    error.status === 404 ||
-    error.status >= 500)
+// Admin path only: demo fixtures come from the query factories' demo branch. A failed read
+// propagates as the normalized `ApiRequestError`, never as the demo portfolio.
 
-export const fetchExternalInvestmentSummary = async () => {
-  try {
-    return await apiFetch<ExternalInvestmentSummaryResponse>(
-      '/dashboard/external-investments/summary'
-    )
-  } catch (error) {
-    if (shouldUseDemoFallback(error)) return getDemoExternalInvestmentSummary()
-    return getDemoExternalInvestmentSummary()
-  }
-}
+export const fetchExternalInvestmentSummary = () =>
+  apiFetch<ExternalInvestmentSummaryResponse>('/dashboard/external-investments/summary')
 
-export const fetchExternalInvestmentPositions = async () => {
-  try {
-    return await apiFetch<ExternalInvestmentListResponse<ExternalInvestmentPosition>>(
-      '/dashboard/external-investments/positions'
-    )
-  } catch (error) {
-    if (shouldUseDemoFallback(error)) return getDemoExternalInvestmentPositions()
-    return getDemoExternalInvestmentPositions()
-  }
-}
+export const fetchExternalInvestmentPositions = () =>
+  apiFetch<ExternalInvestmentListResponse<ExternalInvestmentPosition>>(
+    '/dashboard/external-investments/positions'
+  )
 
-export const fetchExternalInvestmentTrades = async (limit = 50) => {
-  try {
-    return await apiFetch<ExternalInvestmentListResponse<ExternalInvestmentTrade>>(
-      `/dashboard/external-investments/trades?limit=${limit}`
-    )
-  } catch (error) {
-    if (shouldUseDemoFallback(error)) return getDemoExternalInvestmentTrades()
-    return getDemoExternalInvestmentTrades()
-  }
-}
+export const fetchExternalInvestmentTrades = (limit = 50) =>
+  apiFetch<ExternalInvestmentListResponse<ExternalInvestmentTrade>>(
+    `/dashboard/external-investments/trades?limit=${limit}`
+  )
 
-export const fetchExternalInvestmentCashFlows = async (limit = 50) => {
-  try {
-    return await apiFetch<ExternalInvestmentListResponse<ExternalInvestmentCashFlow>>(
-      `/dashboard/external-investments/cash-flows?limit=${limit}`
-    )
-  } catch (error) {
-    if (shouldUseDemoFallback(error)) return getDemoExternalInvestmentCashFlows()
-    return getDemoExternalInvestmentCashFlows()
-  }
-}
+export const fetchExternalInvestmentCashFlows = (limit = 50) =>
+  apiFetch<ExternalInvestmentListResponse<ExternalInvestmentCashFlow>>(
+    `/dashboard/external-investments/cash-flows?limit=${limit}`
+  )
 
-export const fetchExternalInvestmentStatus = async () => {
-  try {
-    return await apiFetch<ExternalInvestmentStatusResponse>(
-      '/integrations/external-investments/status'
-    )
-  } catch (error) {
-    if (shouldUseDemoFallback(error)) return getDemoExternalInvestmentStatus()
-    return getDemoExternalInvestmentStatus()
-  }
-}
+export const fetchExternalInvestmentStatus = () =>
+  apiFetch<ExternalInvestmentStatusResponse>('/integrations/external-investments/status')
 
-export const fetchExternalInvestmentSyncRuns = async () => {
-  try {
-    return await apiFetch<ExternalInvestmentSyncRunsResponse>(
-      '/integrations/external-investments/sync-runs'
-    )
-  } catch (error) {
-    if (shouldUseDemoFallback(error)) return getDemoExternalInvestmentSyncRuns()
-    return getDemoExternalInvestmentSyncRuns()
-  }
-}
+export const fetchExternalInvestmentSyncRuns = () =>
+  apiFetch<ExternalInvestmentSyncRunsResponse>('/integrations/external-investments/sync-runs')
 
 export const postExternalInvestmentSync = (provider?: ExternalInvestmentProvider) => {
   const path = provider

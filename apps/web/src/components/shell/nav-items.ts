@@ -1,6 +1,7 @@
 import {
   BankPixelIcon,
   ChartLinePixelIcon,
+  ChartNetworkPixelIcon,
   CoinsPixelIcon,
   CommentPixelIcon,
   FlagPixelIcon,
@@ -95,7 +96,7 @@ const INVESTISSEMENTS: NavLink = {
   label: 'Investissements',
   icon: TrendingPixelIcon,
   description: 'Positions et performance',
-  keywords: 'positions portfolio bourse invest ibkr binance',
+  keywords: 'positions portfolio bourse invest ibkr binance decision recommandations',
 }
 
 const OBJECTIFS: NavLink = {
@@ -110,8 +111,8 @@ const ADVISOR: NavLink = {
   to: '/ia',
   label: 'Advisor',
   icon: RobotPixelIcon,
-  description: 'Plan et recommandations',
-  keywords: 'advisor ia brief recommandations conseils plan investissement',
+  description: 'Décision en cours et historique',
+  keywords: 'advisor ia brief recommandations conseils plan investissement historique',
 }
 
 const CHAT: NavLink = {
@@ -213,6 +214,22 @@ export const NAV_ENTRIES: NavEntry[] = [
  * the command palette until their page phases decide their final home.
  */
 export const SECONDARY_LINKS: NavLink[] = [
+  {
+    // Read-only household graph, also reached from the Investments decision sub-navigation.
+    to: '/investissements/graphe',
+    label: 'Graphe du foyer',
+    icon: ChartNetworkPixelIcon,
+    description: 'Exposition et historique',
+    keywords: 'graphe foyer temporel exposition plateformes risque historique connu entites',
+  },
+  {
+    // Research isolated from decisions; readable in demo, writes are Admin-only on the page.
+    to: '/ia/laboratoire',
+    label: 'Laboratoire',
+    icon: FlaskIcon,
+    description: 'Hypothèses et thèses',
+    keywords: 'laboratoire recherche hypotheses theses calibration brier opportunites',
+  },
   {
     to: '/ia/trading-lab',
     label: 'Trading Lab',

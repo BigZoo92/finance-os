@@ -274,6 +274,111 @@
       "when": 1790430843523,
       "tag": "0038_data01_unknown_values_remove01_credential",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1791640323478,
+      "tag": "0039_intelligence_ledger_core",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1791641045219,
+      "tag": "0040_intelligence_decision_layer",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1791641324042,
+      "tag": "0041_intelligence_research_lab",
+      "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1791641373777,
+      "tag": "0042_intelligence_graph_journal",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1791641374520,
+      "tag": "0043_automation_simulation_only",
+      "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1791740530374,
+      "tag": "0044_intelligence_instrument_classification",
+      "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1791741349711,
+      "tag": "0045_intelligence_rule_verification",
+      "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1791743936089,
+      "tag": "0046_security_hardening",
+      "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1792611943367,
+      "tag": "0047_market_data_plane",
+      "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1792613197599,
+      "tag": "0048_world_knowledge_graph",
+      "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1792614506105,
+      "tag": "0049_alpha_lab_and_paper_boundary",
+      "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1792616707661,
+      "tag": "0050_knowledge_mentions",
+      "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1792681551893,
+      "tag": "0051_paper_execution_journal",
+      "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1792694394605,
+      "tag": "0052_episode_independence",
+      "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1796385918295,
+      "tag": "0053_provider_call_budget",
+      "breakpoints": true
     }
   ]
 }

@@ -1,60 +1,52 @@
+import { QueryClient } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { ApiRequestError } from '@/lib/api'
 
-const { apiFetchMock, getDemoMarketsOverviewMock, MockApiRequestError } = vi.hoisted(() => {
-  class HoistedApiRequestError extends Error {
-    status: number | 'network_error'
+const { apiFetchMock } = vi.hoisted(() => ({ apiFetchMock: vi.fn() }))
 
-    constructor({ message, status }: { message: string; status: number | 'network_error' }) {
-      super(message)
-      this.name = 'ApiRequestError'
-      this.status = status
-    }
-  }
-
-  return {
-    apiFetchMock: vi.fn(),
-    getDemoMarketsOverviewMock: vi.fn(),
-    MockApiRequestError: HoistedApiRequestError,
-  }
-})
-
-vi.mock('@/lib/api', () => ({
+vi.mock('@/lib/api', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/lib/api')>()),
   apiFetch: (...args: unknown[]) => apiFetchMock(...args),
-  ApiRequestError: MockApiRequestError,
-}))
-
-vi.mock('./demo-data', () => ({
-  getDemoMarketsOverview: () => getDemoMarketsOverviewMock(),
 }))
 
 import { fetchMarketsOverview, postMarketsRefresh } from './api'
+import { getDemoMarketsOverview } from './demo-data'
+import { marketQueryKeys, marketsOverviewQueryOptions } from './query-options'
+
+const providerFailure = () =>
+  new ApiRequestError({
+    message: 'provider unavailable',
+    status: 503,
+    url: 'http://api.test/dashboard/markets/overview',
+    path: '/dashboard/markets/overview',
+  })
 
 describe('markets api', () => {
   beforeEach(() => {
     apiFetchMock.mockReset()
-    getDemoMarketsOverviewMock.mockReset()
   })
 
-  it('falls back to deterministic demo data on API failure', async () => {
-    const demoPayload = {
-      source: 'demo_fixture',
-      watchlist: { items: [{ instrumentId: 'spy-us' }], groups: [] },
-      panorama: { items: [{ instrumentId: 'spy-us' }] },
-      macro: { items: [{ seriesId: 'FEDFUNDS' }] },
-    }
+  it('rethrows the normalized error instead of returning the demo overview', async () => {
+    const failure = providerFailure()
+    apiFetchMock.mockRejectedValue(failure)
 
-    getDemoMarketsOverviewMock.mockReturnValue(demoPayload)
-    apiFetchMock.mockRejectedValue(
-      new MockApiRequestError({
-        message: 'provider unavailable',
-        status: 503,
-      })
-    )
+    await expect(fetchMarketsOverview()).rejects.toBe(failure)
+  })
+
+  it('keeps an empty live macro list empty instead of borrowing fixture values', async () => {
+    const live = getDemoMarketsOverview()
+    apiFetchMock.mockResolvedValue({
+      ...live,
+      dataset: { ...live.dataset, source: 'admin_live', mode: 'admin', isDemoData: false },
+      watchlist: { ...live.watchlist, items: [] },
+      macro: { ...live.macro, items: [] },
+    })
 
     const result = await fetchMarketsOverview()
 
-    expect(result).toBe(demoPayload)
-    expect(getDemoMarketsOverviewMock).toHaveBeenCalledTimes(1)
+    expect(result.macro.items).toEqual([])
+    // The watchlist fallback reuses the same live response, never fixture data.
+    expect(result.watchlist.items).toEqual(live.panorama.items)
   })
 
   it('posts the manual refresh trigger to the refresh endpoint', async () => {
@@ -74,5 +66,51 @@ describe('markets api', () => {
         trigger: 'manual',
       }),
     })
+  })
+})
+
+describe('markets overview query at the demo/admin boundary', () => {
+  beforeEach(() => {
+    apiFetchMock.mockReset()
+  })
+
+  const createQueryClient = () => new QueryClient({ defaultOptions: { queries: { retry: false } } })
+
+  it('errors the admin query on an API failure instead of caching demo markets', async () => {
+    apiFetchMock.mockRejectedValue(providerFailure())
+    const queryClient = createQueryClient()
+    const options = marketsOverviewQueryOptions({ mode: 'admin' })
+
+    await expect(queryClient.query(options)).rejects.toBeInstanceOf(ApiRequestError)
+    expect(queryClient.getQueryState(options.queryKey)?.status).toBe('error')
+    expect(queryClient.getQueryData(options.queryKey)).toBeUndefined()
+  })
+
+  it('reads the API deterministic demo overview in demo mode', async () => {
+    const demo = getDemoMarketsOverview()
+    apiFetchMock.mockResolvedValue(demo)
+    const queryClient = createQueryClient()
+
+    const overview = await queryClient.query(marketsOverviewQueryOptions({ mode: 'demo' }))
+    expect(overview.dataset).toMatchObject({ mode: 'demo', isDemoData: true })
+    expect(apiFetchMock).toHaveBeenCalledWith('/dashboard/markets/overview')
+  })
+
+  it('refuses a demo overview answered to an admin session', async () => {
+    apiFetchMock.mockResolvedValue(getDemoMarketsOverview())
+    const queryClient = createQueryClient()
+
+    await expect(
+      queryClient.query(marketsOverviewQueryOptions({ mode: 'admin' }))
+    ).rejects.toMatchObject({ status: 401, code: 'MODE_MISMATCH' })
+  })
+
+  it('keeps demo and admin overviews in separate cache entries under one invalidation prefix', () => {
+    const demoKey = marketsOverviewQueryOptions({ mode: 'demo' }).queryKey
+    const adminKey = marketsOverviewQueryOptions({ mode: 'admin' }).queryKey
+
+    expect(demoKey).not.toEqual(adminKey)
+    expect(demoKey.slice(0, 2)).toEqual(marketQueryKeys.overview())
+    expect(adminKey.slice(0, 2)).toEqual(marketQueryKeys.overview())
   })
 })

@@ -102,7 +102,10 @@ export const triggerSocialSignalIngest = async ({
             endpoint: request.url,
             requestId,
             httpStatus: response.status,
-            validationBody: response.status === 422 ? toSafeValidationBody(text) : null,
+            validationBody:
+              response.status === 400 || response.status === 422
+                ? toSafeValidationBody(text)
+                : null,
           })
           throw new Error(`SOCIAL_SIGNAL_HTTP_${response.status}:${text.slice(0, 200)}`)
         }
