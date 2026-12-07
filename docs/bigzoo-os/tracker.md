@@ -45,13 +45,14 @@ flowchart TD
 | home | Home domain and Enedis | worktree-agent-ae33f…882f9 | merged (6 commits) + wired 1babcb7f | H-03 verified; H-01/02/04/07 awaiting credentials; H-06 awaiting data; H-08/09/10 fixture-verified; H-05 rejected with evidence |
 | reliability | incidents, Discord, repair | worktree-agent-a96ad…61c1694 | merged (5 commits) + wired 668b0470 | R-05..07, R-10..12 verified; R-01..04, R-08, R-09 fixture-verified; R-13 needs domain recordRun calls |
 | rift | RIFT//OS | | running | |
-| chess | CHESS LAB and chess-core (Rust) | | running | |
+| chess | CHESS LAB and chess-core (Rust) | worktree-agent-acfc2…bfcec7 | merged (6 commits) + wired eeba1280 | C-03/04/05, Q-01, Q-03 verified (lead reran 39 Rust tests, clippy, 32 TS tests); most C-* fixture-verified; C-01/07/11/13/25 in progress |
 | collector | Go collector | worktree-agent-aa8ff…3fc229df71 | merged (4 commits) | C-02, L-02, Q-02 fixture-verified; gates rerun by lead (gofmt, vet, race tests ok) |
 
 ## Lead-applied requests
 
 (Exact patches requested by agents for lead-owned files.)
 
+- chess: schema export, API `createChessSqlStore`, worker `startChessScheduler` (disabled without `CHESS_CORE_BIN` and `CHESS_ENGINE_PATH`), env shape `packages/env/src/chess.ts`, required CI job `chess-core`, third-party notices (Stockfish GPL, cozy-chess, chess.js, ajv), lockfile and route tree regenerated (eeba1280).
 - home: `createHomeRoutes({ db, env })`, worker scheduler (Redis lock), compose env (token, PRM, sync and load-curve flags, refresh cooldown), lockfile regenerated, bundle denylist gains provider credential names (1babcb7f, 4965a717).
 - reliability: API mount `/ops/reliability` (no-store), worker runtime + loop + Powens run hook in `recordSyncRunEnded` (single hook instead of three), compose flags (668b0470). The `.github` repair workflow example stays in `infra/repair/` (inert).
 - collector: schema export, compose `collector` service (192M, 0.25 CPU, no ports, idle until `COLLECTOR_ENABLED`), required CI job `collector-go`, release image job, `ci-gates.test.mjs` (applied cebc5c7d).
@@ -79,6 +80,8 @@ flowchart TD
 | Home sync does not yet report to the reliability runtime (`deriveHomeProviderHealth` exists) | R-13 for Enedis | wire in integration pass |
 | Home: `index_consommation` (HP/HC index) and load-curve day picker not built | H-02 partial | next Home iteration |
 | `docs/configuration.md` lacks Home, collector, reliability env names | config docs | integration pass |
+| Chess: no three.js scenes (DNA sculpture, opening galaxy, tilt landscape, multiverse are 2D SVG); no Twin screen; Sankey as bars; flow field not drawn; PNG posters | C-07, C-09, C-11, C-12, C-13, C-16, C-19 | wave 2 creative pass |
+| Worker image does not ship chess-core nor Stockfish | live chess analysis in prod | Dockerfile stage plus GPL notice files |
 | `gh` unauthenticated, no push authorized | no PR | owner pushes |
 
 ## Cost log
