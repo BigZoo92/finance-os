@@ -1,4 +1,31 @@
-import { expect, test } from '@playwright/test'
+import { expect, type Locator, test } from '@playwright/test'
+
+/** Fill and dash of each champion marker (circle with a position title) of the replay map. */
+const markerStyles = (map: Locator) =>
+  map.locator('circle:has(title)').evaluateAll(circles =>
+    circles.map(circle => ({
+      fill: circle.getAttribute('fill'),
+      dash: circle.getAttribute('stroke-dasharray'),
+      title: circle.querySelector('title')?.textContent ?? '',
+    }))
+  )
+
+// Fair play §9: post-match only, no hidden MMR, no live scouting, no Arena augment winrates.
+// The words may only appear inside the disclaimers that deny them.
+const FORBIDDEN_FIELDS = /"(mmr|hiddenMmr|estimatedMmr|elo|mmrEstimate|augmentWinrate|liveGame|spectator)"/i
+const RIFT_PAGES = [
+  '/rift',
+  '/rift/identite',
+  '/rift/champions',
+  '/rift/parties',
+  '/rift/multivers',
+  '/rift/meta',
+  '/rift/decouvertes',
+  '/rift/progression',
+  '/rift/musee',
+  '/rift/lab',
+  '/rift/legal',
+]
 
 /**
  * RIFT//OS visitor journey on the synthetic showcase (no session, no database):
@@ -39,9 +66,22 @@ test('rift showcase journey keeps provenance and never calls Riot', async ({ pag
   await expect(page.getByRole('heading', { name: 'Replay et Time Travel' })).toBeVisible()
   const slider = page.locator('#rift-time-travel')
   await slider.fill('90000')
-  await expect(page.getByRole('img', { name: /interpolées entre deux frames/ })).toBeVisible()
+  const interpolatedMap = page.getByRole('img', { name: /interpolées entre deux frames/ })
+  await expect(interpolatedMap).toBeVisible()
+  // Interpolated positions are visibly distinct: hollow and dashed, never solid.
+  const interpolated = await markerStyles(interpolatedMap)
+  expect(interpolated.length).toBeGreaterThan(0)
+  for (const marker of interpolated) {
+    expect(marker.fill).toBe('none')
+    expect(marker.dash).toBeTruthy()
+  }
   await slider.fill('120000')
-  await expect(page.getByRole('img', { name: /positions observées/ })).toBeVisible()
+  const observedMap = page.getByRole('img', { name: /positions observées/ })
+  await expect(observedMap).toBeVisible()
+  for (const marker of await markerStyles(observedMap)) {
+    expect(marker.fill).not.toBe('none')
+    expect(marker.dash).toBeNull()
+  }
 
   // DNA
   await page.goto('/rift/identite')
@@ -68,4 +108,24 @@ test('rift showcase journey keeps provenance and never calls Riot', async ({ pag
   await expect(page.getByRole('heading', { name: 'Arbre de maîtrise personnel' })).toBeVisible()
 
   expect(riotCalls).toEqual([])
+})
+
+test('rift shows no hidden MMR nor live-scouting wording or field (fair play §9)', async ({
+  page,
+  request,
+}) => {
+  for (const path of ['overview', 'games', 'identity', 'champions', 'meta', 'discoveries', 'progression', 'museum', 'lab', 'duo']) {
+    const response = await request.get(`/api/rift/${path}`)
+    expect(response.status(), path).toBe(200)
+    expect(await response.text(), path).not.toMatch(FORBIDDEN_FIELDS)
+  }
+  for (const route of RIFT_PAGES) {
+    await page.goto(route, { waitUntil: 'networkidle' })
+    const text = await page.locator('#main-content').innerText()
+    const sentences = text.split(/\n|(?<=\.)\s/)
+    for (const sentence of sentences.filter(line => /\bMMR\b|\bELO\b|augments?\b|en direct/i.test(line))) {
+      // Only a denial may mention them ("Aucun MMR caché", "ni une estimation de MMR").
+      expect(sentence, `${route}: ${sentence}`).toMatch(/\b(aucun|ni|jamais|pas)\b/i)
+    }
+  }
 })
