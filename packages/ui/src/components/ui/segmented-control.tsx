@@ -43,8 +43,8 @@ const segmentedControlItem = cva({
     whiteSpace: 'nowrap',
     rounded: 'tile',
     transitionProperty: 'colors',
-    transitionDuration: '150ms',
-    transitionTimingFunction: 'default',
+    transitionDuration: 'fast',
+    transitionTimingFunction: 'outQuart',
     color: 'muted.foreground',
     _hover: { color: 'foreground' },
     // The active tile keeps its brand color under hover (data-* beat hover in Tailwind).

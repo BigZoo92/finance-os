@@ -185,6 +185,58 @@ test('a linked projection child is never exposed to the analyzer', async t => {
   await unlink(linked)
 })
 
+const linkLockedSkill = async ({ fixture, name, target }) => {
+  await writeFile(
+    join(fixture.repoRoot, 'skills-lock.json'),
+    JSON.stringify({ skills: { [name]: { source: 'example/skills' } } })
+  )
+  await symlink(target, join(fixture.repoRoot, '.claude', 'skills', name), 'dir')
+}
+
+test('a community skill linked to its .agents/skills install is allowed', async t => {
+  if (process.platform === 'win32') return t.skip('npx skills links are POSIX symlinks')
+  const fixture = await makeFixture()
+  t.after(() => rm(fixture.repoRoot, { recursive: true, force: true }))
+  const installed = join(fixture.repoRoot, '.agents', 'skills', 'animate')
+  await mkdir(installed, { recursive: true })
+  await writeFile(join(installed, 'SKILL.md'), '---\nname: animate\n---\n')
+  await linkLockedSkill({ fixture, name: 'animate', target: '../../.agents/skills/animate' })
+
+  runFixture(fixture)
+  const events = (await readFile(join(fixture.repoRoot, 'events.log'), 'utf8')).trim().split('\n')
+  assert.equal(events.length, 3)
+  assert.match(events[1], /^analyze /)
+})
+
+test('a locked community skill linked anywhere else is still rejected', async t => {
+  if (process.platform === 'win32') return t.skip('npx skills links are POSIX symlinks')
+  const fixture = await makeFixture()
+  const outsideRoot = await mkdtemp(join(tmpdir(), 'finance-os-gitnexus-outside-'))
+  t.after(() => rm(fixture.repoRoot, { recursive: true, force: true }))
+  t.after(() => rm(outsideRoot, { recursive: true, force: true }))
+  await linkLockedSkill({ fixture, name: 'animate', target: outsideRoot })
+
+  assert.throws(() => runFixture(fixture), /must not contain links/)
+  const events = (await readFile(join(fixture.repoRoot, 'events.log'), 'utf8')).trim().split('\n')
+  assert.deepEqual(events, ['sync', 'sync'])
+})
+
+test('a locked name linked under .agents/skills itself is rejected', async t => {
+  if (process.platform === 'win32') return t.skip('npx skills links are POSIX symlinks')
+  const fixture = await makeFixture()
+  const outsideRoot = await mkdtemp(join(tmpdir(), 'finance-os-gitnexus-outside-'))
+  t.after(() => rm(fixture.repoRoot, { recursive: true, force: true }))
+  t.after(() => rm(outsideRoot, { recursive: true, force: true }))
+  await writeFile(join(outsideRoot, 'SKILL.md'), '---\nname: animate\n---\n')
+  await mkdir(join(fixture.repoRoot, '.agents', 'skills'), { recursive: true })
+  await symlink(outsideRoot, join(fixture.repoRoot, '.agents', 'skills', 'animate'), 'dir')
+  await linkLockedSkill({ fixture, name: 'animate', target: '../../.agents/skills/animate' })
+
+  assert.throws(() => runFixture(fixture), /must not contain links/)
+  const events = (await readFile(join(fixture.repoRoot, 'events.log'), 'utf8')).trim().split('\n')
+  assert.deepEqual(events, ['sync', 'sync'])
+})
+
 test('instruction paths must be physical regular files before any command runs', async t => {
   const fixture = await makeFixture()
   t.after(() => rm(fixture.repoRoot, { recursive: true, force: true }))

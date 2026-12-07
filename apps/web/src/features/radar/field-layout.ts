@@ -14,7 +14,7 @@ import { formatPercent } from '@finance-os/ui/lib/format'
  */
 import { max } from 'd3-array'
 import { scaleLinear, scaleTime } from 'd3-scale'
-import { curveMonotoneX, line } from 'd3-shape'
+import { area, curveMonotoneX, line } from 'd3-shape'
 import { formatDayMonth, type RadarMarket, type RadarTone, toneForChange } from './view-model'
 
 export type FieldTier = 'desktop' | 'compact' | 'mobile'
@@ -50,6 +50,8 @@ export type LaidOutSeries = {
   importance: number
   /** Null when the label is intentionally hidden at this tier. */
   labelY: number | null
+  /** Inside the crowd (median band): drawn recessive and unlabelled unless focused. */
+  inBand: boolean
 }
 
 export type LaidOutMarker = {
@@ -73,6 +75,8 @@ export type FieldLayout = {
   xTicks: Array<{ t: number; x: number; label: string | null }>
   series: LaidOutSeries[]
   markers: LaidOutMarker[]
+  /** p25-p75 envelope and median of the visible field; null for a small field. */
+  band: { area: string; median: string } | null
   hiddenSeriesCount: number
 }
 
@@ -84,6 +88,11 @@ const MARGIN: Record<FieldTier, { top: number; right: number; bottom: number; le
 
 const MAX_SERIES: Record<FieldTier, number> = { desktop: 18, compact: 10, mobile: 6 }
 const MAX_MARKERS = 6
+// Below this many trajectories, quartiles are noise and every series keeps its colour.
+const BAND_MIN_SERIES = 6
+const MAX_OUTLIERS_PER_SIDE = 3
+// Distance beyond the band (in % points) still read as the crowd: half the IQR, at least 0.25.
+const outlierMargin = (iqr: number): number => Math.max(iqr / 2, 0.25)
 const MARKER_ROWS = 3
 const MARKER_ROW_GAP = 16
 const MAX_LABELS: Record<FieldTier, number> = { desktop: 18, compact: 6, mobile: 3 }
@@ -217,6 +226,59 @@ export const relaxLabels = (
   return result
 }
 
+export type FieldBandPoint = { t: number; p25: number; median: number; p75: number }
+
+const quantile = (sorted: number[], q: number): number => {
+  const position = (sorted.length - 1) * q
+  const low = sorted[Math.floor(position)] ?? 0
+  const high = sorted[Math.ceil(position)] ?? low
+  return low + (high - low) * (position - Math.floor(position))
+}
+
+/** Per-day quartiles over the days most series share (crypto trades on weekends, indices do not). */
+export const computeMedianBand = (series: FieldSeries[]): FieldBandPoint[] => {
+  if (series.length < BAND_MIN_SERIES) return []
+  const valuesByDay = new Map<number, number[]>()
+  for (const item of series) {
+    for (const point of item.points) {
+      const values = valuesByDay.get(point.t)
+      if (values) values.push(point.pct)
+      else valuesByDay.set(point.t, [point.pct])
+    }
+  }
+  const quorum = Math.ceil(series.length / 2)
+  return [...valuesByDay]
+    .filter(([, values]) => values.length >= quorum)
+    .sort(([left], [right]) => left - right)
+    .map(([t, values]) => {
+      const sorted = values.sort((left, right) => left - right)
+      return {
+        t,
+        p25: quantile(sorted, 0.25),
+        median: quantile(sorted, 0.5),
+        p75: quantile(sorted, 0.75),
+      }
+    })
+}
+
+/** Series that end clearly outside the band, the farthest three per side. */
+export const selectBandOutliers = (series: FieldSeries[], band: FieldBandPoint[]): Set<string> => {
+  const above: Array<{ id: string; distance: number }> = []
+  const below: Array<{ id: string; distance: number }> = []
+  for (const item of series) {
+    // Band is sorted by day: the last point at or before the series end (none: no verdict).
+    let at: FieldBandPoint | undefined
+    for (const point of band) if (point.t <= item.endT) at = point
+    if (!at) continue
+    const margin = outlierMargin(at.p75 - at.p25)
+    if (item.endPct - at.p75 > margin) above.push({ id: item.id, distance: item.endPct - at.p75 })
+    if (at.p25 - item.endPct > margin) below.push({ id: item.id, distance: at.p25 - item.endPct })
+  }
+  const farthest = (side: typeof above) =>
+    side.sort((left, right) => right.distance - left.distance).slice(0, MAX_OUTLIERS_PER_SIDE)
+  return new Set([...farthest(above), ...farthest(below)].map(item => item.id))
+}
+
 export const computeTimeWindow = (series: FieldSeries[]): { start: number; end: number } | null => {
   let start = Number.POSITIVE_INFINITY
   let end = Number.NEGATIVE_INFINITY
@@ -292,7 +354,14 @@ export const buildFieldLayout = ({
     .y(point => y(point.pct))
     .curve(curveMonotoneX)
 
-  const labelled = selectLabelledIds(visible, tier, focusIds)
+  const band = computeMedianBand(visible)
+  const outliers = band.length >= 2 ? selectBandOutliers(visible, band) : null
+  // With a band, only the outliers and the focused series speak; the crowd is the band.
+  const labelled = selectLabelledIds(
+    outliers ? visible.filter(item => outliers.has(item.id) || focusIds.has(item.id)) : visible,
+    tier,
+    focusIds
+  )
   const labelPositions = relaxLabels(
     visible.filter(item => labelled.has(item.id)).map(item => ({ id: item.id, y: y(item.endPct) })),
     { minGap: LABEL_GAP[tier], top: plot.top + 4, bottom: plot.bottom - 2 }
@@ -307,6 +376,7 @@ export const buildFieldLayout = ({
     tone: item.tone,
     importance: item.importance,
     labelY: labelPositions.get(item.id) ?? null,
+    inBand: outliers !== null && !outliers.has(item.id),
   }))
   const endById = new Map(laidOut.map(item => [item.id, item.end]))
 
@@ -369,6 +439,22 @@ export const buildFieldLayout = ({
     xTicks,
     series: laidOut,
     markers: laidOutMarkers,
+    band:
+      band.length >= 2
+        ? {
+            area:
+              area<FieldBandPoint>()
+                .x(point => x(point.t))
+                .y0(point => y(point.p25))
+                .y1(point => y(point.p75))
+                .curve(curveMonotoneX)(band) ?? '',
+            median:
+              line<FieldBandPoint>()
+                .x(point => x(point.t))
+                .y(point => y(point.median))
+                .curve(curveMonotoneX)(band) ?? '',
+          }
+        : null,
     hiddenSeriesCount: series.length - visible.length,
   }
 }

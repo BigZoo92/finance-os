@@ -1,0 +1,31 @@
+# yaml-language-server: $schema=https://moonrepo.dev/schemas/project.json
+language: 'rust'
+layer: 'library'
+stack: 'backend'
+
+project:
+  title: 'Scenario Hypercube'
+  description: 'EXPERIMENTAL Rust port of the scenario cube; the TypeScript evaluator stays the reference.'
+
+# Commands run through the system cargo; rust-toolchain.toml pins the toolchain.
+# runInCI: false keeps the crate out of the required `moon ci` gate; the optional
+# `hypercube` CI job runs the same commands (the crate never gates a merge).
+tasks:
+  format-check:
+    command: 'cargo fmt --all -- --check'
+    toolchains: ['system']
+    inputs: ['src/**/*', 'Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml']
+    options:
+      runInCI: false
+  lint:
+    command: 'cargo clippy --locked --all-targets -- -D warnings'
+    toolchains: ['system']
+    inputs: ['src/**/*', 'Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml']
+    options:
+      runInCI: false
+  test:
+    command: 'cargo test --locked'
+    toolchains: ['system']
+    inputs: ['src/**/*', 'Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml']
+    options:
+      runInCI: false

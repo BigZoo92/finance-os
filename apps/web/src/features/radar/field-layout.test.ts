@@ -268,3 +268,76 @@ describe('buildFieldLayout', () => {
     expect(layout.xTicks.filter(tick => tick.label !== null)).toHaveLength(2)
   })
 })
+
+describe('median band', () => {
+  // Ten markets: a tight crowd around +0.5 % and two clear outliers on each side.
+  const crowd = [0.2, 0.3, 0.4, 0.5, 0.6, 0.7].map((pct, index) => series(`c${index}`, pct))
+  const field = [
+    ...crowd,
+    series('rocket', 6),
+    series('up', 3),
+    series('slide', -4),
+    series('crash', -7),
+  ]
+
+  it('draws the p25-p75 band and the median, mutes the crowd, labels only the outliers', () => {
+    const layout = buildFieldLayout({
+      series: field,
+      markers: [],
+      width: 1000,
+      height: 560,
+      tier: 'desktop',
+    })
+    if (!layout?.band) throw new Error('band expected')
+
+    expect(layout.band.area.startsWith('M')).toBe(true)
+    expect(layout.band.median.startsWith('M')).toBe(true)
+    const labelled = layout.series.filter(item => item.labelY !== null).map(item => item.id)
+    expect(labelled.sort()).toEqual(['crash', 'rocket', 'slide', 'up'])
+    for (const item of layout.series) expect(item.inBand).toBe(!labelled.includes(item.id))
+  })
+
+  it('keeps a focused crowd member labelled and caps outliers at three per side', () => {
+    const wideCrowd = Array.from({ length: 12 }, (_, index) =>
+      series(`w${index}`, 0.2 + index / 10)
+    )
+    const many = [
+      ...wideCrowd,
+      series('up', 10),
+      series('up2', 11),
+      series('up3', 12),
+      series('rocket', 13),
+      series('crash', -7),
+    ]
+    const layout = buildFieldLayout({
+      series: many,
+      markers: [],
+      width: 1000,
+      height: 560,
+      tier: 'desktop',
+      focusIds: new Set(['w2']),
+    })
+    const labelled = new Set(
+      layout?.series.filter(item => item.labelY !== null).map(item => item.id)
+    )
+    expect(labelled.has('w2')).toBe(true)
+    expect(labelled.has('crash')).toBe(true)
+    expect(['rocket', 'up3', 'up2', 'up'].filter(id => labelled.has(id))).toEqual([
+      'rocket',
+      'up3',
+      'up2',
+    ])
+  })
+
+  it('skips the band when there are too few markets to call anything an outlier', () => {
+    const layout = buildFieldLayout({
+      series: field.slice(0, 4),
+      markers: [],
+      width: 1000,
+      height: 560,
+      tier: 'desktop',
+    })
+    expect(layout?.band).toBeNull()
+    expect(layout?.series.every(item => !item.inBand && item.labelY !== null)).toBe(true)
+  })
+})

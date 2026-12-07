@@ -98,8 +98,8 @@ const disclosureSummary = css({
 
 const disclosureChevron = css({
   transitionProperty: 'transform, translate, scale, rotate',
-  transitionDuration: '150ms',
-  transitionTimingFunction: 'default',
+  transitionDuration: 'fast',
+  transitionTimingFunction: 'outQuart',
   '[data-group=recommendation-detail][open] &': { rotate: '180deg' },
   _motionReduce: { transitionProperty: 'none' },
 })

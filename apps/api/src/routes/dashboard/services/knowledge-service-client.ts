@@ -1,3 +1,4 @@
+import { runProviderOperation } from '@finance-os/provider-runtime/policy'
 import { logApiEvent, toErrorLogFields } from '../../../observability/logger'
 import { internalServiceHeaders } from '../../../services/internal-service-auth'
 
@@ -54,6 +55,13 @@ export class KnowledgeServiceUnavailableError extends Error {
   ) {
     super(message)
     this.name = 'KnowledgeServiceUnavailableError'
+  }
+}
+
+class KnowledgeServiceHttpError extends Error {
+  constructor(readonly status: number) {
+    super(`Knowledge service returned HTTP ${status}.`)
+    this.name = 'KnowledgeServiceHttpError'
   }
 }
 
@@ -119,15 +127,22 @@ export const createKnowledgeServiceClient = (config: KnowledgeServiceClientConfi
     }
 
     const url = createKnowledgeUrl(config.url, path)
-    const maxAttempts =
-      method === 'GET' || shouldRetry({ method, path, status: 'network_error' }) ? 2 : 1
-    let lastError: unknown
+    const isRetryable = (status: number | 'network_error') => shouldRetry({ method, path, status })
+    let attempt = 0
 
-    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
-      const controller = new AbortController()
-      const timeout = setTimeout(() => controller.abort(), config.timeoutMs)
-
-      try {
+    const outcome = await runProviderOperation({
+      provider: 'knowledge-service',
+      operation: `${method} ${path}`,
+      policy: {
+        timeoutMs: config.timeoutMs,
+        retry: {
+          maxAttempts: isRetryable('network_error') ? 2 : 1,
+          baseDelayMs: 0,
+          maxDelayMs: 0,
+        },
+      },
+      run: async signal => {
+        attempt += 1
         const response = await fetch(url, {
           method,
           headers: {
@@ -137,13 +152,10 @@ export const createKnowledgeServiceClient = (config: KnowledgeServiceClientConfi
             ...(body === undefined ? {} : { 'content-type': 'application/json' }),
           },
           ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-          signal: controller.signal,
+          signal,
         })
 
         if (!response.ok) {
-          lastError = new KnowledgeServiceUnavailableError(
-            `Knowledge service returned HTTP ${response.status}.`
-          )
           logApiEvent({
             level: response.status >= 500 ? 'warn' : 'info',
             msg: 'knowledge service request returned non-ok status',
@@ -152,36 +164,34 @@ export const createKnowledgeServiceClient = (config: KnowledgeServiceClientConfi
             route: path,
             attempt,
           })
-
-          if (attempt < maxAttempts && shouldRetry({ method, path, status: response.status })) {
-            continue
-          }
-
-          throw lastError
+          throw new KnowledgeServiceHttpError(response.status)
         }
 
         return (await response.json()) as TResponse
-      } catch (error) {
-        lastError = error
-        if (attempt < maxAttempts && shouldRetry({ method, path, status: 'network_error' })) {
-          logApiEvent({
-            level: 'warn',
-            msg: 'knowledge service request retrying',
-            requestId,
-            route: path,
-            attempt,
-            ...toErrorLogFields({ error, includeStack: false }),
-          })
-          continue
-        }
+      },
+      classify: error => ({
+        retryable: isRetryable(
+          error instanceof KnowledgeServiceHttpError ? error.status : 'network_error'
+        ),
+      }),
+    })
 
-        throw new KnowledgeServiceUnavailableError('Knowledge service request failed.', lastError)
-      } finally {
-        clearTimeout(timeout)
-      }
+    if (outcome.ok) {
+      return outcome.value
     }
 
-    throw new KnowledgeServiceUnavailableError('Knowledge service request failed.', lastError)
+    logApiEvent({
+      level: 'warn',
+      msg: 'knowledge service request failed',
+      requestId,
+      route: path,
+      attempts: outcome.attempts,
+      ...toErrorLogFields({ error: outcome.error.cause ?? outcome.error, includeStack: false }),
+    })
+    throw new KnowledgeServiceUnavailableError(
+      'Knowledge service request failed.',
+      outcome.error.cause ?? outcome.error
+    )
   }
 
   return {

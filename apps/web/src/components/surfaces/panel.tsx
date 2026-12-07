@@ -121,7 +121,10 @@ const panelBody = cva({
       true: {},
       false: { px: '5', pb: '5', md: { px: '6', pb: '6' } },
     },
+    // Without a header, the body owns the top padding so content never touches the edge.
+    headless: { true: { pt: '5', md: { pt: '6' } }, false: {} },
   },
+  compoundVariants: [{ bleed: true, headless: true, css: { pt: '0', md: { pt: '0' } } }],
 })
 
 export function Panel({
@@ -176,7 +179,11 @@ export function Panel({
           )}
         </header>
       )}
-      <div className={cx(panelBody({ bleed: Boolean(bleed) }), bodyClassName)}>{children}</div>
+      <div
+        className={cx(panelBody({ bleed: Boolean(bleed), headless: !hasHeader }), bodyClassName)}
+      >
+        {children}
+      </div>
     </section>
   )
 }

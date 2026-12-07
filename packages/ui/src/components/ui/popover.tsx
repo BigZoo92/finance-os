@@ -40,8 +40,16 @@ const popoverContent = cva({
     outlineStyle: 'none',
     '@media (forced-colors: active)': { outline: '2px solid transparent', outlineOffset: '2px' },
     transformOrigin: 'var(--radix-popover-content-transform-origin)',
-    '&[data-state=open]': { animation: 'scaleIn 150ms ease' },
-    '&[data-state=closed]': { animation: 'scaleOut 150ms ease' },
+    '&[data-state=open]': {
+      animationName: 'scaleIn',
+      animationDuration: 'normal',
+      animationTimingFunction: 'outQuart',
+    },
+    '&[data-state=closed]': {
+      animationName: 'scaleOut',
+      animationDuration: 'fast',
+      animationTimingFunction: 'outQuart',
+    },
   },
 })
 

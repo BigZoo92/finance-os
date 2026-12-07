@@ -90,19 +90,13 @@ const demoNotice = css({
 const feedbackBar = css({ borderYWidth: '1px', borderColor: 'border/60', py: '3' })
 
 const groupTitle = css({
+  textStyle: 'microLabel',
   mb: '2',
-  fontFamily: 'mono',
-  fontSize: '10px',
-  textTransform: 'uppercase',
-  letterSpacing: '0.16em',
   color: 'muted.foreground',
 })
 
 const eyebrow = css({
-  fontFamily: 'mono',
-  fontSize: '10px',
-  textTransform: 'uppercase',
-  letterSpacing: '0.14em',
+  textStyle: 'microLabel',
   color: 'muted.foreground',
 })
 
@@ -340,14 +334,16 @@ function OrchestrationPage() {
                       </styled.span>
                     </button>
                     <Status tone={statusTone(state)} label={label} className={jobStatus} />
-                    <styled.div sm={{ minW: '24', justifySelf: 'flex-end' }}>
-                      <JobAction
-                        job={job}
-                        disabled={rowPending || busy}
-                        onRun={jobId => jobMutation.mutate(jobId)}
-                        onDetails={() => setSelectedJobId(job.id)}
-                      />
-                    </styled.div>
+                    {job.action.kind === 'none' ? null : (
+                      <styled.div sm={{ minW: '24', justifySelf: 'flex-end' }}>
+                        <JobAction
+                          job={job}
+                          disabled={rowPending || busy}
+                          onRun={jobId => jobMutation.mutate(jobId)}
+                          onDetails={() => setSelectedJobId(job.id)}
+                        />
+                      </styled.div>
+                    )}
                   </div>
                 )
               })}

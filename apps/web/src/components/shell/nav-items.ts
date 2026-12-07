@@ -15,6 +15,7 @@ import {
   TrendingPixelIcon,
 } from '@finance-os/ui/icons/pixel'
 import type { IconComponent } from '@finance-os/ui/icons/types'
+import { ArrowsClockwiseIcon } from '@phosphor-icons/react/dist/csr/ArrowsClockwise'
 import { FlaskIcon } from '@phosphor-icons/react/dist/csr/Flask'
 import { HeartbeatIcon } from '@phosphor-icons/react/dist/csr/Heartbeat'
 import type { AuthViewState } from '@/features/auth-view-state'
@@ -229,6 +230,14 @@ export const SECONDARY_LINKS: NavLink[] = [
     icon: FlaskIcon,
     description: 'Hypothèses et thèses',
     keywords: 'laboratoire recherche hypotheses theses calibration brier opportunites',
+  },
+  {
+    // Creative Lab: isolated experiments, demo fixtures in demo, read-only data in admin.
+    to: '/lab',
+    label: 'Creative Lab',
+    icon: ArrowsClockwiseIcon,
+    description: 'Rythme des flux',
+    keywords: 'lab creative experimentation spirale recurrence rythme flux cycle mois semaine',
   },
   {
     to: '/ia/trading-lab',

@@ -1,0 +1,32 @@
+# yaml-language-server: $schema=https://moonrepo.dev/schemas/project.json
+id: 'ops-alerts-go'
+language: 'go'
+layer: 'application'
+stack: 'infrastructure'
+
+project:
+  title: 'ops-alerts (Go pilot)'
+  description: 'Go port of the ops-alerts monitor, tested against the Node library through parity/cases.json.'
+
+# System Go toolchain (go.mod pins the language version). runInCI: false keeps the
+# pilot out of the required `moon ci` gate; the optional `ops-alerts-go` CI job runs it.
+tasks:
+  format-check:
+    command: 'test -z "$(gofmt -l .)"'
+    toolchains: ['system']
+    options:
+      shell: true
+      runInCI: false
+    inputs: ['**/*.go', 'go.mod']
+  lint:
+    command: 'go vet ./...'
+    toolchains: ['system']
+    options:
+      runInCI: false
+    inputs: ['**/*.go', 'go.mod']
+  test:
+    command: 'go test -race ./...'
+    toolchains: ['system']
+    options:
+      runInCI: false
+    inputs: ['**/*.go', 'go.mod', '/infra/docker/ops-alerts/parity/cases.json']

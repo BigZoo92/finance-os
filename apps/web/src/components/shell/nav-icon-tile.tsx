@@ -21,8 +21,8 @@ const navIconTile = cva({
     placeItems: 'center',
     borderWidth: '1px',
     transitionProperty: 'colors',
-    transitionDuration: '150ms',
-    transitionTimingFunction: 'default',
+    transitionDuration: 'fast',
+    transitionTimingFunction: 'outQuart',
   },
   variants: {
     size: {

@@ -46,8 +46,8 @@ const importTextarea = css({
   color: 'foreground',
   outlineStyle: 'none',
   transitionProperty: 'colors',
-  transitionDuration: '150ms',
-  transitionTimingFunction: 'default',
+  transitionDuration: 'fast',
+  transitionTimingFunction: 'outQuart',
   _placeholder: { color: 'muted.foreground' },
   _focusVisible: { boxShadow: '0 0 0 2px color-mix(in srgb, {colors.ring} 70%, transparent)' },
 })

@@ -13,6 +13,7 @@ import {
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { z } from 'zod'
+import { RollingAmount } from '@/components/cockpit/rolling-amount'
 import { PageHeader } from '@/components/surfaces/page-header'
 import { Panel } from '@/components/surfaces/panel'
 import { UnavailableState } from '@/components/surfaces/unavailable-state'
@@ -70,10 +71,7 @@ const RANGES: Array<{ label: string; value: DashboardRange }> = [
 ]
 
 const eyebrow = css({
-  fontFamily: 'mono',
-  fontSize: '11px',
-  textTransform: 'uppercase',
-  letterSpacing: '0.16em',
+  textStyle: 'eyebrow',
   color: 'muted.foreground',
 })
 
@@ -228,10 +226,9 @@ function CockpitPage() {
             />
             Argent disponible
           </p>
-          <Amount
+          <RollingAmount
             value={available?.value}
             mt="3"
-            display="block"
             fontSize="clamp(2.25rem, 7vw, 3.5rem)"
             fontWeight="medium"
             color="foreground"
@@ -483,7 +480,12 @@ function CockpitPage() {
                       <styled.span truncate textStyle="sm" color="foreground">
                         {goal.name}
                       </styled.span>
-                      <styled.span flexShrink="0" fontFamily="mono" textStyle="xs" color="primary">
+                      <styled.span
+                        flexShrink="0"
+                        fontFamily="mono"
+                        textStyle="xs"
+                        color="foreground"
+                      >
                         {progress === null
                           ? 'Indisponible'
                           : `${Math.min(100, Math.max(0, Math.round(progress)))} %`}

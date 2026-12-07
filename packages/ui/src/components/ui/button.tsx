@@ -17,7 +17,7 @@ const buttonRecipe = cva({
     cursor: 'pointer',
     flexShrink: '0',
     transitionProperty: 'transform, box-shadow, background, color, border-color',
-    transitionDuration: '150ms',
+    transitionDuration: 'fast',
     transitionTimingFunction: 'out',
     outline: 'none',
     '& svg': { pointerEvents: 'none', flexShrink: '0' },

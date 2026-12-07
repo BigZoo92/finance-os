@@ -20,7 +20,7 @@ const inputRecipe = cva({
     _placeholder: { color: 'muted.foreground' },
     _dark: { bg: 'input/30' },
     transitionProperty: 'color, box-shadow, border-color, background',
-    transitionDuration: '150ms',
+    transitionDuration: 'fast',
     transitionTimingFunction: 'out',
     // file inputs
     _file: {

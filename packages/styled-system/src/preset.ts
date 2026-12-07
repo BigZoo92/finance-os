@@ -66,13 +66,15 @@ export const financeOsPreset = definePreset({
           outQuart: { value: 'cubic-bezier(0.25, 1, 0.5, 1)' },
           inOutQuart: { value: 'cubic-bezier(0.76, 0, 0.24, 1)' },
         },
-        // Canonical functional range is 120 to 180 ms.
+        // Motion roles (DESIGN.md Motion): fast = hover and press feedback, normal = state
+        // changes and small overlays entering, enter = sheets and drawers entering. Exits use the
+        // next shorter role so leaving is always quicker than arriving.
         durations: {
           fast: { value: '120ms' },
           normal: { value: '180ms' },
-          slow: { value: '350ms' },
           enter: { value: '280ms' },
-          exit: { value: '180ms' },
+          // Signature areas only (DESIGN.md: Login, Mémoire, Radar entrances).
+          signature: { value: '420ms' },
         },
         // Restrained neutral shadows, no brand glow.
         shadows: {
@@ -129,7 +131,7 @@ export const financeOsPreset = definePreset({
           accent: { DEFAULT: color('#f3e3d0', '#3a2f22'), foreground: color('#3a2a1a', '#f6f1e6') },
           // Coral, genuine error states only.
           destructive: {
-            DEFAULT: color('#b23e2c', '#e0685a'),
+            DEFAULT: color('#b23e2c', '#e8775f'),
             foreground: color('#fbf5ec', '#241512'),
           },
           // Contour lines at ~16%.
@@ -137,8 +139,11 @@ export const financeOsPreset = definePreset({
           input: color('#221e1738', '#f6f1e638'),
           ring: color('#de5e1e', '#f97a3c'),
           // Financial semantics: never the brand color.
-          positive: color('#1c8a52', '#4cbb82'),
-          negative: color('#b23e2c', '#e0685a'),
+          // CVD-safe pair (DESIGN.md Financial semantics): gains lean blue-green, losses stay
+          // brick red, so deuteranopia still separates them (delta E 14.8 light, 12.8 dark) and
+          // both pass WCAG AA as text on canvas and cards.
+          positive: color('#00778a', '#36a6b8'),
+          negative: color('#b23e2c', '#e8775f'),
           warning: color('#a97614', '#d9a441'),
           // Canonical support accents.
           teal: color('#3e8578', '#6fb5aa'),
@@ -196,6 +201,27 @@ export const financeOsPreset = definePreset({
             letterSpacing: '-0.01em',
           },
         },
+        // Command Pixel labels (DESIGN.md Typography): one definition instead of copies that
+        // drifted between 9 and 11 px and 0.12 to 0.19em. eyebrow names a section; microLabel names
+        // a field, a detail or a small group.
+        eyebrow: {
+          value: {
+            fontFamily: 'mono',
+            fontSize: '11px',
+            lineHeight: '1.4',
+            textTransform: 'uppercase',
+            letterSpacing: '0.16em',
+          },
+        },
+        microLabel: {
+          value: {
+            fontFamily: 'mono',
+            fontSize: '10px',
+            lineHeight: '1.4',
+            textTransform: 'uppercase',
+            letterSpacing: '0.14em',
+          },
+        },
         // Tabular numerics in sans, for dashboards.
         tnum: { value: { fontFeatureSettings: '"tnum", "zero"' } },
       },
@@ -206,6 +232,11 @@ export const financeOsPreset = definePreset({
         },
         // Overlay motion (former tw-animate-css classes).
         fadeIn: { from: { opacity: '0' }, to: { opacity: '1' } },
+        // Cockpit headline: a changed digit rises into its slot.
+        digitRoll: {
+          from: { opacity: '0', transform: 'translateY(0.45em)' },
+          to: { opacity: '1', transform: 'translateY(0)' },
+        },
         fadeOut: { from: { opacity: '1' }, to: { opacity: '0' } },
         scaleIn: {
           from: { opacity: '0', transform: 'scale(0.95)' },

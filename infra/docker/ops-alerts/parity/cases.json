@@ -1,0 +1,866 @@
+{
+  "booleanEnv": [
+    {
+      "value": null,
+      "fallback": false,
+      "expected": false
+    },
+    {
+      "value": "",
+      "fallback": true,
+      "expected": true
+    },
+    {
+      "value": "1",
+      "fallback": false,
+      "expected": true
+    },
+    {
+      "value": "TRUE",
+      "fallback": false,
+      "expected": true
+    },
+    {
+      "value": " yes ",
+      "fallback": false,
+      "expected": true
+    },
+    {
+      "value": "on",
+      "fallback": false,
+      "expected": true
+    },
+    {
+      "value": "0",
+      "fallback": true,
+      "expected": false
+    },
+    {
+      "value": "off",
+      "fallback": true,
+      "expected": false
+    },
+    {
+      "value": "no",
+      "fallback": true,
+      "expected": false
+    },
+    {
+      "value": "maybe",
+      "fallback": true,
+      "expected": true
+    },
+    {
+      "value": "maybe",
+      "fallback": false,
+      "expected": false
+    }
+  ],
+  "positiveNumberEnv": [
+    {
+      "value": "30000",
+      "fallback": 5,
+      "expected": 30000
+    },
+    {
+      "value": "",
+      "fallback": 5,
+      "expected": 5
+    },
+    {
+      "value": null,
+      "fallback": 5,
+      "expected": 5
+    },
+    {
+      "value": "0",
+      "fallback": 5,
+      "expected": 5
+    },
+    {
+      "value": "-3",
+      "fallback": 5,
+      "expected": 5
+    },
+    {
+      "value": "abc",
+      "fallback": 5,
+      "expected": 5
+    },
+    {
+      "value": "1e3",
+      "fallback": 5,
+      "expected": 1000
+    },
+    {
+      "value": " 42 ",
+      "fallback": 5,
+      "expected": 42
+    },
+    {
+      "value": "0x10",
+      "fallback": 5,
+      "expected": 16
+    },
+    {
+      "value": "Infinity",
+      "fallback": 5,
+      "expected": 5
+    },
+    {
+      "value": "12.5",
+      "fallback": 5,
+      "expected": 12.5
+    },
+    {
+      "value": "5.",
+      "fallback": 5,
+      "expected": 5
+    },
+    {
+      "value": "+7",
+      "fallback": 5,
+      "expected": 7
+    },
+    {
+      "value": ".5",
+      "fallback": 5,
+      "expected": 0.5
+    }
+  ],
+  "fiveXx": {
+    "windowMs": 60000,
+    "threshold": 2,
+    "steps": [
+      {
+        "now": 0,
+        "status": 200,
+        "timestamps": [],
+        "active": false
+      },
+      {
+        "now": 1000,
+        "status": 503,
+        "timestamps": [1000],
+        "active": false
+      },
+      {
+        "now": 2000,
+        "status": 0,
+        "timestamps": [1000],
+        "active": false
+      },
+      {
+        "now": 30000,
+        "status": 500,
+        "timestamps": [1000, 30000],
+        "active": true
+      },
+      {
+        "now": 61500,
+        "status": 502,
+        "timestamps": [30000, 61500],
+        "active": true
+      },
+      {
+        "now": 125000,
+        "status": 404,
+        "timestamps": [],
+        "active": false
+      }
+    ]
+  },
+  "heartbeat": [
+    {
+      "now": 1796644800000,
+      "heartbeat": "NaN",
+      "staleAfterMs": 120000,
+      "expected": {
+        "active": true,
+        "reason": "missing_or_invalid_timestamp",
+        "ageMs": null
+      }
+    },
+    {
+      "now": 1796644800000,
+      "heartbeat": 1796644799000,
+      "staleAfterMs": 120000,
+      "expected": {
+        "active": false,
+        "reason": "healthy",
+        "ageMs": 1000
+      }
+    },
+    {
+      "now": 1796644800000,
+      "heartbeat": 1796644680000,
+      "staleAfterMs": 120000,
+      "expected": {
+        "active": false,
+        "reason": "healthy",
+        "ageMs": 120000
+      }
+    },
+    {
+      "now": 1796644800000,
+      "heartbeat": 1796644679999,
+      "staleAfterMs": 120000,
+      "expected": {
+        "active": true,
+        "reason": "stale_heartbeat",
+        "ageMs": 120001
+      }
+    },
+    {
+      "now": 1796644800000,
+      "heartbeat": 0,
+      "staleAfterMs": 120000,
+      "expected": {
+        "active": true,
+        "reason": "stale_heartbeat",
+        "ageMs": 1796644800000
+      }
+    }
+  ],
+  "disk": [
+    {
+      "freePercent": "NaN",
+      "thresholdPercent": 10,
+      "expected": {
+        "active": true,
+        "reason": "missing_disk_metric"
+      }
+    },
+    {
+      "freePercent": "Infinity",
+      "thresholdPercent": 10,
+      "expected": {
+        "active": true,
+        "reason": "missing_disk_metric"
+      }
+    },
+    {
+      "freePercent": 0,
+      "thresholdPercent": 10,
+      "expected": {
+        "active": true,
+        "reason": "low_disk_free_percent"
+      }
+    },
+    {
+      "freePercent": 9.99,
+      "thresholdPercent": 10,
+      "expected": {
+        "active": true,
+        "reason": "low_disk_free_percent"
+      }
+    },
+    {
+      "freePercent": 10,
+      "thresholdPercent": 10,
+      "expected": {
+        "active": true,
+        "reason": "low_disk_free_percent"
+      }
+    },
+    {
+      "freePercent": 10.01,
+      "thresholdPercent": 10,
+      "expected": {
+        "active": false,
+        "reason": "healthy"
+      }
+    },
+    {
+      "freePercent": 50,
+      "thresholdPercent": 10,
+      "expected": {
+        "active": false,
+        "reason": "healthy"
+      }
+    }
+  ],
+  "backup": [
+    {
+      "now": 1796644800000,
+      "status": null,
+      "backupMaxAgeMs": 93600000,
+      "verifyMaxAgeMs": 691200000,
+      "expected": {
+        "active": true,
+        "reason": "missing_or_invalid_status",
+        "backupAgeMs": null,
+        "verifyAgeMs": null,
+        "verifyPassed": null
+      }
+    },
+    {
+      "now": 1796644800000,
+      "status": {},
+      "backupMaxAgeMs": 93600000,
+      "verifyMaxAgeMs": 691200000,
+      "expected": {
+        "active": true,
+        "reason": "no_backup_recorded",
+        "backupAgeMs": null,
+        "verifyAgeMs": null,
+        "verifyPassed": null
+      }
+    },
+    {
+      "now": 1796644800000,
+      "status": {
+        "latestBackup": {
+          "completedAt": "not a date"
+        }
+      },
+      "backupMaxAgeMs": 93600000,
+      "verifyMaxAgeMs": 691200000,
+      "expected": {
+        "active": true,
+        "reason": "no_backup_recorded",
+        "backupAgeMs": null,
+        "verifyAgeMs": null,
+        "verifyPassed": null
+      }
+    },
+    {
+      "now": 1796644800000,
+      "status": {
+        "latestBackup": {
+          "completedAt": "2026-12-05T12:00:00.000Z"
+        }
+      },
+      "backupMaxAgeMs": 93600000,
+      "verifyMaxAgeMs": 691200000,
+      "expected": {
+        "active": true,
+        "reason": "stale_backup",
+        "backupAgeMs": 172800000,
+        "verifyAgeMs": null,
+        "verifyPassed": null
+      }
+    },
+    {
+      "now": 1796644800000,
+      "status": {
+        "latestBackup": {
+          "completedAt": "2026-12-07T02:00:00.000Z"
+        }
+      },
+      "backupMaxAgeMs": 93600000,
+      "verifyMaxAgeMs": 691200000,
+      "expected": {
+        "active": true,
+        "reason": "no_restore_verification",
+        "backupAgeMs": 36000000,
+        "verifyAgeMs": null,
+        "verifyPassed": null
+      }
+    },
+    {
+      "now": 1796644800000,
+      "status": {
+        "latestBackup": {
+          "completedAt": "2026-12-07T02:00:00.000Z"
+        },
+        "latestVerify": {
+          "completedAt": "2026-12-06T03:00:00.000Z",
+          "passed": false
+        }
+      },
+      "backupMaxAgeMs": 93600000,
+      "verifyMaxAgeMs": 691200000,
+      "expected": {
+        "active": true,
+        "reason": "restore_verification_failed",
+        "backupAgeMs": 36000000,
+        "verifyAgeMs": 118800000,
+        "verifyPassed": false
+      }
+    },
+    {
+      "now": 1796644800000,
+      "status": {
+        "latestBackup": {
+          "completedAt": "2026-12-07T02:00:00Z"
+        },
+        "latestVerify": {
+          "completedAt": "2026-11-20T03:00:00.000Z",
+          "passed": true
+        }
+      },
+      "backupMaxAgeMs": 93600000,
+      "verifyMaxAgeMs": 691200000,
+      "expected": {
+        "active": true,
+        "reason": "stale_restore_verification",
+        "backupAgeMs": 36000000,
+        "verifyAgeMs": 1501200000,
+        "verifyPassed": true
+      }
+    },
+    {
+      "now": 1796644800000,
+      "status": {
+        "latestBackup": {
+          "completedAt": "2026-12-07T02:00:00.000Z"
+        },
+        "latestVerify": {
+          "completedAt": "2026-12-06T03:00:00.000Z",
+          "passed": "yes"
+        }
+      },
+      "backupMaxAgeMs": 93600000,
+      "verifyMaxAgeMs": 691200000,
+      "expected": {
+        "active": false,
+        "reason": "healthy",
+        "backupAgeMs": 36000000,
+        "verifyAgeMs": 118800000,
+        "verifyPassed": null
+      }
+    },
+    {
+      "now": 1796644800000,
+      "status": {
+        "latestBackup": {
+          "completedAt": "2026-12-07T02:00:00.000Z"
+        },
+        "latestVerify": {
+          "completedAt": "2026-12-06T03:00:00.000Z",
+          "passed": true
+        }
+      },
+      "backupMaxAgeMs": 93600000,
+      "verifyMaxAgeMs": 691200000,
+      "expected": {
+        "active": false,
+        "reason": "healthy",
+        "backupAgeMs": 36000000,
+        "verifyAgeMs": 118800000,
+        "verifyPassed": true
+      }
+    }
+  ],
+  "parseBackupStatus": [
+    {
+      "raw": "{\"a\":1}",
+      "expected": {
+        "a": 1
+      }
+    },
+    {
+      "raw": "{}",
+      "expected": {}
+    },
+    {
+      "raw": "[]",
+      "expected": null
+    },
+    {
+      "raw": "null",
+      "expected": null
+    },
+    {
+      "raw": "\"x\"",
+      "expected": null
+    },
+    {
+      "raw": "not json",
+      "expected": null
+    },
+    {
+      "raw": "42",
+      "expected": null
+    }
+  ],
+  "formatPercent": [
+    {
+      "value": "NaN",
+      "expected": "n/a"
+    },
+    {
+      "value": 0,
+      "expected": "0.0%"
+    },
+    {
+      "value": 0.25,
+      "expected": "0.3%"
+    },
+    {
+      "value": 0.75,
+      "expected": "0.8%"
+    },
+    {
+      "value": 1.15,
+      "expected": "1.1%"
+    },
+    {
+      "value": 12.345,
+      "expected": "12.3%"
+    },
+    {
+      "value": 99.95,
+      "expected": "100.0%"
+    },
+    {
+      "value": 100,
+      "expected": "100.0%"
+    },
+    {
+      "value": 33.333333,
+      "expected": "33.3%"
+    },
+    {
+      "value": 2.05,
+      "expected": "2.0%"
+    }
+  ],
+  "payload": [
+    {
+      "status": "triggered",
+      "family": "5xx_burst",
+      "severity": "warning",
+      "summary": "3 reponses 5xx observees sur 5 min",
+      "timestamp": "2026-12-07T12:00:00.000Z",
+      "details": [
+        ["threshold", 3],
+        ["windowMs", 300000],
+        ["ratio", 12.5],
+        ["empty", ""],
+        ["missing", null],
+        ["enabled", true],
+        [
+          "probes",
+          [
+            {
+              "url": "http://web:3000/api/x?range=30d&a=<b>",
+              "ok": false,
+              "statusCode": null,
+              "error": "boom"
+            }
+          ]
+        ],
+        [
+          "long",
+          "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+        ]
+      ],
+      "expected": {
+        "embeds": [
+          {
+            "title": "⚠️ [TRIGGERED] 5xx_burst",
+            "description": "3 reponses 5xx observees sur 5 min",
+            "color": 16705372,
+            "timestamp": "2026-12-07T12:00:00.000Z",
+            "fields": [
+              {
+                "name": "Severity",
+                "value": "warning",
+                "inline": true
+              },
+              {
+                "name": "Family",
+                "value": "5xx_burst",
+                "inline": true
+              },
+              {
+                "name": "threshold",
+                "value": "3",
+                "inline": true
+              },
+              {
+                "name": "windowMs",
+                "value": "300000",
+                "inline": true
+              },
+              {
+                "name": "ratio",
+                "value": "12.5",
+                "inline": true
+              },
+              {
+                "name": "enabled",
+                "value": "true",
+                "inline": true
+              },
+              {
+                "name": "probes",
+                "value": "[{\"url\":\"http://web:3000/api/x?range=30d&a=<b>\",\"ok\":false,\"statusCode\":null,\"error\":\"boom\"}]",
+                "inline": true
+              },
+              {
+                "name": "long",
+                "value": "ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé…",
+                "inline": true
+              }
+            ],
+            "footer": {
+              "text": "finance-os"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "status": "resolved",
+      "family": "disk_low",
+      "severity": "critical",
+      "summary": "Espace disque revenu a la normale sur /mnt/postgres",
+      "timestamp": "2026-12-07T12:00:00.000Z",
+      "details": [
+        ["detail_0", 0],
+        ["detail_1", 1],
+        ["detail_2", 2],
+        ["detail_3", 3],
+        ["detail_4", 4],
+        ["detail_5", 5],
+        ["detail_6", 6],
+        ["detail_7", 7],
+        ["detail_8", 8],
+        ["detail_9", 9],
+        ["detail_10", 10],
+        ["detail_11", 11],
+        ["detail_12", 12],
+        ["detail_13", 13],
+        ["detail_14", 14],
+        ["detail_15", 15],
+        ["detail_16", 16],
+        ["detail_17", 17],
+        ["detail_18", 18],
+        ["detail_19", 19],
+        ["detail_20", 20],
+        ["detail_21", 21],
+        ["detail_22", 22],
+        ["detail_23", 23],
+        ["detail_24", 24],
+        ["detail_25", 25],
+        ["detail_26", 26],
+        ["detail_27", 27],
+        ["detail_28", 28],
+        ["detail_29", 29]
+      ],
+      "expected": {
+        "embeds": [
+          {
+            "title": "✅ [RESOLVED] disk_low",
+            "description": "Espace disque revenu a la normale sur /mnt/postgres",
+            "color": 5763719,
+            "timestamp": "2026-12-07T12:00:00.000Z",
+            "fields": [
+              {
+                "name": "Severity",
+                "value": "critical",
+                "inline": true
+              },
+              {
+                "name": "Family",
+                "value": "disk_low",
+                "inline": true
+              },
+              {
+                "name": "detail_0",
+                "value": "0",
+                "inline": true
+              },
+              {
+                "name": "detail_1",
+                "value": "1",
+                "inline": true
+              },
+              {
+                "name": "detail_2",
+                "value": "2",
+                "inline": true
+              },
+              {
+                "name": "detail_3",
+                "value": "3",
+                "inline": true
+              },
+              {
+                "name": "detail_4",
+                "value": "4",
+                "inline": true
+              },
+              {
+                "name": "detail_5",
+                "value": "5",
+                "inline": true
+              },
+              {
+                "name": "detail_6",
+                "value": "6",
+                "inline": true
+              },
+              {
+                "name": "detail_7",
+                "value": "7",
+                "inline": true
+              },
+              {
+                "name": "detail_8",
+                "value": "8",
+                "inline": true
+              },
+              {
+                "name": "detail_9",
+                "value": "9",
+                "inline": true
+              },
+              {
+                "name": "detail_10",
+                "value": "10",
+                "inline": true
+              },
+              {
+                "name": "detail_11",
+                "value": "11",
+                "inline": true
+              },
+              {
+                "name": "detail_12",
+                "value": "12",
+                "inline": true
+              },
+              {
+                "name": "detail_13",
+                "value": "13",
+                "inline": true
+              },
+              {
+                "name": "detail_14",
+                "value": "14",
+                "inline": true
+              },
+              {
+                "name": "detail_15",
+                "value": "15",
+                "inline": true
+              },
+              {
+                "name": "detail_16",
+                "value": "16",
+                "inline": true
+              },
+              {
+                "name": "detail_17",
+                "value": "17",
+                "inline": true
+              },
+              {
+                "name": "detail_18",
+                "value": "18",
+                "inline": true
+              },
+              {
+                "name": "detail_19",
+                "value": "19",
+                "inline": true
+              },
+              {
+                "name": "detail_20",
+                "value": "20",
+                "inline": true
+              },
+              {
+                "name": "detail_21",
+                "value": "21",
+                "inline": true
+              },
+              {
+                "name": "detail_22",
+                "value": "22",
+                "inline": true
+              }
+            ],
+            "footer": {
+              "text": "finance-os"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "status": "triggered",
+      "family": "custom",
+      "severity": "unknown",
+      "summary": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "timestamp": "2026-12-07T12:00:00.000Z",
+      "details": [],
+      "expected": {
+        "embeds": [
+          {
+            "title": "ℹ️ [TRIGGERED] custom",
+            "description": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…",
+            "color": 5763719,
+            "timestamp": "2026-12-07T12:00:00.000Z",
+            "fields": [
+              {
+                "name": "Severity",
+                "value": "unknown",
+                "inline": true
+              },
+              {
+                "name": "Family",
+                "value": "custom",
+                "inline": true
+              }
+            ],
+            "footer": {
+              "text": "finance-os"
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "headers": [
+    {
+      "raw": "",
+      "expected": {
+        "headers": {}
+      }
+    },
+    {
+      "raw": "   ",
+      "expected": {
+        "headers": {}
+      }
+    },
+    {
+      "raw": "{\"Authorization\":\"Bearer secret\",\"Empty\":\"\",\"Num\":5,\"X-Team\":\"ops\"}",
+      "expected": {
+        "headers": {
+          "Authorization": "Bearer secret",
+          "X-Team": "ops"
+        }
+      }
+    },
+    {
+      "raw": "not json {secret}",
+      "expected": {
+        "error": "ALERTS_WEBHOOK_HEADERS_JSON is invalid: not valid JSON (value not shown)"
+      }
+    },
+    {
+      "raw": "[1]",
+      "expected": {
+        "error": "ALERTS_WEBHOOK_HEADERS_JSON is invalid: headers must be a JSON object"
+      }
+    },
+    {
+      "raw": "\"str\"",
+      "expected": {
+        "error": "ALERTS_WEBHOOK_HEADERS_JSON is invalid: headers must be a JSON object"
+      }
+    },
+    {
+      "raw": "null",
+      "expected": {
+        "error": "ALERTS_WEBHOOK_HEADERS_JSON is invalid: headers must be a JSON object"
+      }
+    }
+  ]
+}

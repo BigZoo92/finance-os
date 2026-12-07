@@ -5,7 +5,10 @@
  * NEVER sends full equity curves or trade lists — graph stores compact memory only.
  */
 
-import { internalServiceHeaders } from '../../../services/internal-service-auth'
+import {
+  type GraphIngestResult,
+  postKnowledgeGraphIngest,
+} from './knowledge-graph-ingest-transport'
 
 interface BacktestSummaryIngestInput {
   strategy: {
@@ -34,11 +37,6 @@ interface BacktestSummaryIngestInput {
     runStatus: string
   }
   caveats: string[]
-}
-
-interface GraphIngestResult {
-  ok: boolean
-  reason?: string
 }
 
 const toIso = (v: Date | string): string =>
@@ -124,32 +122,12 @@ export const sendBacktestToKnowledgeGraph = async ({
     scenarios: [],
   }
 
-  try {
-    const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), timeoutMs)
-    const response = await fetch(`${knowledgeServiceUrl}/knowledge/ingest/trading-lab`, {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        'x-request-id': requestId,
-        ...internalServiceHeaders(internalServiceToken),
-      },
-      body: JSON.stringify(payload),
-      signal: controller.signal,
-    })
-    clearTimeout(timer)
-
-    if (!response.ok) {
-      return { ok: false, reason: `knowledge_service_status_${response.status}` }
-    }
-    return { ok: true }
-  } catch (error) {
-    return {
-      ok: false,
-      reason:
-        error instanceof Error
-          ? `knowledge_service_error:${error.message.slice(0, 60)}`
-          : 'knowledge_service_error',
-    }
-  }
+  return postKnowledgeGraphIngest({
+    url: `${knowledgeServiceUrl}/knowledge/ingest/trading-lab`,
+    requestId,
+    ...(internalServiceToken !== undefined ? { internalServiceToken } : {}),
+    body: payload,
+    timeoutMs,
+    operation: 'trading-lab.ingest',
+  })
 }

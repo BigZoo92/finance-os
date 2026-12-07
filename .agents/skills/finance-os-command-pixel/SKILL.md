@@ -29,3 +29,7 @@ Read `DESIGN.md` and `apps/web/AGENTS.md` before editing UI. `DESIGN.md` is the 
 Design applicable loading, empty, degraded/stale, error, offline/cache, and gated states. Keep mobile hierarchy and 44px touch targets, keyboard focus, contrast, and reduced-motion behavior intact.
 
 Do not introduce generic rounded-card walls, glassy purple AI styling, a permanent new sidebar, giant marketing heroes, or full-terminal aesthetics.
+
+## Specialists and exploration
+
+Command Pixel stays canonical. Use `panda-css` for styling mechanics; primitives come from `@finance-os/ui`. Landing-page or showroom explorations (`design-taste-frontend`, `stageshow`, `papercraft`, `hallmark`) are isolated experiments invoked by name; they never restyle the cockpit.

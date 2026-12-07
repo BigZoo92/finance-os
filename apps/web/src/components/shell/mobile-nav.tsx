@@ -169,8 +169,8 @@ const drawerRow = cva({
     px: '2',
     py: '2',
     transitionProperty: 'colors',
-    transitionDuration: '150ms',
-    transitionTimingFunction: 'default',
+    transitionDuration: 'fast',
+    transitionTimingFunction: 'outQuart',
   },
   variants: {
     active: {

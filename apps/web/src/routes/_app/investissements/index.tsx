@@ -145,10 +145,7 @@ export const Route = createFileRoute('/_app/investissements/')({
 })
 
 const eyebrow = css({
-  fontFamily: 'mono',
-  fontSize: '11px',
-  textTransform: 'uppercase',
-  letterSpacing: '0.16em',
+  textStyle: 'eyebrow',
   color: 'muted.foreground',
 })
 
@@ -807,7 +804,7 @@ function InvestissementsPage() {
               <li key={item.provider}>
                 <Status
                   tone="neutral"
-                  label={`${item.label} · ${EXTERNAL_PROVIDER_NO_HOLDINGS_DETAIL}`}
+                  label={`${item.label}: ${EXTERNAL_PROVIDER_NO_HOLDINGS_DETAIL}`}
                 />
               </li>
             ))}

@@ -116,7 +116,10 @@ impl CubeResult {
             && self.tail_count == other.tail_count
             && same(&self.mean_wealth_eur, &other.mean_wealth_eur)
             && same(&self.stdev_wealth_eur, &other.stdev_wealth_eur)
-            && same(&self.certainty_equivalent_eur, &other.certainty_equivalent_eur)
+            && same(
+                &self.certainty_equivalent_eur,
+                &other.certainty_equivalent_eur,
+            )
             && same(&self.ce_std_err_eur, &other.ce_std_err_eur)
             && same(&self.ce_annualized_return, &other.ce_annualized_return)
             && same(&self.cvar95_eur, &other.cvar95_eur)
@@ -144,7 +147,11 @@ pub fn validate(input: &CubeInput) -> Result<(), String> {
     if h == 0 {
         return Err("at least one horizon is required.".into());
     }
-    if input.horizons.iter().any(|horizon| !(horizon.years > 0.0 && horizon.years < f64::INFINITY)) {
+    if input
+        .horizons
+        .iter()
+        .any(|horizon| !(horizon.years > 0.0 && horizon.years < f64::INFINITY))
+    {
         return Err("horizon years must be finite and positive.".into());
     }
     let expected = s
@@ -157,7 +164,11 @@ pub fn validate(input: &CubeInput) -> Result<(), String> {
             input.returns.len()
         ));
     }
-    if input.returns.iter().any(|value| !finite_at_least(*value, -1.0)) {
+    if input
+        .returns
+        .iter()
+        .any(|value| !finite_at_least(*value, -1.0))
+    {
         return Err("returns must be finite and ≥ −1.".into());
     }
     if input.accounts.is_empty() {
@@ -171,7 +182,11 @@ pub fn validate(input: &CubeInput) -> Result<(), String> {
         if account.cash_yield.len() != h {
             return Err("cashYield needs one value per horizon.".into());
         }
-        if account.cash_yield.iter().any(|value| !(*value > -1.0 && *value < f64::INFINITY)) {
+        if account
+            .cash_yield
+            .iter()
+            .any(|value| !(*value > -1.0 && *value < f64::INFINITY))
+        {
             return Err("cashYield must be finite and > −1.".into());
         }
     }
@@ -184,7 +199,11 @@ pub fn validate(input: &CubeInput) -> Result<(), String> {
         if candidate.cash_eur.len() != a {
             return Err(format!("{label}: cashEur needs one value per account."));
         }
-        if candidate.cash_eur.iter().any(|cash| !finite_at_least(*cash, 0.0)) {
+        if candidate
+            .cash_eur
+            .iter()
+            .any(|cash| !finite_at_least(*cash, 0.0))
+        {
             return Err(format!("{label}: cash must be finite and ≥ 0."));
         }
         if !finite_at_least(candidate.immediate_cost_eur, 0.0) {
@@ -201,13 +220,17 @@ pub fn validate(input: &CubeInput) -> Result<(), String> {
                 return Err(format!("{label}: position value must be finite and ≥ 0."));
             }
             if !finite_at_least(position.cost_basis_eur, 0.0) {
-                return Err(format!("{label}: position cost basis must be finite and ≥ 0."));
+                return Err(format!(
+                    "{label}: position cost basis must be finite and ≥ 0."
+                ));
             }
         }
     }
     let gamma = input.utility.relative_risk_aversion;
     if !(0.0..=MAX_RELATIVE_RISK_AVERSION).contains(&gamma) {
-        return Err(format!("relativeRiskAversion must lie in [0, {MAX_RELATIVE_RISK_AVERSION}]."));
+        return Err(format!(
+            "relativeRiskAversion must lie in [0, {MAX_RELATIVE_RISK_AVERSION}]."
+        ));
     }
     let w0 = input.utility.initial_wealth_eur;
     if !(w0 > 0.0 && w0 < f64::INFINITY) {

@@ -31,7 +31,7 @@ export const getTradingChartColors = () => {
   const read = (path: Token, fallback: string) =>
     styles.getPropertyValue(toCustomPropertyName(token.var(path))).trim() || fallback
   const border = read('colors.border', '#f6f1e629')
-  const negative = read('colors.negative', '#e0685a')
+  const negative = read('colors.negative', '#e8775f')
   const teal = read('colors.teal', '#6fb5aa')
 
   return {

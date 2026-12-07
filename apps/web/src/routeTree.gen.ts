@@ -20,6 +20,7 @@ import { Route as AppActualitesRouteImport } from './routes/_app/actualites'
 import { Route as AppCoutsRouteImport } from './routes/_app/couts'
 import { Route as AppDepensesRouteImport } from './routes/_app/depenses'
 import { Route as AppIntegrationsRouteImport } from './routes/_app/integrations'
+import { Route as AppLabRouteImport } from './routes/_app/lab'
 import { Route as AppMarchesRouteImport } from './routes/_app/marches'
 import { Route as AppMemoireRouteImport } from './routes/_app/memoire'
 import { Route as AppObjectifsRouteImport } from './routes/_app/objectifs'
@@ -102,6 +103,11 @@ const AppDepensesRoute = AppDepensesRouteImport.update({
 const AppIntegrationsRoute = AppIntegrationsRouteImport.update({
   id: '/integrations',
   path: '/integrations',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppLabRoute = AppLabRouteImport.update({
+  id: '/lab',
+  path: '/lab',
   getParentRoute: () => AppRoute,
 } as any)
 const AppMarchesRoute = AppMarchesRouteImport.update({
@@ -267,6 +273,7 @@ export interface FileRoutesByFullPath {
   '/couts': typeof AppCoutsRoute
   '/depenses': typeof AppDepensesRoute
   '/integrations': typeof AppIntegrationsRoute
+  '/lab': typeof AppLabRoute
   '/marches': typeof AppMarchesRoute
   '/memoire': typeof AppMemoireRoute
   '/objectifs': typeof AppObjectifsRoute
@@ -307,6 +314,7 @@ export interface FileRoutesByTo {
   '/couts': typeof AppCoutsRoute
   '/depenses': typeof AppDepensesRoute
   '/integrations': typeof AppIntegrationsRoute
+  '/lab': typeof AppLabRoute
   '/marches': typeof AppMarchesRoute
   '/memoire': typeof AppMemoireRoute
   '/objectifs': typeof AppObjectifsRoute
@@ -350,6 +358,7 @@ export interface FileRoutesById {
   '/_app/couts': typeof AppCoutsRoute
   '/_app/depenses': typeof AppDepensesRoute
   '/_app/integrations': typeof AppIntegrationsRoute
+  '/_app/lab': typeof AppLabRoute
   '/_app/marches': typeof AppMarchesRoute
   '/_app/memoire': typeof AppMemoireRoute
   '/_app/objectifs': typeof AppObjectifsRoute
@@ -394,6 +403,7 @@ export interface FileRouteTypes {
     | '/couts'
     | '/depenses'
     | '/integrations'
+    | '/lab'
     | '/marches'
     | '/memoire'
     | '/objectifs'
@@ -434,6 +444,7 @@ export interface FileRouteTypes {
     | '/couts'
     | '/depenses'
     | '/integrations'
+    | '/lab'
     | '/marches'
     | '/memoire'
     | '/objectifs'
@@ -476,6 +487,7 @@ export interface FileRouteTypes {
     | '/_app/couts'
     | '/_app/depenses'
     | '/_app/integrations'
+    | '/_app/lab'
     | '/_app/marches'
     | '/_app/memoire'
     | '/_app/objectifs'
@@ -596,6 +608,13 @@ declare module '@tanstack/react-router' {
       path: '/integrations'
       fullPath: '/integrations'
       preLoaderRoute: typeof AppIntegrationsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/lab': {
+      id: '/_app/lab'
+      path: '/lab'
+      fullPath: '/lab'
+      preLoaderRoute: typeof AppLabRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/marches': {
@@ -809,6 +828,7 @@ interface AppRouteChildren {
   AppCoutsRoute: typeof AppCoutsRoute
   AppDepensesRoute: typeof AppDepensesRoute
   AppIntegrationsRoute: typeof AppIntegrationsRoute
+  AppLabRoute: typeof AppLabRoute
   AppMarchesRoute: typeof AppMarchesRoute
   AppMemoireRoute: typeof AppMemoireRoute
   AppObjectifsRoute: typeof AppObjectifsRoute
@@ -844,6 +864,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppCoutsRoute: AppCoutsRoute,
   AppDepensesRoute: AppDepensesRoute,
   AppIntegrationsRoute: AppIntegrationsRoute,
+  AppLabRoute: AppLabRoute,
   AppMarchesRoute: AppMarchesRoute,
   AppMemoireRoute: AppMemoireRoute,
   AppObjectifsRoute: AppObjectifsRoute,

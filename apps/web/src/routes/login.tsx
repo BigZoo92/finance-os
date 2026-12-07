@@ -154,7 +154,12 @@ const brandHeader = css({
   px: '6',
   pt: 'max(1.5rem, env(safe-area-inset-top))',
   md: { position: 'absolute', left: '11', top: '9', px: '0', pt: '0' },
-  _motionSafe: { animation: 'loginReveal 420ms {easings.outExpo} both' },
+  _motionSafe: {
+    animationName: 'loginReveal',
+    animationDuration: 'signature',
+    animationTimingFunction: 'outExpo',
+    animationFillMode: 'both',
+  },
 })
 
 const loginGrid = css({
@@ -187,7 +192,13 @@ const titleSection = css({
   alignSelf: 'center',
   pl: '7',
   md: { pl: '0' },
-  _motionSafe: { animation: 'loginReveal 420ms {easings.outExpo} 60ms both' },
+  _motionSafe: {
+    animationName: 'loginReveal',
+    animationDuration: 'signature',
+    animationTimingFunction: 'outExpo',
+    animationFillMode: 'both',
+    animationDelay: '60ms',
+  },
 })
 
 const mobileTitleRail = css({
@@ -225,7 +236,13 @@ const loginPanel = css({
   p: '6',
   boxShadow: '0 30px 70px oklch(0 0 0 / 32%)',
   md: { alignSelf: 'center', p: '8', boxShadow: '0 40px 90px oklch(0 0 0 / 34%)' },
-  _motionSafe: { animation: 'loginReveal 420ms {easings.outExpo} 120ms both' },
+  _motionSafe: {
+    animationName: 'loginReveal',
+    animationDuration: 'signature',
+    animationTimingFunction: 'outExpo',
+    animationFillMode: 'both',
+    animationDelay: '120ms',
+  },
 })
 
 const formMessage = cva({
@@ -257,8 +274,8 @@ const passwordToggle = css({
   rounded: 'control',
   color: 'foreground/50',
   transitionProperty: 'color, transform',
-  transitionDuration: '150ms',
-  transitionTimingFunction: 'default',
+  transitionDuration: 'fast',
+  transitionTimingFunction: 'outQuart',
   _hover: { color: 'foreground' },
   _focusVisible: {
     outlineStyle: 'none',

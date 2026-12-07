@@ -39,6 +39,7 @@ import {
 } from '@/components/advisor/advisor-graph-details-panel'
 import { AdvisorMemoryList } from '@/components/advisor/advisor-memory-list'
 import type { CameraApi } from '@/components/advisor/knowledge-graph-3d'
+import { MemoryTimeline } from '@/components/advisor/memory-timeline'
 import {
   type AdvisorGraph,
   type AdvisorGraphLink,
@@ -72,10 +73,16 @@ import {
 } from '@/features/advisor-graph-pins'
 import { validateAdvisorGraphSearch } from '@/features/advisor-graph-search-params'
 import {
+  advisorGraphAsOf,
+  advisorGraphTimeline,
+  resolveAsOfDay,
+} from '@/features/advisor-graph-timeline'
+import {
   deriveVisibleAdvisorGraph,
   searchVisibleAdvisorGraph,
 } from '@/features/advisor-graph-visibility'
 import { MEMORY_ORIGIN_COPY } from '@/features/advisor-memory-view-model'
+import { getAiAdvisorUiFlags } from '@/features/ai-advisor-config'
 import { authMeQueryOptions } from '@/features/auth-query-options'
 import type { AuthMode } from '@/features/auth-types'
 import { resolveAuthViewState } from '@/features/auth-view-state'
@@ -320,8 +327,8 @@ const lensButton = cva({
     px: '3',
     textStyle: 'xs',
     transitionProperty: 'colors',
-    transitionDuration: '150ms',
-    transitionTimingFunction: 'default',
+    transitionDuration: 'fast',
+    transitionTimingFunction: 'outQuart',
   },
   variants: {
     active: {
@@ -608,8 +615,8 @@ const toggleButton = cva({
     py: '2',
     textStyle: 'xs',
     transitionProperty: 'colors',
-    transitionDuration: '150ms',
-    transitionTimingFunction: 'default',
+    transitionDuration: 'fast',
+    transitionTimingFunction: 'outQuart',
     _disabled: { cursor: 'not-allowed', opacity: '0.45' },
   },
   variants: {
@@ -786,6 +793,9 @@ export const Route = createFileRoute('/_app/ia/memoire/')({
     const mode: AuthMode | undefined =
       auth.mode === 'admin' ? 'admin' : auth.mode === 'demo' ? 'demo' : undefined
     if (!mode) return
+    // Same gate as /ia and /ia/chat: no request at all when the Advisor is off for this viewer.
+    const flags = getAiAdvisorUiFlags()
+    if (!flags.enabled || (flags.adminOnly && mode !== 'admin')) return
 
     // The map degrades to an empty "unavailable" memory; a failure never reaches the SSR payload.
     await prefetchPanelQuery(
@@ -834,16 +844,23 @@ function AdvisorMemoryPage() {
 
   const [previewExamples, setPreviewExamples] = useState(false)
   const [hideExamples, setHideExamples] = useState(false)
+  const advisorFlags = getAiAdvisorUiFlags()
+  const advisorVisible = advisorFlags.enabled && (!advisorFlags.adminOnly || isAdmin)
   const graphQuery = useQuery(
     knowledgeGraphQueryOptionsWithMode({
-      ...(authMode ? { mode: authMode } : {}),
+      ...(authMode && advisorVisible ? { mode: authMode } : {}),
       scope: 'overview',
       includeExamples: isAdmin && previewExamples,
       limit: GRAPH_LIMIT,
     })
   )
 
+  // A disabled query stays pending forever: only a visible Advisor can be loading.
+  const graphPending = advisorVisible && graphQuery.isPending
   const graph = useMemo<AdvisorGraph>(() => {
+    if (!advisorVisible) {
+      return createEmptyGraph('Mémoire désactivée sur cette instance.', true)
+    }
     if (graphQuery.data && graphQuery.data.meta.degraded !== true) {
       return mapAdvisorKnowledgeGraphDtoToViewModel(graphQuery.data)
     }
@@ -854,7 +871,7 @@ function AdvisorMemoryPage() {
       return createEmptyGraph('La mémoire est momentanément indisponible.', true)
     }
     return createEmptyGraph('Chargement de la mémoire.')
-  }, [graphQuery.data, graphQuery.isError])
+  }, [advisorVisible, graphQuery.data, graphQuery.isError])
 
   const lensId = search.lens ?? DEFAULT_LENS_ID
   const lens = ADVISOR_GRAPH_LENS_BY_ID[lensId]
@@ -879,6 +896,8 @@ function AdvisorMemoryPage() {
   const [renderState, setRenderState] = useState<GraphRenderState>('idle')
   const [preset, setPreset] = useState<RenderPreset>('standard')
   const [pinnedIds, setPinnedIds] = useState<Set<string>>(new Set())
+  // Time cursor: null is "now", otherwise the UTC day the memory is shown as of.
+  const [asOfDay, setAsOfDay] = useState<number | null>(null)
 
   const { cameraApiRef, focusCameraNode, registerCameraApi } =
     useMemoryCameraRegistration(selectedNodeId)
@@ -934,32 +953,42 @@ function AdvisorMemoryPage() {
     }
   }, [graph, hideExamples])
 
+  const memoryDays = useMemo(
+    () => advisorGraphTimeline(graphWithoutHiddenExamples),
+    [graphWithoutHiddenExamples]
+  )
+  const effectiveAsOfDay = resolveAsOfDay(memoryDays, asOfDay)
+  const graphAsOf = useMemo(
+    () => advisorGraphAsOf(graphWithoutHiddenExamples, effectiveAsOfDay),
+    [graphWithoutHiddenExamples, effectiveAsOfDay]
+  )
+
   const filteredGraph = useMemo<AdvisorGraph>(() => {
     const predicates = ADVISOR_GRAPH_QUICK_FILTERS.filter(filter =>
       activeQuickFilters.has(filter.id)
     )
-    let nodes = graphWithoutHiddenExamples.nodes
+    let nodes = graphAsOf.nodes
     if (predicates.length > 0) {
       nodes = nodes.filter(node => predicates.every(filter => filter.predicate(node)))
     }
     if (isolationSeedId) {
-      const neighborhood = getNeighborhood(graphWithoutHiddenExamples, isolationSeedId, 2)
+      const neighborhood = getNeighborhood(graphAsOf, isolationSeedId, 2)
       nodes = nodes.filter(node => neighborhood.has(node.id))
     }
     const nodeIds = new Set(nodes.map(node => node.id))
-    const links = graphWithoutHiddenExamples.links.filter(
+    const links = graphAsOf.links.filter(
       link => nodeIds.has(link.source) && nodeIds.has(link.target)
     )
     return {
       nodes,
       links,
       meta: {
-        ...graphWithoutHiddenExamples.meta,
+        ...graphAsOf.meta,
         nodeCount: nodes.length,
         linkCount: links.length,
       },
     }
-  }, [activeQuickFilters, graphWithoutHiddenExamples, isolationSeedId])
+  }, [activeQuickFilters, graphAsOf, isolationSeedId])
 
   const lensNodeKinds = useMemo(
     () => new Set<AdvisorGraphNodeKind>(lens.includedKinds),
@@ -1160,6 +1189,7 @@ function AdvisorMemoryPage() {
     setActiveTourId(null)
     setSearchTerm('')
     setSearchOpen(false)
+    setAsOfDay(null)
     clearPath()
     cameraApiRef.current?.resetView()
   }
@@ -1172,10 +1202,7 @@ function AdvisorMemoryPage() {
   const originCopy = MEMORY_ORIGIN_COPY[graph.meta.origin]
   const hasSelection = selectedNode !== null || selectedLink !== null
   const missingSelection =
-    !graphQuery.isPending &&
-    graph.nodes.length > 0 &&
-    selectedNodeId !== null &&
-    selectedNode === null
+    !graphPending && graph.nodes.length > 0 && selectedNodeId !== null && selectedNode === null
   const effectivePreset: RenderPreset = reducedMotion || isMobile ? 'performance' : preset
   const pathPeerLabel = useMemo(() => {
     if (!path) return null
@@ -1227,7 +1254,7 @@ function AdvisorMemoryPage() {
             </div>
           ) : visibleGraph.nodes.length === 0 ? (
             <MemoryEmptyState
-              pending={graphQuery.isPending}
+              pending={graphPending}
               message={graph.meta.summary}
               onOpenList={() => setView('list')}
             />
@@ -1329,6 +1356,9 @@ function AdvisorMemoryPage() {
             onToggleView={() => setView(previous => (previous === 'graph' ? 'list' : 'graph'))}
             onResetView={() => cameraApiRef.current?.fitView()}
             onEnterImmersive={() => setIsImmersive(true)}
+            timeline={
+              <MemoryTimeline days={memoryDays} value={effectiveAsOfDay} onChange={setAsOfDay} />
+            }
           />
         </styled.div>
       </section>
@@ -1626,6 +1656,7 @@ export function MemoryBottomControls({
   onToggleView,
   onResetView,
   onEnterImmersive,
+  timeline,
 }: {
   view: MemoryView
   renderState: GraphRenderState
@@ -1642,6 +1673,7 @@ export function MemoryBottomControls({
   onToggleView: () => void
   onResetView: () => void
   onEnterImmersive: () => void
+  timeline?: React.ReactNode
 }) {
   const pinnedNodes = graph.nodes.filter(node => pinnedIds.has(node.id))
 
@@ -1684,6 +1716,7 @@ export function MemoryBottomControls({
           <styled.p mt="0.5" fontSize="10px" color="muted.foreground">
             {originLabel}
           </styled.p>
+          {timeline}
         </div>
 
         <div className={bottomActions({ immersive: isImmersive })}>
@@ -2134,9 +2167,11 @@ function MemoryEmptyState({
         <styled.h1 mt="4" textStyle="lg" fontWeight="semibold" color="foreground">
           {pending ? 'Chargement de la mémoire' : 'Aucun souvenir avec ces filtres'}
         </styled.h1>
-        <styled.p mt="2" fontSize="sm" lineHeight="relaxed" color="muted.foreground">
-          {message}
-        </styled.p>
+        {pending ? null : (
+          <styled.p mt="2" fontSize="sm" lineHeight="relaxed" color="muted.foreground">
+            {message}
+          </styled.p>
+        )}
         {!pending ? (
           <button type="button" onClick={onOpenList} className={emptyAction}>
             Ouvrir la liste

@@ -82,11 +82,8 @@ const detailFacts = css({
 })
 
 const topicsLabel = css({
-  fontFamily: 'mono',
-  fontSize: '10px',
-  textTransform: 'uppercase',
-  letterSpacing: '0.12em',
-  color: 'foreground/45',
+  textStyle: 'microLabel',
+  color: 'muted.foreground',
 })
 
 const detailActions = css({

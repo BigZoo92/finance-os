@@ -36,8 +36,8 @@ const selectTrigger = cva({
     color: 'foreground',
     whiteSpace: 'nowrap',
     transitionProperty: 'colors',
-    transitionDuration: '150ms',
-    transitionTimingFunction: 'default',
+    transitionDuration: 'fast',
+    transitionTimingFunction: 'outQuart',
     _hover: { borderColor: 'primary/30' },
     outline: 'none',
     _focusVisible: {
@@ -72,9 +72,17 @@ const selectContent = cva({
     shadow: 'overlay',
     maxH: 'var(--radix-select-content-available-height)',
     transformOrigin: 'var(--radix-select-content-transform-origin)',
-    '&[data-state=open]': { animation: 'scaleIn 150ms ease' },
-    '&[data-state=closed]': { animation: 'fadeOut 150ms ease' },
-    transitionDuration: '150ms',
+    '&[data-state=open]': {
+      animationName: 'scaleIn',
+      animationDuration: 'normal',
+      animationTimingFunction: 'outQuart',
+    },
+    '&[data-state=closed]': {
+      animationName: 'fadeOut',
+      animationDuration: 'fast',
+      animationTimingFunction: 'outQuart',
+    },
+    transitionDuration: 'fast',
   },
   variants: {
     position: {

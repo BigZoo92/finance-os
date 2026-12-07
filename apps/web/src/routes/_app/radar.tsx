@@ -80,11 +80,8 @@ export const Route = createFileRoute('/_app/radar')({
 })
 
 const sectionTitle = css({
-  fontFamily: 'mono',
-  fontSize: '11px',
-  textTransform: 'uppercase',
-  letterSpacing: '0.16em',
-  color: 'foreground/55',
+  textStyle: 'eyebrow',
+  color: 'muted.foreground',
 })
 
 const mutedNote = css({ textStyle: 'sm', color: 'foreground/55' })
@@ -198,8 +195,8 @@ const sourcesLink = css({
   color: 'foreground/55',
   outlineStyle: 'none',
   transitionProperty: 'colors',
-  transitionDuration: '150ms',
-  transitionTimingFunction: 'default',
+  transitionDuration: 'fast',
+  transitionTimingFunction: 'outQuart',
   _hover: { color: 'foreground' },
   _focusVisible: { boxShadow: '0 0 0 2px color-mix(in srgb, {colors.ring} 70%, transparent)' },
 })
@@ -556,7 +553,7 @@ function RadarPage() {
                 <styled.p fontSize="15px" color="foreground/65">
                   Rien de notable
                 </styled.p>
-                <styled.p mt="1.5" fontFamily="mono" fontSize="11px" color="foreground/35">
+                <styled.p mt="1.5" fontFamily="mono" fontSize="11px" color="foreground/55">
                   {fieldMarketCount} marchés suivis
                 </styled.p>
               </div>

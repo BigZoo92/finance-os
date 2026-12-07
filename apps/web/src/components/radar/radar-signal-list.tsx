@@ -86,8 +86,8 @@ const signalRow = cva({
     textAlign: 'left',
     outlineStyle: 'none',
     transitionProperty: 'colors',
-    transitionDuration: '150ms',
-    transitionTimingFunction: 'default',
+    transitionDuration: 'fast',
+    transitionTimingFunction: 'outQuart',
     _focusVisible: { boxShadow: '0 0 0 2px color-mix(in srgb, {colors.ring} 70%, transparent)' },
   },
   variants: {

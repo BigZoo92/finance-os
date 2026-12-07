@@ -34,8 +34,16 @@ const drawerOverlay = cva({
     inset: '0',
     zIndex: 'drawer',
     bg: 'black/55',
-    '&[data-state=open]': { animation: 'fadeIn 150ms ease' },
-    '&[data-state=closed]': { animation: 'fadeOut 150ms ease' },
+    '&[data-state=open]': {
+      animationName: 'fadeIn',
+      animationDuration: 'normal',
+      animationTimingFunction: 'outQuart',
+    },
+    '&[data-state=closed]': {
+      animationName: 'fadeOut',
+      animationDuration: 'fast',
+      animationTimingFunction: 'outQuart',
+    },
   },
 })
 
@@ -63,8 +71,16 @@ const drawerContent = cva({
         roundedTop: 'frame',
         borderTopWidth: '1px',
         pb: 'max(1.25rem, env(safe-area-inset-bottom))',
-        '&[data-state=open]': { animation: 'slideInFromBottom 200ms ease' },
-        '&[data-state=closed]': { animation: 'slideOutToBottom 200ms ease' },
+        '&[data-state=open]': {
+          animationName: 'slideInFromBottom',
+          animationDuration: 'enter',
+          animationTimingFunction: 'outExpo',
+        },
+        '&[data-state=closed]': {
+          animationName: 'slideOutToBottom',
+          animationDuration: 'normal',
+          animationTimingFunction: 'inOutQuart',
+        },
       },
       right: {
         insetY: '0',
@@ -72,8 +88,16 @@ const drawerContent = cva({
         h: 'full',
         w: 'min(420px, calc(100vw - 2rem))',
         borderLeftWidth: '1px',
-        '&[data-state=open]': { animation: 'slideInFromRight 200ms ease' },
-        '&[data-state=closed]': { animation: 'slideOutToRight 200ms ease' },
+        '&[data-state=open]': {
+          animationName: 'slideInFromRight',
+          animationDuration: 'enter',
+          animationTimingFunction: 'outExpo',
+        },
+        '&[data-state=closed]': {
+          animationName: 'slideOutToRight',
+          animationDuration: 'normal',
+          animationTimingFunction: 'inOutQuart',
+        },
       },
     },
   },

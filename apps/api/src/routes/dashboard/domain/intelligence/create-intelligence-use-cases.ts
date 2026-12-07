@@ -990,12 +990,22 @@ export const createIntelligenceUseCases = (deps: IntelligenceUseCasesDeps) => {
   ): Promise<
     | { ok: true; verified: boolean; violations: string[] }
     | { ok: false; code: 'NOT_FOUND' | 'NOT_CONFIGURED' }
+    | { ok: false; code: 'NARRATOR_UNAVAILABLE'; errorName: string }
   > => {
     if (!deps.narrator) return { ok: false, code: 'NOT_CONFIGURED' }
     const stored = await loadStored(episodeId)
     if (!stored) return { ok: false, code: 'NOT_FOUND' }
     const prompt = buildNarrativePrompt(stored)
-    const result = await deps.narrator({ ...prompt, schema: NARRATIVE_SCHEMA })
+    let result: Awaited<ReturnType<NonNullable<typeof deps.narrator>>>
+    try {
+      result = await deps.narrator({ ...prompt, schema: NARRATIVE_SCHEMA })
+    } catch (error) {
+      // The model is down or refused: fail soft with an explicit code. Nothing is recorded,
+      // and no text is invented; the decision itself is unaffected. Only the error class goes
+      // out (for the route log line): the message may quote the prompt or model output.
+      const errorName = error instanceof Error ? error.name : typeof error
+      return { ok: false, code: 'NARRATOR_UNAVAILABLE', errorName }
+    }
     const verification = verifyNarrative(result.output)
     await deps.decision.recordNarrative({
       episodeId,

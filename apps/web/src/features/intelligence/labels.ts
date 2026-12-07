@@ -123,7 +123,8 @@ export const FLASH_SEVERITY_VIEW: Record<
 /** Every Flash keeps its state: a held-back or ignored alert is listed, never dropped. */
 const FLASH_STATE_VIEW: Record<string, { label: string; tone: StatusTone }> = {
   detected: { label: 'Détectée', tone: 'neutral' },
-  emitted: { label: 'Émise', tone: 'progress' },
+  // Orange means act now; an emitted flash is an informational state.
+  emitted: { label: 'Émise', tone: 'neutral' },
   suppressed: { label: 'Retenue', tone: 'neutral' },
   acknowledged: { label: 'Vue', tone: 'neutral' },
   acted: { label: 'Traitée', tone: 'positive' },

@@ -1,3 +1,4 @@
+import { runProviderOperationOrThrow } from '@finance-os/provider-runtime/policy'
 import { Elysia, t } from 'elysia'
 import { getAuth, getRequestMeta } from '../../../auth/context'
 import { demoOrReal } from '../../../auth/demo-mode'
@@ -425,21 +426,26 @@ export const createTradingLabRoute = ({
       return { ok: false, error: 'Quant service is disabled' }
     }
     try {
-      const controller = new AbortController()
-      const timeout = setTimeout(() => controller.abort(), timeoutMs ?? quantServiceTimeoutMs)
-      const resp = await fetch(`${quantServiceUrl}${path}`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-request-id': requestId,
-          ...internalServiceHeaders(internalServiceToken),
+      // Shared Effect policy: the timeout also covers reading the body, and no timer leaks.
+      return await runProviderOperationOrThrow({
+        provider: 'quant-service',
+        operation: `POST ${path}`,
+        policy: { timeoutMs: timeoutMs ?? quantServiceTimeoutMs },
+        classify: () => ({ retryable: false }),
+        run: async signal => {
+          const resp = await fetch(`${quantServiceUrl}${path}`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-request-id': requestId,
+              ...internalServiceHeaders(internalServiceToken),
+            },
+            body: JSON.stringify(body),
+            signal,
+          })
+          return { ok: resp.ok, data: await resp.json() }
         },
-        body: JSON.stringify(body),
-        signal: controller.signal,
       })
-      clearTimeout(timeout)
-      const data = await resp.json()
-      return { ok: resp.ok, data }
     } catch (error) {
       return {
         ok: false,

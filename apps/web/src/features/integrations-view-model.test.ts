@@ -178,7 +178,7 @@ describe('integration provider presentation', () => {
     const [, ibkr, binance] = createIntegrationProviders({ powens: null, external: emptyBinance })
     expect(binance).toMatchObject({
       state: 'up_to_date',
-      detail: 'Connexion opérationnelle · aucun avoir détecté',
+      detail: 'Connexion opérationnelle, aucun avoir détecté',
     })
     // A provider with holdings keeps the plain healthy wording.
     expect(ibkr?.detail).toBe('Connexion opérationnelle')
@@ -203,7 +203,7 @@ describe('integration provider presentation', () => {
     }
     expect(createIntegrationProviders({ powens: null, external: noActivity })[1]).toMatchObject({
       state: 'up_to_date',
-      detail: 'Connexion opérationnelle · aucun avoir détecté',
+      detail: 'Connexion opérationnelle, aucun avoir détecté',
     })
   })
 

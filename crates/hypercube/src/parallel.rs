@@ -5,8 +5,10 @@
 
 use rayon::prelude::*;
 
-use crate::model::{validate, CubeInput, CubeResult};
-use crate::reference::{assemble, evaluate_baseline, evaluate_candidate, Context, Metrics, Prepared, Scratch};
+use crate::model::{CubeInput, CubeResult, validate};
+use crate::reference::{
+    Context, Metrics, Prepared, Scratch, assemble, evaluate_baseline, evaluate_candidate,
+};
 
 pub fn evaluate(input: &CubeInput) -> Result<CubeResult, String> {
     validate(input)?;
@@ -52,7 +54,10 @@ mod tests {
         let input = random_input(77, 64, 2_000);
         let reference = crate::reference::evaluate(&input).unwrap();
         for threads in [1, 2, 3, 8] {
-            let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().unwrap();
+            let pool = rayon::ThreadPoolBuilder::new()
+                .num_threads(threads)
+                .build()
+                .unwrap();
             let parallel = pool.install(|| super::evaluate(&input).unwrap());
             assert!(reference.bit_identical(&parallel), "{threads} threads");
         }

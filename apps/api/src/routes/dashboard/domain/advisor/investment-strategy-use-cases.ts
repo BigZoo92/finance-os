@@ -1,4 +1,5 @@
 import type { PriceSourceType } from '@finance-os/db/schema'
+import { runProviderOperationOrThrow } from '@finance-os/provider-runtime/policy'
 import { internalServiceHeaders } from '../../../../services/internal-service-auth'
 import type { InvestmentStrategyRepository } from '../../repositories/investment-strategy-repository'
 import type { PriceSnapshotContract } from '../../services/valuation-foundation'
@@ -1311,32 +1312,37 @@ export const createInvestmentStrategyUseCases = ({
     if (!row) return null
     if (!knowledgeConfig.enabled || !advisorGraphIngestEnabled) return row
     try {
-      const controller = new AbortController()
-      const timer = setTimeout(() => controller.abort(), knowledgeConfig.timeoutMs)
-      const response = await fetch(`${knowledgeConfig.url}/knowledge/ingest/advisor`, {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          'x-request-id': requestId,
-          ...internalServiceHeaders(knowledgeConfig.internalServiceToken),
-        },
-        body: JSON.stringify({
-          mode: 'admin',
-          source: 'finance-os-advisor',
-          recommendations: [
-            {
-              id: `investment-memory:${row.id}`,
-              title: eventType,
-              summary: JSON.stringify(compact.payload).slice(0, 480),
-              category: 'investment_memory',
-              confidence: 0.6,
-              tags: ['investment-strategy', 'advisor-brain', 'advisory-only'],
+      // Shared Effect policy: real timeout, no timer left behind, a single attempt (not idempotent).
+      const response = await runProviderOperationOrThrow({
+        provider: 'knowledge-service',
+        operation: 'investment-memory.ingest',
+        policy: { timeoutMs: knowledgeConfig.timeoutMs },
+        classify: () => ({ retryable: false }),
+        run: signal =>
+          fetch(`${knowledgeConfig.url}/knowledge/ingest/advisor`, {
+            method: 'POST',
+            headers: {
+              'content-type': 'application/json',
+              'x-request-id': requestId,
+              ...internalServiceHeaders(knowledgeConfig.internalServiceToken),
             },
-          ],
-        }),
-        signal: controller.signal,
+            body: JSON.stringify({
+              mode: 'admin',
+              source: 'finance-os-advisor',
+              recommendations: [
+                {
+                  id: `investment-memory:${row.id}`,
+                  title: eventType,
+                  summary: JSON.stringify(compact.payload).slice(0, 480),
+                  category: 'investment_memory',
+                  confidence: 0.6,
+                  tags: ['investment-strategy', 'advisor-brain', 'advisory-only'],
+                },
+              ],
+            }),
+            signal,
+          }),
       })
-      clearTimeout(timer)
       const failureReason = response.ok ? null : await graphFailureReason(response)
       await repository.updateMemoryEventGraphStatus(row.id, {
         graphWriteStatus: response.ok ? 'sent' : 'failed',

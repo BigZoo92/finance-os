@@ -83,10 +83,7 @@ const formatPercent = (value: number | null) =>
     : `${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 }).format(value)} %`
 
 const eyebrow = css({
-  fontFamily: 'mono',
-  fontSize: '10px',
-  textTransform: 'uppercase',
-  letterSpacing: '0.19em',
+  textStyle: 'microLabel',
   color: 'muted.foreground',
 })
 
@@ -127,8 +124,8 @@ const historySummary = css({
 const historyChevron = css({
   color: 'muted.foreground',
   transitionProperty: 'transform, translate, scale, rotate',
-  transitionDuration: '150ms',
-  transitionTimingFunction: 'default',
+  transitionDuration: 'fast',
+  transitionTimingFunction: 'outQuart',
   '[data-group=disclosure][open] &': { rotate: '180deg' },
   _motionReduce: { transitionProperty: 'none' },
 })
@@ -161,8 +158,8 @@ const actionRowButton = css({
   textAlign: 'left',
   outlineStyle: 'none',
   transitionProperty: 'colors',
-  transitionDuration: '150ms',
-  transitionTimingFunction: 'default',
+  transitionDuration: 'fast',
+  transitionTimingFunction: 'outQuart',
   _hover: { bg: 'accent/25' },
   _focusVisible: {
     boxShadow: 'inset 0 0 0 2px color-mix(in srgb, {colors.ring} 70%, transparent)',
@@ -196,8 +193,8 @@ const rowChevron = cva({
   base: {
     color: 'muted.foreground',
     transitionProperty: 'transform, translate, scale, rotate',
-    transitionDuration: '150ms',
-    transitionTimingFunction: 'default',
+    transitionDuration: 'fast',
+    transitionTimingFunction: 'outQuart',
     _motionReduce: { transitionProperty: 'none' },
   },
   variants: {
@@ -219,10 +216,7 @@ const actionDetail = css({
 })
 
 const detailLabel = css({
-  fontFamily: 'mono',
-  fontSize: '9px',
-  textTransform: 'uppercase',
-  letterSpacing: '0.16em',
+  textStyle: 'microLabel',
   color: 'muted.foreground',
 })
 

@@ -1064,8 +1064,8 @@ describe('Investments sources without holdings', () => {
     renderPage(createQueryClient())
 
     expect(
-      await screen.findByText('Binance · Connexion opérationnelle · aucun avoir détecté')
+      await screen.findByText('Binance: Connexion opérationnelle, aucun avoir détecté')
     ).toBeTruthy()
-    expect(screen.queryByText(/IBKR · Connexion opérationnelle/)).toBeNull()
+    expect(screen.queryByText(/IBKR: Connexion opérationnelle/)).toBeNull()
   })
 })

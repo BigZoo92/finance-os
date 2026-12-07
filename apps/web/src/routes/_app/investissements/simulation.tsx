@@ -64,8 +64,8 @@ function SimulationPage() {
               }
             : {})}
         />
-        <SimulationOnlyBanner />
         <DecisionSubnav current="simulation" />
+        <SimulationOnlyBanner />
       </styled.div>
 
       {state === undefined ? (

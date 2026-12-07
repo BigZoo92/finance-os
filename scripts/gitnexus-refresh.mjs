@@ -6,6 +6,7 @@ import {
   lstatSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   unlinkSync,
   writeFileSync,
 } from 'node:fs'
@@ -68,13 +69,49 @@ const assertPhysicalPath = ({ child, parent, label }) => {
   }
 }
 
-const assertPhysicalTree = ({ root, repoRoot }) => {
+// Community skills installed by `npx skills add` live in `.agents/skills/<name>` and are
+// linked into `.claude/skills/<name>`. Only those exact in-repo links, for names declared
+// in skills-lock.json, are tolerated; every other link still fails the refresh.
+const readExternalSkillNames = repoRoot => {
+  let content
+  try {
+    content = readFileSync(join(repoRoot, 'skills-lock.json'), 'utf8')
+  } catch (error) {
+    if (error?.code === 'ENOENT') return new Set()
+    throw error
+  }
+  const skills = JSON.parse(content)?.skills
+  if (!skills || typeof skills !== 'object' || Array.isArray(skills)) {
+    throw new Error('skills-lock.json must contain a "skills" object')
+  }
+  return new Set(Object.keys(skills))
+}
+
+const isLockedExternalLink = ({ fullPath, name, root, repoRoot, externalSkills }) => {
+  // Only `.claude/skills/<name>` may be a link; the install it points to must be a real directory.
+  if (resolve(root) !== resolve(repoRoot, '.claude', 'skills')) return false
+  if (resolve(join(root, name)) !== resolve(fullPath) || !externalSkills.has(name)) return false
+  const installed = resolve(repoRoot, '.agents', 'skills', name)
+  try {
+    const installedStats = lstatSync(installed)
+    if (installedStats.isSymbolicLink() || !installedStats.isDirectory()) return false
+    return pathKey(realpathSync(fullPath)) === pathKey(realpathSync(installed))
+  } catch (error) {
+    if (error?.code === 'ENOENT' || error?.code === 'ENOTDIR') return false
+    throw error
+  }
+}
+
+const assertPhysicalTree = ({ root, repoRoot, externalSkills = new Set() }) => {
   assertPhysicalPath({ child: root, parent: repoRoot, label: 'Skill projection' })
   const visit = current => {
     for (const entry of readdirSync(current, { withFileTypes: true })) {
       const fullPath = join(current, entry.name)
       const stats = lstatSync(fullPath)
       if (stats.isSymbolicLink()) {
+        if (isLockedExternalLink({ fullPath, name: entry.name, root, repoRoot, externalSkills })) {
+          continue
+        }
         throw new Error(`Skill projection must not contain links: ${fullPath}`)
       }
       if (stats.isDirectory()) {
@@ -223,6 +260,7 @@ export const refreshGitNexus = ({
     allowMissing: true,
   })
 
+  const externalSkills = readExternalSkillNames(resolvedRepoRoot)
   const snapshots = INSTRUCTION_FILES.map(name =>
     snapshotInstructionFile(join(resolvedRepoRoot, name))
   )
@@ -238,7 +276,11 @@ export const refreshGitNexus = ({
       spawn,
     })
     for (const projection of PROJECTION_ROOTS) {
-      assertPhysicalTree({ root: join(resolvedRepoRoot, projection), repoRoot: resolvedRepoRoot })
+      assertPhysicalTree({
+        root: join(resolvedRepoRoot, projection),
+        repoRoot: resolvedRepoRoot,
+        externalSkills,
+      })
     }
 
     analyzeArgs = buildAnalyzeArgs({
@@ -271,7 +313,11 @@ export const refreshGitNexus = ({
         spawn,
       })
       for (const projection of PROJECTION_ROOTS) {
-        assertPhysicalTree({ root: join(resolvedRepoRoot, projection), repoRoot: resolvedRepoRoot })
+        assertPhysicalTree({
+          root: join(resolvedRepoRoot, projection),
+          repoRoot: resolvedRepoRoot,
+          externalSkills,
+        })
       }
     } catch (error) {
       cleanupErrors.push(error)

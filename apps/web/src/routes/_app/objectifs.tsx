@@ -23,11 +23,8 @@ export const Route = createFileRoute('/_app/objectifs')({
 })
 
 const progressTitle = css({
+  textStyle: 'eyebrow',
   flexShrink: '0',
-  fontFamily: 'mono',
-  fontSize: '11px',
-  textTransform: 'uppercase',
-  letterSpacing: '0.16em',
   color: 'muted.foreground',
 })
 

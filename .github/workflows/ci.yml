@@ -289,7 +289,7 @@ jobs:
 
   # Optional: the experimental Scenario Hypercube (crates/hypercube, AF-09) is not
   # on the production path. It runs in parallel, never gates a merge or a release
-  # (continue-on-error, not listed in the CI gate), and uses the runner's Rust.
+  # (continue-on-error, not listed in the CI gate), and uses the toolchain pinned in crates/hypercube/rust-toolchain.toml.
   hypercube:
     name: Hypercube (Rust, optional)
     runs-on: ubuntu-latest
@@ -299,11 +299,50 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Cargo fmt
+        working-directory: crates/hypercube
+        run: cargo fmt --all -- --check
+
       - name: Cargo test
-        run: cargo test --locked --manifest-path crates/hypercube/Cargo.toml
+        working-directory: crates/hypercube
+        run: cargo test --locked
 
       - name: Cargo clippy
-        run: cargo clippy --locked --manifest-path crates/hypercube/Cargo.toml --all-targets -- -D warnings
+        working-directory: crates/hypercube
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+  # Optional: the Go port of the ops-alerts monitor (pilot). Production still runs
+  # monitor.mjs; this job never gates a merge (continue-on-error, not in the CI gate).
+  ops-alerts-go:
+    name: ops-alerts Go pilot (optional)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    continue-on-error: true
+    defaults:
+      run:
+        working-directory: infra/docker/ops-alerts/go
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: infra/docker/ops-alerts/go/go.mod
+          cache: false
+
+      - name: Format, vet, race tests
+        run: |
+          test -z "$(gofmt -l .)"
+          go vet ./...
+          go test -race ./...
+
+      - name: Vulnerabilities
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.1.4 ./...
+
+      - name: Same webhook calls as the Node monitor
+        working-directory: .
+        run: node --test infra/docker/ops-alerts/equivalence.test.mjs
 
   ci-gate:
     name: CI gate

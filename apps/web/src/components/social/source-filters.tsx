@@ -50,11 +50,8 @@ const toDraft = (filters: SocialFilters): FilterDraft => ({
 const EMPTY_DRAFT: FilterDraft = { platform: null, tag: null, status: null, group: null }
 
 const sectionLegend = css({
-  fontFamily: 'mono',
-  fontSize: '10px',
-  textTransform: 'uppercase',
-  letterSpacing: '0.12em',
-  color: 'foreground/45',
+  textStyle: 'microLabel',
+  color: 'muted.foreground',
 })
 
 // Active filters tint the outline trigger, merged through the `css` prop. The tint
@@ -75,8 +72,8 @@ const tagToggle = cva({
     textStyle: 'xs',
     outlineStyle: 'none',
     transitionProperty: 'colors',
-    transitionDuration: '150ms',
-    transitionTimingFunction: 'default',
+    transitionDuration: 'fast',
+    transitionTimingFunction: 'outQuart',
     _focusVisible: { boxShadow: '0 0 0 2px color-mix(in srgb, {colors.ring} 70%, transparent)' },
   },
   variants: {
@@ -107,8 +104,8 @@ const resetButton = css({
   color: 'foreground/45',
   outlineStyle: 'none',
   transitionProperty: 'colors',
-  transitionDuration: '150ms',
-  transitionTimingFunction: 'default',
+  transitionDuration: 'fast',
+  transitionTimingFunction: 'outQuart',
   _hover: { color: 'foreground' },
   _focusVisible: { boxShadow: '0 0 0 2px color-mix(in srgb, {colors.ring} 70%, transparent)' },
 })

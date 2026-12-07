@@ -77,8 +77,8 @@ const errorHomeLink = css({
   textStyle: 'sm',
   fontWeight: 'medium',
   transitionProperty: 'colors',
-  transitionDuration: '150ms',
-  transitionTimingFunction: 'default',
+  transitionDuration: 'fast',
+  transitionTimingFunction: 'outQuart',
   _hover: { bg: 'accent' },
   _focusVisible: { outlineStyle: 'none', boxShadow: '0 0 0 2px {colors.ring}' },
 })
@@ -151,7 +151,8 @@ export const Route = createRootRouteWithContext<MyRouterContext>()({
     return {
       meta: [
         { charSet: 'utf-8' },
-        { name: 'viewport', content: 'width=device-width, initial-scale=1' },
+        // viewport-fit=cover: without it every env(safe-area-inset-*) is 0 on iPhone.
+        { name: 'viewport', content: 'width=device-width, initial-scale=1, viewport-fit=cover' },
         { title: String(appTitle) },
         { name: 'robots', content: 'noindex, nofollow, noarchive' },
         { name: 'theme-color', content: '#242019' },
