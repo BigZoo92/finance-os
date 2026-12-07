@@ -46,12 +46,13 @@ flowchart TD
 | reliability | incidents, Discord, repair | | running | |
 | rift | RIFT//OS | | running | |
 | chess | CHESS LAB and chess-core (Rust) | | running | |
-| collector | Go collector | | running | |
+| collector | Go collector | worktree-agent-aa8ff…3fc229df71 | merged (4 commits) | C-02, L-02, Q-02 fixture-verified; gates rerun by lead (gofmt, vet, race tests ok) |
 
 ## Lead-applied requests
 
 (Exact patches requested by agents for lead-owned files.)
 
+- collector: schema export, compose `collector` service (192M, 0.25 CPU, no ports, idle until `COLLECTOR_ENABLED`), required CI job `collector-go`, release image job, `ci-gates.test.mjs` (applied cebc5c7d).
 - platform: `VITE_APP_TITLE` fallback to BigZoo-OS in release.yml and docker-compose.prod.yml (applied f95e7a9a).
 
 ## Decisions
@@ -67,6 +68,10 @@ flowchart TD
 | Riot production key requires product registration and approval | public real Rift data | owner registers the product; showcase runs meanwhile |
 | Enedis consent and Conso API token | live Home data | owner follows the tutorial |
 | Stockfish binary absent on this machine | real engine runs | install locally or use the container image |
+| Collector: govulncheck, Docker image build, pgx integration test not run locally (classifier denial, no Docker, no Postgres) | unverified until CI | CI job `collector-go` runs them; set `COLLECTOR_TEST_DATABASE_URL` in integration |
+| `.env.example` not updated for collector, home, rift, chess env names (reading it was denied in this session) | env documentation | owner or next session adds the names listed in `apps/collector/README.md` |
+| Riot endpoint paths and me1/oc1 routing written from memory (reference page is JS-rendered) | first live run | check against developer.riotgames.com/apis before enabling |
+| GHCR cleanup job does not yet cover the `-collector` package | registry growth | add it next to ops-alerts |
 | `gh` unauthenticated, no push authorized | no PR | owner pushes |
 
 ## Cost log
