@@ -54,6 +54,53 @@ export interface ChessRouteDeps {
   /** Owner storage; absent when the database is not wired (owner routes answer 503). */
   readonly store?: ChessOwnerStore | null
   readonly today?: () => string
+  /** Monotonic-enough clock (ms) for the published-dataset memo; injected in tests. */
+  readonly now?: () => number
+}
+
+/** How long the published dataset is served without even checking its version. */
+const PUBLISHED_TTL_MS = 30_000
+
+type PublishedMemo = { readonly version: string | null; readonly dataset: ChessDataset | null; readonly checkedAt: number }
+
+/**
+ * Per-process memo of the published dataset. Anonymous reads hit the database at most
+ * once per TTL (a cheap version query) and rebuild the game views only when that version
+ * changes. Concurrent misses share one load (single flight). `invalidate` (publication or
+ * settings write) drops the memo and discards loads that started before it.
+ */
+const createPublishedMemo = (store: ChessOwnerStore, now: () => number) => {
+  let memo: PublishedMemo | null = null
+  let inflight: Promise<ChessDataset | null> | null = null
+  let generation = 0
+
+  const refresh = async (startedAt: number): Promise<ChessDataset | null> => {
+    const previous = memo
+    const version = await store.publishedVersion()
+    const dataset =
+      version === null ? null : previous && previous.version === version ? previous.dataset : await store.loadPublishedDataset()
+    if (startedAt === generation) memo = { version, dataset, checkedAt: now() }
+    return dataset
+  }
+
+  return {
+    get(): Promise<ChessDataset | null> {
+      if (memo && now() - memo.checkedAt < PUBLISHED_TTL_MS) return Promise.resolve(memo.dataset)
+      if (inflight) return inflight
+      const pending = refresh(generation)
+      const clear = () => {
+        if (inflight === pending) inflight = null
+      }
+      inflight = pending
+      pending.then(clear, clear)
+      return pending
+    },
+    invalidate() {
+      generation += 1
+      memo = null
+      inflight = null
+    },
+  }
 }
 
 const PUBLIC_CACHE = 'public, max-age=60'
@@ -89,12 +136,13 @@ export const createChessRoutes = (deps: ChessRouteDeps = {}) => {
   const loadShowcase = deps.loadShowcase ?? loadShowcaseDataset
   const store = deps.store ?? null
   const today = deps.today ?? (() => new Date().toISOString().slice(0, 10))
+  const publishedMemo = store ? createPublishedMemo(store, deps.now ?? Date.now) : null
 
   /** Published owner data when enabled, otherwise the synthetic showcase. Fail-soft. */
   const publicDataset = async (requestId: string): Promise<ChessDataset> => {
-    if (store) {
+    if (publishedMemo) {
       try {
-        const published = await store.loadPublishedDataset()
+        const published = await publishedMemo.get()
         if (published) return published
       } catch (error) {
         logApiEvent({ level: 'warn', msg: 'chess published dataset unavailable, serving showcase', requestId, ...toErrorLogFields({ error, includeStack: false }) })
@@ -226,7 +274,9 @@ export const createChessRoutes = (deps: ChessRouteDeps = {}) => {
               context.set.status = 400
               return invalid(getRequestMeta(context).requestId, 'Invalid settings')
             }
-            return store.saveSettings(parsed.data)
+            const saved = await store.saveSettings(parsed.data)
+            publishedMemo?.invalidate()
+            return saved
           })
           .put('/publication', async context => {
             const parsed = chessPublicationInputSchema.safeParse(context.body)
@@ -234,7 +284,9 @@ export const createChessRoutes = (deps: ChessRouteDeps = {}) => {
               context.set.status = 400
               return invalid(getRequestMeta(context).requestId, 'Invalid publication toggle')
             }
-            return store.setPublication(parsed.data.enabled)
+            const saved = await store.setPublication(parsed.data.enabled)
+            publishedMemo?.invalidate()
+            return saved
           })
           .get('/journal', async () => ({ items: store ? await store.listJournal() : [] }))
           .post('/journal', async context => {

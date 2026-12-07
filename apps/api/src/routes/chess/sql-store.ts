@@ -90,6 +90,17 @@ export const createChessSqlStore = (db: SqlExecutor): ChessOwnerStore => {
         returning *`)
       return toSettings(rows[0])
     },
+    async publishedVersion() {
+      const row = (
+        await db.execute(sql`
+          select s.publication_enabled, s.chesscom_username, s.updated_at::text as settings_at,
+            (select count(*)::text || ':' || coalesce(max(updated_at)::text, '') from chess_game) as games,
+            (select count(*)::text || ':' || coalesce(max(analyzed_at)::text, '') from chess_analysis) as analyses
+          from chess_settings s where s.id = 1`)
+      )[0]
+      if (row?.publication_enabled !== true) return null
+      return [row.chesscom_username, row.settings_at, row.games, row.analyses].map(String).join('|')
+    },
     loadPublishedDataset: () => loadDataset(true),
     loadOwnerDataset: () => loadDataset(false),
     async listJournal() {

@@ -74,18 +74,16 @@ export const createTaskArtefactExecutor = (input?: {
     Effect.gen(function* () {
       const artefacts = renderArtefacts(task)
       if (input?.write) {
-        yield* input
-          .write(task.taskId, artefacts)
-          .pipe(
-            Effect.mapError(
-              () =>
-                new RepairExecutorError({
-                  mode: 'A',
-                  reason: 'runner_failed',
-                  message: 'artefact write failed',
-                })
-            )
+        yield* input.write(task.taskId, artefacts).pipe(
+          Effect.mapError(
+            () =>
+              new RepairExecutorError({
+                mode: 'A',
+                reason: 'runner_failed',
+                message: 'artefact write failed',
+              })
           )
+        )
       }
       return { kind: 'prepared' as const, artefacts }
     }),

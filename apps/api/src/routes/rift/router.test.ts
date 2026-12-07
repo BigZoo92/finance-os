@@ -26,17 +26,31 @@ const ownerRecords: OwnerRecords = {
   duoLabels: {},
 }
 
-type Calls = { setPublication: boolean[]; setTarget: unknown[] }
+type Calls = { setPublication: boolean[]; setTarget: unknown[]; ensureSalt: number }
 
 const createStore = (
-  options: { publication?: boolean; owner?: OwnerRecords | null; failing?: boolean } = {}
+  options: {
+    publication?: boolean
+    owner?: OwnerRecords | null
+    failing?: boolean
+    keyType?: string | null
+    salt?: string | null
+  } = {}
 ) => {
-  const calls: Calls = { setPublication: [], setTarget: [] }
+  const calls: Calls = { setPublication: [], setTarget: [], ensureSalt: 0 }
   const fail = (operation: string) => Effect.fail(new RiftStoreError({ operation, cause: 'down' }))
   const ok = <T>(value: T) => (options.failing ? fail('x') : Effect.succeed(value))
   const store: RiftStoreShape = {
     loadOwnerRecords: ok(options.owner ?? null),
-    getPublicationEnabled: ok(options.publication ?? false),
+    getPublicationState: ok({
+      enabled: options.publication ?? false,
+      riotKeyType: options.keyType === undefined ? 'production' : options.keyType,
+      publicIdSalt: options.salt === undefined ? 'installation-salt' : options.salt,
+    }),
+    ensurePublicIdSalt: Effect.suspend(() => {
+      calls.ensureSalt += 1
+      return ok(options.salt ?? 'installation-salt')
+    }),
     getSettings: ok({
       publicationEnabled: options.publication ?? false,
       publishedAt: null,
@@ -269,6 +283,248 @@ describe('rift owner routes', () => {
     ).json()
     expect(body.available).toBe(true)
     expect(body.overview.provenance).toBe('published')
+  })
+})
+
+describe('publication requires a Riot production key (contract §9)', () => {
+  for (const keyType of ['development', 'personal', null] as const) {
+    it(`serves the showcase to visitors when the last Riot run used ${keyType ?? 'no recorded'} key`, async () => {
+      const response = await get(
+        createApp('demo', createStore({ owner: ownerRecords, publication: true, keyType }).store),
+        '/rift/overview'
+      )
+      const body = await response.json()
+      expect(body.provenance).toBe('showcase')
+      expect(JSON.stringify(body)).not.toContain('Owner#REAL')
+    })
+  }
+
+  it('serves published owner data when the last Riot run used a production key', async () => {
+    const body = await (
+      await get(
+        createApp(
+          'demo',
+          createStore({ owner: ownerRecords, publication: true, keyType: 'production' }).store
+        ),
+        '/rift/overview'
+      )
+    ).json()
+    expect(body.provenance).toBe('published')
+  })
+
+  it('refuses to enable publication without a production key (409) but allows disabling and preview', async () => {
+    const { store, calls } = createStore({ owner: ownerRecords, keyType: 'development' })
+    const app = createApp('admin', store)
+    const refused = await send(app, 'PUT', '/rift/owner/publication', { enabled: true })
+    expect(refused.status).toBe(409)
+    expect(refused.headers.get('cache-control')).toBe('private, no-store')
+    const body = await refused.json()
+    expect(body.code).toBe('RIFT_PRODUCTION_KEY_REQUIRED')
+    expect(body.message).toContain('production')
+    expect(calls.setPublication).toEqual([])
+    expect((await send(app, 'PUT', '/rift/owner/publication', { enabled: false })).status).toBe(200)
+    expect(calls.setPublication).toEqual([false])
+    const preview = await (await get(app, '/rift/owner/publication/preview')).json()
+    expect(preview.available).toBe(true)
+  })
+})
+
+describe('duo consent revocation is never undone by a concurrent load', () => {
+  const duoPuuid = showcase.consentedDuoPuuids[0]!
+  const gate = () => {
+    let open!: () => void
+    const opened = new Promise<void>(resolve => {
+      open = resolve
+    })
+    return { open, opened }
+  }
+
+  const createConsentStore = (options: { slowLoad?: Promise<void> } = {}) => {
+    const { store } = createStore({ owner: ownerRecords })
+    let consent = [duoPuuid]
+    const write = gate()
+    const writeStarted = gate()
+    const consentStore: RiftStoreShape = {
+      ...store,
+      loadOwnerRecords: Effect.suspend(() => {
+        const snapshot = [...consent]
+        return Effect.promise(() => options.slowLoad ?? Promise.resolve()).pipe(
+          Effect.as({
+            ...ownerRecords,
+            consentedDuoPuuids: snapshot,
+            duoLabels: Object.fromEntries(snapshot.map(puuid => [puuid, 'Duo privé'])),
+          })
+        )
+      }),
+      revokeDuoConsent: () =>
+        Effect.promise(async () => {
+          writeStarted.open()
+          await write.opened
+          consent = []
+          return true
+        }),
+    }
+    return { store: consentStore, write, writeStarted }
+  }
+
+  const partners = async (app: ReturnType<typeof createApp>) =>
+    ((await (await get(app, '/rift/duo')).json()).partners as { partnerLabel: string }[]).map(
+      partner => partner.partnerLabel
+    )
+
+  it('a load during the revoke write does not survive the revocation', async () => {
+    const { store, write, writeStarted } = createConsentStore()
+    const app = createApp('admin', store)
+    expect(await partners(app)).toContain('Duo privé')
+    const revoke = send(app, 'DELETE', '/rift/owner/duo-consent/1', undefined)
+    await writeStarted.opened
+    // The write is not committed yet: this read still sees the consent and may memoize it.
+    expect(await partners(app)).toContain('Duo privé')
+    write.open()
+    expect((await revoke).status).toBe(200)
+    expect(await partners(app)).toEqual([])
+  })
+
+  it('a load that started before the revocation is discarded, not memoized', async () => {
+    const slow = gate()
+    const { store, write } = createConsentStore({ slowLoad: slow.opened })
+    const app = createApp('admin', store)
+    const stale = partners(app)
+    await new Promise(resolve => setTimeout(resolve, 5))
+    write.open()
+    expect((await send(app, 'DELETE', '/rift/owner/duo-consent/1', undefined)).status).toBe(200)
+    slow.open()
+    expect(await stale).toContain('Duo privé')
+    expect(await partners(app)).toEqual([])
+  })
+})
+
+describe('published match ids are opaque (no re-identification)', () => {
+  const realIds = new Set(ownerRecords.matches.map(match => match.matchId))
+  const publishedApp = (salt?: string | null) =>
+    createApp(
+      'demo',
+      createStore({
+        owner: ownerRecords,
+        publication: true,
+        ...(salt === undefined ? {} : { salt }),
+      }).store
+    )
+  const gameIds = async (app: ReturnType<typeof createApp>) =>
+    ((await (await get(app, '/rift/games?limit=100')).json()).items as { matchId: string }[]).map(
+      item => item.matchId
+    )
+
+  it('never exposes a real Riot match id to visitors and resolves the opaque id server-side', async () => {
+    const app = publishedApp()
+    const ids = await gameIds(app)
+    expect(ids.length).toBeGreaterThan(10)
+    for (const id of ids) expect(realIds.has(id)).toBe(false)
+    for (const path of ['/rift/overview', '/rift/progression', '/rift/museum', '/rift/duo']) {
+      const text = JSON.stringify(await (await get(app, path)).json())
+      for (const id of realIds) expect(text).not.toContain(id)
+    }
+    const detail = await get(app, `/rift/games/${ids[0]}?minute=10`)
+    expect(detail.status).toBe(200)
+    expect(JSON.stringify(await detail.json())).not.toContain([...realIds][0]!)
+    expect((await get(app, `/rift/games/${ownerRecords.matches[0]!.matchId}`)).status).toBe(404)
+  })
+
+  it('keeps opaque ids stable per installation salt and different across salts', async () => {
+    expect(await gameIds(publishedApp('salt-a'))).toEqual(await gameIds(publishedApp('salt-a')))
+    expect(await gameIds(publishedApp('salt-a'))).not.toEqual(await gameIds(publishedApp('salt-b')))
+  })
+
+  it('serves the showcase while no salt exists, and enabling publication creates it first', async () => {
+    expect((await (await get(publishedApp(null), '/rift/overview')).json()).provenance).toBe(
+      'showcase'
+    )
+    const { store, calls } = createStore({ owner: ownerRecords })
+    const response = await send(createApp('admin', store), 'PUT', '/rift/owner/publication', {
+      enabled: true,
+    })
+    expect(response.status).toBe(200)
+    expect(calls.ensureSalt).toBe(1)
+    expect(calls.setPublication).toEqual([true])
+  })
+
+  it('keeps real ids in the owner private view', async () => {
+    const body = await (
+      await get(createApp('admin', createStore({ owner: ownerRecords }).store), '/rift/games')
+    ).json()
+    expect(realIds.has(body.items[0].matchId)).toBe(true)
+  })
+})
+
+describe('cache headers follow owner fields', () => {
+  it('never lets a response carrying owner preferences be publicly cached (showcase fallback)', async () => {
+    // Admin without collected data: provenance falls back to showcase, but the
+    // discoveries are filtered by the owner's private preferences.
+    const response = await get(createApp('admin', createStore().store), '/rift/discoveries')
+    expect(response.status).toBe(200)
+    expect((await response.json()).provenance).toBe('showcase')
+    expect(response.headers.get('cache-control')).toBe('private, no-store')
+    expect(response.headers.get('vary')).toContain('cookie')
+  })
+
+  it('keeps visitor discoveries cacheable', async () => {
+    const response = await get(createApp('demo', createStore().store), '/rift/discoveries')
+    expect(response.headers.get('cache-control')).toContain('public')
+  })
+})
+
+describe('anonymous load is memoized', () => {
+  const countingStore = () => {
+    const { store } = createStore({ owner: ownerRecords, publication: true })
+    const counts = { publication: 0, owner: 0 }
+    const counting: RiftStoreShape = {
+      ...store,
+      getPublicationState: Effect.suspend(() => {
+        counts.publication += 1
+        return store.getPublicationState
+      }).pipe(Effect.delay('5 millis')),
+      loadOwnerRecords: Effect.suspend(() => {
+        counts.owner += 1
+        return store.loadOwnerRecords
+      }).pipe(Effect.delay('5 millis')),
+    }
+    return { store: counting, counts }
+  }
+
+  it('reads the publication flag and owner records once for concurrent visitors (single flight)', async () => {
+    const { store, counts } = countingStore()
+    const app = createApp('demo', store)
+    const bodies = await Promise.all(
+      Array.from({ length: 10 }, async () => (await get(app, '/rift/overview')).json())
+    )
+    expect(bodies.every(body => body.provenance === 'published')).toBe(true)
+    expect(counts).toEqual({ publication: 1, owner: 1 })
+    for (const path of ['/rift/games', '/rift/identity', '/rift/progression']) await get(app, path)
+    expect(counts).toEqual({ publication: 1, owner: 1 })
+  })
+
+  it('the publication PUT drops the memoized flag', async () => {
+    const { store, counts } = countingStore()
+    const shared = createRiftRoutes({ store })
+    const appAs = (mode: 'admin' | 'demo') =>
+      new Elysia()
+        .derive(() => ({
+          auth: { mode } as const,
+          internalAuth: { hasValidToken: false, tokenSource: null },
+          requestMeta: { requestId: 'req-rift', startedAtMs: 0 },
+        }))
+        .use(shared)
+    await appAs('demo').handle(new Request('http://finance-os.local/rift/overview'))
+    expect(counts.publication).toBe(1)
+    await appAs('admin').handle(
+      new Request('http://finance-os.local/rift/owner/publication', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ enabled: false }),
+      })
+    )
+    await appAs('demo').handle(new Request('http://finance-os.local/rift/overview'))
+    expect(counts.publication).toBe(2)
   })
 })
 

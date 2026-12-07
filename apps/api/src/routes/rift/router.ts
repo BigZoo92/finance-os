@@ -14,7 +14,7 @@ import { getAuth, getRequestMeta } from '../../auth/context'
 import { requireAdmin } from '../../auth/guard'
 import { logApiEvent } from '../../observability/logger'
 import type { ApiDb } from '../dashboard/types'
-import { createRiftResolver, type ResolvedViews } from './service'
+import { createRiftResolver, PUBLIC_RIOT_KEY_TYPE, type ResolvedViews } from './service'
 import { RiftStore, RiftStoreError, type RiftStoreShape, RiftStoreLive } from './store'
 
 /**
@@ -33,7 +33,8 @@ const unavailableStore = (): RiftStoreShape => {
     Effect.fail(new RiftStoreError({ operation, cause: 'not-configured' }))
   return {
     loadOwnerRecords: fail('owner.load'),
-    getPublicationEnabled: fail('publication.read'),
+    getPublicationState: fail('publication.read'),
+    ensurePublicIdSalt: fail('publication.salt'),
     getSettings: fail('settings.read'),
     setTarget: () => fail('target.write'),
     setPublication: () => fail('publication.write'),
@@ -88,10 +89,15 @@ export const createRiftRoutes = (deps: Deps = {}) => {
   const modeOf = (context: object) =>
     getAuth(context).mode === 'admin' ? ('admin' as const) : ('demo' as const)
 
-  /** Resolve the source, set cache headers, and log a degraded resolution. */
+  /**
+   * Resolve the source, set cache headers, and log a degraded resolution. A response
+   * is publicly cacheable only when it carries no owner field: private provenance or
+   * `ownerFields` (owner preferences merged in) makes it `private, no-store`.
+   */
   const read = async <T>(
     context: { set: { headers: Record<string, string | number>; status?: number | string } },
-    build: (resolved: ResolvedViews) => T | null
+    build: (resolved: ResolvedViews) => T | null,
+    options: { readonly ownerFields?: boolean } = {}
   ) => {
     const result = await run(resolver.resolve(modeOf(context)))
     const resolved = result._tag === 'Right' ? result.right : null
@@ -107,7 +113,9 @@ export const createRiftRoutes = (deps: Deps = {}) => {
       })
     }
     context.set.headers['cache-control'] =
-      resolved.provenance === 'private' ? PRIVATE_CACHE : PUBLIC_CACHE
+      resolved.provenance === 'private' || options.ownerFields === true
+        ? PRIVATE_CACHE
+        : PUBLIC_CACHE
     context.set.headers.vary = 'cookie'
     const body = build(resolved)
     if (body === null) {
@@ -139,6 +147,15 @@ export const createRiftRoutes = (deps: Deps = {}) => {
     }
     return result.right
   }
+
+  /**
+   * Drops the memoized owner data once a write that changes what it holds has completed.
+   * Invalidating before the write would let a load running during the write memoize the
+   * pre-write state (a revoked duo consent would reappear); loads that started before the
+   * invalidation are discarded by the resolver's generation counter.
+   */
+  const invalidateAfterWrite = <A, E, R>(write: Effect.Effect<A, E, R>) =>
+    Effect.ensuring(write, Effect.sync(resolver.invalidate))
 
   const invalid = (context: { set: { status?: number | string } }, issues: unknown) => {
     context.set.status = 400
@@ -218,7 +235,9 @@ export const createRiftRoutes = (deps: Deps = {}) => {
                 result._tag === 'Right' ? result.right.preferences : undefined
               )
             : undefined
-        return read(context, ({ views }) => views.discoveries(preferences))
+        return read(context, ({ views }) => views.discoveries(preferences), {
+          ownerFields: preferences !== undefined,
+        })
       })
       .get('/coach', context =>
         read(context, ({ views }) => {
@@ -288,7 +307,7 @@ export const createRiftRoutes = (deps: Deps = {}) => {
           )
         )
       })
-      .put('/owner/publication', context => {
+      .put('/owner/publication', async context => {
         requireAdmin(context)
         const input = riftPublicationInputSchema.safeParse(context.body)
         if (!input.success)
@@ -296,7 +315,26 @@ export const createRiftRoutes = (deps: Deps = {}) => {
             context,
             input.error.issues.map(issue => issue.message)
           )
-        resolver.invalidate()
+        if (input.data.enabled) {
+          // Contract §9: a development or personal Riot key never powers a public feature.
+          const state = await owner(
+            context,
+            'publication.read',
+            Effect.flatMap(RiftStore, store => store.getPublicationState)
+          )
+          if ('ok' in state) return state
+          if (state.riotKeyType !== PUBLIC_RIOT_KEY_TYPE) {
+            context.set.status = 409
+            return {
+              ...errorBody(
+                context,
+                'RIFT_PRODUCTION_KEY_REQUIRED',
+                'La publication RIFT//OS exige que la dernière collecte Riot ait utilisé une clé de production (clé development ou personal : usage privé uniquement). L’aperçu privé reste disponible.'
+              ),
+              riotKeyType: state.riotKeyType,
+            }
+          }
+        }
         logApiEvent({
           level: 'info',
           msg: 'rift publication changed',
@@ -306,7 +344,13 @@ export const createRiftRoutes = (deps: Deps = {}) => {
         return owner(
           context,
           'publication.write',
-          Effect.flatMap(RiftStore, store => store.setPublication(input.data.enabled)).pipe(
+          // The installation salt of the opaque public match ids exists before anything is published.
+          Effect.flatMap(RiftStore, store =>
+            input.data.enabled
+              ? Effect.zipRight(store.ensurePublicIdSalt, store.setPublication(true))
+              : store.setPublication(false)
+          ).pipe(
+            invalidateAfterWrite,
             Effect.as({ ok: true as const, enabled: input.data.enabled })
           )
         )
@@ -409,11 +453,11 @@ export const createRiftRoutes = (deps: Deps = {}) => {
             context,
             input.error.issues.map(issue => issue.message)
           )
-        resolver.invalidate()
         return owner(
           context,
           'duo.write',
           Effect.flatMap(RiftStore, store => store.addDuoConsent(input.data)).pipe(
+            invalidateAfterWrite,
             Effect.as({ ok: true as const })
           )
         )
@@ -422,11 +466,11 @@ export const createRiftRoutes = (deps: Deps = {}) => {
         requireAdmin(context)
         const id = toInt(context.params.id)
         if (id === undefined) return invalid(context, ['id'])
-        resolver.invalidate()
         return owner(
           context,
           'duo.revoke',
           Effect.flatMap(RiftStore, store => store.revokeDuoConsent(id)).pipe(
+            invalidateAfterWrite,
             Effect.map(revoked => ({ ok: true as const, revoked }))
           )
         )
