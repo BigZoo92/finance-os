@@ -1,0 +1,21 @@
+# Switch the ops-alerts service to the Go image. NOT applied anywhere: production still runs
+# monitor.mjs. Layer it on the production file only when the switch is decided (README):
+#
+#   docker compose -f docker-compose.prod.yml -f infra/docker/ops-alerts/go/compose.switch.yml config
+#
+# Everything else (environment, read-only mounts, read_only rootfs, cap_drop ALL,
+# no-new-privileges, init, networks, depends_on) is inherited unchanged from the base service.
+services:
+  ops-alerts:
+    image: ${GHCR_IMAGE_NAME:?GHCR_IMAGE_NAME is required}-ops-alerts:${APP_IMAGE_TAG:?APP_IMAGE_TAG is required}
+    # The image entrypoint is /ops-alerts; the base service's bun command must not survive.
+    command: !reset []
+    deploy:
+      resources:
+        limits:
+          cpus: '0.25'
+          # Measured: 11 MiB peak RSS, 5 MiB idle. Room for a burst of probes, far under 256M.
+          memory: 64M
+          pids: 32
+        reservations:
+          memory: 16M

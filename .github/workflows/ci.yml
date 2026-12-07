@@ -340,6 +340,10 @@ jobs:
       - name: Vulnerabilities
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.1.4 ./...
 
+      - name: Same webhook calls as the Node monitor
+        working-directory: .
+        run: node --test infra/docker/ops-alerts/equivalence.test.mjs
+
   ci-gate:
     name: CI gate
     runs-on: ubuntu-latest
