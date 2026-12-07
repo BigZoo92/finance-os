@@ -48,7 +48,7 @@ GRANT SELECT, INSERT ON ingest_raw_document TO bigzoo_collector;
 GRANT USAGE ON SEQUENCE ingest_raw_document_id_seq TO bigzoo_collector;
 ```
 
-Then point the collector's `DATABASE_URL` (a separate Dokploy value, not the shared one) at that role. Today Compose passes the shared `${DATABASE_URL}` to the collector, so this needs a dedicated variable in `docker-compose.prod.yml` (lead-owned; not done). Not verified: the grants were not applied to a real PostgreSQL in this session; check with `collector run --once` and `/readyz` after the change. Rollback: point `DATABASE_URL` back to the shared value; `DROP ROLE bigzoo_collector` only after revoking its grants.
+Then set `COLLECTOR_DATABASE_URL` in Dokploy to a URL for that role. Compose gives the collector `${COLLECTOR_DATABASE_URL:-${DATABASE_URL}}`, so without it the collector keeps the shared application URL. Not verified: the grants were not applied to a real PostgreSQL in this session; check with `collector run --once` and `/readyz` after the change. Rollback: unset `COLLECTOR_DATABASE_URL`; `DROP ROLE bigzoo_collector` only after revoking its grants.
 
 ## Normal release
 

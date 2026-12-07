@@ -702,7 +702,8 @@ services:
     environment:
       TZ: ${TZ:-UTC}
       GOMEMLIMIT: 160MiB
-      DATABASE_URL: ${DATABASE_URL:-}
+      # Least-privilege role (docs/deployment.md, collector role); falls back to the app URL.
+      DATABASE_URL: ${COLLECTOR_DATABASE_URL:-${DATABASE_URL:-}}
       COLLECTOR_ENABLED: ${COLLECTOR_ENABLED:-false}
       COLLECTOR_CHESSCOM_ENABLED: ${COLLECTOR_CHESSCOM_ENABLED:-}
       COLLECTOR_RIOT_ENABLED: ${COLLECTOR_RIOT_ENABLED:-}
