@@ -145,6 +145,13 @@ export const financeOsPreset = definePreset({
           positive: color('#00778a', '#36a6b8'),
           negative: color('#b23e2c', '#e8775f'),
           warning: color('#a97614', '#d9a441'),
+          // BigZoo-OS domain accent (contract v1). Resolved per `[data-domain]` by the
+          // shell; the base values are Finance's so unthemed surfaces stay unchanged.
+          domain: {
+            accent: color('#de5e1e', '#f97a3c'),
+            accentForeground: color('#fff9f0', '#241c10'),
+            accentMuted: color('#f3e3d0', '#3a2f22'),
+          },
           // Canonical support accents.
           teal: color('#3e8578', '#6fb5aa'),
           warmAccent: color('#9c8557', '#dccba6'),

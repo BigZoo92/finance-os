@@ -25,12 +25,15 @@ import { hasServiceAccess } from './auth/service-routes'
 import { env } from './env'
 import { buildApiFeatureFlagsAudit, detectCriticalFeatureFlagWarnings } from './feature-flags-audit'
 import { isApiDebugEnabled, logApiEvent, toErrorLogFields } from './observability/logger'
+import { createChessRoutes } from './routes/chess/router'
 import { createDashboardRoutes } from './routes/dashboard/router'
 import { createDebugRoutes } from './routes/debug/router'
 import { createEnrichmentRoutes } from './routes/enrichment/router'
+import { createHomeRoutes } from './routes/home/router'
 import { createExternalInvestmentsRoutes } from './routes/integrations/external-investments/router'
 import { createPowensRoutes } from './routes/integrations/powens/router'
 import { createNotificationsRoutes } from './routes/notifications/router'
+import { createRiftRoutes } from './routes/rift/router'
 import { registerSystemRoutes } from './routes/system'
 import { applyApiSecurityHeaders, createApiSecurityHeaders } from './security/http-headers'
 
@@ -474,6 +477,9 @@ const registerAppRoutes = (app: Elysia) => {
         env,
       })
     )
+    .use(createHomeRoutes())
+    .use(createRiftRoutes())
+    .use(createChessRoutes())
     .use(
       createDebugRoutes({
         db,
