@@ -103,6 +103,30 @@ export function GalaxyExplorer({ data, fallback }: { data: ChessOpenings; fallba
         </ul>
       </div>
       <aside className={css({ display: 'grid', gap: '4', alignContent: 'start' })}>
+        <div
+          role="group"
+          aria-label="Familles"
+          className={css({ display: 'flex', flexWrap: 'wrap', gap: '1' })}
+        >
+          {galaxy.clusters.map(cluster => {
+            // A family jumps to its most played position after the first move.
+            const entry = galaxy.nodes
+              .filter(n => n.family === cluster.family && n.depth > 0)
+              .sort((a, b) => b.games - a.games || a.depth - b.depth)[0]
+            return entry ? (
+              <button
+                key={cluster.family}
+                type="button"
+                className={result}
+                style={{ display: 'inline-grid', width: 'auto' }}
+                aria-pressed={entry.key === selectedKey}
+                onClick={() => setSelectedKey(entry.key)}
+              >
+                {cluster.family}
+              </button>
+            ) : null
+          })}
+        </div>
         <div className={css({ display: 'grid', gap: '1' })}>
           <label htmlFor={searchId} className={small}>
             Rechercher une ouverture, une famille ou des coups
