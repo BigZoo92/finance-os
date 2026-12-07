@@ -17,7 +17,10 @@
  *    without disabling the whole service.
  */
 
-import { internalServiceHeaders } from '../../../services/internal-service-auth'
+import {
+  type GraphIngestResult,
+  postKnowledgeGraphIngest,
+} from './knowledge-graph-ingest-transport'
 
 const FREE_NOTE_MAX = 480
 
@@ -63,10 +66,7 @@ export interface LearningActionGraphInput {
   evaluatedAt?: Date | string | null
 }
 
-export interface GraphIngestResult {
-  ok: boolean
-  reason?: string
-}
+export type { GraphIngestResult } from './knowledge-graph-ingest-transport'
 
 const sendAdvisorIngest = async ({
   knowledgeServiceUrl,
@@ -88,34 +88,14 @@ const sendAdvisorIngest = async ({
   if (!knowledgeServiceEnabled) return { ok: false, reason: 'knowledge_service_disabled' }
   if (!ingestEnabled) return { ok: false, reason: 'graph_ingest_disabled' }
 
-  try {
-    const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), timeoutMs)
-    const response = await fetch(`${knowledgeServiceUrl}/knowledge/ingest/advisor`, {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        'x-request-id': requestId,
-        ...internalServiceHeaders(internalServiceToken),
-      },
-      body: JSON.stringify(body),
-      signal: controller.signal,
-    })
-    clearTimeout(timer)
-
-    if (!response.ok) {
-      return { ok: false, reason: `knowledge_service_status_${response.status}` }
-    }
-    return { ok: true }
-  } catch (error) {
-    return {
-      ok: false,
-      reason:
-        error instanceof Error
-          ? `knowledge_service_error:${error.message.slice(0, 60)}`
-          : 'knowledge_service_error',
-    }
-  }
+  return postKnowledgeGraphIngest({
+    url: `${knowledgeServiceUrl}/knowledge/ingest/advisor`,
+    requestId,
+    ...(internalServiceToken !== undefined ? { internalServiceToken } : {}),
+    body: body,
+    timeoutMs,
+    operation: 'advisor.ingest',
+  })
 }
 
 export const sendDecisionPointToKnowledgeGraph = async ({
@@ -146,7 +126,7 @@ export const sendDecisionPointToKnowledgeGraph = async ({
     ...(input.decidedBy !== undefined && input.decidedBy !== null
       ? { decidedBy: input.decidedBy }
       : {}),
-    ...(input.expectedOutcomeAt !== undefined && input.expectedOutcomeAt !== null
+    ...(toIso(input.expectedOutcomeAt) !== undefined
       ? { expectedOutcomeAt: toIso(input.expectedOutcomeAt) }
       : {}),
     ...(input.recommendationId !== undefined && input.recommendationId !== null

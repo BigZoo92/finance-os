@@ -14,12 +14,8 @@ const REPO_ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)))
 const SERVER_ROOTS = ['apps/api/src', 'apps/worker/src', 'packages']
 
 export const PRE_EFFECT_FILES = new Set([
-  'apps/api/src/routes/dashboard/domain/advisor/investment-strategy-use-cases.ts',
-  'apps/api/src/routes/dashboard/routes/trading-lab.ts',
-  'apps/api/src/routes/dashboard/services/advisor-graph-ingest.ts',
   'apps/api/src/routes/dashboard/services/providers/knowledge-context-bundle-provider.ts',
   'apps/api/src/routes/dashboard/services/providers/quant-patterns-detect-provider.ts',
-  'apps/api/src/routes/dashboard/services/trading-lab-graph-ingest.ts',
   'apps/api/src/routes/ops/knowledge-enrichment-status.ts',
   'apps/api/src/routes/ops/refresh-registry.ts',
   'packages/broker/src/ibkr-paper-adapter.ts',
