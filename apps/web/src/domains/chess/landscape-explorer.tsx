@@ -18,7 +18,7 @@ import { formatNumber } from './view-model'
 type Landscape = ChessSpace['landscape']
 
 const ROW_LABELS = ['1re partie', '2e', '3e', '4e', '5e', '6e et plus']
-const MIN_TROUGH_GAMES = 3
+const MIN_TROUGH_GAMES = 2
 const small = css({ textStyle: 'xs', color: 'muted.foreground' })
 const legendRow = css({
   display: 'flex',

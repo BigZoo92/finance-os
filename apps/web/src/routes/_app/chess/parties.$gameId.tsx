@@ -146,13 +146,11 @@ function GameAnalysisPage() {
                     </span>
                   </div>
                   <div aria-live="polite" data-eval-readout="">
-                    {current ? (
-                      <Reading
-                        label="Évaluation"
-                        value={formatEval(current.evalAfter, data.game.playerColor)}
-                        hint={evalSourceLabel(data.game.playerColor, data.game.engine)}
-                      />
-                    ) : null}
+                    <Reading
+                      label="Évaluation"
+                      value={formatEval(current?.evalAfter, data.game.playerColor)}
+                      hint={evalSourceLabel(data.game.playerColor, data.game.engine)}
+                    />
                   </div>
                   {current?.bestSan && current.isPlayer && current.moveClass !== 'best' ? (
                     <p className={css({ textStyle: 'sm' })}>Choix du moteur : {current.bestSan}</p>
@@ -161,6 +159,7 @@ function GameAnalysisPage() {
                 <div className={css({ display: 'grid', gap: '4', alignContent: 'start' })}>
                   <EvalCurve
                     label="Espérance de gain du joueur après chaque demi-coup"
+                    percentAxis
                     points={playerCurve(data.moves, data.game.playerColor)}
                     selectedPly={ply}
                     onSelect={setPly}
@@ -204,7 +203,7 @@ function GameAnalysisPage() {
               </div>
               <LabSection
                 title="Multivers"
-                note="Analyses Stockfish précalculées sur des parties terminées. Aucun moteur en direct."
+                caption="Analyses Stockfish précalculées sur des parties terminées. Aucun moteur en direct."
               >
                 <MultiverseExplorer nodes={data.multiverse} flipped={flipped} />
               </LabSection>

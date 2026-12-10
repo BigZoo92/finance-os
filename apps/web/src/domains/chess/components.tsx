@@ -65,11 +65,15 @@ const sectionNote = css({ textStyle: 'xs', color: 'muted.foreground', maxW: '72c
 export function LabSection({
   title,
   note,
+  caption,
   children,
   id,
 }: {
   title: string
+  /** Method detail, behind « Méthode ». */
   note?: string
+  /** A provenance or honesty statement that must stay on screen. */
+  caption?: string
   children: ReactNode
   id?: string
 }) {
@@ -79,6 +83,7 @@ export function LabSection({
         {title}
       </h2>
       {children}
+      {caption ? <p className={sectionNote}>{caption}</p> : null}
       {note ? (
         <Disclosure summary="Méthode">
           <p className={sectionNote}>{note}</p>
@@ -207,12 +212,15 @@ export function EvalCurve({
   onSelect,
   markers = [],
   label,
+  percentAxis = false,
 }: {
   points: readonly CurvePoint[]
   selectedPly?: number
   onSelect?: (ply: number) => void
   markers?: readonly number[]
   label: string
+  /** Label the y axis 0, 50 and 100 % (only for an expected score curve). */
+  percentAxis?: boolean
 }) {
   const width = 640
   const height = 140
@@ -235,11 +243,14 @@ export function EvalCurve({
           strokeDasharray="2 6"
         />
         {/* Expected score axis: the curve is the player's chance, 0 to 100 %. */}
-        {[
-          ['100 %', 12],
-          ['50 %', height / 2 + 4],
-          ['0 %', height - 4],
-        ].map(([text, y]) => (
+        {(percentAxis
+          ? [
+              ['100 %', 12],
+              ['50 %', height / 2 + 4],
+              ['0 %', height - 4],
+            ]
+          : []
+        ).map(([text, y]) => (
           <text key={text} x="4" y={y} fontSize="11" className={css({ fill: 'muted.foreground' })}>
             {text}
           </text>

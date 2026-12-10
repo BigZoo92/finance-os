@@ -52,7 +52,7 @@ function TrainingPage() {
           return (
             <LabSection
               title={`Exercice ${(index % data.exercises.length) + 1} sur ${data.exercises.length}`}
-              note="Positions tirées de parties terminées uniquement, calculées à l’avance. Aucune analyse en direct."
+              caption="Positions tirées de parties terminées uniquement, calculées à l’avance. Aucune analyse en direct."
             >
               <div
                 className={css({

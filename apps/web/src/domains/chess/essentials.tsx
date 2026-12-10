@@ -250,7 +250,7 @@ export function TrendChart({
     .join(' ')
   const last = band.at(-1)?.mean ?? 0
   const fmt = (v: number) =>
-    `${v.toLocaleString('fr-FR', { maximumFractionDigits: digits, minimumFractionDigits: digits })}${unit}`
+    `${v.toFixed(digits)}${unit}`
   const focus =
     hover === null ? null : { i: hover, v: values[hover] ?? 0, m: band[hover]?.mean ?? 0 }
   return (
@@ -282,7 +282,7 @@ export function TrendChart({
               strokeOpacity="0.6"
             />
             <text x={PAD.left - 6} y={y(t) + 4} textAnchor="end" fontSize="11" className={axisText}>
-              {t.toLocaleString('fr-FR')}
+              {String(t)}
             </text>
           </g>
         ))}
@@ -401,7 +401,7 @@ export function MoveTimes({
             strokeOpacity="0.6"
           />
           <text x={pad.left - 6} y={y(t) + 4} textAnchor="end" fontSize="11" className={axisText}>
-            {`${t.toLocaleString('fr-FR')} s`}
+            {`${String(t)} s`}
           </text>
         </g>
       ))}
@@ -443,6 +443,93 @@ export function MoveTimes({
         )
       })}
     </svg>
+  )
+}
+
+const forestRow = css({
+  display: 'grid',
+  gridTemplateColumns: { base: '1fr', md: 'minmax(0, 1.4fr) minmax(10rem, 1fr) 4rem' },
+  alignItems: 'center',
+  gap: { base: '1', md: '4' },
+  py: '2',
+  borderBottomWidth: '1px',
+  borderColor: 'border/40',
+  textStyle: 'sm',
+  '&[data-strong=true]': { fontWeight: 'medium' },
+})
+
+/**
+ * Forest plot: one row per tested question, the difference as a dot and its 95 %
+ * interval as a whisker on an axis centred on zero. Only robust findings are drawn in
+ * the accent; exploratory ones stay grey. Untested rows say so instead of a dot.
+ */
+export function ForestPlot({
+  rows,
+  unit = '',
+}: {
+  rows: readonly {
+    id: string
+    label: string
+    detail: string
+    value: number | null
+    low: number | null
+    high: number | null
+    robust: boolean
+  }[]
+  unit?: string
+}) {
+  const reach = Math.max(
+    0.5,
+    ...rows.flatMap(r => [Math.abs(r.low ?? 0), Math.abs(r.high ?? 0), Math.abs(r.value ?? 0)])
+  )
+  const pos = (v: number) => 50 + (v / reach) * 46
+  return (
+    <ul className={css({ display: 'grid' })}>
+      {rows.map(row => (
+        <li key={row.id} className={forestRow} data-strong={row.robust}>
+          <span>
+            {row.label}
+            <span
+              className={css({
+                display: 'block',
+                textStyle: 'xs',
+                color: 'muted.foreground',
+                fontWeight: 'normal',
+              })}
+            >
+              {row.detail}
+            </span>
+          </span>
+          <span aria-hidden="true" className={dotTrack}>
+            <span className={dotRule} />
+            <span className={dotRef} style={{ left: '50%' }} />
+            {row.value !== null && row.low !== null && row.high !== null ? (
+              <>
+                <span
+                  className={dotWhisker}
+                  style={{
+                    left: `${pos(row.low)}%`,
+                    width: `${Math.max(0.5, pos(row.high) - pos(row.low))}%`,
+                    opacity: row.robust ? 0.7 : 0.35,
+                  }}
+                />
+                <span
+                  className={dotMark}
+                  style={{ left: `${pos(row.value)}%`, opacity: row.robust ? 1 : 0.45 }}
+                />
+              </>
+            ) : null}
+          </span>
+          <span className={dotValue}>
+            {row.value === null ? (
+              <InsufficientSample />
+            ) : (
+              `${row.value >= 0 ? '+' : ''}${row.value.toFixed(1)}${unit}`
+            )}
+          </span>
+        </li>
+      ))}
+    </ul>
   )
 }
 
@@ -510,7 +597,7 @@ export function DotCompare({
   const show =
     format ??
     ((v: number) =>
-      v.toLocaleString('fr-FR', { maximumFractionDigits: digits, minimumFractionDigits: digits }))
+      v.toFixed(digits))
   return (
     <ul className={css({ display: 'grid', gap: '1' })}>
       {rows.map(row => {

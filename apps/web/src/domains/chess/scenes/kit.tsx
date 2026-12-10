@@ -303,6 +303,9 @@ function LabelProjector({
   const size = useThree(state => state.size)
   const point = useMemo(() => new Vector3(), [])
   useFrame(({ camera }) => {
+    // useFrame runs before gl.render, which is where three refreshes the view matrix:
+    // without this, the frame right after an orbit change projects with the old camera.
+    camera.updateMatrixWorld()
     for (const label of labels) {
       const node = nodes.current?.get(label.id)
       if (!node) continue
@@ -434,7 +437,9 @@ export function ChessCanvas({
         {labels.length > 0 ? <LabelProjector labels={labels} nodes={nodes} /> : null}
         {children}
       </Canvas>
-      {labels.length > 0 ? <LabelLayer labels={labels} nodes={nodes} requestFrame={requestFrame} /> : null}
+      {labels.length > 0 ? (
+        <LabelLayer labels={labels} nodes={nodes} requestFrame={requestFrame} />
+      ) : null}
     </div>
   )
 }

@@ -128,8 +128,26 @@ test.describe('chess design capture', () => {
       // Anchored labels: how many are placed on screen (opacity 1) out of the total.
       report[`${name}-labels`] = await figure.locator('span[data-tone]').evaluateAll(nodes => {
         const shown = nodes.filter(node => (node as HTMLElement).style.opacity === '1')
-        return `${shown.length}/${nodes.length}`
+        const first = nodes[0] as HTMLElement | undefined
+        return `${shown.length}/${nodes.length} [${first?.style.opacity ?? ''}|${first?.style.transform ?? ''}]`
       })
+      // After one drag the projector must have placed every label in view.
+      const canvasBox = await figure.locator('canvas').boundingBox()
+      if (canvasBox) {
+        await page.mouse.move(canvasBox.x + canvasBox.width / 2, canvasBox.y + canvasBox.height / 2)
+        await page.mouse.down()
+        await page.mouse.move(
+          canvasBox.x + canvasBox.width / 2 + 4,
+          canvasBox.y + canvasBox.height / 2
+        )
+        await page.mouse.up()
+        await page.waitForTimeout(600)
+        report[`${name}-labels-after-drag`] = await figure
+          .locator('span[data-tone]')
+          .evaluateAll(
+            nodes => nodes.filter(node => (node as HTMLElement).style.opacity === '1').length
+          )
+      }
       const box = await figure.locator('canvas').boundingBox()
       if (box) report[name] = await measureFrames(page, box)
     }
