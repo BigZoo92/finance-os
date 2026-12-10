@@ -43,7 +43,7 @@ export type ChessOwnerTraining = {
   transfer?: ChessTransferRow[]
 }
 export type ChessGameList = {
-  provenance: 'published' | 'showcase'
+  provenance: 'published' | 'showcase' | 'private'
   total: number
   items: ChessGameSummaryDto[]
 }

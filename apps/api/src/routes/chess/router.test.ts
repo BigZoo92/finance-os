@@ -435,6 +435,59 @@ describe('published dataset memo (anonymous load)', () => {
   })
 })
 
+describe('chess main pages for the owner', () => {
+  const ownerDataset: ChessDataset = { ...showcase, provenance: 'private', player: 'owner' }
+  const withOwner = (loadOwnerDataset: ChessOwnerStore['loadOwnerDataset']): ChessOwnerStore => ({
+    ...createMemoryStore().store,
+    loadOwnerDataset,
+  })
+
+  it('serves the admin their own games, private and uncached', async () => {
+    const app = createApp(
+      'admin',
+      withOwner(async () => ownerDataset)
+    )
+    for (const path of ['overview', 'games', 'identity', 'gallery']) {
+      const response = await get(app, `/chess/${path}`)
+      expect(response.headers.get('cache-control')).toBe('private, no-store')
+      expect(response.headers.get('vary')).toBe('cookie')
+      expect((await readJson(response)).provenance).toBe('private')
+    }
+  })
+
+  it('serves the showcase to an admin without any game', async () => {
+    for (const empty of [null, { ...ownerDataset, views: [] }]) {
+      const app = createApp(
+        'admin',
+        withOwner(async () => empty)
+      )
+      expect((await readJson(get(app, '/chess/overview'))).provenance).toBe('showcase')
+    }
+  })
+
+  it('fails soft to the showcase and logs the class and request id only', async () => {
+    const logs: Record<string, unknown>[] = []
+    const failing = withOwner(async () => Promise.reject(new Error('select secret from x')))
+    const app = createApp('admin', failing, entry => logs.push(entry as Record<string, unknown>))
+    const response = await get(app, '/chess/overview')
+    expect(response.status).toBe(200)
+    expect((await readJson(response)).provenance).toBe('showcase')
+    expect(logs).toHaveLength(1)
+    expect(Object.keys(logs[0] ?? {}).sort()).toEqual(['errName', 'level', 'msg', 'requestId'])
+    expect(JSON.stringify(logs)).not.toContain('secret')
+  })
+
+  it('never serves owner data to a visitor', async () => {
+    const app = createApp(
+      'demo',
+      withOwner(async () => ownerDataset)
+    )
+    const response = await get(app, '/chess/overview')
+    expect((await readJson(response)).provenance).toBe('showcase')
+    expect(response.headers.get('cache-control')).toBe('public, max-age=60')
+  })
+})
+
 describe('fair play (contract §9)', () => {
   it('has no endpoint that accepts an arbitrary position', async () => {
     const { store, calls } = createMemoryStore()

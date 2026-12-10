@@ -58,7 +58,7 @@ export const createChessSqlStore = (db: SqlExecutor): ChessOwnerStore => {
       })
     )
     return {
-      provenance: 'published',
+      provenance: publishedOnly ? 'published' : 'private',
       player: settings.chesscomUsername ?? '',
       generatedAt:
         views
