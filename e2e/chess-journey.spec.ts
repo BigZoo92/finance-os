@@ -53,9 +53,14 @@ test('chess showcase journey: list, analysis, critical position, training card',
   await expect(curve.locator('circle').first()).toBeAttached()
   const multiverse = page.getByRole('heading', { name: 'Multivers' })
   await expect(multiverse).toBeVisible()
-  await expect(page.getByText(/^Coup \d+, joué /).first()).toBeVisible()
-  await page.getByRole('button', { name: 'Révéler les branches' }).first().click()
-  await expect(page.getByText(/^1\. /).first()).toBeVisible()
+  const moments = page.getByRole('group', { name: 'Moments critiques' }).getByRole('button')
+  await expect(moments.first()).toHaveText(/^Coup \d+$/)
+  await expect(moments.first()).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('list', { name: 'Continuations' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Révéler sans choisir' }).click()
+  await expect(
+    page.getByRole('list', { name: 'Continuations' }).getByRole('button').first()
+  ).toHaveText(/^1\. /)
 
   // Move navigation by keyboard and buttons.
   await page.getByRole('button', { name: 'Coup suivant' }).click()
@@ -81,6 +86,27 @@ test('chess showcase journey: list, analysis, critical position, training card',
   expect(log.requests.filter(url => /chess\.com|lichess|stockfish/i.test(url))).toEqual([])
   for (const response of log.apiResponses) expectNoLeak(response.url, response.body)
   expect(log.consoleErrors).toEqual([])
+})
+
+test('chess filter chips follow the URL at once, even while the filtered list loads', async ({
+  page,
+}) => {
+  // Root cause of a cold-start flake: the pressed state followed the resolved route match,
+  // which waits for the loader, while the URL changes on click. A slow list must not leave
+  // `?timeClass=` in the URL with no chip pressed.
+  await page.goto('/chess/parties', { waitUntil: 'networkidle' })
+  await page.route(/\/api\/chess\/games\?/, async route => {
+    await new Promise(resolve => setTimeout(resolve, 4_000))
+    await route.continue()
+  })
+  const filters = page.getByRole('group', { name: 'Filtres croisés' })
+  await filters.getByRole('link').first().click()
+  await expect(page).toHaveURL(/timeClass=bullet/)
+  await expect(filters.locator('[aria-pressed="true"]')).toHaveCount(1, { timeout: 1_500 })
+  await expect(filters.getByRole('link', { name: 'Bullet' })).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  )
 })
 
 test('chess analysis shows the score or mate with its perspective (mission §9.1 #6)', async ({

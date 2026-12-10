@@ -37,7 +37,7 @@ function SpacePage() {
     <ChessFrame
       heading="Espace"
       provenance={space.data?.provenance ?? null}
-      filters={{ search, to: '/chess/espace' }}
+      filters={{ to: '/chess/espace' }}
     >
       <div className={chips} role="group" aria-label="Filtre par pièce">
         {PIECES.map(piece => {

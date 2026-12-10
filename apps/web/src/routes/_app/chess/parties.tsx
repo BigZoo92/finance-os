@@ -30,7 +30,7 @@ function GamesPage() {
     <ChessFrame
       heading="Parties"
       provenance={list.data?.provenance ?? null}
-      filters={{ search, to: '/chess/parties' }}
+      filters={{ to: '/chess/parties' }}
     >
       <Section options={chessQueries.games(search)}>
         {data =>

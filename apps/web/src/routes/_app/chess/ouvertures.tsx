@@ -79,7 +79,7 @@ function OpeningsPage() {
     <ChessFrame
       heading="Ouvertures"
       provenance={openings.data?.provenance ?? null}
-      filters={{ search, to: '/chess/ouvertures' }}
+      filters={{ to: '/chess/ouvertures' }}
     >
       <Section options={chessQueries.openings(search)}>
         {data => (

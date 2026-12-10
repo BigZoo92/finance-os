@@ -74,7 +74,7 @@ function DiscoveriesPage() {
     <ChessFrame
       heading="Découvertes"
       provenance={discoveries.data?.provenance ?? null}
-      filters={{ search, to: '/chess/decouvertes' }}
+      filters={{ to: '/chess/decouvertes' }}
     >
       <Section options={chessQueries.discoveries(search)}>
         {data => (
