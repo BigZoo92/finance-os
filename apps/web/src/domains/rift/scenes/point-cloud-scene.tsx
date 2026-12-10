@@ -203,14 +203,15 @@ export default function PointCloudScene({
   const { ref, palette } = usePalette()
   const [hovered, setHovered] = useState<number | null>(null)
   // Frame the bulk of the cloud (90th percentile distance), not the farthest outlier.
-  const radius = useMemo(() => {
+  const bulk = useMemo(() => {
     const distances = points
       .map(point => Math.hypot(point.x, point.y, point.z) + point.size)
       .sort((a, b) => a - b)
-    const bulk = distances[Math.floor((distances.length - 1) * 0.9)] ?? 1
-    return Math.min(1.6, Math.max(0.9, bulk))
+    return Math.min(1.6, Math.max(0.9, distances[Math.floor((distances.length - 1) * 0.9)] ?? 1))
   }, [points])
-  const extent = Math.min(radius, 1.25)
+  const extent = Math.min(bulk, 1.25)
+  // With named axes the frame keeps room for the label above the vertical arrow.
+  const radius = axes ? Math.max(bulk, extent + 0.3) : bulk
   const focusIndex = focusId === null ? -1 : points.findIndex(point => point.id === focusId)
   const emphasis = useMemo(() => {
     const values = new Float32Array(points.length)
