@@ -40,8 +40,12 @@ test('Maison demo shows the missing day, the corrected day and the tariff change
   await expect(page.getByText('Tarifs fictifs de démonstration').first()).toBeVisible()
   const versions = tariffs.locator('tbody tr')
   await expect(versions).toHaveCount(2)
-  await expect(versions.nth(0)).toContainText('au 1 févr.')
-  await expect(versions.nth(1)).toContainText('1 févr., en cours')
+  await expect(versions.nth(0)).toContainText('1 nov. 2024 au 31 janv. 2026')
+  await expect(versions.nth(1)).toContainText('1 févr. 2026, en cours')
+  await expect(tariffs).toContainText(/\d+ (ligne|lignes) de taxe|aucune ligne de taxe/)
+  await expect(tariffs).not.toContainText('ligne(s)')
+  // Chart axes use French decimals ("1,5 k"), never "1.5 k".
+  await expect(page.locator('svg text').filter({ hasText: /^\d+\.\d+ k$/ })).toHaveCount(0)
   await expect(versions.nth(0)).not.toContainText(
     await versions.nth(1).locator('td').last().innerText()
   )

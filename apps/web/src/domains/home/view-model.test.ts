@@ -7,9 +7,12 @@ import {
   formatChangeBp,
   formatEuros,
   formatKwh,
+  formatPowerTick,
+  formatTariffPeriod,
   freshnessCopy,
   integrationCopy,
   refreshHint,
+  taxLinesLabel,
   UNAVAILABLE,
 } from './view-model'
 
@@ -128,5 +131,33 @@ describe('tariff form', () => {
         subscriptionEurPerMonth: 'Montant invalide',
       },
     })
+  })
+})
+
+describe('home copy', () => {
+  const plain = (text: string) => text.replace(/\s/g, ' ')
+
+  it('shows a tariff period with its inclusive end and the years', () => {
+    // `effectiveTo` is the next version's start (exclusive).
+    expect(plain(formatTariffPeriod('2024-11-01', '2026-02-01'))).toBe(
+      '1 nov. 2024 au 31 janv. 2026'
+    )
+    expect(plain(formatTariffPeriod('2026-02-01', '2026-06-01'))).toBe('1 févr. au 31 mai 2026')
+    expect(plain(formatTariffPeriod('2026-02-01', '2026-02-02'))).toBe('1 févr. 2026')
+    expect(plain(formatTariffPeriod('2026-02-01', null))).toBe('1 févr. 2026, en cours')
+    expect(formatTariffPeriod('2025-12-01', '2026-01-01')).not.toMatch(FORBIDDEN_COPY)
+  })
+
+  it('formats power axis ticks in French', () => {
+    expect(plain(formatPowerTick(1_500))).toBe('1,5 k')
+    expect(plain(formatPowerTick(2_000))).toBe('2 k')
+    expect(plain(formatPowerTick(500))).toBe('500')
+    expect(plain(formatPowerTick(0))).toBe('0')
+  })
+
+  it('pluralizes tax lines', () => {
+    expect(taxLinesLabel(0)).toBe('aucune ligne de taxe')
+    expect(taxLinesLabel(1)).toBe('1 ligne de taxe')
+    expect(taxLinesLabel(3)).toBe('3 lignes de taxe')
   })
 })

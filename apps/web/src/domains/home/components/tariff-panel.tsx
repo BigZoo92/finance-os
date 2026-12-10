@@ -8,7 +8,7 @@ import { Panel } from '@/components/surfaces/panel'
 import { deleteHomeTariff, postHomeTariff } from '../api'
 import { homeQueryKeys } from '../query-options'
 import { buildTariffInput, emptyTariffDraft, type TariffDraft, type TaxDraft } from '../tariff-form'
-import { formatDayShort, formatEuros } from '../view-model'
+import { formatEuros, formatTariffPeriod, taxLinesLabel } from '../view-model'
 
 /**
  * Tariff versions (estimation input, never a supplier price claim). Visitors
@@ -293,14 +293,11 @@ export function TariffPanel({
                   <td>
                     {version.label}
                     <styled.span display="block" fontSize="xs" color="muted.foreground">
-                      {version.subscribedPowerKva} kVA, {version.taxes.length} ligne(s) de taxe
+                      {version.subscribedPowerKva} kVA, {taxLinesLabel(version.taxes.length)}
                     </styled.span>
                   </td>
                   <td className={numeric}>
-                    {formatDayShort(version.effectiveFrom)}
-                    {version.effectiveTo
-                      ? ` au ${formatDayShort(version.effectiveTo)}`
-                      : ', en cours'}
+                    {formatTariffPeriod(version.effectiveFrom, version.effectiveTo)}
                   </td>
                   <td className={numeric}>{priceSummary(version)}</td>
                   <td className={numeric}>
