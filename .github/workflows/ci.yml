@@ -372,7 +372,7 @@ jobs:
           go test -race ./...
 
       - name: Vulnerabilities
-        run: go run golang.org/x/vuln/cmd/govulncheck@v1.1.4 ./...
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
 
       - name: Same webhook calls as the Bun rollback monitor
         working-directory: .
@@ -409,7 +409,7 @@ jobs:
           go mod tidy -diff
 
       - name: Vulnerabilities
-        run: go run golang.org/x/vuln/cmd/govulncheck@v1.1.4 ./...
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
 
       - name: Image builds for the VPS platform
         run: docker build --platform linux/amd64 -t collector:ci .

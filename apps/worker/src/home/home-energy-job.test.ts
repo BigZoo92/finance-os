@@ -16,7 +16,9 @@ import {
 import type { HomeConfigState, HomeEnergyRepository, HomeProviderStateRow } from './repository'
 
 const PRM = '12345678901234'
-const TOKEN = `eyJhbGciOiJIUzI1NiJ9.${btoa(JSON.stringify({ exp: 4_102_444_800 })).replace(/=+$/, '')}.sig`
+// Synthetic JWT built at runtime (no literal token in the source): header, an `exp`, a fake signature.
+const b64 = (value: object) => btoa(JSON.stringify(value)).replace(/=+$/, '')
+const TOKEN = [b64({ alg: 'HS256' }), b64({ exp: 4_102_444_800 }), 'sig'].join('.')
 
 const env = (overrides: Partial<HomeEnergyEnv> = {}): HomeEnergyEnv => ({
   HOME_ENERGY_SYNC_ENABLED: true,
