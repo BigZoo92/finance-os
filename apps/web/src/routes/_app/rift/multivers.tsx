@@ -6,9 +6,12 @@ import { prefetchRift, type RiftGame, riftQueries, useRiftScope } from '@/domain
 import { BandChart } from '@/domains/rift/components/charts'
 import {
   Disclaimer,
+  enoughSample,
   eyebrow,
+  Guarded,
   IntervalBar,
-  linkStyle,
+  targetLink,
+  Method,
   mono,
   QueryView,
   SampleNote,
@@ -16,7 +19,7 @@ import {
   SourceLine,
   pageTitle,
 } from '@/domains/rift/components/primitives'
-import { fmtInterval, fmtPct, tierLabel } from '@/domains/rift/format'
+import { fmtPct, tierLabel } from '@/domains/rift/format'
 
 type Search = { match?: string | undefined; minute?: number | undefined }
 
@@ -82,7 +85,7 @@ function BranchNode({ branch, depth }: { branch: Branch; depth: number }) {
         <styled.span textStyle="sm" fontWeight={depth === 0 ? 'semibold' : 'normal'}>
           {branch.label}
         </styled.span>
-        {branch.status === 'ok' && branch.winRate !== null ? (
+        {branch.status === 'ok' && branch.winRate !== null && enoughSample(branch.n) ? (
           <IntervalBar
             value={branch.winRate}
             low={branch.wilson.low}
@@ -93,7 +96,7 @@ function BranchNode({ branch, depth }: { branch: Branch; depth: number }) {
           <SampleNote n={branch.n} status="insufficient-sample" />
         )}
         <styled.span textStyle="xs" className={mono}>
-          {fmtPct(branch.winRate)} (n = {branch.n})
+          {enoughSample(branch.n) ? fmtPct(branch.winRate) : null} n = {branch.n}
         </styled.span>
       </styled.div>
       {branch.children.length > 0 ? (
@@ -113,7 +116,6 @@ function Multiverse({ data, minute }: { data: RiftGame; minute: number }) {
   return (
     <>
       <styled.header display="grid" gap="3">
-        <span className={eyebrow}>Twin et multivers</span>
         <h1 className={pageTitle}>
           {data.game.championName} à {minute} min
         </h1>
@@ -125,6 +127,7 @@ function Multiverse({ data, minute }: { data: RiftGame; minute: number }) {
             min={3}
             max={Math.min(30, Math.floor(data.game.durationMin) - 2)}
             value={minute}
+            className={css({ minH: '11' })}
             onChange={event =>
               void navigate({
                 search: previous => ({
@@ -139,17 +142,13 @@ function Multiverse({ data, minute }: { data: RiftGame; minute: number }) {
         <Link
           to="/rift/parties/$matchId"
           params={{ matchId: data.game.matchId }}
-          className={linkStyle}
+          className={targetLink}
         >
           Revoir la partie dans le Replay Lab
         </Link>
       </styled.header>
 
-      <Section
-        id="rift-twin-universe"
-        title="Twin Universe"
-        kicker="Courants des parties comparables"
-      >
+      <Section id="rift-twin-universe" title="Twin Universe">
         {twin.status === 'ok' ? (
           <>
             <styled.dl
@@ -157,7 +156,7 @@ function Multiverse({ data, minute }: { data: RiftGame; minute: number }) {
               gap="4"
               gridTemplateColumns={{
                 base: 'repeat(2, minmax(0, 1fr))',
-                md: 'repeat(4, minmax(0, 1fr))',
+                md: 'repeat(3, minmax(0, 1fr))',
               }}
             >
               <div>
@@ -167,22 +166,9 @@ function Multiverse({ data, minute }: { data: RiftGame; minute: number }) {
                 </styled.dd>
               </div>
               <div>
-                <dt className={eyebrow}>Niveau d’appariement</dt>
-                <styled.dd textStyle="sm">
-                  {twin.matchLevel === 'champion'
-                    ? 'Même champion'
-                    : twin.matchLevel === 'class'
-                      ? 'Même classe'
-                      : 'Même rôle'}
-                </styled.dd>
-              </div>
-              <div>
                 <dt className={eyebrow}>Victoires des jumeaux</dt>
                 <styled.dd className={mono} textStyle="xl">
-                  {fmtPct(twin.winRate)}
-                </styled.dd>
-                <styled.dd textStyle="xs" color="muted.foreground">
-                  IC {fmtInterval(twin.wilson)}
+                  <Guarded n={twin.n}>{fmtPct(twin.winRate)}</Guarded>
                 </styled.dd>
               </div>
               <div>
@@ -198,13 +184,16 @@ function Multiverse({ data, minute }: { data: RiftGame; minute: number }) {
               actual={twin.actualGold}
               label="Écart d’or de lane des jumeaux après la minute choisie"
             />
-            <styled.div
-              display="grid"
-              gap="2"
-              gridTemplateColumns={{ base: '1fr', md: '1fr 1fr' }}
-              textStyle="xs"
-              color="muted.foreground"
-            >
+            <Method label="Composition des jumeaux">
+              <p>
+                Niveau d’appariement :{' '}
+                {twin.matchLevel === 'champion'
+                  ? 'même champion'
+                  : twin.matchLevel === 'class'
+                    ? 'même classe'
+                    : 'même rôle'}
+                .
+              </p>
               <p>
                 Patchs des jumeaux :{' '}
                 {Object.entries(twin.context.twinPatches)
@@ -219,21 +208,19 @@ function Multiverse({ data, minute }: { data: RiftGame; minute: number }) {
                   .join(', ')}
                 . Votre rang : {tierLabel(twin.context.targetTier)}.
               </p>
-            </styled.div>
+            </Method>
           </>
         ) : (
           <SampleNote n={twin.n} status="insufficient-sample" />
         )}
-        <Disclaimer>
-          {twin.method} {twin.limits.join(' ')}
-        </Disclaimer>
+        <Method label="Méthode et limites">
+          <p>
+            {twin.method} {twin.limits.join(' ')}
+          </p>
+        </Method>
       </Section>
 
-      <Section
-        id="rift-decision-forest"
-        title="Decision Forest"
-        kicker="Alternative Reality Lab, observationnel"
-      >
+      <Section id="rift-decision-forest" title="Decision Forest">
         <Disclaimer className={css({ fontWeight: 'medium' })}>
           {data.multiverse.disclaimer}
         </Disclaimer>

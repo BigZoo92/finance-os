@@ -153,7 +153,7 @@ export function ReplayLab({
             </svg>
             Interpolée (estimation)
           </styled.span>
-          <span>Bleu : équipe 100, rouge : équipe 200, anneau orange : vous</span>
+          <span>Bleu : équipe 100, rouge : équipe 200, orange : vous</span>
         </styled.div>
       </styled.div>
 
@@ -166,6 +166,7 @@ export function ReplayLab({
             <Button
               type="button"
               size="sm"
+              className={css({ minH: '11' })}
               variant="outline"
               onClick={() => setPlaying(!playing)}
               aria-pressed={playing}
@@ -198,6 +199,7 @@ export function ReplayLab({
                   key={minute}
                   type="button"
                   size="sm"
+                  className={css({ minH: '11' })}
                   variant="ghost"
                   onClick={() => onTimeChange(minute * 60_000)}
                 >

@@ -1,7 +1,7 @@
 import type { CoachQuestionId } from '@finance-os/rift/analytics'
 import { css, cx } from '@finance-os/styled-system/css'
 import { styled } from '@finance-os/styled-system/jsx'
-import { Badge, Button } from '@finance-os/ui/components'
+import { Button } from '@finance-os/ui/components'
 import type { UseQueryResult } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
@@ -31,7 +31,10 @@ export const pageTitle = css({
 })
 export const mono = css({ fontFamily: 'mono', fontVariantNumeric: 'tabular-nums' })
 
-/** Provenance, source, period and sample size: shown on every RIFT//OS view. */
+/**
+ * Provenance badge, sample size and period: once per page, under the title. The source label
+ * and the reference population stay one hover away (title), the badge carries the provenance.
+ */
 export function SourceLine({
   provenance,
   source,
@@ -40,16 +43,17 @@ export function SourceLine({
   source: SourceDescriptor
 }) {
   return (
-    <styled.div display="flex" flexWrap="wrap" alignItems="center" gap="3" data-slot="rift-source">
+    <styled.div
+      display="flex"
+      flexWrap="wrap"
+      alignItems="center"
+      gap="3"
+      data-slot="rift-source"
+      title={`${source.label}. Référence : ${source.populationLabel} (${fmtInt(source.populationGames)} lignes)`}
+    >
       <ProvenanceBadge provenance={toBadgeProvenance(provenance)} />
-      <styled.span textStyle="xs" color="muted.foreground">
-        {source.label}
-      </styled.span>
       <styled.span textStyle="xs" color="muted.foreground" className={mono}>
         {fmtInt(source.games)} parties, {fmtDay(source.from)} au {fmtDay(source.to)}
-      </styled.span>
-      <styled.span textStyle="xs" color="muted.foreground">
-        Référence : {source.populationLabel} ({fmtInt(source.populationGames)} lignes)
       </styled.span>
     </styled.div>
   )
@@ -58,13 +62,11 @@ export function SourceLine({
 export function Section({
   id,
   title,
-  kicker,
   actions,
   children,
 }: {
   id?: string
   title: ReactNode
-  kicker?: ReactNode
   actions?: ReactNode
   children: ReactNode
 }) {
@@ -87,12 +89,9 @@ export function Section({
         justifyContent="space-between"
         gap="3"
       >
-        <styled.div display="grid" gap="1">
-          {kicker ? <span className={eyebrow}>{kicker}</span> : null}
-          <styled.h2 id={headingId} textStyle="lg" fontWeight="semibold" letterSpacing="tight">
-            {title}
-          </styled.h2>
-        </styled.div>
+        <styled.h2 id={headingId} textStyle="lg" fontWeight="semibold" letterSpacing="tight">
+          {title}
+        </styled.h2>
         {actions}
       </styled.header>
       {children}
@@ -136,7 +135,7 @@ export function StatRow({ children }: { children: ReactNode }) {
   )
 }
 
-/** n and sample status. Never hides a small sample. */
+/** n and sample status in small type. Never hides a small sample, never shouts it either. */
 export function SampleNote({ n, status }: { n: number; status?: 'ok' | 'insufficient-sample' }) {
   return (
     <styled.span
@@ -145,11 +144,28 @@ export function SampleNote({ n, status }: { n: number; status?: 'ok' | 'insuffic
       gap="2"
       textStyle="xs"
       color="muted.foreground"
+      data-sample={status ?? 'ok'}
     >
       <span className={mono}>n = {fmtInt(n)}</span>
-      {status === 'insufficient-sample' ? (
-        <Badge variant="warning">Échantillon insuffisant</Badge>
-      ) : null}
+      {status === 'insufficient-sample' ? <span>échantillon insuffisant</span> : null}
+    </styled.span>
+  )
+}
+
+/**
+ * A rate or a delta read off fewer games than this is noise: the view shows
+ * « échantillon insuffisant » in small type instead of a big number (owner rule, 100 real games).
+ */
+export const MIN_SAMPLE = 10
+export const enoughSample = (n: number | null | undefined) =>
+  typeof n === 'number' && n >= MIN_SAMPLE
+
+/** The value when its sample holds, otherwise « échantillon insuffisant » in small muted type. */
+export function Guarded({ n, children }: { n: number | null | undefined; children: ReactNode }) {
+  if (enoughSample(n)) return <>{children}</>
+  return (
+    <styled.span textStyle="xs" color="muted.foreground" data-sample="insufficient-sample">
+      échantillon insuffisant
     </styled.span>
   )
 }
@@ -291,6 +307,19 @@ export const linkStyle = css({
   _hover: { textDecorationColor: 'domain.accent' },
   _focusVisible: { outlineWidth: '2px', outlineColor: 'ring', outlineOffset: '2px' },
 })
+/** The same link with a 44px touch target (rows, lists). */
+export const targetLink = css({
+  textStyle: 'xs',
+  color: 'domain.accent',
+  textDecoration: 'underline',
+  textUnderlineOffset: '2px',
+  textDecorationColor: 'domain.accent/40',
+  minH: '11',
+  display: 'inline-flex',
+  alignItems: 'center',
+  _hover: { textDecorationColor: 'domain.accent' },
+  _focusVisible: { outlineWidth: '2px', outlineColor: 'ring', outlineOffset: '2px' },
+})
 
 /** The continuity loop: matches, replay, comparison, coach, quest. */
 export function ContinuityLinks({
@@ -405,7 +434,7 @@ export function ResultMark({ win }: { win: boolean }) {
     >
       <styled.span
         aria-hidden="true"
-        boxSize="1.5"
+        boxSize="2.5"
         rounded="full"
         bg={win ? 'positive' : 'negative'}
       />
@@ -416,16 +445,30 @@ export function ResultMark({ win }: { win: boolean }) {
 
 export function Disclaimer({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <styled.p
-      textStyle="xs"
-      color="muted.foreground"
-      borderLeftWidth="2px"
-      borderColor="domain.accent/40"
-      pl="3"
-      className={cx(className)}
-    >
+    <styled.p textStyle="xs" color="muted.foreground" maxW="prose" className={cx(className)}>
       {children}
     </styled.p>
+  )
+}
+
+/** Method, formula and limits: one click away (drill-down), never a paragraph on the page. */
+export function Method({ children, label = 'Méthode' }: { children: ReactNode; label?: string }) {
+  return (
+    <styled.details textStyle="xs" color="muted.foreground" maxW="prose">
+      <styled.summary
+        cursor="pointer"
+        minH="11"
+        display="inline-flex"
+        alignItems="center"
+        _hover={{ color: 'foreground' }}
+        _focusVisible={{ outlineWidth: '2px', outlineColor: 'ring', outlineOffset: '2px' }}
+      >
+        {label}
+      </styled.summary>
+      <styled.div display="grid" gap="1" pb="2">
+        {children}
+      </styled.div>
+    </styled.details>
   )
 }
 

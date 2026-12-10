@@ -7,9 +7,9 @@ import { useRef } from 'react'
 import { prefetchRift, type RiftMuseum, riftQueries, useRiftScope } from '@/domains/rift/api'
 import { Sparkline } from '@/domains/rift/components/charts'
 import {
-  Disclaimer,
   eyebrow,
-  linkStyle,
+  targetLink,
+  Method,
   mono,
   QueryView,
   Section,
@@ -18,7 +18,7 @@ import {
   StatRow,
   pageTitle,
 } from '@/domains/rift/components/primitives'
-import { CLAIM_KIND_FR, fmtDay, fmtPct } from '@/domains/rift/format'
+import { fmtDay } from '@/domains/rift/format'
 
 export const Route = createFileRoute('/_app/rift/musee')({
   staticData: { domain: 'rift' },
@@ -104,7 +104,13 @@ function SculptureStudio({ data }: { data: RiftMuseum }) {
         })}
         <circle cx={center} cy={center} r="18" fill="var(--colors-foreground)" />
       </svg>
-      <Button type="button" size="sm" variant="outline" onClick={download}>
+      <Button
+        type="button"
+        size="sm"
+        className={css({ minH: '11' })}
+        variant="outline"
+        onClick={download}
+      >
         Exporter en SVG
       </Button>
     </styled.div>
@@ -115,37 +121,21 @@ function Museum({ data }: { data: RiftMuseum }) {
   return (
     <>
       <styled.header display="grid" gap="3">
-        <span className={eyebrow}>Musée</span>
         <h1 className={pageTitle}>Year in the Rift</h1>
         <SourceLine provenance={data.provenance} source={data.source} />
       </styled.header>
 
-      <Section
-        id="rift-year"
-        title={`Du ${fmtDay(data.year.from)} au ${fmtDay(data.year.to)}`}
-        kicker="Faits réels du jeu de données"
-      >
+      <Section id="rift-year" title={`Du ${fmtDay(data.year.from)} au ${fmtDay(data.year.to)}`}>
         <StatRow>
           <Stat label="Parties" value={data.year.games} detail={`${data.year.wins} victoires`} />
           <Stat label="Heures" value={data.year.hours} />
           <Stat label="Champions" value={data.year.championsPlayed} />
           <Stat label="Série de victoires" value={data.year.longestWinStreak.length} />
         </StatRow>
-        <Sparkline
-          values={data.year.months.map(month => month.wins / Math.max(1, month.games))}
-          label="Taux de victoire par mois"
-        />
-        <styled.p textStyle="xs" color="muted.foreground" className={mono}>
-          {data.year.months
-            .map(
-              month =>
-                `${month.month} : ${fmtPct(month.wins / Math.max(1, month.games))} sur ${month.games}`
-            )
-            .join(', ')}
-        </styled.p>
+        <Sparkline values={data.year.months.map(month => month.games)} label="Parties par mois" />
       </Section>
 
-      <Section id="rift-records" title="Records" kicker="Chaque record ouvre sa partie">
+      <Section id="rift-records" title="Records">
         <styled.ul
           display="grid"
           gap="3"
@@ -172,7 +162,7 @@ function Museum({ data }: { data: RiftMuseum }) {
               <Link
                 to="/rift/parties/$matchId"
                 params={{ matchId: record.matchId }}
-                className={linkStyle}
+                className={targetLink}
               >
                 {fmtDay(record.startedAt)}
               </Link>
@@ -182,7 +172,7 @@ function Museum({ data }: { data: RiftMuseum }) {
       </Section>
 
       <styled.div display="grid" gap="8" gridTemplateColumns={{ base: '1fr', lg: '1fr 1fr' }}>
-        <Section id="rift-memories" title="Data Memories" kicker="Jalons réels">
+        <Section id="rift-memories" title="Data Memories">
           <styled.ol display="grid" gap="2" maxH="96" overflowY="auto">
             {data.memories.map(memory => (
               <styled.li
@@ -196,7 +186,7 @@ function Museum({ data }: { data: RiftMuseum }) {
                 <Link
                   to="/rift/parties/$matchId"
                   params={{ matchId: memory.matchId }}
-                  className={linkStyle}
+                  className={targetLink}
                 >
                   {memory.label}
                 </Link>
@@ -204,36 +194,25 @@ function Museum({ data }: { data: RiftMuseum }) {
             ))}
           </styled.ol>
         </Section>
-        <Section
-          id="rift-sculpture-studio"
-          title="Data Sculpture Studio"
-          kicker="Une œuvre tirée de vos mois"
-        >
+        <Section id="rift-sculpture-studio" title="Data Sculpture Studio">
           <SculptureStudio data={data} />
         </Section>
       </styled.div>
 
-      <Section
-        id="rift-documentary"
-        title="Documentaire personnel"
-        kicker="Storyteller déterministe, aucun clip inventé"
-      >
-        <Disclaimer>
-          Récit généré à partir des faits du jeu de données, sans modèle de langage (
-          {data.storyteller.llm === 'disabled' ? 'IA désactivée' : 'IA propriétaire'}). Chaque
-          phrase indique sa nature et sa preuve.
-        </Disclaimer>
+      <Section id="rift-documentary" title="Documentaire personnel">
+        <Method>
+          <p>
+            Récit généré à partir des faits du jeu de données, sans modèle de langage (
+            {data.storyteller.llm === 'disabled' ? 'IA désactivée' : 'IA propriétaire'}).
+          </p>
+        </Method>
         <styled.ol display="grid" gap="5">
           {data.documentary.map(chapter => (
             <styled.li key={chapter.patch} display="grid" gap="1">
               <styled.h3 fontWeight="medium">{chapter.title}</styled.h3>
               {chapter.sentences.map(sentence => (
                 <styled.p key={sentence.text} textStyle="sm">
-                  {sentence.text}{' '}
-                  <styled.span textStyle="xs" color="muted.foreground">
-                    ({CLAIM_KIND_FR[sentence.kind].toLowerCase()}, {sentence.evidence.length} preuve
-                    {sentence.evidence.length > 1 ? 's' : ''})
-                  </styled.span>
+                  {sentence.text}
                 </styled.p>
               ))}
             </styled.li>

@@ -1,11 +1,15 @@
+import { css } from '@finance-os/styled-system/css'
 import { styled } from '@finance-os/styled-system/jsx'
 import { Button } from '@finance-os/ui/components'
+import { ArrowRightIcon } from '@phosphor-icons/react/dist/csr/ArrowRight'
+import { CaretLeftIcon } from '@phosphor-icons/react/dist/csr/CaretLeft'
+import { CaretRightIcon } from '@phosphor-icons/react/dist/csr/CaretRight'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
-import { eyebrow, linkStyle, pageTitle } from '@/domains/rift/components/primitives'
+import { linkStyle, pageTitle } from '@/domains/rift/components/primitives'
 import type { Room } from '@/domains/rift/scenes/infinite-rift-scene'
 import { LazyInfiniteRift } from '@/domains/rift/scenes/loaders'
-import { SceneFrame } from '@/domains/rift/scenes/scene-frame'
+import { type LegendItem, SceneFrame } from '@/domains/rift/scenes/scene-frame'
 import { RIFT_SECTIONS } from '@/domains/rift/view-models'
 
 export const Route = createFileRoute('/_app/rift/infini')({
@@ -13,28 +17,17 @@ export const Route = createFileRoute('/_app/rift/infini')({
   component: InfiniteRiftPage,
 })
 
-/**
- * Fixed visual rhythm of the ring, not a data measure: the copy says so. Deriving heights from
- * real volumes would need every section read on this page (eleven queries) for a decorative cue.
- */
-const ROOM_WEIGHT: Record<string, number> = {
-  univers: 0.6,
-  identite: 0.8,
-  champions: 0.9,
-  parties: 1,
-  multivers: 0.7,
-  meta: 0.85,
-  decouvertes: 0.75,
-  progression: 0.5,
-  musee: 0.55,
-  lab: 0.95,
-}
+const control = css({ gap: '1.5', minH: '11' })
 
 const ROOMS: Room[] = RIFT_SECTIONS.filter(section => section.id !== 'infini').map(section => ({
   id: section.id,
   label: section.label,
-  weight: ROOM_WEIGHT[section.id] ?? 0.5,
 }))
+
+const RING_LEGEND: LegendItem[] = [
+  { kind: 'dot', tone: 'accent', label: 'Salle choisie' },
+  { kind: 'faded', tone: 'muted', label: 'Autres salles' },
+]
 
 function InfiniteRiftPage() {
   const navigate = useNavigate()
@@ -62,18 +55,15 @@ function InfiniteRiftPage() {
   return (
     <>
       <styled.header display="grid" gap="3">
-        <span className={eyebrow}>Infinite Rift</span>
         <h1 className={pageTitle}>Navigation spatiale</h1>
-        <styled.p textStyle="sm" color="muted.foreground">
-          Chaque salle ouvre une section de RIFT//OS. Les hauteurs sont un repère visuel fixe, pas
-          une mesure.
-        </styled.p>
       </styled.header>
       <SceneFrame
         Scene={LazyInfiniteRift}
         props={{ rooms: ROOMS, active, onOpen: open }}
         fallback={fallback}
         label="Anneau des salles"
+        question="Quelle salle ouvrir ?"
+        legend={RING_LEGEND}
         height={520}
       />
       <styled.div display="flex" gap="3" alignItems="center" flexWrap="wrap">
@@ -81,8 +71,10 @@ function InfiniteRiftPage() {
           type="button"
           size="sm"
           variant="outline"
+          className={control}
           onClick={() => setActive((active - 1 + ROOMS.length) % ROOMS.length)}
         >
+          <CaretLeftIcon size={20} aria-hidden="true" />
           Salle précédente
         </Button>
         <styled.span aria-live="polite" fontWeight="medium" minW="40" textAlign="center">
@@ -92,17 +84,21 @@ function InfiniteRiftPage() {
           type="button"
           size="sm"
           variant="outline"
+          className={control}
           onClick={() => setActive((active + 1) % ROOMS.length)}
         >
           Salle suivante
+          <CaretRightIcon size={20} aria-hidden="true" />
         </Button>
         <Button
           type="button"
           size="sm"
           variant="accent"
+          className={control}
           onClick={() => current && open(current.id)}
         >
           Entrer
+          <ArrowRightIcon size={20} aria-hidden="true" />
         </Button>
       </styled.div>
     </>

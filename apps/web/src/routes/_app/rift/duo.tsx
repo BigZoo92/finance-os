@@ -11,12 +11,11 @@ import {
   useRiftScope,
 } from '@/domains/rift/api'
 import {
-  Disclaimer,
-  eyebrow,
+  enoughSample,
+  Guarded,
   IntervalBar,
   mono,
   QueryView,
-  SampleNote,
   Section,
   SourceLine,
   table,
@@ -25,11 +24,18 @@ import {
 } from '@/domains/rift/components/primitives'
 import { duoConstellation } from '@/domains/rift/duo-model'
 import { fmtInterval, fmtPct } from '@/domains/rift/format'
-import { SceneFrame } from '@/domains/rift/scenes/scene-frame'
+import { type LegendItem, SceneFrame } from '@/domains/rift/scenes/scene-frame'
 import { authMeQueryOptions } from '@/features/auth-query-options'
 
 /** L-22 Duo Constellation: consented duo data only, from `GET /rift/duo`. */
 const LazyDuoConstellation = lazy(() => import('@/domains/rift/duo-constellation-scene'))
+
+const DUO_LEGEND: LegendItem[] = [
+  { kind: 'dot', tone: 'accent', label: 'Étoiles : vous et le partenaire' },
+  { kind: 'size', tone: 'foreground', label: 'Satellite : un champion, taille selon les parties' },
+  { kind: 'line', tone: 'accent', label: 'Lien lumineux : taux de victoire, 10 parties ou plus' },
+  { kind: 'faded', tone: 'muted', label: 'Lien pâle : moins de 10 parties' },
+]
 
 export const Route = createFileRoute('/_app/rift/duo')({
   staticData: { domain: 'rift' },
@@ -43,12 +49,7 @@ function DuoPage() {
   return (
     <>
       <styled.header display="grid" gap="3">
-        <span className={eyebrow}>Duo Intelligence</span>
         <h1 className={pageTitle}>Constellation duo</h1>
-        <styled.p textStyle="sm" color="muted.foreground">
-          Deux structures liées, une par joueur. Seuls les partenaires qui ont donné leur
-          consentement apparaissent.
-        </styled.p>
       </styled.header>
       <QueryView query={duo} label="Constellation duo">
         {data => <Duo data={data} />}
@@ -130,7 +131,9 @@ function Duo({ data }: { data: RiftDuo }) {
                   </styled.button>
                 </td>
                 <td className={mono}>{pair.games}</td>
-                <td className={mono}>{fmtPct(pair.games === 0 ? null : pair.wins / pair.games)}</td>
+                <td className={mono}>
+                  <Guarded n={pair.games}>{fmtPct(pair.wins / pair.games)}</Guarded>
+                </td>
               </tr>
             )
           })}
@@ -141,7 +144,7 @@ function Duo({ data }: { data: RiftDuo }) {
 
   return (
     <>
-      <Section title={partner.partnerLabel} kicker="Partenaire consentant">
+      <Section title={partner.partnerLabel}>
         <SourceLine provenance={data.provenance} source={data.source} />
         <ConsentState data={data} isOwner={isOwner} />
         {data.partners.length > 1 ? (
@@ -163,55 +166,62 @@ function Duo({ data }: { data: RiftDuo }) {
           </styled.div>
         ) : null}
         <styled.div display="grid" gap="2">
-          <styled.p textStyle="sm">
-            Ensemble : {fmtPct(partner.winRate)} de victoires sur {partner.games} parties, sans ce
-            partenaire : {fmtPct(partner.withoutPartner.winRate)} sur {partner.withoutPartner.games}
-            .
-          </styled.p>
-          {partner.wilson ? (
+          <styled.div display="flex" flexWrap="wrap" gap="6" alignItems="baseline">
+            <styled.div display="grid" gap="0.5">
+              <styled.span textStyle="3xl" fontWeight="semibold" className={mono}>
+                <Guarded n={partner.games}>{fmtPct(partner.winRate)}</Guarded>
+              </styled.span>
+              <styled.span textStyle="xs" color="muted.foreground">
+                ensemble, {partner.games} parties
+              </styled.span>
+            </styled.div>
+            <styled.div display="grid" gap="0.5">
+              <styled.span textStyle="lg" className={mono} color="muted.foreground">
+                <Guarded n={partner.withoutPartner.games}>
+                  {fmtPct(partner.withoutPartner.winRate)}
+                </Guarded>
+              </styled.span>
+              <styled.span textStyle="xs" color="muted.foreground">
+                sans ce partenaire, {partner.withoutPartner.games} parties
+              </styled.span>
+            </styled.div>
+          </styled.div>
+          {partner.wilson && enoughSample(partner.games) ? (
             <IntervalBar
               value={partner.winRate}
               low={partner.wilson.low}
               high={partner.wilson.high}
-              reference={partner.withoutPartner.winRate}
+              reference={
+                enoughSample(partner.withoutPartner.games) ? partner.withoutPartner.winRate : null
+              }
               label={`Intervalle de Wilson ${fmtInterval(partner.wilson)}`}
             />
           ) : null}
-          <SampleNote n={partner.games} />
         </styled.div>
       </Section>
-      <Section title="Constellation" kicker="Deux structures liées">
+      <Section title="Constellation">
         <SceneFrame
           Scene={LazyDuoConstellation}
           props={{
             satellites: constellation.satellites,
             links: constellation.links,
             bridgeGames: partner.games,
+            partnerLabel: partner.partnerLabel,
             selectedId,
             onSelect: setSelectedId,
           }}
           fallback={pairsTable}
           label="Constellation duo"
-          height={420}
+          question="Avec quelles paires de champions gagnez-vous ensemble ?"
+          legend={DUO_LEGEND}
+          height={440}
         />
-        <styled.ul display="flex" flexWrap="wrap" gap="4" textStyle="xs" color="muted.foreground">
-          <li>Étoile gauche : vous, étoile droite : le partenaire</li>
-          <li>Satellites : champions joués ensemble, taille selon les parties</li>
-          <li>
-            Liens : une paire de champions, épaisseur selon les parties, éclat selon le taux de
-            victoire
-          </li>
-          <li>Pont central : les parties en duo</li>
-        </styled.ul>
         <styled.p aria-live="polite" textStyle="sm">
           {selected
-            ? `${selected.name} : ${selected.games} parties, ${fmtPct(selected.winRate)} de victoires (${championName(Number(selected.id.split('-')[0]))} avec ${championName(Number(selected.id.split('-')[1]))}).`
+            ? `${selected.name} : ${selected.games} parties, ${enoughSample(selected.games) ? `${fmtPct(selected.winRate)} de victoires` : 'échantillon insuffisant'} (${championName(Number(selected.id.split('-')[0]))} avec ${championName(Number(selected.id.split('-')[1]))}).`
             : 'Choisissez un lien ou une ligne du tableau.'}
         </styled.p>
         {pairsTable}
-        <Disclaimer>
-          Analyse après les parties uniquement. Aucune donnée d’un joueur sans consentement.
-        </Disclaimer>
       </Section>
     </>
   )

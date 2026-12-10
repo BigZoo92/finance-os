@@ -84,12 +84,16 @@ describe('rift view models', () => {
     expect(onFrame.markers.filter(marker => marker.isFocus)).toHaveLength(1)
   })
 
-  it('normalizes the nebula into a unit cube', () => {
+  it('centres the nebula on the median game, inside a unit cube', () => {
     const cloud = nebulaCloud(views.lab().nebula)
     expect(cloud.length).toBeGreaterThan(250)
     for (const point of cloud)
       for (const axis of [point.x, point.y, point.z])
         expect(Math.abs(axis)).toBeLessThanOrEqual(1.0001)
+    const median = (values: number[]) =>
+      values.sort((a, b) => a - b)[Math.floor(values.length / 2)]!
+    for (const key of ['x', 'y', 'z'] as const)
+      expect(Math.abs(median(cloud.map(point => point[key])))).toBeLessThan(0.05)
   })
 
   it('keeps rolling win rates undefined until the window has enough games', () => {
@@ -115,5 +119,28 @@ describe('rift view models', () => {
 
   it('draws line paths that skip missing values', () => {
     expect(linePath([0, null, 10], 100, 10, [0, 10])).toBe('M0.0,10.0L100.0,0.0')
+  })
+})
+
+describe('rift at the owner scale (100 real games)', () => {
+  const showcase = getShowcaseDataset()
+  const hundred = createRiftViews(
+    { ...datasetFromShowcase(showcase), playerGames: showcase.playerGames.slice(0, 100) },
+    'showcase'
+  )
+
+  it('keeps the nebula inside the cube with a third of the games', () => {
+    const cloud = nebulaCloud(hundred.lab().nebula)
+    expect(cloud.length).toBeGreaterThan(80)
+    expect(cloud.length).toBeLessThanOrEqual(100)
+    for (const point of cloud)
+      for (const axis of [point.x, point.y, point.z])
+        expect(Math.abs(axis)).toBeLessThanOrEqual(1.0001)
+  })
+
+  it('leaves the rolling win rate empty until 10 games, then defined', () => {
+    const rolling = rollingWinRate(hundred.lab().ocean.map(point => point.win))
+    expect(rolling.slice(0, 9).every(value => value === null)).toBe(true)
+    expect(rolling.slice(19).every(value => value !== null)).toBe(true)
   })
 })
