@@ -202,7 +202,7 @@ export function SceneFrame<P extends object>({
                 onClick={() => setResetKey(key => key + 1)}
               >
                 <ArrowCounterClockwiseIcon size={20} aria-hidden="true" />
-                Recentrer
+                Recadrer
               </Button>
             ) : null}
             <Button

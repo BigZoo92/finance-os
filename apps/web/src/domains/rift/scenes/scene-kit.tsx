@@ -343,7 +343,7 @@ function Orbit({
     group.current?.rotation.set(tilt[0], tilt[1], 0)
     invalidate()
   }, [camera, distance, invalidate, tilt])
-  // A new resetKey (the Recentrer button) puts the camera back.
+  // A new resetKey (the Recadrer button) puts the camera back.
   useEffect(() => {
     if (resetKey >= 0) reset()
   }, [reset, resetKey])
@@ -431,6 +431,7 @@ export type SceneLabel = {
 
 type LabelElements = MutableRefObject<Map<string, HTMLElement>>
 
+const sizes = new WeakMap<HTMLElement, { key: string; width: number; height: number }>()
 const TONE_RANK = { accent: 0, strong: 1, muted: 2 } as const
 const scratch = new Vector3()
 const centre = new Vector3()
@@ -460,6 +461,14 @@ function LabelProjector({
     // Accent labels (hovered, selected, the subject) are placed first; a later label that would
     // overlap one already placed is hidden for this frame instead of stacking on it.
     const placed: { left: number; right: number; top: number; bottom: number }[] = []
+    // Read every chip size before any transform is written: no style recalculation per label.
+    for (const label of current.current) {
+      const element = elements.current.get(label.id)
+      const chip = element?.firstElementChild as HTMLElement | null | undefined
+      const key = `${label.text}|${label.value ?? ''}`
+      if (chip && sizes.get(chip)?.key !== key)
+        sizes.set(chip, { key, width: chip.offsetWidth, height: chip.offsetHeight })
+    }
     const ordered = [...current.current].sort(
       (a, b) => TONE_RANK[a.tone ?? 'strong'] - TONE_RANK[b.tone ?? 'strong']
     )
@@ -475,8 +484,9 @@ function LabelProjector({
       const y = ((1 - scratch.y) / 2) * size.height
       element.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`
       const chip = element.firstElementChild as HTMLElement | null
-      const width = chip?.offsetWidth ?? 0
-      const height = chip?.offsetHeight ?? 0
+      const measured = chip ? sizes.get(chip) : undefined
+      const width = measured?.width ?? 0
+      const height = measured?.height ?? 0
       const box = {
         left: x - width / 2,
         right: x + width / 2,
@@ -593,7 +603,7 @@ export function SceneCanvas({
         performance={{ min: 0.5 }}
         gl={{ antialias: true, powerPreference: 'low-power', alpha: true }}
         camera={{ fov: FOV, near: 0.1, far: 120, position: [0, 0, radius * 3] }}
-        aria-label={`${label}. Glisser ou flèches pour tourner, plus et moins pour zoomer, 0 pour recentrer.`}
+        aria-label={`${label}. Glisser ou flèches pour tourner, plus et moins pour zoomer, 0 pour recadrer.`}
         role="img"
         tabIndex={0}
         // Vertical swipes scroll the page, horizontal drags rotate (never trap the page).
