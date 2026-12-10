@@ -32,8 +32,8 @@ A policy gate classifies diffs. The orchestrator never merges, pushes or deploys
 
 ## Consequences
 
-- Reliability variables are read from `process.env` by `readReliabilityConfig`, not validated by
-  `packages/env` yet. À vérifier après intégration.
+- Reliability variables are validated as strings in `packages/env/src/reliability.ts` (a typo fails the boot);
+  `readReliabilityConfig` applies defaults and clamping.
 - Kill switches: `REPAIR_KILL_SWITCH`, `REPAIR_DISABLED_PROVIDERS`, `POST /ops/reliability/kill-switch`.
 
 ## Evidence

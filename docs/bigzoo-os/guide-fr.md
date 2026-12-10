@@ -1,14 +1,12 @@
 # BigZoo-OS : guide opérateur (FR)
 
-Guide pas à pas pour le propriétaire. Toutes les commandes partent de la racine du dépôt (`finance-os/`), sauf mention `cwd`. Chaque commande citée existe dans `package.json`, un `moon.yml` ou un README du dépôt au 2026-12-07 (branche `feat/bigzoo-os-grand-transformation`, après 077fd427). Les pages officielles citées ont été relues le 2026-12-07.
+Guide pas à pas pour le propriétaire. Toutes les commandes partent de la racine du dépôt (`finance-os/`), sauf mention `cwd`. Chaque commande citée existe dans `package.json`, un `moon.yml` ou un README du dépôt au 2026-12-07 (branche `feat/bigzoo-os-grand-transformation`, après cbdf877d, vérifié contre le code intégré le 2026-12-10). Les pages officielles citées ont été relues le 2026-12-07.
 
 Règles qui valent pour tout le guide :
 
 - ne jamais coller un secret (token, clé, mot de passe, webhook) dans un ticket, un commit, un prompt, une capture ou un chat ; on le saisit uniquement dans `.env` local (jamais commité) ou dans les variables Dokploy ;
 - ne jamais lancer `cat .env` ni afficher la configuration résolue ; `pnpm env:check` valide sans rien afficher ;
 - aucun service payant n'est activé par défaut, et aucune action ci-dessous n'en active un sans le dire.
-
-Le marqueur **À vérifier après intégration** signale un nom ou un comportement qu'un autre agent de la vague 2 modifie encore ; le lead le résout avant la livraison.
 
 ## 1. Lancement local
 
@@ -61,7 +59,7 @@ Il n'existe pas de sélecteur de jeu de démo. Finance et Maison servent un jeu 
 
 1. Laisser la publication coupée (défaut). Les visiteurs voient la vitrine synthétique, étiquetée `Données de démonstration`.
 2. Avant d'activer : en propriétaire, prévisualiser ce qu'un visiteur verrait (`GET /api/rift/owner/publication/preview`, page `/rift/reglages`).
-3. RIFT//OS : ne publier que des données collectées avec une clé Riot **production** approuvée. Une clé développement ou personnelle ne peut pas servir un produit public ([portail Riot](https://developer.riotgames.com/docs/portal)). Le code n'empêche pas cette publication : c'est une règle propriétaire.
+3. RIFT//OS : ne publier que des données collectées avec une clé Riot **production** approuvée. Une clé développement ou personnelle ne peut pas servir un produit public ([portail Riot](https://developer.riotgames.com/docs/portal)). Le code l'impose : `PUT /api/rift/owner/publication` avec `enabled: true` répond 409 `RIFT_PRODUCTION_KEY_REQUIRED` tant que la dernière collecte Riot n'a pas utilisé une clé `production` (`RIOT_API_KEY_TYPE=production`). L'activation enregistre une fois `rift_owner_settings.production_key_since` (début de cette collecte) : les visiteurs ne voient que les données récupérées à partir de cette date, avec des horodatages réduits au jour UTC, des durées en minutes entières et des identifiants de match opaques ([Operations](../operations.md#rift-publication-rules)).
 4. CHESS LAB : publier depuis `/chess/reglages` ; le journal privé et les réglages ne sont jamais publiés.
 5. Couper : même bascule ; les visiteurs retombent sur la vitrine.
 
@@ -128,7 +126,7 @@ Sources relues le 2026-12-07 : https://developer.riotgames.com/docs/portal , htt
 6. **Riot ID** : en propriétaire, `/rift/reglages` (route `PUT /api/rift/owner/target`) : `gameName`, `tagLine`, plateforme (`EUW1`, `NA1`, `KR`…), `enabled`. La région de routage (`europe`, `americas`, `asia`, `sea`) se déduit de la plateforme.
 7. **Activer** : `COLLECTOR_ENABLED=true` (et `COLLECTOR_RIOT_ENABLED` laissé à `true`), puis `RIFT_NORMALIZER_ENABLED=true` sur le worker.
 8. **Limites** : le collecteur suit les en-têtes `X-App-Rate-Limit` et `Retry-After`, part des limites d'une clé personnelle, budget de 250 requêtes par passage toutes les 6 h. Un 401/403 arrête le passage (clé expirée).
-9. **Public avant approbation** : uniquement la vitrine synthétique. Les données collectées avec une clé développement ou personnelle restent privées ; ne pas activer la publication RIFT//OS avant l'approbation d'une clé production.
+9. **Public avant approbation** : uniquement la vitrine synthétique. Les données collectées avec une clé développement ou personnelle restent privées ; l'API refuse d'activer la publication RIFT//OS avant une collecte avec une clé production.
 
 Non vérifié : les chemins exacts des endpoints utilisés par le collecteur ont été écrits de mémoire (la page de référence est rendue en JavaScript) ; les contrôler sur https://developer.riotgames.com/apis avant le premier passage réel.
 
@@ -149,14 +147,14 @@ Sources relues le 2026-12-07 : https://www.chess.com/news/view/published-data-ap
 
    Attendu : code de sortie 0 et une ligne `collector run finished` avec `status` `ok`. Taper la commande soi-même : ne pas coller l'URL avec mot de passe dans un ticket.
 5. **Moteur** : chess-core (cwd `crates/chess-core`) se construit avec `cargo build --release --locked`. Stockfish 19 se télécharge sur https://stockfishchess.org/download/ (binaires Linux `universal`). Puis `CHESS_CORE_BIN=<chemin>/target/release/chess-core` et `CHESS_ENGINE_PATH=<chemin>/stockfish` pour le worker.
-6. **Image worker** : elle ne contient encore ni chess-core ni Stockfish. **À vérifier après intégration** (étape Dockerfile et notices GPL).
-7. **`CHESS_ANALYSIS_ENABLED`** : nom attendu du drapeau dédié à l'analyse moteur, par défaut `false`. **À vérifier après intégration**. Aujourd'hui, l'analyse tourne dès que les deux chemins sont définis.
+6. **Image worker** : elle contient chess-core et Stockfish 19 (`infra/docker/Dockerfile`, `infra/docker/chess/`) sous `/opt/chess/bin/chess-core` et `/opt/chess/stockfish/stockfish` ; le Compose y pointe par défaut (`CHESS_CORE_BIN`, `CHESS_ENGINE_PATH`). Aucune construction locale n'est nécessaire en production.
+7. **`CHESS_ANALYSIS_ENABLED`** : interrupteur de l'analyse moteur, `false` par défaut (`packages/env/src/chess.ts`, transmis au worker par le Compose). Il faut `true` et les deux chemins pour que le pipeline démarre. Pour couper : `false` puis redémarrer le worker.
 8. **Budget CPU** : un thread moteur, 16 Mo de hash, au plus 60 s d'analyse toutes les 5 min, délai de 5 min par tâche. Mesurer le worker après activation avant d'augmenter quoi que ce soit.
 9. **Publication** : `/chess/reglages`. Le journal privé (`/api/chess/owner/journal`) et l'entraînement restent propriétaires.
 10. **Fair play** : pas de moteur, d'outil d'analyse ou de table de finales pendant une partie en direct ou en différé ; pas d'analyse automatique d'une partie en cours. CHESS LAB n'analyse que des parties terminées et n'accepte aucune position arbitraire d'un visiteur. La politique Chess.com ne parle pas explicitement de l'analyse de parties terminées.
 11. **Sans moteur ou sans données** : sans binaires, le pipeline est désactivé (journal du worker : `chess scheduler disabled`), les parties importées restent sans analyse ; sans nom d'utilisateur, rien n'est collecté ; les visiteurs voient la vitrine.
 
-Licence : Stockfish est GPL-3.0, exécuté comme processus séparé. Toute image qui le livre inclut `Copying.txt` et un lien vers les sources du tag `sf_19` ([notices](../third-party-notices.md)).
+Licence : Stockfish est GPL-3.0, exécuté comme processus séparé. L'image worker inclut `Copying.txt` et `SOURCE.txt`, qui renvoie aux sources du tag `sf_19` ([notices](../third-party-notices.md)).
 
 Retour arrière : `COLLECTOR_CHESSCOM_ENABLED=false`, retirer les chemins moteur, couper la publication.
 
@@ -213,10 +211,10 @@ Jamais automatique : merge, push, déploiement. Au mieux une tentative devient `
    node docs/bigzoo-os/graphs/generate.mjs --check
    ```
 
-   Connu : `pnpm check:bundle-budget` échoue (1273,9 kB gzip contre 1095 kB) tant que les budgets par route ne sont pas intégrés. **À vérifier après intégration**.
+   `pnpm check:bundle-budget` (après un build web) applique des budgets par route (`apps/web/bundle-budget.json` : shell, core, finance, maison, rift, chess).
 3. **CI et release** : merge sur `main` ; le `CI gate` exige `validate`, `integration`, `e2e-smoke`, `docker-build-smoke`, `ops-alerts-go`, `collector-go`, `chess-core`. La release publie sept images et met à jour `APP_IMAGE_TAG` dans Dokploy.
-4. **Migrations** : le service `migrate` applique 0054 → 0055 → 0056 → 0057 → 0058 en une fois, avant l'API. Elles ne font que créer des tables.
-5. **Variables Dokploy** : Dokploy écrit les variables dans un `.env` à côté du Compose, référencé par `${VAR}` (https://docs.dokploy.com/docs/core/docker-compose). Ajouter les nouvelles variables nécessaires (§3 à §6) ; laisser tous les interrupteurs à leur défaut pour ce premier déploiement. Le Compose ne transmet pas encore `RIFT_NORMALIZER_ENABLED`, `CHESS_CORE_BIN`, `CHESS_ENGINE_PATH` au worker. **À vérifier après intégration**.
+4. **Migrations** : le service `migrate` applique 0054 → 0055 → 0056 → 0057 → 0058 en une fois, avant l'API : 0054 à 0058 créent des tables ; 0059 ajoute `rift_owner_settings.public_id_salt` et 0060 `production_key_since` (colonnes nullables).
+5. **Variables Dokploy** : Dokploy écrit les variables dans un `.env` à côté du Compose, référencé par `${VAR}` (https://docs.dokploy.com/docs/core/docker-compose). Ajouter les nouvelles variables nécessaires (§3 à §6) ; laisser tous les interrupteurs à leur défaut pour ce premier déploiement. Le Compose transmet déjà au worker `RIFT_NORMALIZER_ENABLED`, `CHESS_ANALYSIS_ENABLED`, `CHESS_CORE_BIN` et `CHESS_ENGINE_PATH` (valeurs par défaut sûres) ; `COLLECTOR_DATABASE_URL` (rôle PostgreSQL à privilèges réduits, [Deployment](../deployment.md)) est facultatif et retombe sur `DATABASE_URL`.
 6. **Vérification visiteur** (navigation privée) : `/`, `/finance` et `/maison` avec badges démo, `/rift` et `/chess` avec la vitrine étiquetée, aucune donnée privée.
 7. **Vérification propriétaire** : login, `/finance` sans badge démo, `/maison` (`Non configuré` ou données), `/rift/reglages`, `/chess/reglages`, `/sante`.
 8. **Smoke** :
@@ -230,8 +228,9 @@ Jamais automatique : merge, push, déploiement. Au mieux une tentative devient `
    1. `COLLECTOR_ENABLED=true` avec Data Dragon seul (`COLLECTOR_CHESSCOM_ENABLED=false`, `COLLECTOR_RIOT_ENABLED=false`) ; attendu `/readyz` et `run:last` `ok` ;
    2. Chess.com (`CHESSCOM_CONTACT`, nom d'utilisateur), puis Riot (clé, Riot ID) ;
    3. `RIFT_NORMALIZER_ENABLED=true` ;
-   4. chess-core et Stockfish dans l'image, puis l'analyse ;
-   5. `RELIABILITY_ENABLED=true` en dry run, puis Discord en direct.
+   4. `CHESS_ANALYSIS_ENABLED=true` (les binaires sont déjà dans l'image worker) ;
+   5. `RELIABILITY_ENABLED=true` en dry run, puis Discord en direct ;
+   6. **publication Rift** : seulement avec une clé Riot production, `RIOT_API_KEY_TYPE=production` et une collecte réussie. Après la migration 0060, une publication activée avant elle n'a plus de borne et sert la vitrine : la réactiver en propriétaire (bascule de `/rift/reglages`, ou `PUT /api/rift/owner/publication` avec `{"enabled": true}`), puis contrôler `/rift` en navigation privée.
 10. **Retour arrière** : couper les interrupteurs, remettre l'ancien `APP_IMAGE_TAG` dans Dokploy et redéployer ; garder les nouvelles tables (l'ancienne release les ignore). Restaurer la sauvegarde seulement si l'intégrité est en doute, en acceptant de perdre les écritures depuis.
 
 ## 8. Reste à faire, risques, état
@@ -240,10 +239,7 @@ Jamais automatique : merge, push, déploiement. Au mieux une tentative devient `
 
 - Approbation d'une clé Riot production (bloquant pour toute donnée Riot publique).
 - Consentement Enedis et token Conso API ; activation de la collecte horaire si la courbe de charge est voulue.
-- Stockfish et chess-core dans l'image worker, avec notices GPL. **À vérifier après intégration**.
-- Variables manquantes dans le Compose worker (`RIFT_NORMALIZER_ENABLED`, chemins chess) et dans `.env.example` (non vérifié : lecture refusée dans cette session).
-- Variables fiabilité lues via `process.env`, pas encore dans `packages/env`. **À vérifier après intégration**.
-- `ghcr-cleanup.yml` sans le paquet `-collector`.
+- Variables des nouveaux domaines dans `.env.example` : non vérifié (lecture refusée dans cette session).
 - Chemins Riot à contrôler avant le premier appel réel.
 - Renommage GitHub et éventuel nouvel hôte : §2.
 
@@ -256,10 +252,9 @@ Jamais automatique : merge, push, déploiement. Au mieux une tentative devient `
 
 ### Risques résiduels
 
-- Publication RIFT//OS possible techniquement avec des données de clé non production : règle propriétaire, non imposée par le code.
+- La barrière de publication Rift se fie à `RIOT_API_KEY_TYPE`, déclaré par l'opérateur et non vérifié auprès de Riot.
 - Blocage IP Conso API en cas d'abus : aucun retour arrière possible côté fournisseur.
 - Migrations jamais appliquées à un vrai PostgreSQL dans cette session (le job CI `integration` le fait).
-- Budget de bundle client rouge tant que les budgets par route ne sont pas intégrés.
 - La revue sécurité indépendante (Q-06) n'a pas encore validé les portées d'accès (P-07).
 
 ### État par niveau

@@ -181,7 +181,7 @@ The decision system only adds tables; rolling the application image back leaves 
 | Maison manual refresh | API records the request, worker runs it | owner action, cooldown `HOME_MANUAL_REFRESH_COOLDOWN_SECONDS` (1 h) | admin session | refused |
 | Collector Chess.com, Riot, Data Dragon | `collector` (Go) | 24 h, 6 h, 24 h, ±10 % jitter, failed runs retried after at most 15 min | `COLLECTOR_ENABLED` (off), then `COLLECTOR_CHESSCOM_ENABLED`, `COLLECTOR_RIOT_ENABLED`, `COLLECTOR_DDRAGON_ENABLED` (on) | provider `unconfigured`, process healthy |
 | Rift normalizer | worker | 1 min | `RIFT_NORMALIZER_ENABLED` (off) | nothing to read |
-| Chess pipeline (normalize, engine analysis) | worker spawning `chess-core` and Stockfish | 5 min tick, at most 60 s of analysis per tick, one engine thread, 16 MB hash, 5 min job timeout, 3 attempts | `CHESS_CORE_BIN` and `CHESS_ENGINE_PATH` set; a dedicated `CHESS_ANALYSIS_ENABLED` flag is expected (À vérifier après intégration) | disabled, logged once |
+| Chess pipeline (normalize, engine analysis) | worker spawning `chess-core` and Stockfish | 5 min tick, at most 60 s of analysis per tick, one engine thread, 16 MB hash, 5 min job timeout, 3 attempts | `CHESS_ANALYSIS_ENABLED` (off), then `CHESS_CORE_BIN` and `CHESS_ENGINE_PATH` set (Compose defaults point at the binaries shipped in the worker image) | disabled, logged once |
 | Reliability loop | worker | `RELIABILITY_INTERVAL_MS` (5 min) | `RELIABILITY_ENABLED` (off) | n/a |
 
 The collector serves `/healthz` and `/readyz` on `COLLECTOR_HTTP_ADDR` (internal only); `/readyz` lists each provider's state and last run. Each run logs `collector run finished` and stores the same report in `ingest_cursor` (`provider`, `run:last`). `pnpm exec moon run collector:test` and `go run ./cmd/collector run --once --provider <name>` (from `apps/collector`) are the manual checks.
@@ -189,10 +189,23 @@ The collector serves `/healthz` and `/readyz` on `COLLECTOR_HTTP_ADDR` (internal
 ### Kill switches
 
 - Collector: `COLLECTOR_ENABLED=false` idles every provider; per-provider switches stop one. Restart the container to apply.
-- Normalizers: `RIFT_NORMALIZER_ENABLED=false`; chess: unset `CHESS_CORE_BIN` or `CHESS_ENGINE_PATH`. Raw documents keep waiting (`processed_at` null) and are processed later.
+- Normalizers: `RIFT_NORMALIZER_ENABLED=false`. Chess analysis: `CHESS_ANALYSIS_ENABLED=false` (the default; the scheduler logs `chess scheduler disabled: CHESS_ANALYSIS_ENABLED is off` and does not start), or unset `CHESS_CORE_BIN` or `CHESS_ENGINE_PATH`. Restart the worker to apply. Raw documents keep waiting (`processed_at` null) and are processed later.
 - Maison: `HOME_ENERGY_SYNC_ENABLED=false`. Credential, consent and configuration errors already stop the schedule until the owner acts.
 - Reliability and repair: `REPAIR_KILL_SWITCH=true`, `REPAIR_DISABLED_PROVIDERS`, the Santé page "Tout arrêter", or `POST /ops/reliability/kill-switch`; Discord back to dry run by unsetting `RELIABILITY_DISCORD_MODE` ([Reliability](bigzoo-os/reliability.md#how-to-stop)).
 - Publication: the owner turns off `PUT /rift/owner/publication` or `PUT /chess/owner/publication`; visitors fall back to the showcase.
+- Maison owner reads: every owner read of `/api/home/*` answers within 1.5 s (`OWNER_READ_DEADLINE_MS` in `apps/api/src/routes/home/router.ts`); past that, or if the database is unreachable, it fails soft with HTTP 503 and code `HOME_UNAVAILABLE` (`retryable: true`) and `/maison` renders its unavailable state instead of waiting for the driver timeout. Visitors still get the fixed demo data.
+
+### Rift publication rules
+
+Visitors see the synthetic showcase unless the owner enabled publication and every rule below holds (`apps/api/src/routes/rift/router.ts`, `service.ts`):
+
+- **Production-key gate**: `PUT /rift/owner/publication` with `enabled: true` answers 409 `RIFT_PRODUCTION_KEY_REQUIRED` unless the last Riot collector run (`ingest_cursor` `riot`/`run:last`) reported `keyType: production` (`RIOT_API_KEY_TYPE=production`). Development and personal keys stay owner-only; the private preview (`GET /rift/owner/publication/preview`) always works.
+- **Cutoff**: enabling records that run's `startedAt` once as `rift_owner_settings.production_key_since` (never moved; disabling keeps it). Visitors see only records fetched at or after it, and every published statistic is computed from that subset. Without the value, visitors get the showcase.
+- **After migration 0060**: a publication enabled before the migration has no cutoff, so it serves the showcase until re-enabled. With a production-key run in place, send `PUT /rift/owner/publication` with `{"enabled": true}` again (the `/rift/reglages` toggle does the same) and check `/rift` as a visitor.
+- **Coarse timestamps**: published projections reduce absolute timestamps (match start, mastery last play) to the UTC day and match durations to whole minutes; the owner view keeps exact values.
+- **Opaque match ids**: public match ids are keyed hashes (HMAC-SHA-256 with the server-only installation salt `rift_owner_settings.public_id_salt`, created when publication is first enabled, migration 0059). Do not reset the salt: it would change every public match URL.
+
+Source of the rules and Riot policies: [Integrations](integrations.md#riot-api-and-data-dragon-riftos).
 
 ### Resource limits (`docker-compose.prod.yml`)
 
@@ -210,10 +223,10 @@ Provider states, incident taxonomy, Discord rules and repair modes A, B and C ar
 
 ### Rollback
 
-Migrations 0054 to 0058 only add tables. Turn the switches above off, then roll the images back; the previous release ignores the new tables. Keep them: dropping `ingest_raw_document` loses collected history that providers may no longer serve.
+Migrations 0054 to 0060 only add tables and, in 0059 and 0060, two nullable `rift_owner_settings` columns (`public_id_salt`, `production_key_since`). Turn the switches above off, then roll the images back; the previous release ignores the new tables. Keep them: dropping `ingest_raw_document` loses collected history that providers may no longer serve.
 
 ## Measured guardrails
 
-- `pnpm check:bundle-budget` measures the built web client (gzip and raw bytes, largest chunk) against `apps/web/bundle-budget.json`; CI fails when a budget is exceeded. Raise a budget only in the change that explains the growth.
+- `pnpm check:bundle-budget` (`scripts/check-bundle-budget.mjs`) measures the built web client against `apps/web/bundle-budget.json`, scoped by route domain. Scopes: `shell` (entry and its static imports, paid by every page), `finance` (everything the Finance routes, hub and login can load beyond the shell), `maison`, `rift`, `chess` (the same for their route prefixes), and `core` (every chunk except those reachable only from Rift or Chess; it replaces the old single total). Each scope has `jsGzipBytes`, `jsRawBytes` and `largestJsChunkGzipBytes`; CSS keeps one global `cssGzipBytes`. A scope without a budget fails the check. CI fails when any budget is exceeded. Budgets are a measurement plus 5%: raise one only in the change that explains the growth, and update the `$comment` with the new measurement.
 - Every web response carries the baseline security headers (`apps/web/src/lib/security-headers.ts`: nosniff, no-referrer, restrictive permissions policy, `DENY` framing, `frame-ancestors 'none'`, no indexing, HSTS on HTTPS in production) and a `server-timing: app;dur=<ms>` header. In production, pages rendered by the request middleware carry a strict content security policy with a fresh nonce per response: `script-src 'nonce-…' 'strict-dynamic'` (no inline script without the nonce, no eval, no script host), `object-src 'none'`, `default-src`/`connect-src 'self'`; TanStack Start puts the nonce on its scripts through the router's `ssr.nonce`, and `e2e/csp.spec.ts` fails on any violation. The Vite dev server keeps the baseline policy because it injects scripts without the nonce; requests slower than `WEB_SLOW_REQUEST_MS` (default 2000) are logged as `[web:ssr] slow request` without payloads.
 - The API logs `api request completed` with `durationMs`, `status` and `requestId` for every request; correlate with the web `x-request-id`, which the `/api` proxy forwards unchanged.
