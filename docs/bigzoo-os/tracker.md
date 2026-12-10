@@ -2,7 +2,7 @@
 
 ## Status (read this block alone to resume)
 
-- **State**: mission incomplete. Wave 1 merged and wired; migrations 0054-0059. Wave 2 merged: security review + fixes + re-check, skills coverage, docs/ADRs/graphs/guide, integration QA. Chess 3D merged (ad0a3f5a, patches 0b417f6a). Rift privacy residuals merged (12c8487b, migration 0060 a60da9f8). E2E/visual QA merged (9718d3b9). Wave 3 running: Chess/Maison polish fixes, Rift cache scope and design convergence. Then: final docs pass, full checks, handoff. Full workspace suite green on the integrated branch (about 3,970 tests, 0 failures; typecheck and lint clean) at ce631ad2.
+- **State**: mission incomplete. Waves 1, 2 and 3 merged (2026-12-10, head after 9f7c1c00); migrations 0054-0060. Integrated branch green: format, lint, typecheck, 4,094 workspace tests, root tests, build, bundle budgets and isolation, docs, skills, docker, db, moon, graph check, Rust 39 tests and clippy, Go collector and ops-alerts. Remaining: final docs pass (resolve `À vérifier après intégration` markers, third-party notices for the shipped Stockfish, operations budgets), requirements rows audit, French final summary, owner actions (push, PR, rename, credentials, deploy).
 - **Branch**: `feat/bigzoo-os-grand-transformation` from `main` 03a045fc. Agent branches merge into it; nothing is pushed.
 - **Contract**: `contract.md` v1. **Requirements**: `requirements.md`.
 - **Resume**: `git log --oneline main..feat/bigzoo-os-grand-transformation`, then this block, then the open tasks below. Run git outside the sandbox (xcode-select stub).
