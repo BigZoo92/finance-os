@@ -97,7 +97,9 @@ const sectionLink = css({
   outlineStyle: 'none',
   _hover: { color: 'foreground' },
   _active: { color: 'foreground' },
-  _focusVisible: { boxShadow: 'inset 0 0 0 2px color-mix(in srgb, {colors.ring} 70%, transparent)' },
+  _focusVisible: {
+    boxShadow: 'inset 0 0 0 2px color-mix(in srgb, {colors.ring} 70%, transparent)',
+  },
   '&[aria-current=page]': {
     color: 'foreground',
     fontWeight: 'medium',

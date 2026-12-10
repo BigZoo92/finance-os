@@ -166,9 +166,7 @@ export function TopNavbar({
                 </Link>
               )
             }
-            return (
-              <NavDropdown key={entry.id} entry={entry} pathname={pathname} active={active} />
-            )
+            return <NavDropdown key={entry.id} entry={entry} pathname={pathname} active={active} />
           })}
         </styled.nav>
 

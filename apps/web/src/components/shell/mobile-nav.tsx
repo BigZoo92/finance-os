@@ -375,7 +375,10 @@ function MobileMoreDrawer({
                           onClick={() => onOpenChange(false)}
                           {...(active ? { 'aria-current': 'page' as const } : {})}
                           {...(itemDomain ? { 'data-domain': itemDomain } : {})}
-                          className={cx(pressable, universe ? universeTile({ active }) : drawerRow({ active }))}
+                          className={cx(
+                            pressable,
+                            universe ? universeTile({ active }) : drawerRow({ active })
+                          )}
                         >
                           <NavIconTile
                             icon={item.icon}
