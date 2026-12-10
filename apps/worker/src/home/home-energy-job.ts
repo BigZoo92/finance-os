@@ -18,7 +18,7 @@ import {
   slotMinuteFor,
   type SyncRunSummary,
 } from '@finance-os/home/sync'
-import { Effect, Layer } from 'effect'
+import { Clock, Effect, Layer } from 'effect'
 import type { HomeConfigState, HomeEnergyRepository } from './repository'
 
 /**
@@ -93,6 +93,22 @@ export const resolveHomeConfig = (
 const isErrorCode = (value: string | null): value is HomeProviderErrorCode =>
   value !== null && (HOME_PROVIDER_ERROR_CODES as readonly string[]).includes(value)
 
+/** Runs an effect on a clock whose current time is `now`; sleeping still uses the real clock. */
+const withInjectedClock =
+  (now: () => number) =>
+  <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
+    Effect.clockWith(base => {
+      const clock: Clock.Clock = {
+        [Clock.ClockTypeId]: Clock.ClockTypeId,
+        unsafeCurrentTimeMillis: () => now(),
+        currentTimeMillis: Effect.sync(() => now()),
+        unsafeCurrentTimeNanos: () => BigInt(now()) * 1_000_000n,
+        currentTimeNanos: Effect.sync(() => BigInt(now()) * 1_000_000n),
+        sleep: duration => base.sleep(duration),
+      }
+      return Effect.withClock(effect, clock)
+    })
+
 export const createHomeEnergyJob = ({
   env,
   repository,
@@ -159,7 +175,9 @@ export const createHomeEnergyJob = ({
               ConsoApiClientLive(client, fetchImpl),
               Layer.succeed(HomeEnergyStore, repository.store(meterKey))
             )
-          )
+          ),
+          // One clock for the schedule and the sync: run timestamps must agree with `now`.
+          withInjectedClock(now)
         )
         return Effect.runPromise(program, { signal })
       })
