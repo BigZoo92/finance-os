@@ -33,7 +33,7 @@ function MindLabPage() {
     <ChessFrame
       heading="Mind Lab"
       provenance={mind.data?.provenance ?? null}
-      filters={{ search, to: '/chess/mind-lab' }}
+      filters={{ to: '/chess/mind-lab' }}
     >
       <Section options={chessQueries.mind(search)}>
         {data => (

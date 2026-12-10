@@ -6,13 +6,45 @@
 export const MISSING = 'n.d.'
 
 export const formatPercent = (value: number | null | undefined, digits = 0) =>
-  value === null || value === undefined || !Number.isFinite(value) ? MISSING : `${(value * 100).toFixed(digits)} %`
+  value === null || value === undefined || !Number.isFinite(value)
+    ? MISSING
+    : `${(value * 100).toFixed(digits)} %`
 
 export const formatNumber = (value: number | null | undefined, digits = 1) =>
   value === null || value === undefined || !Number.isFinite(value) ? MISSING : value.toFixed(digits)
 
 export const formatSigned = (value: number | null | undefined, digits = 0) =>
-  value === null || value === undefined || !Number.isFinite(value) ? MISSING : `${value > 0 ? '+' : ''}${value.toFixed(digits)}`
+  value === null || value === undefined || !Number.isFinite(value)
+    ? MISSING
+    : `${value > 0 ? '+' : ''}${value.toFixed(digits)}`
+
+/** Missing engine evaluation: never rendered as 0. */
+export const NOT_ANALYZED = 'non analysé'
+
+const SIDE_LABELS = { white: 'Blancs', black: 'Noirs' } as const
+
+/**
+ * Engine score read from one side: signed pawns ("+0,35") or mate in moves ("M+3").
+ * `score` is White's perspective (contract §7), mate counted in plies.
+ */
+export const formatEval = (
+  score: { readonly cp: number } | { readonly mate: number } | null | undefined,
+  side: 'white' | 'black'
+): string => {
+  if (!score) return NOT_ANALYZED
+  const flip = side === 'black' ? -1 : 1
+  if ('mate' in score) {
+    const mate = score.mate * flip
+    return `M${mate < 0 ? '-' : '+'}${Math.max(1, Math.ceil(Math.abs(mate) / 2))}`
+  }
+  const cp = score.cp * flip
+  const pawns = (Math.abs(cp) / 100).toFixed(2).replace('.', ',')
+  return cp > 0 ? `+${pawns}` : cp < 0 ? `-${pawns}` : pawns
+}
+
+/** Perspective and source of the evaluation readout, matching the player curve. */
+export const evalSourceLabel = (side: 'white' | 'black', engine: string | null) =>
+  `Point de vue du joueur (${SIDE_LABELS[side]}), ${engine ?? 'moteur n.d.'}`
 
 export const formatClock = (ms: number | null | undefined) => {
   if (ms === null || ms === undefined) return MISSING
@@ -78,7 +110,12 @@ export const playerCurve = (
 ): CurvePoint[] =>
   moves.map(move => ({
     ply: move.ply,
-    value: move.expectedScore === null ? null : playerColor === 'white' ? move.expectedScore : 1 - move.expectedScore,
+    value:
+      move.expectedScore === null
+        ? null
+        : playerColor === 'white'
+          ? move.expectedScore
+          : 1 - move.expectedScore,
   }))
 
 export interface BoardSquare {
@@ -90,13 +127,33 @@ export interface BoardSquare {
 }
 
 const GLYPHS: Record<string, string> = {
-  K: '♔', Q: '♕', R: '♖', B: '♗', N: '♘', P: '♙',
-  k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟',
+  K: '♔',
+  Q: '♕',
+  R: '♖',
+  B: '♗',
+  N: '♘',
+  P: '♙',
+  k: '♚',
+  q: '♛',
+  r: '♜',
+  b: '♝',
+  n: '♞',
+  p: '♟',
 }
 
 export const PIECE_NAMES: Record<string, string> = {
-  K: 'roi blanc', Q: 'dame blanche', R: 'tour blanche', B: 'fou blanc', N: 'cavalier blanc', P: 'pion blanc',
-  k: 'roi noir', q: 'dame noire', r: 'tour noire', b: 'fou noir', n: 'cavalier noir', p: 'pion noir',
+  K: 'roi blanc',
+  Q: 'dame blanche',
+  R: 'tour blanche',
+  B: 'fou blanc',
+  N: 'cavalier blanc',
+  P: 'pion blanc',
+  k: 'roi noir',
+  q: 'dame noire',
+  r: 'tour noire',
+  b: 'fou noir',
+  n: 'cavalier noir',
+  p: 'pion noir',
 }
 
 export const glyph = (piece: string) => GLYPHS[piece] ?? ''
@@ -111,12 +168,24 @@ export const boardFromFen = (fen: string, flipped = false): BoardSquare[] => {
       if (/\d/.test(char)) {
         for (let i = 0; i < Number(char); i += 1) {
           const rank = 7 - rowIndex
-          squares.push({ square: `${'abcdefgh'[file]}${rank + 1}`, file, rank, piece: null, dark: (file + rank) % 2 === 0 })
+          squares.push({
+            square: `${'abcdefgh'[file]}${rank + 1}`,
+            file,
+            rank,
+            piece: null,
+            dark: (file + rank) % 2 === 0,
+          })
           file += 1
         }
       } else {
         const rank = 7 - rowIndex
-        squares.push({ square: `${'abcdefgh'[file]}${rank + 1}`, file, rank, piece: char, dark: (file + rank) % 2 === 0 })
+        squares.push({
+          square: `${'abcdefgh'[file]}${rank + 1}`,
+          file,
+          rank,
+          piece: char,
+          dark: (file + rank) % 2 === 0,
+        })
         file += 1
       }
     }

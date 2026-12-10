@@ -31,7 +31,7 @@ function IdentityPage() {
     <ChessFrame
       heading="Identité"
       provenance={identity.data?.provenance ?? null}
-      filters={{ search, to: '/chess/identite' }}
+      filters={{ to: '/chess/identite' }}
     >
       <Section options={chessQueries.identity(search)}>
         {data => (

@@ -39,7 +39,39 @@ export type HomeRoutesDependencies = {
   now?: () => number
   /** Test seam; defaults to the API JSON logger. */
   log?: typeof logApiEvent
+  /** Deadline of an owner read; defaults to {@link OWNER_READ_DEADLINE_MS}. */
+  ownerReadDeadlineMs?: number
 }
+
+/**
+ * Owner reads answer within this deadline or fail soft with the 503 envelope. An unreachable
+ * database otherwise holds the request until the driver's connect timeout (up to 30 s), and the
+ * owner SSR of /maison waits for it before rendering the unavailable state.
+ */
+export const OWNER_READ_DEADLINE_MS = 1_500
+
+class HomeStorageDeadlineError extends Error {
+  override name = 'HomeStorageDeadlineError'
+}
+
+/** Settles with `promise`, or rejects once `ms` elapse. The late result is ignored. */
+const withDeadline = <T>(promise: Promise<T>, ms: number): Promise<T> =>
+  new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(
+      () => reject(new HomeStorageDeadlineError(`owner read exceeded ${ms} ms`)),
+      ms
+    )
+    promise.then(
+      value => {
+        clearTimeout(timer)
+        resolve(value)
+      },
+      error => {
+        clearTimeout(timer)
+        reject(error)
+      }
+    )
+  })
 
 const MIN_HISTORY_DAYS = 30
 const MAX_HISTORY_DAYS = 1_100
@@ -106,6 +138,8 @@ export const createHomeRoutes = (deps: HomeRoutesDependencies) => {
   const cooldownMs = deps.env.HOME_MANUAL_REFRESH_COOLDOWN_SECONDS * 1000
   const isOwner = (context: object) => getAuth(context).mode === 'admin'
   const log = deps.log ?? logApiEvent
+  const readDeadlineMs = deps.ownerReadDeadlineMs ?? OWNER_READ_DEADLINE_MS
+  const ownerRead = <T>(read: Promise<T>) => withDeadline(read, readDeadlineMs)
 
   /** Owner storage failure: logged with the request id and error class only, then a safe 503. */
   const ownerFailure = (
@@ -139,7 +173,7 @@ export const createHomeRoutes = (deps: HomeRoutesDependencies) => {
         }
       }
       try {
-        const state = await ownerRepository().readProviderState()
+        const state = await ownerRead(ownerRepository().readProviderState())
         return {
           ok: true as const,
           domain: 'home' as const,
@@ -160,12 +194,14 @@ export const createHomeRoutes = (deps: HomeRoutesDependencies) => {
         const nowMs = now()
         const repo = ownerRepository()
         const since = addDays(parisToday(nowMs), -OWNER_LOOKBACK_DAYS)
-        const [state, daily, intervals, tariffs] = await Promise.all([
-          repo.readProviderState(),
-          repo.readDailyReadings(since),
-          repo.readLoadCurve(addDays(parisToday(nowMs), -10)),
-          repo.listTariffs(),
-        ])
+        const [state, daily, intervals, tariffs] = await ownerRead(
+          Promise.all([
+            repo.readProviderState(),
+            repo.readDailyReadings(since),
+            repo.readLoadCurve(addDays(parisToday(nowMs), -10)),
+            repo.listTariffs(),
+          ])
+        )
         return buildHomeEnergyOverview({
           nowMs,
           provenance: 'private',
@@ -182,7 +218,10 @@ export const createHomeRoutes = (deps: HomeRoutesDependencies) => {
     .get('/tariffs', async context => {
       if (!isOwner(context)) return buildDemoTariffList()
       try {
-        return { provenance: 'private' as const, versions: await ownerRepository().listTariffs() }
+        return {
+          provenance: 'private' as const,
+          versions: await ownerRead(ownerRepository().listTariffs()),
+        }
       } catch (error) {
         return ownerFailure(context, 'tariffs.list', error)
       }

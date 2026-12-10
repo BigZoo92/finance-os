@@ -1,9 +1,9 @@
 import { css } from '@finance-os/styled-system/css'
-import { Link } from '@tanstack/react-router'
+import { Link, useLocation } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import { ProvenanceBadge } from '../shared/provenance'
 import { chip, chips } from './components'
-import { COLOR_LABELS, type ChessSearch, OUTCOME_LABELS, TIME_CLASS_LABELS } from './search'
+import { COLOR_LABELS, OUTCOME_LABELS, TIME_CLASS_LABELS, validateChessSearch } from './search'
 
 /** CHESS LAB information architecture: one entry per consolidated section. */
 export const CHESS_SECTIONS = [
@@ -69,7 +69,7 @@ export function ChessFrame({
   heading: string
   provenance: 'published' | 'showcase' | 'private' | null
   children: ReactNode
-  filters?: { search: ChessSearch; to: string }
+  filters?: { to: string }
 }) {
   return (
     <div className={root} data-domain="chess">
@@ -108,13 +108,19 @@ export function ChessFrame({
           </Link>
         ))}
       </nav>
-      {filters ? <FilterBar search={filters.search} to={filters.to} /> : null}
+      {filters ? <FilterBar to={filters.to} /> : null}
       <div>{children}</div>
     </div>
   )
 }
 
-function FilterBar({ search, to }: { search: ChessSearch; to: string }) {
+/**
+ * Cross-filter chips. Their pressed state and targets follow the router location (the URL,
+ * validated), not the resolved route match: the match only changes once the filtered data has
+ * loaded, so a slow list (cold API) left `?timeClass=` in the URL with no chip pressed.
+ */
+function FilterBar({ to }: { to: string }) {
+  const search = useLocation({ select: location => validateChessSearch(location.search) })
   const groups: {
     key: 'timeClass' | 'color' | 'outcome'
     labels: Record<string, string>

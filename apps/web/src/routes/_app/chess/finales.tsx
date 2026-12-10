@@ -1,18 +1,19 @@
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
-import { prefetchPanelQuery } from '@/features/route-prefetch'
 import { chessQueries } from '@/domains/chess/api'
 import { EmptyState, LabSection, tableClass } from '@/domains/chess/components'
 import { ChessFrame } from '@/domains/chess/frame'
 import { validateChessSearch } from '@/domains/chess/search'
 import { Section } from '@/domains/chess/use-section'
 import { formatNumber, formatPercent } from '@/domains/chess/view-model'
+import { prefetchPanelQuery } from '@/features/route-prefetch'
 
 export const Route = createFileRoute('/_app/chess/finales')({
   staticData: { domain: 'chess' },
   validateSearch: validateChessSearch,
   loaderDeps: ({ search }) => search,
-  loader: ({ context, deps }) => prefetchPanelQuery(context.queryClient, chessQueries.endgames(deps)),
+  loader: ({ context, deps }) =>
+    prefetchPanelQuery(context.queryClient, chessQueries.endgames(deps)),
   component: EndgamesPage,
 })
 
@@ -20,7 +21,11 @@ function EndgamesPage() {
   const search = Route.useSearch()
   const endgames = useQuery(chessQueries.endgames(search))
   return (
-    <ChessFrame heading="Finales" provenance={endgames.data?.provenance ?? null} filters={{ search, to: '/chess/finales' }}>
+    <ChessFrame
+      heading="Finales"
+      provenance={endgames.data?.provenance ?? null}
+      filters={{ to: '/chess/finales' }}
+    >
       <Section options={chessQueries.endgames(search)}>
         {data =>
           data.families.length === 0 ? (

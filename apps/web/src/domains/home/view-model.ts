@@ -1,4 +1,4 @@
-import { isoWeekday } from '@finance-os/home'
+import { addDays, isoWeekday } from '@finance-os/home'
 import type {
   HomeDailyPoint,
   HomeEnergyOverview,
@@ -86,6 +86,37 @@ export const formatMonthLong = (month: string) =>
   monthLong.format(new Date(`${month}-01T00:00:00Z`))
 export const formatMonthShort = (month: string) =>
   monthShort.format(new Date(`${month}-01T00:00:00Z`))
+const dayShortYear = new Intl.DateTimeFormat('fr-FR', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+  timeZone: 'UTC',
+})
+
+/**
+ * Tariff validity: `effectiveTo` is the next version's start (exclusive), so the shown end is
+ * the day before. The year is written once when both ends share it, on both ends otherwise.
+ */
+export const formatTariffPeriod = (from: string, effectiveTo: string | null) => {
+  if (effectiveTo === null) return `${dayShortYear.format(dayDate(from))}, en cours`
+  const last = addDays(effectiveTo, -1)
+  if (last <= from) return dayShortYear.format(dayDate(from))
+  const start =
+    last.slice(0, 4) === from.slice(0, 4)
+      ? dayShort.format(dayDate(from))
+      : dayShortYear.format(dayDate(from))
+  return `${start} au ${dayShortYear.format(dayDate(last))}`
+}
+
+const tickFormat = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 })
+
+/** Power axis tick in watts: "1,5 k" from 1 000 W. */
+export const formatPowerTick = (watts: number) =>
+  watts >= 1000 ? `${tickFormat.format(watts / 1000)} k` : tickFormat.format(watts)
+
+export const taxLinesLabel = (count: number) =>
+  count === 0 ? 'aucune ligne de taxe' : `${count} ${count === 1 ? 'ligne' : 'lignes'} de taxe`
+
 export const formatInstant = (iso: string | null) =>
   iso === null ? UNAVAILABLE : instantFormat.format(new Date(iso))
 

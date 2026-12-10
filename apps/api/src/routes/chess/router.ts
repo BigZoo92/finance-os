@@ -57,6 +57,8 @@ export interface ChessRouteDeps {
   readonly today?: () => string
   /** Monotonic-enough clock (ms) for the published-dataset memo; injected in tests. */
   readonly now?: () => number
+  /** Test seam; defaults to the API JSON logger. */
+  readonly log?: typeof logApiEvent
 }
 
 /** How long the published dataset is served without even checking its version. */
@@ -146,6 +148,7 @@ export const createChessRoutes = (deps: ChessRouteDeps = {}) => {
   const store = deps.store ?? null
   const today = deps.today ?? (() => new Date().toISOString().slice(0, 10))
   const publishedMemo = store ? createPublishedMemo(store, deps.now ?? Date.now) : null
+  const log = deps.log ?? logApiEvent
 
   /** Published owner data when enabled, otherwise the synthetic showcase. Fail-soft. */
   const publicDataset = async (requestId: string): Promise<ChessDataset> => {
@@ -166,6 +169,38 @@ export const createChessRoutes = (deps: ChessRouteDeps = {}) => {
   }
 
   const isAdmin = (context: object) => getAuth(context).mode === 'admin'
+
+  /**
+   * Owner storage call. A failure (database down, query error) answers the retryable 503
+   * envelope Rift and Maison use, never the global 500, and logs the request id and the
+   * error class only: the message of a database error carries SQL and parameters.
+   */
+  const ownerCall = async <T>(
+    context: { set: { status?: number | string } },
+    operation: string,
+    run: () => Promise<T>
+  ) => {
+    try {
+      return await run()
+    } catch (error) {
+      const { requestId } = getRequestMeta(context)
+      log({
+        level: 'warn',
+        msg: 'chess owner operation failed',
+        operation,
+        requestId,
+        errName: error instanceof Error ? error.name : typeof error,
+      })
+      context.set.status = 503
+      return {
+        ok: false as const,
+        code: 'CHESS_STORAGE_UNAVAILABLE' as const,
+        message: 'Chess storage is temporarily unavailable',
+        retryable: true,
+        requestId,
+      }
+    }
+  }
 
   return (
     new Elysia({ prefix: '/chess' })
@@ -302,16 +337,22 @@ export const createChessRoutes = (deps: ChessRouteDeps = {}) => {
             }
             return undefined
           })
-          .get('/settings', async () => (store ? store.getSettings() : notConfigured))
+          .get('/settings', context =>
+            ownerCall(context, 'settings.read', async () =>
+              store ? store.getSettings() : notConfigured
+            )
+          )
           .put('/settings', async context => {
             const parsed = chessSettingsInputSchema.safeParse(context.body)
             if (!parsed.success || !store) {
               context.set.status = 400
               return invalid(getRequestMeta(context).requestId, 'Invalid settings')
             }
-            const saved = await store.saveSettings(parsed.data)
-            publishedMemo?.invalidate()
-            return saved
+            return ownerCall(context, 'settings.write', async () => {
+              const saved = await store.saveSettings(parsed.data)
+              publishedMemo?.invalidate()
+              return saved
+            })
           })
           .put('/publication', async context => {
             const parsed = chessPublicationInputSchema.safeParse(context.body)
@@ -319,66 +360,81 @@ export const createChessRoutes = (deps: ChessRouteDeps = {}) => {
               context.set.status = 400
               return invalid(getRequestMeta(context).requestId, 'Invalid publication toggle')
             }
-            const saved = await store.setPublication(parsed.data.enabled)
-            publishedMemo?.invalidate()
-            return saved
+            return ownerCall(context, 'publication.write', async () => {
+              const saved = await store.setPublication(parsed.data.enabled)
+              publishedMemo?.invalidate()
+              return saved
+            })
           })
-          .get('/journal', async () => ({ items: store ? await store.listJournal() : [] }))
+          .get('/journal', context =>
+            ownerCall(context, 'journal.list', async () => ({
+              items: store ? await store.listJournal() : [],
+            }))
+          )
           .post('/journal', async context => {
             const parsed = chessJournalInputSchema.safeParse(context.body)
             if (!parsed.success || !store) {
               context.set.status = 400
               return invalid(getRequestMeta(context).requestId, 'Invalid journal entry')
             }
-            context.set.status = 201
-            return store.addJournal(parsed.data)
+            return ownerCall(context, 'journal.add', async () => {
+              const entry = await store.addJournal(parsed.data)
+              context.set.status = 201
+              return entry
+            })
           })
-          .delete('/journal/:entryId', async context => {
-            const deleted = store ? await store.deleteJournal(context.params.entryId) : false
-            if (!deleted) context.set.status = 404
-            return { ok: deleted }
-          })
-          .get('/training', async context => {
-            const dataset =
-              (store ? await store.loadOwnerDataset() : null) ??
-              (await publicDataset(getRequestMeta(context).requestId))
-            const exercises = buildExercises(dataset.views)
-            const cards = new Map(
-              (store ? await store.listTrainingCards() : []).map(card => [card.exerciseId, card])
-            )
-            return {
-              provenance: dataset.provenance,
-              due: dueExercises(exercises, cards, today()).map(e => ({
-                id: e.id,
-                gameId: e.gameId,
-                ply: e.ply,
-                fen: e.fen,
-                motif: e.motif,
-                difficulty: e.difficulty,
-                solutionSan: e.solutionSan,
-              })),
-              mastery: mastery(exercises, cards),
-              // C-21: does mastering a motif reduce it in real games? Owner view only.
-              transfer: transferReport(dataset.views, exercises, cards),
-            }
-          })
+          .delete('/journal/:entryId', context =>
+            ownerCall(context, 'journal.delete', async () => {
+              const deleted = store ? await store.deleteJournal(context.params.entryId) : false
+              if (!deleted) context.set.status = 404
+              return { ok: deleted }
+            })
+          )
+          .get('/training', context =>
+            ownerCall(context, 'training.read', async () => {
+              const dataset =
+                (store ? await store.loadOwnerDataset() : null) ??
+                (await publicDataset(getRequestMeta(context).requestId))
+              const exercises = buildExercises(dataset.views)
+              const cards = new Map(
+                (store ? await store.listTrainingCards() : []).map(card => [card.exerciseId, card])
+              )
+              return {
+                provenance: dataset.provenance,
+                due: dueExercises(exercises, cards, today()).map(e => ({
+                  id: e.id,
+                  gameId: e.gameId,
+                  ply: e.ply,
+                  fen: e.fen,
+                  motif: e.motif,
+                  difficulty: e.difficulty,
+                  solutionSan: e.solutionSan,
+                })),
+                mastery: mastery(exercises, cards),
+                // C-21: does mastering a motif reduce it in real games? Owner view only.
+                transfer: transferReport(dataset.views, exercises, cards),
+              }
+            })
+          )
           .post('/training/review', async context => {
             const parsed = chessTrainingReviewSchema.safeParse(context.body)
             if (!parsed.success || !store) {
               context.set.status = 400
               return invalid(getRequestMeta(context).requestId, 'Invalid review')
             }
-            const cards = new Map(
-              (await store.listTrainingCards()).map(card => [card.exerciseId, card])
-            )
-            const day = today()
-            const card = review(
-              cards.get(parsed.data.exerciseId) ?? newCard(parsed.data.exerciseId, day),
-              parsed.data.grade,
-              day
-            )
-            await store.saveTrainingCard(card)
-            return card
+            return ownerCall(context, 'training.review', async () => {
+              const cards = new Map(
+                (await store.listTrainingCards()).map(card => [card.exerciseId, card])
+              )
+              const day = today()
+              const card = review(
+                cards.get(parsed.data.exerciseId) ?? newCard(parsed.data.exerciseId, day),
+                parsed.data.grade,
+                day
+              )
+              await store.saveTrainingCard(card)
+              return card
+            })
           })
           .post('/analysis-requests', async context => {
             const parsed = chessAnalysisRequestSchema.safeParse(context.body)
@@ -386,21 +442,24 @@ export const createChessRoutes = (deps: ChessRouteDeps = {}) => {
               context.set.status = 400
               return invalid(getRequestMeta(context).requestId, 'Invalid analysis request')
             }
-            const result = await store.requestAnalysis(parsed.data.gameId, parsed.data.depth)
-            if (result.status === 'game_not_found') context.set.status = 404
-            else context.set.status = 202
-            return result
+            return ownerCall(context, 'analysis.request', async () => {
+              const result = await store.requestAnalysis(parsed.data.gameId, parsed.data.depth)
+              context.set.status = result.status === 'game_not_found' ? 404 : 202
+              return result
+            })
           })
-          .get('/coach', async context => {
-            const dataset =
-              (store ? await store.loadOwnerDataset() : null) ??
-              (await publicDataset(getRequestMeta(context).requestId))
-            return {
-              provenance: dataset.provenance,
-              llm: 'disabled' as const,
-              answers: answerAll(dataset.views),
-            }
-          })
+          .get('/coach', context =>
+            ownerCall(context, 'coach.read', async () => {
+              const dataset =
+                (store ? await store.loadOwnerDataset() : null) ??
+                (await publicDataset(getRequestMeta(context).requestId))
+              return {
+                provenance: dataset.provenance,
+                llm: 'disabled' as const,
+                answers: answerAll(dataset.views),
+              }
+            })
+          )
       )
   )
 }

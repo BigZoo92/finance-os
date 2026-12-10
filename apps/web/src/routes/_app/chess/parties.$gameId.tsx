@@ -17,7 +17,9 @@ import { MultiverseExplorer } from '@/domains/chess/multiverse-explorer'
 import { COLOR_LABELS, OUTCOME_LABELS } from '@/domains/chess/search'
 import { Section, useIsOwner } from '@/domains/chess/use-section'
 import {
+  evalSourceLabel,
   formatClock,
+  formatEval,
   formatNumber,
   MOVE_CLASS_LABELS,
   MOVE_CLASS_TONE,
@@ -159,6 +161,13 @@ function GameAnalysisPage() {
                         ? `${Math.ceil(current.ply / 2)}${current.color === 'white' ? '.' : '...'} ${current.san}  ${current.moveClass ? MOVE_CLASS_LABELS[current.moveClass] : ''}`
                         : 'Position initiale'}
                     </span>
+                  </div>
+                  <div aria-live="polite" data-eval-readout="">
+                    <Reading
+                      label="Évaluation"
+                      value={formatEval(current?.evalAfter, data.game.playerColor)}
+                      hint={evalSourceLabel(data.game.playerColor, data.game.engine)}
+                    />
                   </div>
                   {current?.bestSan && current.isPlayer && current.moveClass !== 'best' ? (
                     <p className={css({ textStyle: 'sm' })}>Choix du moteur : {current.bestSan}</p>

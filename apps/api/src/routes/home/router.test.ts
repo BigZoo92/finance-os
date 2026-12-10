@@ -258,6 +258,38 @@ describe('home routes, owner (admin)', () => {
     })
   })
 
+  it('answers the owner reads within the deadline when storage hangs (database unreachable)', async () => {
+    const hang = () => new Promise<never>(() => {})
+    const hanging: HomeApiRepository = {
+      ...fakeRepository().repository,
+      readProviderState: hang,
+      readDailyReadings: hang,
+      readLoadCurve: hang,
+      listTariffs: hang,
+    }
+    const logs: Record<string, unknown>[] = []
+    const server = app('admin', hanging, entry => logs.push(entry as Record<string, unknown>))
+    const started = performance.now()
+    const responses = await Promise.all(
+      ['/home/energy/overview', '/home/tariffs', '/home/status'].map(path =>
+        server.handle(request(path))
+      )
+    )
+    const elapsed = performance.now() - started
+    // The default deadline: the owner page renders its unavailable state in under 2 s.
+    expect(elapsed).toBeLessThan(2_000)
+    for (const response of responses) {
+      expect(response.status).toBe(503)
+      expect(response.headers.get('cache-control')).toBe('private, no-store')
+      expect(((await response.json()) as { code: string; retryable: boolean }).retryable).toBe(true)
+    }
+    expect(logs.map(entry => entry.errName)).toEqual([
+      'HomeStorageDeadlineError',
+      'HomeStorageDeadlineError',
+      'HomeStorageDeadlineError',
+    ])
+  })
+
   it('logs every owner storage failure with the request id and error class only', async () => {
     const fail = async () => {
       throw new Error('password=hunter2 connection refused')

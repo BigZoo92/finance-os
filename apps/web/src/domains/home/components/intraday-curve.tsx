@@ -5,7 +5,7 @@ import { scaleLinear } from 'd3-scale'
 import { area, curveStepAfter, line } from 'd3-shape'
 import { useRef, useState } from 'react'
 import { useElementWidth } from '@/lib/use-element-width'
-import { formatKwh, formatWatts } from '../view-model'
+import { formatKwh, formatPowerTick, formatWatts } from '../view-model'
 
 /**
  * Intraday load curve: average power per interval as a step area. Off-peak
@@ -120,7 +120,7 @@ export function IntradayCurve({ intraday }: { intraday: HomeIntraday }) {
               className={gridLine}
             />
             <text x={MARGIN.left - 6} y={y(tick) + 3} textAnchor="end" className={axisText}>
-              {tick >= 1000 ? `${tick / 1000} k` : tick}
+              {formatPowerTick(tick)}
             </text>
           </g>
         ))}
