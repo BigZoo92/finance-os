@@ -13,6 +13,10 @@ export const Route = createFileRoute('/_app/rift/infini')({
   component: InfiniteRiftPage,
 })
 
+/**
+ * Fixed visual rhythm of the ring, not a data measure: the copy says so. Deriving heights from
+ * real volumes would need every section read on this page (eleven queries) for a decorative cue.
+ */
 const ROOM_WEIGHT: Record<string, number> = {
   univers: 0.6,
   identite: 0.8,
@@ -61,7 +65,8 @@ function InfiniteRiftPage() {
         <span className={eyebrow}>Infinite Rift</span>
         <h1 className={pageTitle}>Navigation spatiale</h1>
         <styled.p textStyle="sm" color="muted.foreground">
-          Chaque salle est une section. Sa hauteur suit le volume d’analyses qu’elle contient.
+          Chaque salle ouvre une section de RIFT//OS. Les hauteurs sont un repère visuel fixe, pas
+          une mesure.
         </styled.p>
       </styled.header>
       <SceneFrame
