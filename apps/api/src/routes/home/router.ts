@@ -49,6 +49,8 @@ export type HomeRoutesDependencies = {
  * owner SSR of /maison waits for it before rendering the unavailable state.
  */
 export const OWNER_READ_DEADLINE_MS = 1_500
+/** The PostgreSQL statement timeout of an owner read sits this far above its deadline. */
+const STATEMENT_TIMEOUT_MARGIN_MS = 250
 
 class HomeStorageDeadlineError extends Error {
   override name = 'HomeStorageDeadlineError'
@@ -131,7 +133,10 @@ export const createHomeRoutes = (deps: HomeRoutesDependencies) => {
   let repository: HomeApiRepository | null = deps.repository ?? null
   // Built lazily so a visitor request can never construct or reach it.
   const ownerRepository = () => {
-    repository ??= createHomeApiRepository(deps.db)
+    // The statement stops shortly after the deadline, so an abandoned read frees its connection.
+    repository ??= createHomeApiRepository(deps.db, {
+      statementTimeoutMs: readDeadlineMs + STATEMENT_TIMEOUT_MARGIN_MS,
+    })
     return repository
   }
   const now = deps.now ?? (() => Date.now())
