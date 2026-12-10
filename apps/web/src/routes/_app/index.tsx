@@ -53,10 +53,7 @@ const territory = cva({
     },
     _hover: { _before: { opacity: '1' } },
     _focusVisible: { boxShadow: 'inset 0 0 0 2px {colors.ring}', _before: { opacity: '1' } },
-    '&:hover [data-open-cue], &:focus-visible [data-open-cue]': {
-      color: 'foreground',
-      transform: 'translateX(2px)',
-    },
+    '&:hover [data-open-cue], &:focus-visible [data-open-cue]': { scale: '1 1' },
     md: {
       minH: '56',
       gridTemplateColumns: 'minmax(0, 1fr) auto',
@@ -74,15 +71,11 @@ const scopeChip = cva({
     textStyle: 'microLabel',
     rounded: 'tile',
     borderWidth: '1px',
+    borderColor: 'foreground/16',
+    color: 'muted.foreground',
     px: '1.5',
     py: '0.5',
     whiteSpace: 'nowrap',
-  },
-  variants: {
-    owner: {
-      true: { borderColor: 'domain.accent/50', color: 'foreground' },
-      false: { borderColor: 'foreground/16', color: 'muted.foreground' },
-    },
   },
 })
 
@@ -117,19 +110,15 @@ function HubPage() {
         justifyContent="space-between"
         gap="4"
       >
-        <styled.div display="grid" gap="2">
-          <styled.p textStyle="eyebrow" color="muted.foreground">
-            Atlas
-          </styled.p>
-          <styled.h1
-            textStyle="2xl"
-            fontWeight="semibold"
-            letterSpacing="tight"
-            md={{ textStyle: '3xl' }}
-          >
-            Quatre univers
-          </styled.h1>
-        </styled.div>
+        <styled.h1
+          textStyle="2xl"
+          fontWeight="semibold"
+          letterSpacing="-0.025em"
+          textWrap="balance"
+          md={{ textStyle: '3xl', letterSpacing: '-0.03em' }}
+        >
+          Quatre univers
+        </styled.h1>
         <SessionStatus authViewState={authViewState} />
       </styled.header>
 
@@ -177,9 +166,12 @@ function HubPage() {
         </styled.span>
       </styled.section>
 
-      <styled.p textStyle="xs" color="muted.foreground">
-        Démo : données fictives. Public : données publiées par le propriétaire.
-      </styled.p>
+      {/* The scope legend helps a visitor only: the owner sees every domain private. */}
+      {isOwner ? null : (
+        <styled.p textStyle="xs" color="muted.foreground">
+          Démo : données fictives. Public : données publiées par le propriétaire.
+        </styled.p>
+      )}
     </styled.div>
   )
 }
@@ -220,12 +212,13 @@ function Territory({
             {domain.basePath}
           </styled.span>
         </styled.span>
-        <span className={scopeChip({ owner: isOwner })}>{scope}</span>
+        {/* Privé on all four territories would say nothing: the owner sees no chip. */}
+        {isOwner ? null : <span className={scopeChip()}>{scope}</span>}
       </styled.span>
 
       <styled.span gridArea="glyph" alignSelf="start" pt="0.5" md={{ pt: '0', alignSelf: 'end' }}>
         <styled.span display="inline-flex" md={{ display: 'none' }}>
-          <DomainGlyph domain={domain.id} size="sm" />
+          <DomainGlyph domain={domain.id} size="md" />
         </styled.span>
         <styled.span display="none" md={{ display: 'inline-flex' }}>
           <DomainGlyph domain={domain.id} size="lg" />
@@ -256,16 +249,19 @@ function Territory({
         fontWeight="medium"
         color="muted.foreground"
       >
-        <styled.span aria-hidden="true" w="3" h="0.5" bg="domain.accent" />
+        {/* The accent rule is the way in: it lengthens toward the glyph on hover and focus. */}
         <styled.span
+          aria-hidden="true"
           data-open-cue=""
-          transitionProperty="color, transform"
-          transitionDuration="fast"
+          w="6"
+          h="0.5"
+          bg="domain.accent"
+          transformOrigin="left"
+          scale="0.5 1"
+          transitionProperty="scale"
+          transitionDuration="normal"
           transitionTimingFunction="outQuart"
-          color="muted.foreground"
-        >
-          Ouvrir
-        </styled.span>
+        />
       </styled.span>
     </Link>
   )
