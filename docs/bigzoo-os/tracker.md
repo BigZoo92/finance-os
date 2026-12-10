@@ -2,7 +2,7 @@
 
 ## Status (read this block alone to resume)
 
-- **State**: mission incomplete. Waves 1, 2 and 3 merged (2026-12-10, head after 9f7c1c00); migrations 0054-0060. Integrated branch green: format, lint, typecheck, 4,094 workspace tests, root tests, build, bundle budgets and isolation, docs, skills, docker, db, moon, graph check, Rust 39 tests and clippy, Go collector and ops-alerts. Remaining: final docs pass (resolve `À vérifier après intégration` markers, third-party notices for the shipped Stockfish, operations budgets), requirements rows audit, French final summary, owner actions (push, PR, rename, credentials, deploy).
+- **State**: code-complete on synthetic data, mission incomplete until the owner steps run. Head after cde6619b (2026-12-10): waves 1 to 3, docs pass, independent requirements audit (`requirements.md` §Audit), security review of late changes (`security-review.md`, no P0/P1, 7 P2 fixed). Green: format, lint, typecheck, all workspace tests, root tests, build, bundle budgets and isolation, docs, docker, db, graph check; Playwright 163 passed (only the pre-existing `/objectifs` baseline failure). Not yet done anywhere: push and CI (PostgreSQL apply, Docker builds, govulncheck), live provider runs, real owner login, deploy. Owner steps: `guide-fr.md`.
 - **Branch**: `feat/bigzoo-os-grand-transformation` from `main` 03a045fc. Agent branches merge into it; nothing is pushed.
 - **Contract**: `contract.md` v1. **Requirements**: `requirements.md`.
 - **Resume**: `git log --oneline main..feat/bigzoo-os-grand-transformation`, then this block, then the open tasks below. Run git outside the sandbox (xcode-select stub).
