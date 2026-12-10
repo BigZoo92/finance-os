@@ -2,7 +2,7 @@ import { styled } from '@finance-os/styled-system/jsx'
 import { Link } from '@tanstack/react-router'
 import type { RiftOverview } from '../api'
 import { fmtDay, fmtDec, fmtMinutes, fmtSigned, roleLabel } from '../format'
-import { linkStyle, ResultMark, srOnly, table, tableWrap } from './primitives'
+import { ResultMark, srOnly, table, tableWrap, targetLink } from './primitives'
 
 export type PublicGameRow = RiftOverview['recent'][number]
 
@@ -22,7 +22,6 @@ export function GameTable({
             <th scope="col">Date</th>
             <th scope="col">Résultat</th>
             <th scope="col">Champion</th>
-            <th scope="col">Face à</th>
             <th scope="col" data-num="">
               KDA
             </th>
@@ -35,7 +34,6 @@ export function GameTable({
             <th scope="col" data-num="">
               Durée
             </th>
-            <th scope="col">Patch</th>
           </tr>
         </thead>
         <tbody>
@@ -45,7 +43,7 @@ export function GameTable({
                 <Link
                   to="/rift/parties/$matchId"
                   params={{ matchId: game.matchId }}
-                  className={linkStyle}
+                  className={targetLink}
                 >
                   {fmtDay(game.startedAt)}
                 </Link>
@@ -59,14 +57,12 @@ export function GameTable({
                   {roleLabel(game.role)}
                 </styled.span>
               </td>
-              <td>{game.opponentName ?? 'n/d'}</td>
               <td data-num="">
                 {game.kills}/{game.deaths}/{game.assists}
               </td>
               <td data-num="">{fmtDec(game.csPerMin)}</td>
               <td data-num="">{fmtSigned(game.goldDiff15)}</td>
               <td data-num="">{fmtMinutes(game.durationMin)}</td>
-              <td>{game.patch}</td>
             </tr>
           ))}
         </tbody>

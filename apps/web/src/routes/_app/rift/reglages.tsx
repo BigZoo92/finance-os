@@ -1,4 +1,5 @@
 import { RIOT_PLATFORMS } from '@finance-os/rift/contracts'
+import { css } from '@finance-os/styled-system/css'
 import { styled } from '@finance-os/styled-system/jsx'
 import { Button } from '@finance-os/ui/components'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -11,11 +12,21 @@ import {
   riftKeys,
 } from '@/domains/rift/api'
 import type { RiftOverview } from '@/domains/rift/api'
-import { Disclaimer, eyebrow, mono, Section, pageTitle } from '@/domains/rift/components/primitives'
+import {
+  Disclaimer,
+  eyebrow,
+  Guarded,
+  Method,
+  mono,
+  Section,
+  pageTitle,
+} from '@/domains/rift/components/primitives'
 import { fmtDayTime, fmtPct } from '@/domains/rift/format'
 import { NotConfiguredState } from '@/domains/shared/provenance'
 import { authMeQueryOptions } from '@/features/auth-query-options'
 import { apiFetch } from '@/lib/api'
+
+const control = css({ minH: '11' })
 
 export const Route = createFileRoute('/_app/rift/reglages')({
   staticData: { domain: 'rift' },
@@ -29,14 +40,11 @@ function SettingsPage() {
   return (
     <>
       <styled.header display="grid" gap="3">
-        <span className={eyebrow}>Réglages</span>
         <h1 className={pageTitle}>Collecte et publication</h1>
       </styled.header>
       {!isOwner ? (
         <Disclaimer>
-          Réservé au propriétaire. Les visiteurs voient la vitrine synthétique ou les données que le
-          propriétaire a choisi de publier. Aucune action de cette page n’est possible sans session
-          propriétaire.
+          Réservé au propriétaire. Les visiteurs voient la vitrine ou les données publiées.
         </Disclaimer>
       ) : settings.isError ? (
         <NotConfiguredState
@@ -79,11 +87,7 @@ function OwnerSettingsView({ settings }: { settings: OwnerSettings }) {
 
   return (
     <>
-      <Section
-        id="rift-target"
-        title="Compte suivi"
-        kicker="Identifiants publics uniquement, la clé Riot reste côté collecteur"
-      >
+      <Section id="rift-target" title="Compte suivi">
         {!settings.target ? (
           <NotConfiguredState
             title="Aucun compte suivi"
@@ -103,6 +107,7 @@ function OwnerSettingsView({ settings }: { settings: OwnerSettings }) {
           <styled.label display="grid" gap="1" textStyle="xs">
             Nom de jeu
             <input
+              className={control}
               required
               minLength={3}
               maxLength={16}
@@ -114,6 +119,7 @@ function OwnerSettingsView({ settings }: { settings: OwnerSettings }) {
           <styled.label display="grid" gap="1" textStyle="xs">
             Tag
             <input
+              className={control}
               required
               minLength={3}
               maxLength={5}
@@ -124,7 +130,11 @@ function OwnerSettingsView({ settings }: { settings: OwnerSettings }) {
           </styled.label>
           <styled.label display="grid" gap="1" textStyle="xs">
             Serveur
-            <select value={platform} onChange={event => setPlatform(event.target.value)}>
+            <select
+              className={control}
+              value={platform}
+              onChange={event => setPlatform(event.target.value)}
+            >
               {RIOT_PLATFORMS.map(item => (
                 <option key={item} value={item}>
                   {item}
@@ -140,7 +150,13 @@ function OwnerSettingsView({ settings }: { settings: OwnerSettings }) {
             />
             Collecte activée
           </styled.label>
-          <Button type="submit" size="sm" variant="accent" disabled={target.isPending}>
+          <Button
+            type="submit"
+            size="sm"
+            className={control}
+            variant="accent"
+            disabled={target.isPending}
+          >
             Enregistrer
           </Button>
           <styled.span
@@ -153,19 +169,19 @@ function OwnerSettingsView({ settings }: { settings: OwnerSettings }) {
         </styled.form>
         {settings.target ? (
           <styled.p textStyle="xs" color="muted.foreground" className={mono}>
-            {settings.target.resolved
-              ? 'PUUID résolu par le collecteur'
-              : 'En attente de résolution du PUUID'}
-            , région {settings.target.region}, mis à jour le {fmtDayTime(settings.target.updatedAt)}
+            {settings.target.resolved ? 'Compte résolu' : 'En attente de résolution'}, mis à jour le{' '}
+            {fmtDayTime(settings.target.updatedAt)}
           </styled.p>
         ) : null}
-        <Disclaimer>
-          Une clé de développement ou personnelle Riot ne peut pas alimenter une expérience
-          publique. La publication de données réelles attend une clé de production.
-        </Disclaimer>
+        <Method label="Clé Riot">
+          <p>
+            Une clé de développement ou personnelle Riot ne peut pas alimenter une expérience
+            publique. La publication de données réelles attend une clé de production.
+          </p>
+        </Method>
       </Section>
 
-      <Section id="rift-publication" title="Publication" kicker="Désactivée par défaut">
+      <Section id="rift-publication" title="Publication">
         <styled.div display="flex" gap="3" alignItems="center" flexWrap="wrap">
           <styled.p textStyle="sm">
             {settings.publicationEnabled
@@ -175,6 +191,7 @@ function OwnerSettingsView({ settings }: { settings: OwnerSettings }) {
           <Button
             type="button"
             size="sm"
+            className={control}
             variant={settings.publicationEnabled ? 'outline' : 'default'}
             disabled={
               publication.isPending || (!settings.publicationEnabled && !preview.data?.available)
@@ -194,12 +211,21 @@ function OwnerSettingsView({ settings }: { settings: OwnerSettings }) {
         >
           <span className={eyebrow}>Aperçu public</span>
           {preview.data?.available && preview.data.overview ? (
-            <styled.p textStyle="sm" className={mono}>
-              {preview.data.overview.profile.displayName}, {preview.data.overview.summary.games}{' '}
-              parties, {fmtPct(preview.data.overview.summary.winRate)} de victoires. Champs publiés
-              : profil, rang officiel, parties et analyses. Jamais : notes, préférences, réglages,
-              identités des autres joueurs.
-            </styled.p>
+            <>
+              <styled.p textStyle="sm" className={mono}>
+                {preview.data.overview.profile.displayName}, {preview.data.overview.summary.games}{' '}
+                parties,{' '}
+                <Guarded n={preview.data.overview.summary.games}>
+                  {fmtPct(preview.data.overview.summary.winRate)} de victoires
+                </Guarded>
+              </styled.p>
+              <Method label="Champs publiés">
+                <p>
+                  Publiés : profil, rang officiel, parties et analyses. Jamais : notes, préférences,
+                  réglages, identités des autres joueurs.
+                </p>
+              </Method>
+            </>
           ) : (
             <styled.p textStyle="sm" color="muted.foreground">
               Aucune donnée collectée à publier pour l’instant.
@@ -208,7 +234,7 @@ function OwnerSettingsView({ settings }: { settings: OwnerSettings }) {
         </styled.div>
       </Section>
 
-      <Section id="rift-duo" title="Consentements duo" kicker="Seuls ces partenaires sont analysés">
+      <Section id="rift-duo" title="Consentements duo">
         <styled.ul display="grid" gap="1" textStyle="sm">
           {settings.duoConsents.length === 0 ? <li>Aucun consentement enregistré.</li> : null}
           {settings.duoConsents.map(consent => (
@@ -238,6 +264,7 @@ function OwnerSettingsView({ settings }: { settings: OwnerSettings }) {
           <styled.label display="grid" gap="1" textStyle="xs">
             Nom de jeu du partenaire
             <input
+              className={control}
               required
               minLength={3}
               maxLength={16}
@@ -248,6 +275,7 @@ function OwnerSettingsView({ settings }: { settings: OwnerSettings }) {
           <styled.label display="grid" gap="1" textStyle="xs">
             Tag
             <input
+              className={control}
               required
               minLength={3}
               maxLength={5}
@@ -258,6 +286,7 @@ function OwnerSettingsView({ settings }: { settings: OwnerSettings }) {
           <styled.label display="grid" gap="1" textStyle="xs">
             Libellé affiché
             <input
+              className={control}
               required
               maxLength={40}
               value={duoLabel}
@@ -275,6 +304,7 @@ function OwnerSettingsView({ settings }: { settings: OwnerSettings }) {
           <Button
             type="submit"
             size="sm"
+            className={control}
             variant="accent"
             disabled={!duoConfirmed || duo.isPending}
           >

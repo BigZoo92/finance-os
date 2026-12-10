@@ -6,9 +6,9 @@ import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { prefetchRift, type RiftProgression, riftQueries, useRiftScope } from '@/domains/rift/api'
 import {
-  Disclaimer,
-  eyebrow,
-  linkStyle,
+  Guarded,
+  targetLink,
+  Method,
   mono,
   QueryView,
   SampleNote,
@@ -16,7 +16,7 @@ import {
   SourceLine,
   pageTitle,
 } from '@/domains/rift/components/primitives'
-import { fmtDec, fmtPct } from '@/domains/rift/format'
+import { fmtPct } from '@/domains/rift/format'
 
 type Search = { metric?: string | undefined }
 
@@ -32,7 +32,6 @@ export const Route = createFileRoute('/_app/rift/progression')({
 })
 
 const STATUS_FR = { active: 'En cours', completed: 'Réussie', failed: 'Manquée' } as const
-const DIFFICULTY_FR = { easy: 'Facile', medium: 'Moyenne', hard: 'Difficile' } as const
 
 function ProgressionPage() {
   const scope = useRiftScope()
@@ -64,16 +63,11 @@ function Progression({ data }: { data: RiftProgression }) {
   return (
     <>
       <styled.header display="grid" gap="3">
-        <span className={eyebrow}>Progression</span>
         <h1 className={pageTitle}>Quêtes et arbre de maîtrise</h1>
         <SourceLine provenance={data.provenance} source={data.source} />
       </styled.header>
 
-      <Section
-        id="rift-quests"
-        title="Quêtes"
-        kicker="Mesurables, difficulté adaptée à vos 30 dernières parties"
-      >
+      <Section id="rift-quests" title="Quêtes">
         {data.quests.status !== 'ok' ? (
           <SampleNote n={0} status="insufficient-sample" />
         ) : (
@@ -104,7 +98,6 @@ function Progression({ data }: { data: RiftProgression }) {
                   >
                     {STATUS_FR[quest.progress.status]}
                   </Badge>
-                  <Badge variant="outline">{DIFFICULTY_FR[quest.difficulty]}</Badge>
                 </styled.div>
                 <styled.p fontWeight="medium">{quest.title}</styled.p>
                 <styled.p textStyle="sm" color="muted.foreground">
@@ -132,8 +125,7 @@ function Progression({ data }: { data: RiftProgression }) {
                   />
                 </styled.div>
                 <styled.p textStyle="xs" className={mono}>
-                  {quest.progress.met} sur {quest.progress.required} requis, {quest.progress.played}{' '}
-                  parties jouées, base {fmtDec(quest.baseline)}
+                  {quest.progress.met} sur {quest.progress.required} requis
                 </styled.p>
                 {quest.evidenceMatchIds.length > 0 ? (
                   <Link
@@ -141,7 +133,7 @@ function Progression({ data }: { data: RiftProgression }) {
                     params={{
                       matchId: quest.evidenceMatchIds[quest.evidenceMatchIds.length - 1] as string,
                     }}
-                    className={linkStyle}
+                    className={targetLink}
                   >
                     Dernière partie évaluée
                   </Link>
@@ -152,7 +144,7 @@ function Progression({ data }: { data: RiftProgression }) {
         )}
       </Section>
 
-      <Section id="rift-mastery-tree" title="Arbre de maîtrise personnel" kicker="Non officiel">
+      <Section id="rift-mastery-tree" title="Arbre de maîtrise personnel">
         <styled.div display="grid" gap="5" gridTemplateColumns={{ base: '1fr', lg: '1.2fr 1fr' }}>
           <svg
             viewBox={`0 0 ${width} ${height}`}
@@ -227,16 +219,18 @@ function Progression({ data }: { data: RiftProgression }) {
                 <span>{node.label}</span>
                 <span className={mono}>{node.level}/5</span>
                 <styled.span color="muted.foreground" textStyle="xs">
-                  percentile {fmtPct(node.percentile)}, n = {node.n}
+                  <Guarded n={node.n}>{fmtPct(node.percentile)}</Guarded>
                   {node.unlocked ? '' : ', prérequis au niveau 2 manquants'}
                 </styled.span>
               </styled.li>
             ))}
           </styled.ul>
         </styled.div>
-        <Disclaimer>
-          {tree.method} {tree.disclaimer}
-        </Disclaimer>
+        <Method>
+          <p>
+            {tree.method} {tree.disclaimer}
+          </p>
+        </Method>
       </Section>
     </>
   )

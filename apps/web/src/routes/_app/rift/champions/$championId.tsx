@@ -4,10 +4,12 @@ import { createFileRoute, Link, notFound } from '@tanstack/react-router'
 import { prefetchRift, type RiftChampion, riftQueries, useRiftScope } from '@/domains/rift/api'
 import { Sparkline } from '@/domains/rift/components/charts'
 import {
-  Disclaimer,
+  enoughSample,
   eyebrow,
+  Guarded,
   IntervalBar,
-  linkStyle,
+  targetLink,
+  Method,
   mono,
   QueryView,
   SampleNote,
@@ -73,10 +75,7 @@ function PairTable({
             <th scope="col" data-num="">
               n
             </th>
-            <th scope="col">Taux réduit (a priori 20) et IC</th>
-            <th scope="col" data-num="">
-              Brut
-            </th>
+            <th scope="col">Taux de victoire</th>
           </tr>
         </thead>
         <tbody>
@@ -86,14 +85,14 @@ function PairTable({
                 <Link
                   to="/rift/champions/$championId"
                   params={{ championId: String(row.otherChampionId) }}
-                  className={linkStyle}
+                  className={targetLink}
                 >
                   {row.otherName}
                 </Link>
               </td>
               <td data-num="">{row.n}</td>
               <td>
-                {row.status === 'ok' ? (
+                {row.status === 'ok' && enoughSample(row.n) ? (
                   <IntervalBar
                     value={row.posterior.mean}
                     low={row.posterior.low}
@@ -104,7 +103,6 @@ function PairTable({
                   <SampleNote n={row.n} status="insufficient-sample" />
                 )}
               </td>
-              <td data-num="">{fmtPct(row.winRate)}</td>
             </tr>
           ))}
         </tbody>
@@ -117,12 +115,11 @@ function Champion({ data }: { data: RiftChampion }) {
   return (
     <>
       <styled.header display="grid" gap="3">
-        <span className={eyebrow}>Champion</span>
         <h1 className={pageTitle}>{data.name}</h1>
         <SourceLine provenance={data.provenance} source={data.source} />
       </styled.header>
 
-      <Section id="rift-champion-profile" title="Profil de référence" kicker="Champion DNA">
+      <Section id="rift-champion-profile" title="Profil de référence">
         {data.profile ? (
           <styled.dl
             display="grid"
@@ -146,35 +143,26 @@ function Champion({ data }: { data: RiftChampion }) {
           <SampleNote n={0} status="insufficient-sample" />
         )}
         <styled.p textStyle="sm">
-          Profils proches :{' '}
-          {data.similar.map(item => `${item.name} (${fmtPct(item.similarity)})`).join(', ') ||
-            'n/d'}
+          Profils proches : {data.similar.map(item => item.name).join(', ') || 'n/d'}
         </styled.p>
         {data.personal ? (
           <styled.p textStyle="sm" className={mono}>
-            Vous : {data.personal.games} parties, {fmtPct(data.personal.winRate)} de victoires, KDA{' '}
-            {fmtDec(data.personal.kda)}
+            Vous : {data.personal.games} parties,{' '}
+            <Guarded n={data.personal.games}>{fmtPct(data.personal.winRate)} de victoires</Guarded>,
+            KDA {fmtDec(data.personal.kda)}
           </styled.p>
         ) : null}
       </Section>
 
       <styled.div display="grid" gap="8" gridTemplateColumns={{ base: '1fr', lg: '1fr 1fr' }}>
-        <Section
-          id="rift-champion-matchups"
-          title="Matchups (population)"
-          kicker="Wilson et réduction bayésienne"
-        >
+        <Section id="rift-champion-matchups" title="Matchups (population)">
           <PairTable
             rows={data.matchups}
             caption="Matchups de la population"
             emptyLabel="Aucun matchup observé."
           />
         </Section>
-        <Section
-          id="rift-champion-personal"
-          title="Vos matchups"
-          kicker="Au moins 5 parties pour un taux"
-        >
+        <Section id="rift-champion-personal" title="Vos matchups">
           <PairTable
             rows={data.personalMatchups}
             caption="Vos matchups"
@@ -184,7 +172,7 @@ function Champion({ data }: { data: RiftChampion }) {
       </styled.div>
 
       {data.synergies.length > 0 ? (
-        <Section id="rift-champion-synergy" title="Synergies de bot lane" kicker="Population">
+        <Section id="rift-champion-synergy" title="Synergies de bot lane">
           <PairTable
             rows={data.synergies}
             caption="Synergies"
@@ -193,11 +181,7 @@ function Champion({ data }: { data: RiftChampion }) {
         </Section>
       ) : null}
 
-      <Section
-        id="rift-champion-builds"
-        title="Build Explorer"
-        kicker="Trois premiers objets hors bottes et rune clé"
-      >
+      <Section id="rift-champion-builds" title="Build Explorer">
         <div className={tableWrap}>
           <table className={table}>
             <caption className={srOnly}>Builds observés</caption>
@@ -208,7 +192,7 @@ function Champion({ data }: { data: RiftChampion }) {
                 <th scope="col" data-num="">
                   n
                 </th>
-                <th scope="col">Taux réduit et IC</th>
+                <th scope="col">Taux de victoire</th>
               </tr>
             </thead>
             <tbody>
@@ -218,7 +202,7 @@ function Champion({ data }: { data: RiftChampion }) {
                   <td>{build.keystone?.name ?? 'n/d'}</td>
                   <td data-num="">{build.n}</td>
                   <td>
-                    {build.status === 'ok' ? (
+                    {build.status === 'ok' && enoughSample(build.n) ? (
                       <IntervalBar
                         value={build.posterior.mean}
                         low={build.posterior.low}
@@ -236,11 +220,7 @@ function Champion({ data }: { data: RiftChampion }) {
         </div>
       </Section>
 
-      <Section
-        id="rift-champion-time-machine"
-        title="Patch Time Machine"
-        kicker="Taux de victoire par patch, IC 95 %"
-      >
+      <Section id="rift-champion-time-machine" title="Patch Time Machine">
         <styled.div display="grid" gap="6" gridTemplateColumns={{ base: '1fr', md: '1fr 1fr' }}>
           <styled.div display="grid" gap="2">
             <styled.p textStyle="sm" fontWeight="medium">
@@ -253,7 +233,13 @@ function Champion({ data }: { data: RiftChampion }) {
             <styled.ul display="grid" gap="1" textStyle="xs" className={mono}>
               {data.timeMachine.map(point => (
                 <li key={point.patch}>
-                  {point.patch} : {fmtPct(point.value)} (n = {point.n})
+                  {point.patch} :{' '}
+                  {enoughSample(point.n) ? (
+                    fmtPct(point.value)
+                  ) : (
+                    <Guarded n={point.n}>{null}</Guarded>
+                  )}{' '}
+                  (n = {point.n})
                 </li>
               ))}
             </styled.ul>
@@ -266,17 +252,24 @@ function Champion({ data }: { data: RiftChampion }) {
               {data.personalTimeMachine.map(point => (
                 <li key={point.patch}>
                   {point.patch} :{' '}
-                  {point.status === 'ok' ? fmtPct(point.value) : 'échantillon insuffisant'} (n ={' '}
-                  {point.n})
+                  {point.status === 'ok' && enoughSample(point.n) ? (
+                    fmtPct(point.value)
+                  ) : (
+                    <Guarded n={point.n}>{null}</Guarded>
+                  )}{' '}
+                  (n = {point.n})
                 </li>
               ))}
             </styled.ul>
           </styled.div>
         </styled.div>
-        <Disclaimer>
-          Une variation entre patchs est observationnelle : le pool adverse et la méta changent
-          aussi.
-        </Disclaimer>
+        <Method>
+          <p>
+            Une variation entre patchs est observationnelle : le pool adverse et la méta changent
+            aussi. Les taux des tableaux sont réduits vers la moyenne (a priori de 20 parties) avec
+            leur intervalle à 95 %.
+          </p>
+        </Method>
       </Section>
     </>
   )

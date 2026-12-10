@@ -1,6 +1,6 @@
 import { styled } from '@finance-os/styled-system/jsx'
 import { createFileRoute } from '@tanstack/react-router'
-import { Disclaimer, eyebrow, Section, pageTitle } from '@/domains/rift/components/primitives'
+import { Disclaimer, Section, pageTitle } from '@/domains/rift/components/primitives'
 
 export const Route = createFileRoute('/_app/rift/legal')({
   staticData: { domain: 'rift' },
@@ -11,15 +11,13 @@ function LegalPage() {
   return (
     <>
       <styled.header display="grid" gap="3">
-        <span className={eyebrow}>Mentions</span>
         <h1 className={pageTitle}>Mentions, confidentialité et conditions</h1>
         <Disclaimer>
-          Brouillons rédigés pour la collecte réelle. Ils ne valent pas approbation de Riot Games et
-          seront revus avant toute ouverture publique de données réelles.
+          Brouillons, revus avant toute ouverture publique de données réelles.
         </Disclaimer>
       </styled.header>
 
-      <Section id="rift-legal-riot" title="Avis Riot Games" kicker="Politique développeur Riot">
+      <Section id="rift-legal-riot" title="Avis Riot Games">
         <styled.p textStyle="sm" maxW="3xl">
           RIFT//OS n’est pas approuvé par Riot Games et ne reflète pas les opinions de Riot Games ni
           de quiconque officiellement impliqué dans la production ou la gestion des propriétés Riot
@@ -38,24 +36,14 @@ function LegalPage() {
         </styled.p>
       </Section>
 
-      <Section
-        id="rift-legal-showcase"
-        title="Vitrine synthétique"
-        kicker="Ce que voit un visiteur"
-      >
+      <Section id="rift-legal-showcase" title="Vitrine synthétique">
         <styled.p textStyle="sm" maxW="3xl">
-          Tant qu’aucune clé de production Riot n’est approuvée, l’expérience publique repose sur
-          une vitrine synthétique déterministe : un joueur fictif (Showcase#BZOO) et une population
-          fictive aux rangs fictifs. Les noms et identifiants de champions sont des données
-          publiques du jeu. Aucun joueur réel n’y figure.
+          Sans clé de production Riot, l’expérience publique repose sur une vitrine synthétique : un
+          joueur fictif (Showcase#BZOO) et une population fictive. Aucun joueur réel n’y figure.
         </styled.p>
       </Section>
 
-      <Section
-        id="rift-legal-privacy"
-        title="Confidentialité (brouillon)"
-        kicker="Collecte réelle par le propriétaire"
-      >
+      <Section id="rift-legal-privacy" title="Confidentialité (brouillon)">
         <styled.ul display="grid" gap="2" textStyle="sm" maxW="3xl" listStyleType="disc" pl="5">
           <li>
             Responsable : le propriétaire de l’instance, pour un usage personnel. Aucune revente,
@@ -86,11 +74,7 @@ function LegalPage() {
         </styled.ul>
       </Section>
 
-      <Section
-        id="rift-legal-terms"
-        title="Conditions d’utilisation (brouillon)"
-        kicker="Usage loyal"
-      >
+      <Section id="rift-legal-terms" title="Conditions d’utilisation (brouillon)">
         <styled.ul display="grid" gap="2" textStyle="sm" maxW="3xl" listStyleType="disc" pl="5">
           <li>
             Analyses après match uniquement : aucune information de partie en cours, aucun conseil

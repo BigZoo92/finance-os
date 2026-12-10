@@ -1,4 +1,5 @@
 import { RANK_TIERS, type RankTier, type Role, ROLES } from '@finance-os/rift/static'
+import { css } from '@finance-os/styled-system/css'
 import { styled } from '@finance-os/styled-system/jsx'
 import { token } from '@finance-os/styled-system/tokens'
 import { SegmentedControl } from '@finance-os/ui/components'
@@ -15,9 +16,11 @@ import {
 import { Sparkline } from '@/domains/rift/components/charts'
 import {
   Disclaimer,
-  eyebrow,
+  enoughSample,
+  Guarded,
   IntervalBar,
   linkStyle,
+  Method,
   mono,
   QueryView,
   SampleNote,
@@ -28,7 +31,7 @@ import {
   tableWrap,
   pageTitle,
 } from '@/domains/rift/components/primitives'
-import { fmtDec, fmtInterval, fmtPct, fmtPoints, ROLE_FR, tierLabel } from '@/domains/rift/format'
+import { fmtDec, fmtPct, fmtPoints, ROLE_FR, tierLabel } from '@/domains/rift/format'
 
 const VIEWS = [
   { value: 'observatoire', label: 'Observatoire' },
@@ -63,6 +66,8 @@ export const Route = createFileRoute('/_app/rift/meta')({
   component: MetaPage,
 })
 
+const control = css({ minH: '11' })
+
 const WEATHER_FR = {
   rising: 'En hausse',
   falling: 'En baisse',
@@ -81,12 +86,13 @@ function MetaPage() {
   return (
     <>
       <styled.header display="grid" gap="3">
-        <span className={eyebrow}>Méta</span>
         <h1 className={pageTitle}>Meta Observatory</h1>
-        <Disclaimer>
-          Statistiques calculées uniquement sur la population collectée ou synthétique de RIFT//OS.
-          Aucune donnée de site tiers.
-        </Disclaimer>
+        <Method label="Source des données">
+          <p>
+            Statistiques calculées uniquement sur la population collectée ou synthétique de
+            RIFT//OS. Aucune donnée de site tiers.
+          </p>
+        </Method>
         <SegmentedControl
           aria-label="Vue de la méta"
           value={vue}
@@ -134,6 +140,7 @@ function MetaView({
         <styled.label display="grid" gap="1" textStyle="xs">
           Patch
           <select
+            className={control}
             value={data.patch ?? ''}
             onChange={event => onFilter({ patch: event.target.value || undefined })}
           >
@@ -147,6 +154,7 @@ function MetaView({
         <styled.label display="grid" gap="1" textStyle="xs">
           Rang
           <select
+            className={control}
             value={data.filter.rankTier ?? ''}
             onChange={event =>
               onFilter({ tier: (event.target.value || undefined) as RankTier | undefined })
@@ -163,6 +171,7 @@ function MetaView({
         <styled.label display="grid" gap="1" textStyle="xs">
           Rôle
           <select
+            className={control}
             value={data.filter.role ?? ''}
             onChange={event =>
               onFilter({ role: (event.target.value || undefined) as Role | undefined })
@@ -179,11 +188,7 @@ function MetaView({
       </styled.form>
 
       {view === 'observatoire' ? (
-        <Section
-          id="rift-meta-table"
-          title={`Patch ${data.patch ?? 'n/d'}`}
-          kicker={`${data.populationN} lignes de population`}
-        >
+        <Section id="rift-meta-table" title={`Patch ${data.patch ?? 'n/d'}`}>
           <div className={tableWrap}>
             <table className={table}>
               <caption className={srOnly}>Champions du patch</caption>
@@ -197,13 +202,7 @@ function MetaView({
                   <th scope="col" data-num="">
                     Pick
                   </th>
-                  <th scope="col" data-num="">
-                    Ban
-                  </th>
-                  <th scope="col">Victoires, IC 95 %</th>
-                  <th scope="col" data-num="">
-                    Durée
-                  </th>
+                  <th scope="col">Victoires</th>
                 </tr>
               </thead>
               <tbody>
@@ -221,9 +220,8 @@ function MetaView({
                     <td>{ROLE_FR[row.role]}</td>
                     <td data-num="">{row.games}</td>
                     <td data-num="">{fmtPct(row.pickRate)}</td>
-                    <td data-num="">{fmtPct(row.banRate)}</td>
                     <td>
-                      {row.status === 'ok' ? (
+                      {row.status === 'ok' && enoughSample(row.games) ? (
                         <styled.div
                           display="grid"
                           gridTemplateColumns="1fr 3rem"
@@ -243,7 +241,6 @@ function MetaView({
                         <SampleNote n={row.games} status="insufficient-sample" />
                       )}
                     </td>
-                    <td data-num="">{fmtDec(row.averageDurationMin)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -251,7 +248,7 @@ function MetaView({
           </div>
           {data.anomalies.length > 0 ? (
             <Disclaimer>
-              Anomalies (|z| supérieur ou égal à 3, au moins 50 parties) :{' '}
+              Anomalies :{' '}
               {data.anomalies
                 .map(
                   anomaly =>
@@ -260,9 +257,10 @@ function MetaView({
                 .join(', ')}
               .
             </Disclaimer>
-          ) : (
-            <Disclaimer>Aucune anomalie au-dessus du garde-fou de volume.</Disclaimer>
-          )}
+          ) : null}
+          <Method>
+            <p>Anomalie : |z| supérieur ou égal à 3, au moins 50 parties.</p>
+          </Method>
         </Section>
       ) : null}
 
@@ -270,16 +268,9 @@ function MetaView({
         <Section
           id="rift-weather"
           title={`Meta Weather ${data.previousPatch ?? ''} vers ${data.patch ?? ''}`}
-          kicker="Variations de taux de victoire"
         >
           {data.weather ? (
             <>
-              <styled.p textStyle="sm" className={mono}>
-                Climat : durée moyenne {fmtDec(data.weather.climate.previous.averageDurationMin)}{' '}
-                vers {fmtDec(data.weather.climate.current.averageDurationMin)} min, kills par minute{' '}
-                {fmtDec(data.weather.climate.previous.killsPerMinute)} vers{' '}
-                {fmtDec(data.weather.climate.current.killsPerMinute)}
-              </styled.p>
               <div className={tableWrap}>
                 <table className={table}>
                   <caption className={srOnly}>Météo de la méta</caption>
@@ -289,10 +280,6 @@ function MetaView({
                       <th scope="col">Tendance</th>
                       <th scope="col" data-num="">
                         Variation
-                      </th>
-                      <th scope="col">IC 95 % de la variation</th>
-                      <th scope="col" data-num="">
-                        q
                       </th>
                       <th scope="col" data-num="">
                         n
@@ -316,14 +303,11 @@ function MetaView({
                             {WEATHER_FR[row.label]}
                           </styled.span>
                         </td>
-                        <td data-num="">{fmtPoints(row.winRateChange.difference)}</td>
-                        <td>
-                          <styled.span textStyle="xs" className={mono}>
-                            {fmtPoints(row.winRateChange.interval.low)} à{' '}
-                            {fmtPoints(row.winRateChange.interval.high)}
-                          </styled.span>
+                        <td data-num="">
+                          <Guarded n={Math.min(row.previous.games, row.current.games)}>
+                            {fmtPoints(row.winRateChange.difference)}
+                          </Guarded>
                         </td>
-                        <td data-num="">{fmtDec(row.qValue)}</td>
                         <td data-num="">
                           {row.previous.games} et {row.current.games}
                         </td>
@@ -332,7 +316,9 @@ function MetaView({
                   </tbody>
                 </table>
               </div>
-              <Disclaimer>{data.weather.method}</Disclaimer>
+              <Method>
+                <p>{data.weather.method}</p>
+              </Method>
             </>
           ) : (
             <styled.p textStyle="sm" color="muted.foreground">
@@ -343,11 +329,7 @@ function MetaView({
       ) : null}
 
       {view === 'genome' ? (
-        <Section
-          id="rift-genome"
-          title="Meta Genome"
-          kicker="Profil moyen pondéré par les choix, par patch"
-        >
+        <Section id="rift-genome" title="Meta Genome">
           <div className={tableWrap}>
             <table className={table}>
               <caption className={srOnly}>Génome de la méta par patch</caption>
@@ -402,10 +384,12 @@ function MetaView({
               </tbody>
             </table>
           </div>
-          <Disclaimer>
-            Valeurs en écarts-types entre champions. Dimensions qui se recouvrent : un champion
-            contribue à toutes. Lecture descriptive, pas causale.
-          </Disclaimer>
+          <Method>
+            <p>
+              Valeurs en écarts-types entre champions. Dimensions qui se recouvrent : un champion
+              contribue à toutes. Lecture descriptive, pas causale.
+            </p>
+          </Method>
         </Section>
       ) : null}
     </>
@@ -416,11 +400,7 @@ function Patches({ data }: { data: RiftPatches }) {
   return (
     <>
       <SourceLine provenance={data.provenance} source={data.source} />
-      <Section
-        id="rift-shockwave"
-        title="Patch Shockwave"
-        kicker="Champions dont le taux de victoire a le plus bougé, BH"
-      >
+      <Section id="rift-shockwave" title="Patch Shockwave">
         <styled.div
           display="grid"
           gap="6"
@@ -436,7 +416,7 @@ function Patches({ data }: { data: RiftPatches }) {
                   <styled.li
                     key={impact.championId}
                     display="grid"
-                    gridTemplateColumns="8rem 1fr 4rem"
+                    gridTemplateColumns="8rem 1fr"
                     gap="2"
                     textStyle="sm"
                     alignItems="center"
@@ -447,12 +427,9 @@ function Patches({ data }: { data: RiftPatches }) {
                       className={mono}
                       color={impact.winRate.difference >= 0 ? 'positive' : 'negative'}
                     >
-                      {fmtPoints(impact.winRate.difference)} (IC{' '}
-                      {fmtPoints(impact.winRate.interval.low)} à{' '}
-                      {fmtPoints(impact.winRate.interval.high)})
-                    </styled.span>
-                    <styled.span textStyle="xs" className={mono}>
-                      q {fmtDec(impact.qValue)}
+                      <Guarded n={Math.min(impact.winRate.n1, impact.winRate.n2)}>
+                        {fmtPoints(impact.winRate.difference)}
+                      </Guarded>
                     </styled.span>
                   </styled.li>
                 ))}
@@ -461,11 +438,7 @@ function Patches({ data }: { data: RiftPatches }) {
           ))}
         </styled.div>
       </Section>
-      <Section
-        id="rift-personal-patch"
-        title="Personal Patch Impact"
-        kicker="Vos parties avant et après chaque patch"
-      >
+      <Section id="rift-personal-patch" title="Personal Patch Impact">
         <div className={tableWrap}>
           <table className={table}>
             <caption className={srOnly}>Impact personnel des patchs</caption>
@@ -489,9 +462,7 @@ function Patches({ data }: { data: RiftPatches }) {
                   <td>
                     {impact.winRate.status === 'ok' ? (
                       <styled.span className={mono} textStyle="xs">
-                        {fmtPoints(impact.winRate.difference)} (
-                        {fmtPoints(impact.winRate.interval.low)} à{' '}
-                        {fmtPoints(impact.winRate.interval.high)})
+                        {fmtPoints(impact.winRate.difference)}
                       </styled.span>
                     ) : (
                       <SampleNote
@@ -504,8 +475,8 @@ function Patches({ data }: { data: RiftPatches }) {
                     <td key={metric.id}>
                       <styled.span className={mono} textStyle="xs">
                         {metric.comparison.status === 'ok'
-                          ? `${fmtDec(metric.comparison.difference)} (${fmtDec(metric.comparison.interval.low)} à ${fmtDec(metric.comparison.interval.high)})`
-                          : 'insuffisant'}
+                          ? fmtDec(metric.comparison.difference)
+                          : 'échantillon insuffisant'}
                       </styled.span>
                     </td>
                   ))}
@@ -514,13 +485,11 @@ function Patches({ data }: { data: RiftPatches }) {
             </tbody>
           </table>
         </div>
-        <Disclaimer>{data.personal[0]?.limits.join(' ')}</Disclaimer>
+        <Method label="Limites">
+          <p>{data.personal[0]?.limits.join(' ')}</p>
+        </Method>
       </Section>
-      <Section
-        id="rift-patch-time-machine"
-        title="Patch Time Machine"
-        kicker="Vos indicateurs par patch"
-      >
+      <Section id="rift-patch-time-machine" title="Patch Time Machine">
         <styled.div
           display="grid"
           gap="5"
@@ -553,8 +522,13 @@ function Patches({ data }: { data: RiftPatches }) {
               <styled.ul textStyle="xs" className={mono} display="grid" gap="0.5">
                 {series.map(point => (
                   <li key={point.patch}>
-                    {point.patch} : {format(point.value)}, n = {point.n}
-                    {label === 'Victoires' ? `, IC ${fmtInterval(point.interval)}` : ''}
+                    {point.patch} :{' '}
+                    {label === 'Victoires' && !enoughSample(point.n) ? (
+                      <Guarded n={point.n}>{null}</Guarded>
+                    ) : (
+                      format(point.value)
+                    )}
+                    , n = {point.n}
                   </li>
                 ))}
               </styled.ul>

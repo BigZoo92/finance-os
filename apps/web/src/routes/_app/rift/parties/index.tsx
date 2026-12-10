@@ -1,5 +1,6 @@
 import type { HeatmapKind } from '@finance-os/rift/analytics'
 import { type Role, ROLES } from '@finance-os/rift/static'
+import { css } from '@finance-os/styled-system/css'
 import { styled } from '@finance-os/styled-system/jsx'
 import { Button, SegmentedControl } from '@finance-os/ui/components'
 import { useQuery } from '@tanstack/react-query'
@@ -8,8 +9,7 @@ import { type GamesSearch, prefetchRift, riftQueries, useRiftScope } from '@/dom
 import { HeatmapMap } from '@/domains/rift/components/charts'
 import { GameTable } from '@/domains/rift/components/game-table'
 import {
-  Disclaimer,
-  eyebrow,
+  Method,
   mono,
   QueryView,
   Section,
@@ -26,6 +26,8 @@ const HEATMAP_KINDS: { value: HeatmapKind; label: string }[] = [
 ]
 
 type Search = GamesSearch & { heat?: HeatmapKind | undefined }
+
+const control = css({ minH: '11' })
 
 const toInt = (value: unknown) =>
   typeof value === 'number' && Number.isSafeInteger(value)
@@ -77,16 +79,11 @@ function LibraryPage() {
       {data => (
         <>
           <styled.header display="grid" gap="3">
-            <span className={eyebrow}>Parties</span>
             <h1 className={pageTitle}>Bibliothèque des parties</h1>
             <SourceLine provenance={data.provenance} source={data.source} />
           </styled.header>
 
-          <Section
-            id="rift-library"
-            title={`${data.total} parties`}
-            kicker="Filtres dans l’adresse de la page"
-          >
+          <Section id="rift-library" title={`${data.total} parties`}>
             <styled.form
               display="flex"
               flexWrap="wrap"
@@ -97,6 +94,7 @@ function LibraryPage() {
               <styled.label display="grid" gap="1" textStyle="xs">
                 Champion
                 <select
+                  className={control}
                   value={search.championId ?? ''}
                   onChange={event =>
                     setSearch({
@@ -115,6 +113,7 @@ function LibraryPage() {
               <styled.label display="grid" gap="1" textStyle="xs">
                 Rôle
                 <select
+                  className={control}
                   value={search.role ?? ''}
                   onChange={event =>
                     setSearch({ role: (event.target.value || undefined) as Role | undefined })
@@ -131,6 +130,7 @@ function LibraryPage() {
               <styled.label display="grid" gap="1" textStyle="xs">
                 Patch
                 <select
+                  className={control}
                   value={search.patch ?? ''}
                   onChange={event => setSearch({ patch: event.target.value || undefined })}
                 >
@@ -159,6 +159,7 @@ function LibraryPage() {
               <Button
                 type="button"
                 size="sm"
+                className={control}
                 variant="outline"
                 disabled={data.offset === 0}
                 onClick={() =>
@@ -179,6 +180,7 @@ function LibraryPage() {
               <Button
                 type="button"
                 size="sm"
+                className={control}
                 variant="outline"
                 disabled={data.offset + data.limit >= data.total}
                 onClick={() =>
@@ -195,7 +197,6 @@ function LibraryPage() {
           <Section
             id="rift-heatmap"
             title="Heatmaps"
-            kicker="Positions observées à chaque minute"
             actions={
               <SegmentedControl
                 aria-label="Type de heatmap"
@@ -224,13 +225,15 @@ function LibraryPage() {
                   />
                   <styled.div display="grid" gap="2">
                     <styled.p textStyle="sm" className={mono}>
-                      {map.map.samples} observations sur {map.games} parties récentes
+                      {map.map.samples} observations
                     </styled.p>
-                    <Disclaimer>
-                      Présence : une position par minute (frames Match-V5), pas une trace continue.
-                      Kills et morts : position de l’événement. Carte schématique, pas un visuel
-                      Riot.
-                    </Disclaimer>
+                    <Method>
+                      <p>
+                        Présence : une position par minute (frames Match-V5), pas une trace
+                        continue. Kills et morts : position de l’événement. Carte schématique, pas
+                        un visuel Riot.
+                      </p>
+                    </Method>
                   </styled.div>
                 </styled.div>
               )}

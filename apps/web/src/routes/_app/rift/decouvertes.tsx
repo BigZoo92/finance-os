@@ -1,4 +1,5 @@
 import { COACH_QUESTIONS, type CoachQuestionId } from '@finance-os/rift/analytics'
+import { css } from '@finance-os/styled-system/css'
 import { styled } from '@finance-os/styled-system/jsx'
 import { Badge, Button, SegmentedControl } from '@finance-os/ui/components'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -15,9 +16,8 @@ import {
 import {
   ClaimList,
   ContinuityLinks,
-  Disclaimer,
-  eyebrow,
-  mono,
+  Guarded,
+  Method,
   QueryView,
   SampleNote,
   Section,
@@ -28,8 +28,10 @@ import {
   ToggleButton,
   pageTitle,
 } from '@/domains/rift/components/primitives'
-import { fmtDec, fmtPct, fmtPoints } from '@/domains/rift/format'
+import { fmtPoints } from '@/domains/rift/format'
 import { continuityLinks } from '@/domains/rift/view-models'
+
+const control = css({ minH: '11' })
 
 type Search = { question?: CoachQuestionId | undefined; championId?: number | undefined }
 
@@ -95,16 +97,11 @@ function Discoveries({ data }: { data: RiftDiscoveries }) {
   return (
     <>
       <styled.header display="grid" gap="3">
-        <span className={eyebrow}>Découvertes</span>
         <h1 className={pageTitle}>Pattern Room et Coach Studio</h1>
         <SourceLine provenance={data.provenance} source={data.source} />
       </styled.header>
 
-      <Section
-        id="rift-insights-controls"
-        title="Découvertes proactives"
-        kicker="Vous choisissez ce qui s’affiche"
-      >
+      <Section id="rift-insights-controls" title="Découvertes proactives">
         <styled.div display="flex" flexWrap="wrap" gap="2" alignItems="center">
           {(Object.keys(CATEGORY_FR) as Category[]).map(category => (
             <ToggleButton
@@ -136,6 +133,7 @@ function Discoveries({ data }: { data: RiftDiscoveries }) {
             <Button
               type="button"
               size="sm"
+              className={control}
               variant="outline"
               disabled={savePreferences.isPending}
               onClick={() => savePreferences.mutate({ mutedCategories: muted, minStrength })}
@@ -165,10 +163,7 @@ function Discoveries({ data }: { data: RiftDiscoveries }) {
               borderColor="domain.accent/50"
               pl="4"
             >
-              <styled.div display="flex" gap="2" alignItems="center">
-                <styled.p fontWeight="medium">{insight.title}</styled.p>
-                <Badge variant="outline">{CATEGORY_FR[insight.category]}</Badge>
-              </styled.div>
+              <styled.p fontWeight="medium">{insight.title}</styled.p>
               <styled.p textStyle="sm" color="muted.foreground">
                 {insight.body}
               </styled.p>
@@ -186,11 +181,7 @@ function Discoveries({ data }: { data: RiftDiscoveries }) {
         </styled.ul>
       </Section>
 
-      <Section
-        id="rift-pattern-room"
-        title="Pattern Room"
-        kicker={`${data.patterns.tests} hypothèses testées, FDR ${fmtPct(data.patterns.fdr)}`}
-      >
+      <Section id="rift-pattern-room" title="Pattern Room">
         <div className={tableWrap}>
           <table className={table}>
             <caption className={srOnly}>Patterns testés</caption>
@@ -199,20 +190,7 @@ function Discoveries({ data }: { data: RiftDiscoveries }) {
                 <th scope="col">Hypothèse</th>
                 <th scope="col">Statut</th>
                 <th scope="col" data-num="">
-                  Groupe
-                </th>
-                <th scope="col" data-num="">
-                  Reste
-                </th>
-                <th scope="col" data-num="">
                   Effet
-                </th>
-                <th scope="col">IC 95 %</th>
-                <th scope="col" data-num="">
-                  h
-                </th>
-                <th scope="col" data-num="">
-                  q
                 </th>
               </tr>
             </thead>
@@ -235,35 +213,27 @@ function Discoveries({ data }: { data: RiftDiscoveries }) {
                     )}
                   </td>
                   <td data-num="">
-                    {fmtPct(pattern.comparison.p1)} ({pattern.comparison.n1})
+                    <Guarded n={Math.min(pattern.comparison.n1, pattern.comparison.n2)}>
+                      {fmtPoints(pattern.comparison.difference)}
+                    </Guarded>
                   </td>
-                  <td data-num="">
-                    {fmtPct(pattern.comparison.p2)} ({pattern.comparison.n2})
-                  </td>
-                  <td data-num="">{fmtPoints(pattern.comparison.difference)}</td>
-                  <td>
-                    <styled.span textStyle="xs" className={mono}>
-                      {fmtPoints(pattern.comparison.interval.low)} à{' '}
-                      {fmtPoints(pattern.comparison.interval.high)}
-                    </styled.span>
-                  </td>
-                  <td data-num="">{fmtDec(pattern.comparison.effectSize)}</td>
-                  <td data-num="">{fmtDec(pattern.qValue)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
-        <Disclaimer>
-          {data.patterns.method} {data.patterns.limits.join(' ')}
-        </Disclaimer>
+        <Method label="Méthode et limites">
+          <p>
+            {data.patterns.patterns.length} hypothèses testées, taux de fausses découvertes (FDR)
+            contrôlé par la valeur q.
+          </p>
+          <p>
+            {data.patterns.method} {data.patterns.limits.join(' ')}
+          </p>
+        </Method>
       </Section>
 
-      <Section
-        id="rift-coach"
-        title="Coach Studio"
-        kicker="Réponses déterministes, preuves d’abord, sans IA"
-      >
+      <Section id="rift-coach" title="Coach Studio">
         <styled.form
           display="flex"
           flexWrap="wrap"
@@ -274,6 +244,7 @@ function Discoveries({ data }: { data: RiftDiscoveries }) {
           <styled.label display="grid" gap="1" textStyle="xs">
             Question
             <select
+              className={control}
               value={question}
               onChange={event =>
                 void navigate({
@@ -295,6 +266,7 @@ function Discoveries({ data }: { data: RiftDiscoveries }) {
             <styled.label display="grid" gap="1" textStyle="xs">
               Champion
               <select
+                className={control}
                 value={search.championId ?? ''}
                 onChange={event =>
                   void navigate({
@@ -322,7 +294,9 @@ function Discoveries({ data }: { data: RiftDiscoveries }) {
                 {result.answer.summary}
               </styled.p>
               <ClaimList claims={result.answer.claims} />
-              <Disclaimer>{result.answer.limits.join(' ')}</Disclaimer>
+              <Method label="Limites">
+                <p>{result.answer.limits.join(' ')}</p>
+              </Method>
               {result.answer.suggestedQuestMetric ? (
                 <ContinuityLinks
                   {...continuityLinks({

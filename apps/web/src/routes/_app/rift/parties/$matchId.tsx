@@ -1,3 +1,4 @@
+import { css } from '@finance-os/styled-system/css'
 import { styled } from '@finance-os/styled-system/jsx'
 import { Button } from '@finance-os/ui/components'
 import { useMutation, useQuery } from '@tanstack/react-query'
@@ -13,9 +14,11 @@ import {
 import { BandChart, DivergingColumns, Sparkline } from '@/domains/rift/components/charts'
 import {
   ContinuityLinks,
-  Disclaimer,
   eyebrow,
+  Guarded,
   linkStyle,
+  targetLink,
+  Method,
   mono,
   QueryView,
   ResultMark,
@@ -30,9 +33,7 @@ import {
 import { ReplayLab } from '@/domains/rift/components/replay-lab'
 import {
   CLAIM_KIND_FR,
-  fmtDec,
   fmtInt,
-  fmtInterval,
   fmtMinutes,
   fmtPct,
   fmtSigned,
@@ -64,7 +65,6 @@ function Match({ data }: { data: RiftGame }) {
   return (
     <>
       <styled.header display="grid" gap="3">
-        <span className={eyebrow}>Replay Lab</span>
         <h1 className={pageTitle}>
           {game.championName} face à {game.opponentName ?? 'n/d'}
         </h1>
@@ -75,21 +75,18 @@ function Match({ data }: { data: RiftGame }) {
           </span>
           <span>{roleLabel(game.role)}</span>
           <span className={mono}>{fmtMinutes(game.durationMin)}</span>
-          <span>Patch {game.patch}</span>
         </styled.div>
         <SourceLine provenance={data.provenance} source={data.source} />
       </styled.header>
 
-      <Section id="rift-replay" title="Replay et Time Travel" kicker="Frames Match-V5">
-        <Disclaimer>{data.timelineNote}</Disclaimer>
+      <Section id="rift-replay" title="Replay et Time Travel">
         <ReplayLab game={data} timeMs={timeMs} onTimeChange={setTimeMs} />
+        <Method>
+          <p>{data.timelineNote}</p>
+        </Method>
       </Section>
 
-      <Section
-        id="rift-moments"
-        title="Moment Explorer"
-        kicker="Classés par variation estimée de probabilité de victoire"
-      >
+      <Section id="rift-moments" title="Moment Explorer">
         <styled.ol display="grid" gap="2">
           {data.moments.map(moment => (
             <styled.li
@@ -102,6 +99,7 @@ function Match({ data }: { data: RiftGame }) {
               <Button
                 type="button"
                 size="sm"
+                className={css({ minH: '11', minW: '11' })}
                 variant="ghost"
                 onClick={() => setTimeMs(Math.max(0, moment.startMs - 15_000))}
                 aria-label={`Aller au moment : ${moment.label}`}
@@ -126,27 +124,27 @@ function Match({ data }: { data: RiftGame }) {
             </styled.li>
           ))}
         </styled.ol>
-        <Disclaimer>
-          Probabilité de victoire : {CLAIM_KIND_FR.estimate.toLowerCase()} empirique, fréquence de
-          victoire de la population à la même minute et au même écart d’or d’équipe (tranches de 5
-          min et 1 000 or).
-        </Disclaimer>
+        <Method>
+          <p>
+            Probabilité de victoire : {CLAIM_KIND_FR.estimate.toLowerCase()} empirique, fréquence de
+            victoire de la population à la même minute et au même écart d’or d’équipe (tranches de 5
+            min et 1 000 or).
+          </p>
+        </Method>
       </Section>
 
       {data.terrain ? (
-        <Section
-          id="rift-terrain"
-          title="Gold et XP Terrain"
-          kicker="Écart d’or d’équipe par minute"
-        >
+        <Section id="rift-terrain" title="Gold et XP Terrain">
           <DivergingColumns
             values={data.terrain.teamGoldDiff}
             label="Écart d’or de l’équipe bleue par minute"
           />
-          <styled.p textStyle="xs" color="muted.foreground">
-            Au-dessus de la ligne : avance de l’équipe bleue (100). Votre équipe :{' '}
-            {data.participants.find(p => p.isFocus)?.teamId === 100 ? 'bleue' : 'rouge'}.
-          </styled.p>
+          <Method>
+            <p>
+              Au-dessus de la ligne : avance de l’équipe bleue (100). Votre équipe :{' '}
+              {data.participants.find(p => p.isFocus)?.teamId === 100 ? 'bleue' : 'rouge'}.
+            </p>
+          </Method>
           <div className={tableWrap}>
             <table className={table}>
               <caption className={srOnly}>Or total par joueur à 10, 15 et 20 minutes</caption>
@@ -154,13 +152,7 @@ function Match({ data }: { data: RiftGame }) {
                 <tr>
                   <th scope="col">Champion</th>
                   <th scope="col" data-num="">
-                    Or 10 min
-                  </th>
-                  <th scope="col" data-num="">
                     Or 15 min
-                  </th>
-                  <th scope="col" data-num="">
-                    XP 15 min
                   </th>
                   <th scope="col">Courbe d’or</th>
                 </tr>
@@ -174,9 +166,7 @@ function Match({ data }: { data: RiftGame }) {
                         {participant.teamId === 100 ? 'Bleue' : 'Rouge'}
                       </styled.span>
                     </td>
-                    <td data-num="">{fmtInt(data.terrain?.gold[10]?.[index] ?? null)}</td>
                     <td data-num="">{fmtInt(data.terrain?.gold[15]?.[index] ?? null)}</td>
-                    <td data-num="">{fmtInt(data.terrain?.xp[15]?.[index] ?? null)}</td>
                     <td>
                       <styled.div w="32">
                         <Sparkline
@@ -196,7 +186,7 @@ function Match({ data }: { data: RiftGame }) {
       ) : null}
 
       <styled.div display="grid" gap="8" gridTemplateColumns={{ base: '1fr', lg: '1fr 1fr' }}>
-        <Section id="rift-match-dna" title="Match DNA" kicker="Rang parmi vos parties">
+        <Section id="rift-match-dna" title="Match DNA">
           <styled.ul display="grid" gap="2">
             {data.matchDna.traits.map(trait => (
               <styled.li
@@ -231,11 +221,7 @@ function Match({ data }: { data: RiftGame }) {
           </styled.ul>
         </Section>
 
-        <Section
-          id="rift-story"
-          title="Récit de la partie"
-          kicker="Généré sans IA, chaque phrase avec sa preuve"
-        >
+        <Section id="rift-story" title="Récit de la partie">
           {data.story ? (
             <styled.ol display="grid" gap="3">
               {data.story.chapters
@@ -245,11 +231,7 @@ function Match({ data }: { data: RiftGame }) {
                     <span className={eyebrow}>{chapter.title}</span>
                     {chapter.sentences.map(sentence => (
                       <styled.p key={sentence.text} textStyle="sm">
-                        {sentence.text}{' '}
-                        <styled.span textStyle="xs" color="muted.foreground">
-                          ({CLAIM_KIND_FR[sentence.kind].toLowerCase()}, {sentence.evidence.length}{' '}
-                          preuve{sentence.evidence.length > 1 ? 's' : ''})
-                        </styled.span>
+                        {sentence.text}
                       </styled.p>
                     ))}
                   </styled.li>
@@ -266,7 +248,6 @@ function Match({ data }: { data: RiftGame }) {
       <Section
         id="rift-twin-summary"
         title={`Jumeau statistique à ${data.twin.minute} min`}
-        kicker="Parties comparables de la population"
         actions={
           <Link
             to="/rift/multivers"
@@ -280,14 +261,9 @@ function Match({ data }: { data: RiftGame }) {
         {data.twin.status === 'ok' ? (
           <>
             <styled.p textStyle="sm">
-              {data.twin.n} jumeaux (
-              {data.twin.matchLevel === 'champion'
-                ? 'même champion'
-                : data.twin.matchLevel === 'class'
-                  ? 'même classe'
-                  : 'même rôle'}
-              ) : {fmtPct(data.twin.winRate)} de victoires, IC {fmtInterval(data.twin.wilson)}.
-              Votre partie : {game.win ? 'victoire' : 'défaite'}.
+              {data.twin.n} jumeaux :{' '}
+              <Guarded n={data.twin.n}>{fmtPct(data.twin.winRate)} de victoires</Guarded>. Votre
+              partie : {game.win ? 'victoire' : 'défaite'}.
             </styled.p>
             <BandChart
               bands={data.twin.goldBands}
@@ -307,11 +283,7 @@ function Match({ data }: { data: RiftGame }) {
         />
       </Section>
 
-      <Section
-        id="rift-similar"
-        title="Parties à la courbe semblable"
-        kicker="Recherche visuelle, distance entre courbes d’or"
-      >
+      <Section id="rift-similar" title="Parties à la courbe semblable">
         <styled.ul
           display="grid"
           gap="3"
@@ -332,13 +304,10 @@ function Match({ data }: { data: RiftGame }) {
               <Link
                 to="/rift/parties/$matchId"
                 params={{ matchId: item.matchId }}
-                className={linkStyle}
+                className={targetLink}
               >
                 {item.championName}, {item.win ? 'victoire' : 'défaite'}
               </Link>
-              <styled.span textStyle="xs" color="muted.foreground" className={mono}>
-                distance {fmtDec(item.distance)}
-              </styled.span>
             </styled.li>
           ))}
         </styled.ul>
@@ -355,7 +324,7 @@ function OwnerNote({ matchId }: { matchId: string }) {
   const [body, setBody] = useState('')
   if (auth.data?.mode !== 'admin') return null
   return (
-    <Section id="rift-note" title="Note privée" kicker="Visible par vous seul">
+    <Section id="rift-note" title="Note privée">
       <styled.form
         display="grid"
         gap="2"

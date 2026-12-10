@@ -1,6 +1,6 @@
 /**
  * RIFT//OS frame, on the same pattern as the CHESS LAB frame so the domains read as one product:
- * shared gutters, an accent eyebrow, one independence notice, one underlined section
+ * shared gutters, an accent eyebrow, one underlined section
  * navigation (scrollable on phones, Réglages last), the page, and the Riot notice. The cosmic
  * identity lives in the scenes, never in the chrome.
  */
@@ -60,7 +60,6 @@ const eyebrow = css({
   _hover: { color: 'foreground' },
   _focusVisible: { outlineWidth: '2px', outlineColor: 'ring', outlineOffset: '2px' },
 })
-const notice = css({ textStyle: 'xs', color: 'muted.foreground' })
 const nav = css({
   display: 'flex',
   gap: '1',
@@ -118,9 +117,6 @@ export function RiftShell({ children }: { children: ReactNode }) {
         <Link to="/rift" className={eyebrow} aria-label="RIFT//OS, accueil">
           RIFT//OS
         </Link>
-        <p className={notice}>
-          Observatoire indépendant, sans lien avec Riot Games. Analyses après match uniquement.
-        </p>
         <RiftDegradedNotice />
       </header>
       <nav aria-label="Sections RIFT//OS" className={nav}>

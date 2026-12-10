@@ -9,14 +9,16 @@ import { Link } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { usePrefersReducedMotion } from '@/lib/use-prefers-reduced-motion'
 import type { RiftOverview } from '../api'
-import { CONFIDENCE_FR, fmtDec, fmtInterval, fmtPct, roleLabel, tierLabel } from '../format'
+import { CONFIDENCE_FR, fmtDec, fmtPct, roleLabel, tierLabel } from '../format'
 import { buildCockpit, continuityLinks } from '../view-models'
 import { GameTable } from './game-table'
 import {
   ContinuityLinks,
-  eyebrow,
+  enoughSample,
+  Guarded,
   IntervalBar,
   linkStyle,
+  Method,
   mono,
   SampleNote,
   Section,
@@ -48,71 +50,89 @@ function GameOrbit({ form, name }: { form: RiftOverview['form']; name: string })
   const size = 260
   const radius = 104
   return (
-    <svg
-      viewBox={`0 0 ${size} ${size}`}
-      className={css({ w: 'full', maxW: '72', h: 'auto', mx: 'auto' })}
-      role="img"
-      aria-label={`${name} : ${ordered.filter(game => game.win).length} victoires sur les ${ordered.length} dernières parties`}
-    >
-      <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke="var(--colors-border)" />
-      <circle
-        cx={size / 2}
-        cy={size / 2}
-        r={radius * 0.62}
-        fill="none"
-        stroke="var(--colors-domain-accent)"
-        strokeOpacity="0.25"
-        strokeDasharray="2 6"
-      />
-      {ordered.map((game, index) => {
-        const angle = (index / Math.max(1, ordered.length)) * Math.PI * 2 - Math.PI / 2
-        return (
-          <a
-            key={game.matchId}
-            href={`/rift/parties/${encodeURIComponent(game.matchId)}`}
-            aria-label={`Partie ${index + 1} : ${game.win ? 'victoire' : 'défaite'}`}
-          >
-            <circle
-              className={orbitDot}
-              data-state={shown || reducedMotion ? 'shown' : 'hidden'}
-              style={{
-                transitionDelay: reducedMotion
-                  ? '0s'
-                  : `calc(${index} * var(--durations-fast) / 4)`,
-              }}
-              cx={size / 2 + Math.cos(angle) * radius}
-              cy={size / 2 + Math.sin(angle) * radius}
-              r={game.win ? 7 : 5}
-              fill={game.win ? 'var(--colors-positive)' : 'var(--colors-negative)'}
-              stroke="var(--colors-surface-1)"
-              strokeWidth="2"
+    <styled.div display="grid" gap="2">
+      <svg
+        viewBox={`0 0 ${size} ${size}`}
+        className={css({ w: 'full', maxW: '72', h: 'auto', mx: 'auto' })}
+        role="img"
+        aria-label={`${name} : ${ordered.filter(game => game.win).length} victoires sur les ${ordered.length} dernières parties`}
+      >
+        <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke="var(--colors-border)" />
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={radius * 0.62}
+          fill="none"
+          stroke="var(--colors-domain-accent)"
+          strokeOpacity="0.25"
+          strokeDasharray="2 6"
+        />
+        {ordered.map((game, index) => {
+          const angle = (index / Math.max(1, ordered.length)) * Math.PI * 2 - Math.PI / 2
+          return (
+            <a
+              key={game.matchId}
+              href={`/rift/parties/${encodeURIComponent(game.matchId)}`}
+              aria-label={`Partie ${index + 1} : ${game.win ? 'victoire' : 'défaite'}`}
             >
-              <title>{game.win ? 'Victoire' : 'Défaite'}</title>
-            </circle>
-          </a>
-        )
-      })}
-      <text
-        x={size / 2}
-        y={size / 2 - 4}
-        textAnchor="middle"
-        fontSize="15"
-        fontWeight="600"
-        fill="var(--colors-foreground)"
+              <circle
+                className={orbitDot}
+                data-state={shown || reducedMotion ? 'shown' : 'hidden'}
+                style={{
+                  transitionDelay: reducedMotion
+                    ? '0s'
+                    : `calc(${index} * var(--durations-fast) / 4)`,
+                }}
+                cx={size / 2 + Math.cos(angle) * radius}
+                cy={size / 2 + Math.sin(angle) * radius}
+                r={game.win ? 7 : 5}
+                fill={game.win ? 'var(--colors-positive)' : 'var(--colors-negative)'}
+                stroke="var(--colors-surface-1)"
+                strokeWidth="2"
+              >
+                <title>{game.win ? 'Victoire' : 'Défaite'}</title>
+              </circle>
+            </a>
+          )
+        })}
+        <text
+          x={size / 2}
+          y={size / 2 - 4}
+          textAnchor="middle"
+          fontSize="15"
+          fontWeight="600"
+          fill="var(--colors-foreground)"
+        >
+          {name}
+        </text>
+        <text
+          x={size / 2}
+          y={size / 2 + 16}
+          textAnchor="middle"
+          fontSize="11"
+          fill="var(--colors-muted-foreground)"
+          fontFamily="var(--fonts-mono)"
+        >
+          {ordered.length} dernières parties
+        </text>
+      </svg>
+      <styled.div
+        display="flex"
+        justifyContent="center"
+        gap="5"
+        textStyle="xs"
+        color="muted.foreground"
       >
-        {name}
-      </text>
-      <text
-        x={size / 2}
-        y={size / 2 + 16}
-        textAnchor="middle"
-        fontSize="11"
-        fill="var(--colors-muted-foreground)"
-        fontFamily="var(--fonts-mono)"
-      >
-        {ordered.length} dernières parties
-      </text>
-    </svg>
+        <styled.span display="inline-flex" alignItems="center" gap="2">
+          <styled.span aria-hidden="true" boxSize="3.5" rounded="full" bg="positive" />
+          Victoire
+        </styled.span>
+        <styled.span display="inline-flex" alignItems="center" gap="2">
+          <styled.span aria-hidden="true" boxSize="2.5" rounded="full" bg="negative" />
+          Défaite
+        </styled.span>
+      </styled.div>
+    </styled.div>
   )
 }
 
@@ -128,7 +148,6 @@ export function Cockpit({ overview }: { overview: RiftOverview }) {
         alignItems="center"
       >
         <styled.div display="grid" gap="4">
-          <span className={eyebrow}>Univers du joueur</span>
           <h1 id="rift-universe-title" className={pageTitle}>
             {model.title}
           </h1>
@@ -139,24 +158,19 @@ export function Cockpit({ overview }: { overview: RiftOverview }) {
               value={
                 model.rank ? `${tierLabel(model.rank.tier)} ${model.rank.division}` : 'Non classé'
               }
-              detail={
-                model.rank ? `${model.rank.leaguePoints} LP, League-V4` : 'Aucune donnée League-V4'
-              }
+              {...(model.rank ? { detail: `${model.rank.leaguePoints} LP` } : {})}
             />
             <Stat
               label="Victoires"
-              value={fmtPct(overview.summary.winRate)}
-              detail={`IC 95 % ${fmtInterval(overview.summary.wilson)}`}
+              value={
+                <Guarded n={overview.summary.games}>{fmtPct(overview.summary.winRate)}</Guarded>
+              }
             />
-            <Stat
-              label="KDA moyen"
-              value={fmtDec(overview.summary.kda)}
-              detail={`${overview.summary.games} parties`}
-            />
+            <Stat label="KDA moyen" value={fmtDec(overview.summary.kda)} />
             <Stat
               label="CS par minute"
               value={fmtDec(overview.summary.csPerMin)}
-              detail={`Rôle principal : ${roleLabel(overview.profile.mainRole)}`}
+              detail={roleLabel(overview.profile.mainRole)}
             />
           </StatRow>
         </styled.div>
@@ -167,7 +181,6 @@ export function Cockpit({ overview }: { overview: RiftOverview }) {
         <Section
           id="rift-dna-summary"
           title="ADN du joueur"
-          kicker="Identité"
           actions={
             <Link to="/rift/identite" className={linkStyle}>
               Explorer l’ADN
@@ -200,15 +213,14 @@ export function Cockpit({ overview }: { overview: RiftOverview }) {
               </styled.li>
             ))}
           </styled.ul>
-          <styled.p textStyle="xs" color="muted.foreground">
-            Score 0 à 100 : percentile moyen face à la population du même rôle. Repère à 50.
-          </styled.p>
+          <Method>
+            <p>Score 0 à 100 : percentile moyen face à la population du même rôle. Repère à 50.</p>
+          </Method>
         </Section>
 
         <Section
           id="rift-quest-summary"
           title="Quête en cours"
-          kicker="Progression"
           actions={
             <Link to="/rift/progression" className={linkStyle}>
               Toutes les quêtes
@@ -237,7 +249,6 @@ export function Cockpit({ overview }: { overview: RiftOverview }) {
       <Section
         id="rift-insights"
         title="Découvertes récentes"
-        kicker="Proactif, réglable"
         actions={
           <Link to="/rift/decouvertes" className={linkStyle}>
             Pattern Room
@@ -267,7 +278,6 @@ export function Cockpit({ overview }: { overview: RiftOverview }) {
                 <styled.p textStyle="sm" color="muted.foreground">
                   {insight.body}
                 </styled.p>
-                <SampleNote n={insight.n} />
                 <ContinuityLinks
                   {...continuityLinks({
                     matchIds: insight.evidenceMatchIds,
@@ -285,7 +295,6 @@ export function Cockpit({ overview }: { overview: RiftOverview }) {
       <Section
         id="rift-recent"
         title="Dernières parties"
-        kicker="Bibliothèque"
         actions={
           <Link to="/rift/parties" className={linkStyle}>
             Toutes les parties
@@ -298,7 +307,6 @@ export function Cockpit({ overview }: { overview: RiftOverview }) {
       <Section
         id="rift-top-champions"
         title="Champions les plus joués"
-        kicker="Champions"
         actions={
           <Link to="/rift/champions" className={linkStyle}>
             Galaxie
@@ -321,19 +329,23 @@ export function Cockpit({ overview }: { overview: RiftOverview }) {
               >
                 {champion.name}
               </Link>
-              <IntervalBar
-                value={champion.winRate}
-                low={champion.wilson.low}
-                high={champion.wilson.high}
-                label={`${champion.name}, taux de victoire`}
-              />
+              {enoughSample(champion.games) ? (
+                <IntervalBar
+                  value={champion.winRate}
+                  low={champion.wilson.low}
+                  high={champion.wilson.high}
+                  label={`${champion.name}, taux de victoire`}
+                />
+              ) : (
+                <Guarded n={champion.games}>{null}</Guarded>
+              )}
               <styled.span
                 textStyle="xs"
                 color="muted.foreground"
                 className={mono}
                 display={{ base: 'none', md: 'inline' }}
               >
-                {fmtPct(champion.winRate)} sur {champion.games}
+                {champion.games} parties
               </styled.span>
             </styled.li>
           ))}
