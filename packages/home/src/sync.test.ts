@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'bun:test'
 import { Duration, Effect, Fiber, Layer, TestClock, TestContext } from 'effect'
 import { ConsoApiClient, type ConsoApiClientShape } from './provider/conso-api-client'
-import { MissingHistory, type NotYetPublished, RateLimited } from './provider/errors'
+import {
+  InvalidConfiguration,
+  MissingHistory,
+  type NotYetPublished,
+  RateLimited,
+} from './provider/errors'
 import type { DayRange, NormalizedDailyReading } from './provider/normalize'
 import {
   chunkRangeNewestFirst,
@@ -65,7 +70,7 @@ type DailyBehaviour = (
   range: DayRange
 ) => Effect.Effect<
   { readings: NormalizedDailyReading[]; absentDays: string[]; anomalies: string[] },
-  MissingHistory | NotYetPublished | RateLimited
+  MissingHistory | NotYetPublished | RateLimited | InvalidConfiguration
 >
 
 /** Upstream that has data up to `lastPublished` (inclusive) and since `firstDay`. */
@@ -92,13 +97,19 @@ const upstream = (
   return { calls, daily }
 }
 
-const clientLayer = (daily: DailyBehaviour, curveCalls: DayRange[] = []) =>
+const clientLayer = (
+  daily: DailyBehaviour,
+  curveCalls: DayRange[] = [],
+  curve?: ConsoApiClientShape['loadCurve']
+) =>
   Layer.succeed(ConsoApiClient, {
     dailyConsumption: daily,
-    loadCurve: range => {
-      curveCalls.push(range)
-      return Effect.succeed({ intervals: [], anomalies: [] })
-    },
+    loadCurve:
+      curve ??
+      (range => {
+        curveCalls.push(range)
+        return Effect.succeed({ intervals: [], anomalies: [] })
+      }),
   } satisfies ConsoApiClientShape)
 
 const settings: HomeSyncSettings = { ...DEFAULT_HOME_SYNC_SETTINGS, pauseBetweenCallsMs: 0 }
@@ -107,7 +118,8 @@ const run = (
   daily: DailyBehaviour,
   store: HomeEnergyStoreShape,
   overrides: Partial<HomeSyncSettings> = {},
-  curveCalls: DayRange[] = []
+  curveCalls: DayRange[] = [],
+  curve?: ConsoApiClientShape['loadCurve']
 ) =>
   Effect.runPromise(
     Effect.gen(function* () {
@@ -115,7 +127,7 @@ const run = (
       return yield* runHomeEnergySync({ trigger: 'daily', settings: { ...settings, ...overrides } })
     }).pipe(
       Effect.provide(
-        Layer.merge(clientLayer(daily, curveCalls), Layer.succeed(HomeEnergyStore, store))
+        Layer.merge(clientLayer(daily, curveCalls, curve), Layer.succeed(HomeEnergyStore, store))
       ),
       Effect.provide(TestContext.TestContext)
     )
@@ -222,6 +234,79 @@ describe('runHomeEnergySync', () => {
     expect(summary.errorCode).toBeNull()
     expect(source.calls.length).toBeLessThan(5)
     expect([...memory.rows.keys()].sort()[0]).toBe('2026-01-01')
+  })
+
+  describe('Enedis 400 (bad request)', () => {
+    const badRequest = () =>
+      new InvalidConfiguration({ message: 'request rejected (400)', status: 400 })
+
+    it('a 400 on a backfill chunk older than a successful one is the start of the history', async () => {
+      const memory = memoryStore()
+      const source = upstream(() => 5_000, '2026-12-06', '2026-11-01')
+      const daily: DailyBehaviour = range =>
+        range.end <= '2026-11-01' ? Effect.fail(badRequest()) : source.daily(range)
+      const summary = await run(daily, memory.store)
+      expect(summary.status).toBe('succeeded')
+      expect(summary.errorCode).toBeNull()
+      expect(summary.backfillCompleted).toBe(true)
+      expect(summary.earliestDay).toBe('2026-11-01')
+      expect(summary.daysInserted).toBeGreaterThan(0)
+      expect(summary.failedOperation).toBeNull()
+    })
+
+    it('daily syncs are scheduled after a backfill that stopped at the history start', async () => {
+      const memory = memoryStore()
+      const source = upstream(() => 5_000, '2026-12-06', '2026-11-01')
+      const summary = await run(
+        range => (range.end <= '2026-11-01' ? Effect.fail(badRequest()) : source.daily(range)),
+        memory.store
+      )
+      expect(
+        decideSyncDue({
+          nowMs: Date.parse('2026-12-08T08:30:00Z'),
+          state: {
+            lastAttemptAt: new Date(NOW),
+            latestDay: summary.latestDay,
+            backfillCompleted: summary.backfillCompleted,
+            manualRequestedAt: null,
+            blockingErrorCode: summary.errorCode,
+          },
+          slotMinute: 0,
+        })
+      ).toEqual({ due: true, trigger: 'daily' })
+    })
+
+    it('a 400 on the very first daily request is still an invalid configuration', async () => {
+      const memory = memoryStore()
+      const summary = await run(() => Effect.fail(badRequest()), memory.store)
+      expect(summary.status).toBe('failed')
+      expect(summary.errorCode).toBe('InvalidConfiguration')
+      expect(summary.failedOperation).toBe('daily')
+      expect(summary.backfillCompleted).toBe(false)
+    })
+
+    it('a 400 on the load curve keeps the daily data and marks the curve unavailable', async () => {
+      const memory = memoryStore()
+      const source = upstream(() => 8_000, '2026-12-06')
+      const summary = await run(source.daily, memory.store, { loadCurveEnabled: true }, [], () =>
+        Effect.fail(badRequest())
+      )
+      expect(summary.status).toBe('succeeded')
+      expect(summary.errorCode).toBeNull()
+      expect(summary.daysInserted).toBe(730)
+      expect(summary.loadCurveUnavailable).toBe(true)
+      expect(summary.failedOperation).toBeNull()
+    })
+
+    it('other load curve errors still fail the run and name the curve operation', async () => {
+      const memory = memoryStore()
+      const source = upstream(() => 8_000, '2026-12-06')
+      const summary = await run(source.daily, memory.store, { loadCurveEnabled: true }, [], () =>
+        Effect.fail(new RateLimited({ message: 'quota', reason: 'quota' }))
+      )
+      expect(summary.errorCode).toBe('RateLimited')
+      expect(summary.failedOperation).toBe('curve')
+    })
   })
 
   it('marks the run partial while yesterday is not published yet', async () => {

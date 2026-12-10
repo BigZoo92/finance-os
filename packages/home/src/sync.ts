@@ -166,6 +166,12 @@ export type SyncRunSummary = {
   readonly missingRecentDays: IsoDay[]
   readonly errorCode: HomeProviderErrorCode | null
   readonly backfillCompleted: boolean
+  /** Provider call behind `errorCode` (logged only: the run table has no column for it). */
+  readonly failedOperation?: 'daily' | 'curve' | null
+  /** Oldest daily reading stored by this run; the history start when the backfill met it. */
+  readonly earliestDay?: IsoDay | null
+  /** Enedis refused the load curve (400): hourly collection is probably not enabled there. */
+  readonly loadCurveUnavailable?: boolean
 }
 
 export interface HomeEnergyStoreShape {
@@ -220,6 +226,10 @@ export const runHomeEnergySync = ({
     let errorCode: HomeProviderErrorCode | null = null
     let backfillCompleted = coverage.backfillCompleted
     let latestDay = coverage.latestDay
+    let failedOperation: SyncRunSummary['failedOperation'] = null
+    let earliestDay: IsoDay | null = null
+    let loadCurveUnavailable = false
+    let succeededChunks = 0
     const absent = new Set<IsoDay>()
 
     const pause = Effect.sleep(Duration.millis(settings.pauseBetweenCallsMs))
@@ -230,6 +240,17 @@ export const runHomeEnergySync = ({
       const result = yield* Effect.either(client.dailyConsumption(range))
       if (result._tag === 'Left') {
         const error: HomeProviderError = result.left
+        // Enedis answers 400 (not a "no data" 404) for a chunk older than the history it keeps.
+        // After a chunk that succeeded, that is the start of the history, not a bad configuration.
+        if (
+          plan.kind === 'backfill' &&
+          succeededChunks > 0 &&
+          error._tag === 'InvalidConfiguration' &&
+          error.status === 400
+        ) {
+          backfillCompleted = true
+          break
+        }
         if (error._tag === 'MissingHistory') {
           // Older than the meter history: the backfill reached the beginning.
           if (plan.kind === 'backfill') backfillCompleted = true
@@ -240,6 +261,7 @@ export const runHomeEnergySync = ({
           continue
         }
         errorCode = error._tag
+        failedOperation = 'daily'
         if (STOP_RUN.has(error._tag)) break
         continue
       }
@@ -248,9 +270,12 @@ export const runHomeEnergySync = ({
         readings: result.right.readings,
         fetchedAt,
       })
+      succeededChunks += 1
       daysInserted += counts.inserted
       daysCorrected += counts.corrected
       for (const day of result.right.absentDays) absent.add(day)
+      const oldest = result.right.readings[0]?.day
+      if (oldest && (earliestDay === null || oldest < earliestDay)) earliestDay = oldest
       const newest = result.right.readings.at(-1)?.day
       if (newest && (latestDay === null || newest > latestDay)) latestDay = newest
     }
@@ -268,8 +293,13 @@ export const runHomeEnergySync = ({
         const fetchedAt = new Date(yield* Clock.currentTimeMillis)
         const counts = yield* store.upsertLoadCurve({ intervals: curve.right.intervals, fetchedAt })
         curveIntervalsUpserted = counts.inserted + counts.corrected
+      } else if (curve.left._tag === 'InvalidConfiguration' && curve.left.status === 400) {
+        // Not a configuration fault: the load curve is not served for this meter (hourly
+        // collection not enabled). Daily data stays authoritative and the run is not an error.
+        loadCurveUnavailable = true
       } else if (curve.left._tag !== 'NotYetPublished' && curve.left._tag !== 'MissingHistory') {
         errorCode = curve.left._tag
+        failedOperation = 'curve'
       }
     }
 
@@ -304,6 +334,9 @@ export const runHomeEnergySync = ({
       missingRecentDays,
       errorCode,
       backfillCompleted,
+      failedOperation,
+      earliestDay,
+      loadCurveUnavailable,
     }
     yield* store.recordRun(summary)
     return summary

@@ -136,6 +136,10 @@ describe('Conso API client', () => {
   it('maps parameter errors to InvalidConfiguration and the retired API to SchemaChanged', async () => {
     const bad = await runDaily([json(400, { status: 400, message: 'Paramètres invalides' })])
     expect(tagOf(bad.result)).toBe('InvalidConfiguration')
+    // The HTTP status travels with the error so the sync can tell a 400 from a local misconfiguration.
+    expect(Either.isLeft(bad.result) && 'status' in bad.result.left && bad.result.left.status).toBe(
+      400
+    )
     const retired = await runDaily([
       json(404, {
         status: 404,

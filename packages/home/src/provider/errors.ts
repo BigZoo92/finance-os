@@ -63,6 +63,8 @@ export class InvalidCredentials extends Data.TaggedError('InvalidCredentials')<{
 /** Our own configuration is wrong: PRM format, base URL, rejected parameters. */
 export class InvalidConfiguration extends Data.TaggedError('InvalidConfiguration')<{
   readonly message: string
+  /** HTTP status when the provider rejected the request (400 or 405); absent for local checks. */
+  readonly status?: number
 }> {
   readonly retryable = false
 }
