@@ -241,11 +241,4 @@ flowchart LR
   ops_alerts_go["ops-alerts-go<br/><small>ops-alerts (Go)</small>"]
   collector_go["collector-go<br/><small>collector (Go)</small>"]
   ci_gate["ci-gate<br/><small>CI gate</small>"]
-  validate -->|needs| ci_gate
-  integration -->|needs| ci_gate
-  e2e_smoke -->|needs| ci_gate
-  docker_build_smoke -->|needs| ci_gate
-  ops_alerts_go -->|needs| ci_gate
-  collector_go -->|needs| ci_gate
-  chess_core -->|needs| ci_gate
 ```

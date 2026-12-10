@@ -1,12 +1,12 @@
 import { css } from '@finance-os/styled-system/css'
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { prefetchPanelQuery } from '@/features/route-prefetch'
 import { chessQueries } from '@/domains/chess/api'
 import { LabSection, tableClass } from '@/domains/chess/components'
 import { ChessFrame } from '@/domains/chess/frame'
 import { Section } from '@/domains/chess/use-section'
 import { formatNumber } from '@/domains/chess/view-model'
+import { prefetchPanelQuery } from '@/features/route-prefetch'
 
 export const Route = createFileRoute('/_app/chess/parcours')({
   staticData: { domain: 'chess' },
@@ -25,7 +25,11 @@ function JourneyPage() {
               <ol className={css({ display: 'grid', gap: '2', textStyle: 'sm' })}>
                 {data.milestones.map(m => (
                   <li key={`${m.gameId}-${m.label}`}>
-                    <span className={css({ fontFamily: 'mono', color: 'muted.foreground', mr: '3' })}>{m.date ?? 'n.d.'}</span>
+                    <span
+                      className={css({ fontFamily: 'mono', color: 'muted.foreground', mr: '3' })}
+                    >
+                      {m.date ?? 'n.d.'}
+                    </span>
                     <Link to="/chess/parties/$gameId" params={{ gameId: m.gameId }}>
                       {m.label}
                     </Link>
@@ -33,7 +37,10 @@ function JourneyPage() {
                 ))}
               </ol>
             </LabSection>
-            <LabSection title="Plateaux" note="Au moins 12 parties classées dans une bande de 50 points.">
+            <LabSection
+              title="Plateaux"
+              note="Au moins 12 parties classées dans une bande de 50 points."
+            >
               <ul className={css({ display: 'grid', gap: '1', textStyle: 'sm' })}>
                 {data.plateaus.length === 0 ? <li>Aucun plateau détecté.</li> : null}
                 {data.plateaus.map(p => (

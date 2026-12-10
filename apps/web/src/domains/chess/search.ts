@@ -21,7 +21,9 @@ const PIECES = ['p', 'n', 'b', 'r', 'q', 'k'] as const
 const DAY = /^\d{4}-\d{2}-\d{2}$/
 
 const pick = <T extends string>(value: unknown, allowed: readonly T[]): T | undefined =>
-  typeof value === 'string' && (allowed as readonly string[]).includes(value) ? (value as T) : undefined
+  typeof value === 'string' && (allowed as readonly string[]).includes(value)
+    ? (value as T)
+    : undefined
 
 export const validateChessSearch = (raw: Record<string, unknown>): ChessSearch => {
   const search: ChessSearch = {}
@@ -33,7 +35,11 @@ export const validateChessSearch = (raw: Record<string, unknown>): ChessSearch =
   if (color) search.color = color
   if (outcome) search.outcome = outcome
   if (piece) search.piece = piece
-  if (typeof raw.openingFamily === 'string' && raw.openingFamily.length > 0 && raw.openingFamily.length <= 60) {
+  if (
+    typeof raw.openingFamily === 'string' &&
+    raw.openingFamily.length > 0 &&
+    raw.openingFamily.length <= 60
+  ) {
     search.openingFamily = raw.openingFamily
   }
   if (typeof raw.from === 'string' && DAY.test(raw.from)) search.from = raw.from
@@ -59,5 +65,10 @@ export const TIME_CLASS_LABELS: Record<string, string> = {
   unknown: 'Inconnue',
 }
 
-export const OUTCOME_LABELS: Record<string, string> = { win: 'Gain', loss: 'Perte', draw: 'Nulle', unknown: 'Inconnu' }
+export const OUTCOME_LABELS: Record<string, string> = {
+  win: 'Gain',
+  loss: 'Perte',
+  draw: 'Nulle',
+  unknown: 'Inconnu',
+}
 export const COLOR_LABELS: Record<string, string> = { white: 'Blancs', black: 'Noirs' }

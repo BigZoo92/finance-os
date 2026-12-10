@@ -18,7 +18,7 @@ for (const [name, path, width, height] of targets) {
     await page.goto(path, { waitUntil: 'networkidle' })
     await page.screenshot({ path: `${OUT}/${name}.png`, fullPage: true })
     const overflow = await page.evaluate(
-      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth
     )
     console.log(`${name} overflowX=${overflow} title=${await page.title()}`)
   })
