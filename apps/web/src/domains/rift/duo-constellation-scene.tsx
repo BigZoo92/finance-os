@@ -1,38 +1,53 @@
 /**
- * L-22 Duo Constellation (lazy chunk): two player stars, champion satellites and
- * one luminous link per champion pair. Rendered on demand through the RIFT//OS
- * scene kit; links are tubes of a straight curve, disposed with the scene.
+ * L-22 Duo Constellation (lazy chunk). Question: with which champion pairs do we win together?
+ * Two player stars (rim-lit, with an atmospheric halo), one satellite per champion played
+ * together (size = games), one link per champion pair (width = games). Only a pair with at
+ * least 10 games is lit by its win rate; a smaller pair stays a pale thread, so a 3-game
+ * 100 % never shines. Links are tubes of a straight curve, disposed with the scene.
  */
+import { championName } from '@finance-os/rift/static'
 import { useEffect, useMemo } from 'react'
 import { LineCurve3, TubeGeometry, Vector3 } from 'three'
+import { enoughSample } from './components/primitives'
 import type { DuoLink, DuoSatellite } from './duo-model'
 import { DUO_STAR_X } from './duo-model'
+import { fmtPct } from './format'
 import type { SceneCommonProps } from './scenes/scene-frame'
-import { SceneCanvas, usePalette } from './scenes/scene-kit'
+import {
+  haloMaterial,
+  rimMaterial,
+  type SceneLabel,
+  SceneCanvas,
+  type ScenePalette,
+  useDisposal,
+  usePalette,
+} from './scenes/scene-kit'
 
 function PairLink({
   link,
-  color,
+  palette,
   selected,
   onSelect,
 }: {
   link: DuoLink
-  color: string
+  palette: ScenePalette
   selected: boolean
   onSelect: (id: string) => void
 }) {
+  const lit = enoughSample(link.games)
   const geometry = useMemo(
     () =>
       new TubeGeometry(
         new LineCurve3(new Vector3(...link.from), new Vector3(...link.to)),
         1,
         selected ? link.width * 1.8 : link.width,
-        6,
+        8,
         false
       ),
     [link, selected]
   )
   useEffect(() => () => geometry.dispose(), [geometry])
+  const color = lit ? palette.accent : palette.muted
   return (
     <mesh
       geometry={geometry}
@@ -44,9 +59,10 @@ function PairLink({
       <meshStandardMaterial
         color={color}
         emissive={color}
-        emissiveIntensity={0.25 + link.winRate * 0.9}
+        emissiveIntensity={lit ? 0.2 + link.winRate * 1.1 : 0.05}
         transparent
-        opacity={selected ? 1 : 0.35 + link.winRate * 0.5}
+        opacity={selected ? 1 : lit ? 0.45 + link.winRate * 0.45 : 0.28}
+        depthWrite={false}
       />
     </mesh>
   )
@@ -56,12 +72,15 @@ export default function DuoConstellationScene({
   satellites,
   links,
   bridgeGames,
+  partnerLabel,
   selectedId,
   onSelect,
+  resetKey,
 }: SceneCommonProps & {
   satellites: readonly DuoSatellite[]
   links: readonly DuoLink[]
   bridgeGames: number
+  partnerLabel: string
   selectedId: string | null
   onSelect: (id: string) => void
 }) {
@@ -71,49 +90,117 @@ export default function DuoConstellationScene({
       new TubeGeometry(
         new LineCurve3(new Vector3(-DUO_STAR_X, 0, 0), new Vector3(DUO_STAR_X, 0, 0)),
         1,
-        0.02 + Math.min(0.08, bridgeGames / 600),
+        0.02 + Math.min(0.06, bridgeGames / 800),
         8,
         false
       ),
     [bridgeGames]
   )
   useEffect(() => () => bridge.dispose(), [bridge])
+  const star = useDisposal(
+    useMemo(
+      () =>
+        rimMaterial({
+          color: palette.accent,
+          rim: palette.foreground,
+          roughness: 0.25,
+          rimStrength: 1.2,
+        }),
+      [palette.accent, palette.foreground]
+    )
+  )
+  const halo = useDisposal(
+    useMemo(
+      () => haloMaterial(palette.accent, palette.dark ? 0.85 : 0.5, palette.dark),
+      [palette.accent, palette.dark]
+    )
+  )
+  const ownMoon = useDisposal(
+    useMemo(
+      () => rimMaterial({ color: palette.foreground, rim: palette.accent }),
+      [palette.foreground, palette.accent]
+    )
+  )
+  const partnerMoon = useDisposal(
+    useMemo(
+      () => rimMaterial({ color: palette.muted, rim: palette.accent }),
+      [palette.muted, palette.accent]
+    )
+  )
+  const selected = links.find(link => link.id === selectedId) ?? null
+  const labels: SceneLabel[] = [
+    { id: 'own', position: [-DUO_STAR_X, 0.5, 0], text: 'Vous', tone: 'accent' },
+    { id: 'partner', position: [DUO_STAR_X, 0.5, 0], text: partnerLabel, tone: 'accent' },
+    ...satellites.map(sat => ({
+      id: `${sat.side}-${sat.championId}`,
+      position: [sat.position[0], sat.position[1] + sat.size, sat.position[2]] as [
+        number,
+        number,
+        number,
+      ],
+      text: championName(sat.championId),
+      tone: 'muted' as const,
+    })),
+    ...(selected
+      ? [
+          {
+            id: 'selected',
+            position: [
+              (selected.from[0] + selected.to[0]) / 2,
+              (selected.from[1] + selected.to[1]) / 2,
+              (selected.from[2] + selected.to[2]) / 2,
+            ] as [number, number, number],
+            text: `${selected.games} parties`,
+            value: enoughSample(selected.games)
+              ? fmtPct(selected.winRate)
+              : 'échantillon insuffisant',
+            tone: 'accent' as const,
+          },
+        ]
+      : []),
+  ]
   return (
     <div ref={ref} style={{ width: '100%', height: '100%' }}>
       <SceneCanvas
         label="Constellation duo : deux étoiles, une par joueur, satellites par champion, liens par paire. Le tableau donne les valeurs."
-        zoom={8}
+        radius={DUO_STAR_X + 1.7}
+        resetKey={resetKey}
+        labels={labels}
+        palette={palette}
+        tilt={[0.35, 0]}
       >
         <mesh geometry={bridge}>
-          <meshStandardMaterial color={palette.muted} transparent opacity={0.45} />
+          <meshStandardMaterial
+            color={palette.muted}
+            transparent
+            opacity={0.4}
+            depthWrite={false}
+          />
         </mesh>
         {[-DUO_STAR_X, DUO_STAR_X].map(x => (
-          <mesh key={x} position={[x, 0, 0]}>
-            <sphereGeometry args={[0.32, 32, 24]} />
-            <meshStandardMaterial
-              color={palette.accent}
-              emissive={palette.accent}
-              emissiveIntensity={0.6}
-            />
-          </mesh>
+          <group key={x} position={[x, 0, 0]}>
+            <mesh material={star}>
+              <sphereGeometry args={[0.3, 32, 20]} />
+            </mesh>
+            <mesh material={halo}>
+              <sphereGeometry args={[0.62, 24, 16]} />
+            </mesh>
+          </group>
         ))}
         {satellites.map(sat => (
-          <mesh key={`${sat.side}-${sat.championId}`} position={sat.position}>
-            <sphereGeometry args={[sat.size, 20, 14]} />
-            <meshStandardMaterial
-              color={
-                sat.side === 'own'
-                  ? palette.foreground
-                  : (palette.categorical[1] ?? palette.foreground)
-              }
-            />
+          <mesh
+            key={`${sat.side}-${sat.championId}`}
+            position={sat.position}
+            material={sat.side === 'own' ? ownMoon : partnerMoon}
+          >
+            <sphereGeometry args={[sat.size, 16, 12]} />
           </mesh>
         ))}
         {links.map(link => (
           <PairLink
             key={link.id}
             link={link}
-            color={palette.accent}
+            palette={palette}
             selected={link.id === selectedId}
             onSelect={onSelect}
           />

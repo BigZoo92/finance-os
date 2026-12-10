@@ -5,13 +5,13 @@ import { token } from '@finance-os/styled-system/tokens'
 import { SegmentedControl } from '@finance-os/ui/components'
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
+import { useState } from 'react'
 import { prefetchRift, type RiftChampions, riftQueries, useRiftScope } from '@/domains/rift/api'
-import { LegendSwatch } from '@/domains/rift/components/charts'
 import {
-  Disclaimer,
-  eyebrow,
+  enoughSample,
   IntervalBar,
   linkStyle,
+  Method,
   mono,
   QueryView,
   SampleNote,
@@ -25,18 +25,28 @@ import {
 import { fmtDec, fmtInt, fmtPct, ROLE_FR } from '@/domains/rift/format'
 import { LazyPointCloud } from '@/domains/rift/scenes/loaders'
 import type { CloudPoint } from '@/domains/rift/scenes/point-cloud-scene'
-import { SceneFrame } from '@/domains/rift/scenes/scene-frame'
+import { type LegendItem, SceneFrame } from '@/domains/rift/scenes/scene-frame'
 import { extent, scaleLinear } from '@/domains/rift/view-models'
 
-const TAG_ORDER = ['Marksman', 'Mage', 'Assassin', 'Fighter', 'Tank', 'Support'] as const
-const TAG_FR: Record<string, string> = {
-  Marksman: 'Tireur',
-  Mage: 'Mage',
-  Assassin: 'Assassin',
-  Fighter: 'Combattant',
-  Tank: 'Tank',
-  Support: 'Support',
-}
+/** Keyboard and touch route to the highlighted bodies: focusing a chip lights its body in 3D. */
+const chip = css({
+  display: 'inline-flex',
+  alignItems: 'center',
+  gap: '2',
+  minH: '11',
+  px: '3',
+  rounded: 'control',
+  borderWidth: '1px',
+  borderColor: 'border',
+  textStyle: 'sm',
+  transitionProperty: 'border-color, background-color',
+  transitionDuration: 'fast',
+  transitionTimingFunction: 'outQuart',
+  _before: { content: '""', boxSize: '2.5', rounded: 'full', bg: 'foreground' },
+  '&[data-kind=pool]::before': { bg: 'domain.accent' },
+  _hover: { borderColor: 'domain.accent', bg: 'domain.accentMuted/40' },
+  _focusVisible: { outlineWidth: '2px', outlineColor: 'ring', outlineOffset: '2px' },
+})
 
 type Search = { role?: Role | undefined }
 
@@ -63,8 +73,16 @@ function ChampionsPage() {
   )
 }
 
+const GALAXY_LEGEND: LegendItem[] = [
+  { kind: 'dot', tone: 'accent', label: 'Votre pool (5 parties ou plus)' },
+  { kind: 'dot', tone: 'foreground', label: 'Âme sœur recommandée' },
+  { kind: 'faded', tone: 'muted', label: 'Autres champions' },
+  { kind: 'size', tone: 'muted', label: 'Taille : parties de référence' },
+]
+
 function Champions({ data }: { data: RiftChampions }) {
   const navigate = useNavigate()
+  const [focusId, setFocusId] = useState<string | null>(null)
   const pool = new Set(data.personal.filter(row => row.games >= 5).map(row => row.championId))
   const soulmates = new Set(data.soulmates.recommendations.map(item => item.championId))
   // Scale by the spread (root mean square), not the extreme point, so the cloud fills the frame.
@@ -75,19 +93,24 @@ function Champions({ data }: { data: RiftChampions }) {
         0
       ) / Math.max(1, data.galaxy.points.length * 3)
     ) * 1.8 || 1
-  const points: CloudPoint[] = data.galaxy.points.map(point => ({
-    id: String(point.championId),
-    label: `${point.name}, ${fmtInt(point.n)} parties de référence${pool.has(point.championId) ? ', dans votre pool' : ''}${soulmates.has(point.championId) ? ', âme sœur' : ''}`,
-    x: point.x / scale,
-    y: point.y / scale,
-    z: point.z / scale,
-    size: 0.035 + Math.sqrt(point.n) / 900,
-    tone: Math.max(
-      0,
-      TAG_ORDER.indexOf((point.tags[0] ?? 'Fighter') as (typeof TAG_ORDER)[number])
-    ),
-    highlighted: pool.has(point.championId) || soulmates.has(point.championId),
-  }))
+  const points: CloudPoint[] = data.galaxy.points.map(point => {
+    const inPool = pool.has(point.championId)
+    const soulmate = soulmates.has(point.championId)
+    return {
+      id: String(point.championId),
+      name: point.name,
+      detail: `${fmtInt(point.n)} parties de référence`,
+      x: point.x / scale,
+      y: point.y / scale,
+      z: point.z / scale,
+      size: (0.03 + Math.sqrt(point.n) / 1100) * (inPool || soulmate ? 1.4 : 1),
+      tone: inPool ? 'accent' : soulmate ? 'foreground' : 'muted',
+      pinned: inPool || soulmate,
+    }
+  })
+  const highlighted = data.galaxy.points.filter(
+    point => pool.has(point.championId) || soulmates.has(point.championId)
+  )
 
   const size = 360
   const [xMin, xMax] = extent(
@@ -103,78 +126,90 @@ function Champions({ data }: { data: RiftChampions }) {
   const fallback = (
     <svg
       viewBox={`0 0 ${size} ${size}`}
-      className={css({ w: 'full', maxW: '2xl', h: 'auto' })}
+      className={css({ w: 'full', maxW: '2xl', h: 'auto', overflow: 'visible' })}
       role="img"
       aria-label="Galaxie des champions en 2D, deux premiers axes"
     >
       <title>Galaxie des champions, projection sur les deux premiers axes</title>
-      {data.galaxy.points.map(point => (
-        <a key={point.championId} href={`/rift/champions/${point.championId}`}>
-          <circle
-            cx={sx(point.x)}
-            cy={sy(point.y)}
-            r={pool.has(point.championId) ? 6 : 4}
-            fill={token(
-              `colors.chart.${(Math.max(0, TAG_ORDER.indexOf((point.tags[0] ?? 'Fighter') as (typeof TAG_ORDER)[number])) % 6) + 1}` as 'colors.chart.1'
-            )}
-            stroke={pool.has(point.championId) ? token('colors.foreground') : 'none'}
-            strokeWidth="1.5"
-          >
-            <title>{point.name}</title>
-          </circle>
-          {pool.has(point.championId) || soulmates.has(point.championId) ? (
-            <text
-              x={sx(point.x) + 8}
-              y={sy(point.y) + 4}
-              fontSize="10"
-              fill={token('colors.foreground')}
+      {data.galaxy.points.map(point => {
+        const inPool = pool.has(point.championId)
+        const soulmate = soulmates.has(point.championId)
+        return (
+          <a key={point.championId} href={`/rift/champions/${point.championId}`}>
+            <circle
+              cx={sx(point.x)}
+              cy={sy(point.y)}
+              r={inPool || soulmate ? 5.5 : 3.5}
+              fill={token(
+                inPool
+                  ? 'colors.domain.accent'
+                  : soulmate
+                    ? 'colors.foreground'
+                    : 'colors.muted.foreground'
+              )}
+              fillOpacity={inPool || soulmate ? 1 : 0.35}
             >
-              {point.name}
-            </text>
-          ) : null}
-        </a>
-      ))}
+              <title>{point.name}</title>
+            </circle>
+            {inPool || soulmate ? (
+              <text
+                x={sx(point.x) + 8}
+                y={sy(point.y) + 4}
+                fontSize="11"
+                fill={token('colors.foreground')}
+              >
+                {point.name}
+              </text>
+            ) : null}
+          </a>
+        )
+      })}
     </svg>
   )
 
   return (
     <>
       <styled.header display="grid" gap="3">
-        <span className={eyebrow}>Champions</span>
         <h1 className={pageTitle}>Galaxie des champions</h1>
         <SourceLine provenance={data.provenance} source={data.source} />
       </styled.header>
 
-      <Section id="rift-galaxy" title="Champion DNA" kicker="Espace des profils">
+      <Section id="rift-galaxy" title="Champion DNA">
         <SceneFrame
           Scene={LazyPointCloud}
           props={{
             points,
+            focusId,
             label: 'Galaxie des champions : proximité égale profil de jeu similaire',
             onSelect: (id: string) =>
               void navigate({ to: '/rift/champions/$championId', params: { championId: id } }),
           }}
           fallback={fallback}
           label="Galaxie des champions"
-          height={440}
+          question="Quels champions jouent comme les vôtres ?"
+          legend={GALAXY_LEGEND}
+          height={480}
         />
-        <styled.div display="flex" flexWrap="wrap" gap="4" textStyle="xs" color="muted.foreground">
-          {TAG_ORDER.map((tag, index) => (
-            <styled.span key={tag} display="inline-flex" alignItems="center" gap="1.5">
-              <svg width="10" height="10" aria-hidden="true">
-                <circle
-                  cx="5"
-                  cy="5"
-                  r="4"
-                  fill={token(`colors.chart.${index + 1}` as 'colors.chart.1')}
-                />
-              </svg>
-              {TAG_FR[tag]}
-            </styled.span>
-          ))}
-          <LegendSwatch kind="dot" label="Gros point : votre pool ou une âme sœur" />
-        </styled.div>
-        <Disclaimer>
+        {highlighted.length > 0 ? (
+          <styled.nav aria-label="Champions mis en avant" display="flex" flexWrap="wrap" gap="2">
+            {highlighted.map(point => (
+              <Link
+                key={point.championId}
+                to="/rift/champions/$championId"
+                params={{ championId: String(point.championId) }}
+                className={chip}
+                data-kind={pool.has(point.championId) ? 'pool' : 'soulmate'}
+                onMouseEnter={() => setFocusId(String(point.championId))}
+                onMouseLeave={() => setFocusId(null)}
+                onFocus={() => setFocusId(String(point.championId))}
+                onBlur={() => setFocusId(null)}
+              >
+                {point.name}
+              </Link>
+            ))}
+          </styled.nav>
+        ) : null}
+        <Method>
           {data.method} Axes :{' '}
           {data.galaxy.axes
             .map(
@@ -183,10 +218,10 @@ function Champions({ data }: { data: RiftChampions }) {
             )
             .join(' puis ')}
           .
-        </Disclaimer>
+        </Method>
       </Section>
 
-      <Section id="rift-soulmate" title="Champion Soulmate" kicker="Recommandation exploratoire">
+      <Section id="rift-soulmate" title="Champion Soulmate">
         {data.soulmates.status !== 'ok' ? (
           <SampleNote n={data.soulmates.n} status="insufficient-sample" />
         ) : (
@@ -233,13 +268,12 @@ function Champions({ data }: { data: RiftChampions }) {
             ))}
           </styled.ul>
         )}
-        <Disclaimer>{data.soulmates.limits.join(' ')}</Disclaimer>
+        <Method label="Limites">{data.soulmates.limits.join(' ')}</Method>
       </Section>
 
       <Section
         id="rift-pool-lab"
         title="Champion Pool Lab"
-        kicker={`Couverture ${ROLE_FR[data.role]}`}
         actions={
           <SegmentedControl
             aria-label="Rôle analysé"
@@ -273,7 +307,7 @@ function Champions({ data }: { data: RiftChampions }) {
                 {fmtPct(data.poolLab.redundancy[0].similarity)}
               </styled.p>
             ) : null}
-            <Disclaimer>{data.poolLab.method}</Disclaimer>
+            <Method>{data.poolLab.method}</Method>
           </styled.div>
           <div className={tableWrap}>
             <table className={table}>
@@ -305,11 +339,7 @@ function Champions({ data }: { data: RiftChampions }) {
         </styled.div>
       </Section>
 
-      <Section
-        id="rift-mastery"
-        title="Musée de la maîtrise et gravité"
-        kicker="Champion-Mastery-V4 et vos parties"
-      >
+      <Section id="rift-mastery" title="Musée de la maîtrise et gravité">
         <styled.div display="grid" gap="6" gridTemplateColumns={{ base: '1fr', lg: '1fr 1fr' }}>
           <ChampionGravity data={data} />
           <div className={tableWrap}>
@@ -350,7 +380,7 @@ function Champions({ data }: { data: RiftChampions }) {
                         const row = data.personal.find(
                           item => item.championId === mastery.championId
                         )
-                        return row ? (
+                        return row && enoughSample(row.games) ? (
                           <IntervalBar
                             value={row.winRate}
                             low={row.wilson.low}
@@ -358,7 +388,9 @@ function Champions({ data }: { data: RiftChampions }) {
                             label={`${mastery.name}, victoires`}
                           />
                         ) : (
-                          'n/d'
+                          <styled.span textStyle="xs" color="muted.foreground">
+                            échantillon insuffisant
+                          </styled.span>
                         )
                       })()}
                     </td>
@@ -375,7 +407,8 @@ function Champions({ data }: { data: RiftChampions }) {
 
 /** Champion Gravity: mastery points (x, log) against observed win rate (y), size = games. */
 function ChampionGravity({ data }: { data: RiftChampions }) {
-  const rows = data.masteries.filter(item => item.winRate !== null)
+  // A win rate on fewer than 10 games is noise: those champions are not placed.
+  const rows = data.masteries.filter(item => item.winRate !== null && enoughSample(item.games))
   const width = 420
   const height = 260
   const pad = 36
@@ -394,19 +427,12 @@ function ChampionGravity({ data }: { data: RiftChampions }) {
         aria-label="Gravité des champions : points de maîtrise contre taux de victoire observé"
       >
         <title>Gravité des champions</title>
-        <line
-          x1={pad}
-          x2={width - 12}
-          y1={y(0.5)}
-          y2={y(0.5)}
-          stroke={token('colors.border')}
-          strokeDasharray="3 4"
-        />
+        <line x1={pad} x2={width - 12} y1={y(0.5)} y2={y(0.5)} stroke={token('colors.border')} />
         <text
           x={pad - 6}
           y={y(0.5) + 4}
           textAnchor="end"
-          fontSize="10"
+          fontSize="11"
           fill={token('colors.muted.foreground')}
         >
           50 %
@@ -427,7 +453,7 @@ function ChampionGravity({ data }: { data: RiftChampions }) {
               x={x(Math.log10(Math.max(1, row.points)))}
               y={y(row.winRate ?? 0.5) - 8 - Math.sqrt(row.games)}
               textAnchor="middle"
-              fontSize="10"
+              fontSize="11"
               fill={token('colors.foreground')}
             >
               {row.name}
@@ -438,14 +464,14 @@ function ChampionGravity({ data }: { data: RiftChampions }) {
           x={width / 2}
           y={height - 6}
           textAnchor="middle"
-          fontSize="10"
+          fontSize="11"
           fill={token('colors.muted.foreground')}
         >
           Points de maîtrise (échelle log)
         </text>
       </svg>
       <figcaption className={css({ textStyle: 'xs', color: 'muted.foreground' })}>
-        Taille : parties observées. Les petits cercles ont de larges intervalles.
+        Taille : parties observées. Sous 10 parties, un champion n’est pas placé.
       </figcaption>
     </figure>
   )

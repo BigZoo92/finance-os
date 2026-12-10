@@ -15,29 +15,25 @@ import {
   riftQueries,
   useRiftScope,
 } from '@/domains/rift/api'
-import { Sparkline } from '@/domains/rift/components/charts'
+import { LegendSwatch, Sparkline, useChartWidth } from '@/domains/rift/components/charts'
 import {
-  Disclaimer,
-  eyebrow,
+  enoughSample,
+  Guarded,
   linkStyle,
+  Method,
   mono,
+  pageTitle,
   QueryView,
   SampleNote,
   Section,
   SourceLine,
-  pageTitle,
+  ToggleButton,
 } from '@/domains/rift/components/primitives'
-import { fmtDec, fmtPct, fmtPoints, ROLE_FR } from '@/domains/rift/format'
+import { fmtDec, fmtPct, fmtPoints, fmtSigned, ROLE_FR } from '@/domains/rift/format'
 import { LazyPointCloud } from '@/domains/rift/scenes/loaders'
 import type { CloudPoint } from '@/domains/rift/scenes/point-cloud-scene'
-import { SceneFrame } from '@/domains/rift/scenes/scene-frame'
-import {
-  extent,
-  linePath,
-  nebulaCloud,
-  rollingWinRate,
-  scaleLinear,
-} from '@/domains/rift/view-models'
+import { type LegendItem, SceneFrame } from '@/domains/rift/scenes/scene-frame'
+import { extent, nebulaCloud, rollingWinRate, scaleLinear } from '@/domains/rift/view-models'
 import { authMeQueryOptions } from '@/features/auth-query-options'
 
 export const Route = createFileRoute('/_app/rift/lab')({
@@ -58,17 +54,26 @@ function LabPage() {
 
 const svgBlock = css({ display: 'block', w: 'full', h: 'auto' })
 
+const NEBULA_LEGEND: LegendItem[] = [
+  { kind: 'dot', tone: 'positive', label: 'Victoire' },
+  { kind: 'dot', tone: 'negative', label: 'Défaite' },
+  { kind: 'line', tone: 'muted', label: 'Axes croisés sur votre partie médiane' },
+]
+
 function Lab({ data }: { data: RiftLab }) {
   const navigate = useNavigate()
+  const [filter, setFilter] = useState<'win' | 'loss' | null>(null)
   const cloud = nebulaCloud(data.nebula)
   const points: CloudPoint[] = cloud.map(point => ({
     id: point.matchId,
-    label: `${point.raw.patch}, ${point.win ? 'victoire' : 'défaite'}, or à 15 min ${point.raw.goldDiff15}, ${point.raw.csPerMin} cs/min`,
+    name: `${point.win ? 'Victoire' : 'Défaite'}, patch ${point.raw.patch}`,
+    detail: `or à 15 min ${fmtSigned(point.raw.goldDiff15)}, ${fmtDec(point.raw.csPerMin)} cs/min`,
     x: point.x,
     y: point.y,
     z: point.z,
-    size: 0.03,
+    size: 0.032,
     tone: point.win ? 'positive' : 'negative',
+    group: point.win ? 'win' : 'loss',
   }))
   const size = 360
   const nebulaFallback = (
@@ -76,19 +81,21 @@ function Lab({ data }: { data: RiftLab }) {
       viewBox={`0 0 ${size} ${size}`}
       className={css({ w: 'full', maxW: 'xl', h: 'auto' })}
       role="img"
-      aria-label="Data Nebula en 2D : écart d’or à 15 min contre CS par minute"
+      aria-label="Data Nebula en 2D : écart d’or à 15 min (horizontal) contre CS par minute (vertical), centrés sur la partie médiane"
     >
       <title>Data Nebula, projection 2D</title>
+      <line x1={size / 2} x2={size / 2} y1="8" y2={size - 8} stroke={token('colors.border')} />
+      <line x1="8" x2={size - 8} y1={size / 2} y2={size / 2} stroke={token('colors.border')} />
       {cloud.map(point => (
         <circle
           key={point.matchId}
           cx={(point.x + 1) * (size / 2 - 10) + 10}
           cy={size - ((point.y + 1) * (size / 2 - 10) + 10)}
-          r="3"
+          r="3.5"
           fill={point.win ? token('colors.positive') : token('colors.negative')}
-          fillOpacity="0.7"
+          fillOpacity="0.75"
         >
-          <title>{point.matchId}</title>
+          <title>{`${point.win ? 'Victoire' : 'Défaite'}, or à 15 min ${fmtSigned(point.raw.goldDiff15)}, ${fmtDec(point.raw.csPerMin)} cs/min`}</title>
         </circle>
       ))}
     </svg>
@@ -97,53 +104,56 @@ function Lab({ data }: { data: RiftLab }) {
   return (
     <>
       <styled.header display="grid" gap="3">
-        <span className={eyebrow}>Lab</span>
         <h1 className={pageTitle}>Laboratoire expérimental</h1>
         <SourceLine provenance={data.provenance} source={data.source} />
-        <Disclaimer>
-          Analyses exploratoires : elles décrivent des formes et des proximités, elles n’expliquent
-          pas les causes.
-        </Disclaimer>
       </styled.header>
 
-      <Section id="rift-nebula" title="Data Nebula" kicker="Chaque point est une partie">
+      <Section
+        id="rift-nebula"
+        title="Data Nebula"
+        actions={
+          <styled.div display="flex" gap="2" role="group" aria-label="Filtrer les parties">
+            <ToggleButton pressed={filter === null} onClick={() => setFilter(null)}>
+              Toutes
+            </ToggleButton>
+            <ToggleButton pressed={filter === 'win'} onClick={() => setFilter('win')}>
+              Victoires
+            </ToggleButton>
+            <ToggleButton pressed={filter === 'loss'} onClick={() => setFilter('loss')}>
+              Défaites
+            </ToggleButton>
+          </styled.div>
+        }
+      >
         <SceneFrame
           Scene={LazyPointCloud}
           props={{
             points,
+            filter,
+            axes: NEBULA_AXES,
             label:
-              'Data Nebula : x écart d’or à 15 min, y CS par minute, z participation aux kills',
+              'Data Nebula : une sphère par partie, x écart d’or à 15 min, y CS par minute, z participation aux kills',
             onSelect: (id: string) =>
               void navigate({ to: '/rift/parties/$matchId', params: { matchId: id } }),
           }}
           fallback={nebulaFallback}
           label="Data Nebula"
-          height={420}
+          question="Vos victoires se détachent-elles par l’or, le farm et la présence ?"
+          legend={NEBULA_LEGEND}
+          height={460}
         />
-        <styled.p textStyle="xs" color="muted.foreground">
-          Axes : écart d’or à 15 min, CS par minute, participation aux kills (normalisés). Bleu-vert
-          : victoire, brique : défaite. Cliquer ouvre le replay.
-        </styled.p>
+        <Method>
+          Chaque axe est centré sur votre partie médiane, du 5e au 95e percentile entre les deux
+          bords. Analyse exploratoire : elle décrit des formes et des proximités, pas des causes.
+          Cliquer une partie ouvre son replay.
+        </Method>
       </Section>
 
-      <styled.div display="grid" gap="8" gridTemplateColumns={{ base: '1fr', lg: '1fr 1fr' }}>
-        <Section
-          id="rift-ocean"
-          title="Performance Ocean"
-          kicker="Taux de victoire glissant sur 20 parties"
-        >
-          <PerformanceOcean data={data} />
-        </Section>
-        <Section id="rift-wormhole" title="Temporal Wormhole" kicker="L’ADN patch par patch">
-          <TemporalWormhole data={data} />
-        </Section>
-      </styled.div>
+      <Section id="rift-ocean" title="Performance Ocean">
+        <PerformanceOcean data={data} />
+      </Section>
 
-      <Section
-        id="rift-trajectories"
-        title="Trajectoires de parties"
-        kicker="Clustering des courbes d’or"
-      >
+      <Section id="rift-trajectories" title="Trajectoires de parties">
         <styled.ul
           display="grid"
           gap="4"
@@ -155,57 +165,79 @@ function Lab({ data }: { data: RiftLab }) {
         >
           {data.trajectories.clusters.map(cluster => (
             <styled.li key={cluster.id} display="grid" gap="2">
-              <styled.p fontWeight="medium">{cluster.label}</styled.p>
+              <styled.div
+                display="flex"
+                justifyContent="space-between"
+                gap="2"
+                alignItems="baseline"
+              >
+                <styled.p fontWeight="medium">{cluster.label}</styled.p>
+                <styled.span textStyle="sm" className={mono}>
+                  <Guarded n={cluster.n}>{fmtPct(cluster.winRate)}</Guarded>
+                </styled.span>
+              </styled.div>
               <Sparkline
                 values={cluster.centroid}
-                label={`Courbe centrale du groupe ${cluster.label}`}
+                label={`Courbe centrale du groupe ${cluster.label}, écart d’or de lane de 0 à 25 min`}
                 zeroLine
               />
-              <styled.p textStyle="xs" className={mono}>
-                {cluster.n} parties, {fmtPct(cluster.winRate)} de victoires
-              </styled.p>
-              {cluster.matchIds[0] ? (
-                <Link
-                  to="/rift/parties/$matchId"
-                  params={{ matchId: cluster.matchIds[0] }}
-                  className={linkStyle}
-                >
-                  Exemple
-                </Link>
-              ) : null}
+              <styled.div display="flex" justifyContent="space-between" gap="2">
+                <styled.span textStyle="xs" color="muted.foreground" className={mono}>
+                  {cluster.n} parties
+                </styled.span>
+                {cluster.matchIds[0] ? (
+                  <Link
+                    to="/rift/parties/$matchId"
+                    params={{ matchId: cluster.matchIds[0] }}
+                    className={linkStyle}
+                  >
+                    Exemple
+                  </Link>
+                ) : null}
+              </styled.div>
             </styled.li>
           ))}
         </styled.ul>
-        <Disclaimer>
+        <Method>
           {data.trajectories.method} {data.trajectories.disclaimer}
-        </Disclaimer>
+        </Method>
       </Section>
 
-      <Section
-        id="rift-ecosystem"
-        title="Graphe de l’écosystème"
-        kicker="Synergies et contres de la population"
-      >
+      <Section id="rift-ecosystem" title="Graphe de l’écosystème">
         <EcosystemGraph data={data} />
-        <Disclaimer>{data.ecosystem.method}</Disclaimer>
+        <styled.div display="flex" flexWrap="wrap" gap="5" textStyle="xs" color="muted.foreground">
+          <LegendSwatch kind="line" tone="positive" label="Synergie" />
+          <LegendSwatch kind="dashed" tone="accent" label="Contre" />
+          <span>Épaisseur : écart au taux attendu</span>
+        </styled.div>
+        <Method>{data.ecosystem.method}</Method>
       </Section>
 
-      <Section
-        id="rift-anomalies"
-        title="Anomalies de méta"
-        kicker="Garde-fou de volume : au moins 50 parties"
-      >
+      <Section id="rift-anomalies" title="Anomalies de méta">
         {data.anomalies.length === 0 ? (
           <styled.p textStyle="sm" color="muted.foreground">
-            Aucune anomalie détectée au-dessus du garde-fou.
+            Aucune anomalie au-dessus de 50 parties.
           </styled.p>
         ) : (
           <styled.ul display="grid" gap="2" textStyle="sm">
             {data.anomalies.map(anomaly => (
-              <li key={`${anomaly.championId}-${anomaly.patch}`}>
-                {anomaly.name} sur {anomaly.patch} : {fmtPct(anomaly.winRate)} contre{' '}
-                {fmtPct(anomaly.baseline)} avant (z = {fmtDec(anomaly.zScore)}, n = {anomaly.n})
-              </li>
+              <styled.li
+                key={`${anomaly.championId}-${anomaly.patch}`}
+                display="flex"
+                flexWrap="wrap"
+                gap="3"
+                alignItems="baseline"
+              >
+                <span>
+                  {anomaly.name} sur {anomaly.patch}
+                </span>
+                <span className={mono}>
+                  {fmtPct(anomaly.winRate)} contre {fmtPct(anomaly.baseline)}
+                </span>
+                <styled.span textStyle="xs" color="muted.foreground" className={mono}>
+                  n = {anomaly.n}
+                </styled.span>
+              </styled.li>
             ))}
           </styled.ul>
         )}
@@ -216,106 +248,114 @@ function Lab({ data }: { data: RiftLab }) {
   )
 }
 
+const NEBULA_AXES = ['Or à 15 min', 'CS par minute', 'Participation'] as const
+
+/** Rolling win rate on one axis (0 to 100 %), the 50 % reference labelled, the last value direct. */
 function PerformanceOcean({ data }: { data: RiftLab }) {
   const rolling = rollingWinRate(data.ocean.map(point => point.win))
-  const width = 480
-  const height = 160
-  const path = linePath(rolling, width, height, [0, 1])
-  const area = `${path}L${width},${height}L0,${height}Z`
-  const y = scaleLinear([0, 1], [height, 0])
+  const [ref, width] = useChartWidth()
+  const height = 180
+  const pad = { left: 40, right: 44, top: 8, bottom: 20 }
+  const plotW = width - pad.left - pad.right
+  const plotH = height - pad.top - pad.bottom
+  const x = scaleLinear([0, Math.max(1, rolling.length - 1)], [pad.left, pad.left + plotW])
+  const y = scaleLinear([0, 1], [pad.top + plotH, pad.top])
+  let path = ''
+  let open = false
+  rolling.forEach((value, index) => {
+    if (value === null) {
+      open = false
+      return
+    }
+    path += `${open ? 'L' : 'M'}${x(index).toFixed(1)},${y(value).toFixed(1)}`
+    open = true
+  })
+  const lastIndex = rolling.length - 1
+  const last = rolling[lastIndex] ?? null
+  const accent = token('colors.domain.accent')
+  const muted = token('colors.muted.foreground')
   return (
-    <figure className={css({ display: 'grid', gap: '2' })}>
+    <div ref={ref}>
       <svg
         viewBox={`0 0 ${width} ${height}`}
         className={svgBlock}
         role="img"
-        aria-label="Taux de victoire glissant sur 20 parties"
+        aria-label={`Taux de victoire glissant sur 20 parties, dernière valeur ${fmtPct(last)}`}
       >
-        <title>Performance Ocean</title>
-        <path d={area} fill={token('colors.domain.accent')} fillOpacity="0.15" />
-        <path d={path} fill="none" stroke={token('colors.domain.accent')} strokeWidth="2" />
-        <line
-          x1="0"
-          x2={width}
-          y1={y(0.5)}
-          y2={y(0.5)}
-          stroke={token('colors.border')}
-          strokeDasharray="3 4"
+        <title>Taux de victoire glissant sur 20 parties</title>
+        {[0, 0.5, 1].map(tick => (
+          <g key={tick}>
+            <line
+              x1={pad.left}
+              x2={pad.left + plotW}
+              y1={y(tick)}
+              y2={y(tick)}
+              stroke={token('colors.border')}
+              strokeOpacity={tick === 0.5 ? 1 : 0.5}
+            />
+            <text
+              x={pad.left - 6}
+              y={y(tick) + 4}
+              textAnchor="end"
+              fontSize="11"
+              fill={muted}
+              fontFamily="var(--fonts-mono)"
+            >
+              {fmtPct(tick)}
+            </text>
+          </g>
+        ))}
+        <path
+          d={path}
+          fill="none"
+          stroke={accent}
+          strokeWidth="2"
+          strokeLinejoin="round"
+          strokeLinecap="round"
         />
+        {last !== null ? (
+          <>
+            <circle
+              cx={x(lastIndex)}
+              cy={y(last)}
+              r="4"
+              fill={accent}
+              stroke={token('colors.surface.1')}
+              strokeWidth="2"
+            />
+            <text
+              x={x(lastIndex) + 8}
+              y={y(last) + 4}
+              fontSize="12"
+              fill={token('colors.foreground')}
+              fontFamily="var(--fonts-mono)"
+            >
+              {fmtPct(last)}
+            </text>
+          </>
+        ) : null}
+        <text x={pad.left} y={height - 4} fontSize="11" fill={muted}>
+          Partie 1
+        </text>
+        <text x={pad.left + plotW} y={height - 4} fontSize="11" fill={muted} textAnchor="end">
+          Partie {rolling.length}
+        </text>
       </svg>
-      <figcaption className={css({ textStyle: 'xs', color: 'muted.foreground' })}>
-        Ligne pointillée : 50 %. Les 10 premières parties n’ont pas de valeur (fenêtre incomplète).
-      </figcaption>
-    </figure>
-  )
-}
-
-function TemporalWormhole({ data }: { data: RiftLab }) {
-  const size = 300
-  const center = size / 2
-  const windows = data.wormhole
-  const dimensions = ['combat', 'economy', 'macro', 'adaptation'] as const
-  return (
-    <figure className={css({ display: 'grid', gap: '2' })}>
-      <svg
-        viewBox={`0 0 ${size} ${size}`}
-        className={css({ w: 'full', maxW: '80', h: 'auto' })}
-        role="img"
-        aria-label="Tunnel temporel : un anneau par patch, le plus récent au centre, quatre arcs pour les dimensions"
-      >
-        <title>Temporal Wormhole</title>
-        {windows.map((window, ringIndex) => {
-          const radius = 130 - ringIndex * (100 / Math.max(1, windows.length))
-          return (
-            <g key={window.label}>
-              <circle
-                cx={center}
-                cy={center}
-                r={radius}
-                fill="none"
-                stroke={token('colors.border')}
-              />
-              {dimensions.map((dimension, index) => {
-                const score = window.scores[dimension]
-                if (score === null) return null
-                const start = (index / 4) * Math.PI * 2 - Math.PI / 2
-                const end = start + (score / 100) * (Math.PI / 2) * 0.95
-                const x1 = center + Math.cos(start) * radius
-                const y1 = center + Math.sin(start) * radius
-                const x2 = center + Math.cos(end) * radius
-                const y2 = center + Math.sin(end) * radius
-                return (
-                  <path
-                    key={dimension}
-                    d={`M${x1},${y1}A${radius},${radius} 0 0 1 ${x2},${y2}`}
-                    fill="none"
-                    stroke={token(`colors.chart.${index + 1}` as 'colors.chart.1')}
-                    strokeWidth="5"
-                    strokeLinecap="round"
-                  >
-                    <title>{`${window.label}, ${dimension} : ${score}`}</title>
-                  </path>
-                )
-              })}
-            </g>
-          )
-        })}
-      </svg>
-      <figcaption className={css({ textStyle: 'xs', color: 'muted.foreground' })}>
-        Anneau extérieur : {windows[0]?.label}. Centre : {windows[windows.length - 1]?.label}. Arcs
-        : combat, économie, macro, adaptation dans le sens horaire, longueur égale au score.
-      </figcaption>
-    </figure>
+    </div>
   )
 }
 
 function EcosystemGraph({ data }: { data: RiftLab }) {
-  const edges = data.ecosystem.edges.slice(0, 40)
+  // The 16 strongest links: past that the ring turns into a hairball.
+  const edges = [...data.ecosystem.edges]
+    .sort((a, b) => Math.abs(b.lift) - Math.abs(a.lift))
+    .slice(0, 16)
   const involved = new Set(edges.flatMap(edge => [edge.source, edge.target]))
   const nodes = data.ecosystem.nodes
     .filter(node => involved.has(node.championId))
     .sort((a, b) => a.championId - b.championId)
-  const size = 420
+  // Room around the ring for the champion names (never clipped by the frame).
+  const size = 520
   const center = size / 2
   const radius = 170
   const position = new Map(
@@ -366,7 +406,7 @@ function EcosystemGraph({ data }: { data: RiftLab }) {
             <text
               x={center + Math.cos(point.angle) * (radius + 14)}
               y={center + Math.sin(point.angle) * (radius + 14) + 3}
-              fontSize="9"
+              fontSize="11"
               textAnchor={Math.cos(point.angle) >= 0 ? 'start' : 'end'}
               fill={token('colors.muted.foreground')}
             >
@@ -477,11 +517,7 @@ function Notebook({ data }: { data: RiftLab }) {
   const save = useMutation(ownerMutations.notebook())
   const result = run.data?.result
   return (
-    <Section
-      id="rift-notebook"
-      title="Carnet de recherche"
-      kicker="Comparaisons filtrées, sauvegardées par le propriétaire"
-    >
+    <Section id="rift-notebook" title="Carnet de recherche">
       <styled.ul display="grid" gap="2" textStyle="sm">
         {data.notebookPresets.map(preset => (
           <styled.li
@@ -493,8 +529,10 @@ function Notebook({ data }: { data: RiftLab }) {
           >
             <span>{preset.query.title}</span>
             <styled.span textStyle="xs" className={mono}>
-              {fmtDec(preset.result.comparison.difference)} (n = {preset.result.comparison.n1} et{' '}
-              {preset.result.comparison.n2})
+              {enoughSample(Math.min(preset.result.comparison.n1, preset.result.comparison.n2))
+                ? fmtDec(preset.result.comparison.difference)
+                : 'échantillon insuffisant'}{' '}
+              (n = {preset.result.comparison.n1} et {preset.result.comparison.n2})
             </styled.span>
           </styled.li>
         ))}
