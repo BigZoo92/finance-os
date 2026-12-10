@@ -121,3 +121,26 @@ describe('rift view models', () => {
     expect(linePath([0, null, 10], 100, 10, [0, 10])).toBe('M0.0,10.0L100.0,0.0')
   })
 })
+
+describe('rift at the owner scale (100 real games)', () => {
+  const showcase = getShowcaseDataset()
+  const hundred = createRiftViews(
+    { ...datasetFromShowcase(showcase), playerGames: showcase.playerGames.slice(0, 100) },
+    'showcase'
+  )
+
+  it('keeps the nebula inside the cube with a third of the games', () => {
+    const cloud = nebulaCloud(hundred.lab().nebula)
+    expect(cloud.length).toBeGreaterThan(80)
+    expect(cloud.length).toBeLessThanOrEqual(100)
+    for (const point of cloud)
+      for (const axis of [point.x, point.y, point.z])
+        expect(Math.abs(axis)).toBeLessThanOrEqual(1.0001)
+  })
+
+  it('leaves the rolling win rate empty until 10 games, then defined', () => {
+    const rolling = rollingWinRate(hundred.lab().ocean.map(point => point.win))
+    expect(rolling.slice(0, 9).every(value => value === null)).toBe(true)
+    expect(rolling.slice(19).every(value => value !== null)).toBe(true)
+  })
+})
