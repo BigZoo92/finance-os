@@ -85,7 +85,7 @@ export type PublicationState = {
   productionKeySince: string | null
 }
 
-/** Enabling records the production-key start (kept if already set); disabling clears nothing. */
+/** Enabling records the current production-key start; disabling clears it. */
 export type PublicationChange =
   | { readonly enabled: true; readonly productionKeySince: string }
   | { readonly enabled: false }
@@ -364,7 +364,8 @@ export const makeRiftStore = (db: ApiDb): RiftStoreShape => {
         )
       }),
 
-    // Enabling keeps an existing production_key_since (never moves it); disabling leaves it.
+    // Enabling takes the cutoff of the current production run; disabling clears it, so a later
+    // re-enable can only publish what a new production run collected.
     setPublication: change =>
       query(
         'publication.write',
@@ -372,11 +373,12 @@ export const makeRiftStore = (db: ApiDb): RiftStoreShape => {
           ? sql`insert into rift_owner_settings (id, publication_enabled, published_at, production_key_since, updated_at)
               values (1, true, now(), ${change.productionKeySince}::timestamptz, now())
               on conflict (id) do update set publication_enabled = true, published_at = now(),
-                production_key_since = coalesce(rift_owner_settings.production_key_since, excluded.production_key_since),
+                production_key_since = excluded.production_key_since,
                 updated_at = now()`
           : sql`insert into rift_owner_settings (id, publication_enabled, published_at, updated_at)
               values (1, false, null, now())
-              on conflict (id) do update set publication_enabled = false, published_at = null, updated_at = now()`
+              on conflict (id) do update set publication_enabled = false, published_at = null,
+                production_key_since = null, updated_at = now()`
       ).pipe(Effect.asVoid),
 
     setPreferences: preferences =>
