@@ -43,6 +43,7 @@ jobs:
           - finance-os-knowledge-service
           - finance-os-quant-service
           - finance-os-ops-alerts
+          - finance-os-collector
     steps:
       - name: Delete old versions
         uses: actions/delete-package-versions@v5

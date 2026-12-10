@@ -36,10 +36,11 @@ const inputRecipe = cva({
     _selection: { bg: 'primary/25', color: 'foreground' },
     // disabled
     _disabled: { pointerEvents: 'none', cursor: 'not-allowed', opacity: '0.5' },
-    // focus — rose ring instead of vanilla (ring sits above the resting xs shadow)
+    // Focus ring in the domain accent (orange on Finance), above the resting xs shadow.
     _focusVisible: {
-      borderColor: 'primary/50',
-      boxShadow: '0 0 0 3px color-mix(in srgb, {colors.primary} 25%, transparent), {shadows.xs}',
+      borderColor: 'domain.accent/50',
+      boxShadow:
+        '0 0 0 3px color-mix(in srgb, {colors.domain.accent} 25%, transparent), {shadows.xs}',
     },
     // invalid (wins over the focus border, like the Tailwind variant order)
     '&[aria-invalid=true]': {

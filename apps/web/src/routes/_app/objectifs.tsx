@@ -12,6 +12,7 @@ import { financialGoalsQueryOptionsWithMode } from '@/features/goals/query-optio
 import { buildActiveGoalsAggregate } from '@/features/goals/view-model'
 
 export const Route = createFileRoute('/_app/objectifs')({
+  staticData: { domain: 'finance' },
   loader: async ({ context }) => {
     const auth = await context.queryClient.fetchQuery(authMeQueryOptions())
     const mode: AuthMode | undefined =

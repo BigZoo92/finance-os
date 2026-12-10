@@ -1,29 +1,36 @@
 /**
- * TopNavbar — canonical contained floating desktop navbar.
+ * TopNavbar — canonical contained floating desktop navbar, domain aware.
  *
- * 1240px max width, centered, detached from the viewport edges, low
- * radius, Geist Sans labels. Dropdowns are detached floating surfaces
- * with framed icon tiles. Hover and persistent active states stay
- * visually distinct (active = inset signal orange underline).
+ * 1240px max width, centered, detached from the viewport edges, low radius, Geist Sans
+ * labels. Brand (to the hub), domain switcher, then the current domain's sub-navigation from
+ * `src/domains/nav.ts`. Dropdowns are detached floating surfaces with framed icon tiles. Hover
+ * and persistent active states stay distinct (active = inset domain accent underline). On an
+ * immersive route the bar floats over the full-bleed canvas instead of taking layout space.
  */
 import { css, cva, cx } from '@finance-os/styled-system/css'
 import { styled } from '@finance-os/styled-system/jsx'
 import { Popover, PopoverContent, PopoverTrigger } from '@finance-os/ui/components'
-import { useQuery } from '@tanstack/react-query'
+import { ChevronDownPixelIcon } from '@finance-os/ui/icons/pixel'
 import { Link, useRouterState } from '@tanstack/react-router'
 import { useState } from 'react'
+import { PRODUCT_NAME } from '@/components/brand/brand'
 import { BrandMark } from '@/components/brand/brand-mark'
-import { authMeQueryOptions } from '@/features/auth-query-options'
-import { resolveAuthViewState } from '@/features/auth-view-state'
+import { getDomainNav } from '@/domains/nav'
+import { DOMAINS, type DomainId, type RouteLayout } from '@/domains/registry'
+import { shellModeLabel } from '@/domains/shared/domain-scope'
+import { DemoModeBadge } from '@/domains/shared/provenance'
+import { isDemoBadgeDomain, useAuthViewState } from '@/domains/shared/use-shell-state'
+import type { AuthViewState } from '@/features/auth-view-state'
 import { CommandPaletteTrigger } from './command-palette'
-import { NavIconTile } from './nav-icon-tile'
+import { DomainSwitcher } from './domain-switcher'
+import { NavIconTile, navCaret } from './nav-icon-tile'
 import {
+  activeNavEntryKey,
   getVisibleNavEntries,
-  isGroupActive,
-  isNavLinkActive,
   isRouteActive,
   type NavEntry,
   type NavLink,
+  navEntryKey,
 } from './nav-items'
 import { UserMenu } from './user-menu'
 
@@ -50,10 +57,10 @@ const navItem = cva({
       true: {
         fontWeight: 'medium',
         color: 'foreground',
-        boxShadow: 'inset 0 -2px 0 {colors.primary}',
+        boxShadow: 'inset 0 -2px 0 {colors.domain.accent}',
         _focusVisible: {
           boxShadow:
-            '0 0 0 2px {colors.card}, 0 0 0 4px color-mix(in srgb, {colors.ring} 70%, transparent), inset 0 -2px 0 {colors.primary}',
+            '0 0 0 2px {colors.card}, 0 0 0 4px color-mix(in srgb, {colors.ring} 70%, transparent), inset 0 -2px 0 {colors.domain.accent}',
         },
       },
       false: {
@@ -76,26 +83,39 @@ const brandLink = css({
   },
 })
 
-export function TopNavbar() {
+const navbarFrame = cva({
+  base: {
+    top: '4',
+    zIndex: 'navbar',
+    mx: 'auto',
+    display: 'none',
+    w: 'min(1240px, calc(100% - 2.5rem))',
+    lg: { display: 'block' },
+  },
+  variants: {
+    layout: {
+      standard: { position: 'sticky', mt: '4' },
+      // Full-bleed canvas: the bar floats over it and takes no layout space.
+      immersive: { position: 'fixed', insetX: '0' },
+    },
+  },
+})
+
+export function TopNavbar({
+  domain,
+  layout = 'standard',
+}: {
+  domain: DomainId | null
+  layout?: RouteLayout
+}) {
   const pathname = useRouterState({ select: state => state.location.pathname })
-  const authQuery = useQuery(authMeQueryOptions())
-  const authViewState = resolveAuthViewState({
-    isPending: authQuery.isPending,
-    ...(authQuery.data?.mode ? { mode: authQuery.data.mode } : {}),
-  })
-  const entries = getVisibleNavEntries(authViewState)
+  const authViewState = useAuthViewState()
+  const entries = getVisibleNavEntries(authViewState, getDomainNav(domain).entries)
+  // One current entry at most: the overview link no longer stays underlined under a section.
+  const activeKey = activeNavEntryKey(pathname, entries)
 
   return (
-    <styled.header
-      position="sticky"
-      top="4"
-      zIndex="navbar"
-      mx="auto"
-      mt="4"
-      display="none"
-      w="min(1240px, calc(100% - 2.5rem))"
-      lg={{ display: 'block' }}
-    >
+    <header className={navbarFrame({ layout })}>
       <styled.div
         display="flex"
         h="58px"
@@ -108,17 +128,21 @@ export function TopNavbar() {
         px="5"
         shadow="floating"
       >
-        <Link to="/" className={brandLink}>
-          <BrandMark size="md" />
-          <styled.span
-            fontSize="15px"
-            fontWeight="semibold"
-            letterSpacing="tight"
-            color="foreground"
-          >
-            Finance-OS
-          </styled.span>
-        </Link>
+        <styled.div display="flex" alignItems="center" gap="3">
+          <Link to="/" className={brandLink}>
+            <BrandMark size="md" domain={domain} />
+            <styled.span
+              fontSize="15px"
+              fontWeight="semibold"
+              letterSpacing="tight"
+              color="foreground"
+            >
+              {PRODUCT_NAME}
+            </styled.span>
+          </Link>
+          <styled.span aria-hidden="true" h="5" w="1px" bg="border" />
+          <DomainSwitcher domain={domain} />
+        </styled.div>
 
         <styled.nav
           aria-label="Navigation principale"
@@ -128,8 +152,8 @@ export function TopNavbar() {
           gap="6"
         >
           {entries.map(entry => {
+            const active = navEntryKey(entry) === activeKey
             if (entry.kind === 'link') {
-              const active = isNavLinkActive(pathname, entry.link)
               return (
                 <Link
                   key={entry.link.to}
@@ -142,70 +166,39 @@ export function TopNavbar() {
                 </Link>
               )
             }
-            return <NavDropdown key={entry.id} entry={entry} pathname={pathname} />
+            return <NavDropdown key={entry.id} entry={entry} pathname={pathname} active={active} />
           })}
         </styled.nav>
 
         <styled.div ml="auto" display="flex" alignItems="center" gap="3.5">
           <CommandPaletteTrigger className={css({ w: '180px' })} />
-          <ModeBadge authViewState={authViewState} />
+          <ModeBadge authViewState={authViewState} domain={domain} />
           <UserMenu />
         </styled.div>
       </styled.div>
-    </styled.header>
+    </header>
   )
 }
 
 function NavDropdown({
   entry,
   pathname,
+  active,
 }: {
   entry: Extract<NavEntry, { kind: 'group' }>
   pathname: string
+  active: boolean
 }) {
   const [open, setOpen] = useState(false)
-  const active = isGroupActive(pathname, entry)
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger className={navItem({ active })} data-active={active ? 'true' : undefined}>
         {entry.label}
-        <styled.span aria-hidden="true" fontSize="10px" lineHeight="none" color="foreground/45">
-          {open ? '▴' : '▾'}
-        </styled.span>
+        <ChevronDownPixelIcon size={12} className={navCaret} />
       </PopoverTrigger>
-      <PopoverContent align="start" sideOffset={18} w="560px" p="2.5">
-        <styled.div
-          display="flex"
-          alignItems="center"
-          justifyContent="space-between"
-          borderBottomWidth="1px"
-          borderBottomColor="border/60"
-          px="3"
-          pb="2.5"
-          pt="1.5"
-        >
-          <styled.span
-            fontFamily="mono"
-            fontSize="10px"
-            fontWeight="medium"
-            textTransform="uppercase"
-            letterSpacing="0.16em"
-            color="muted.foreground"
-          >
-            {entry.label}
-          </styled.span>
-          <styled.span
-            fontFamily="mono"
-            fontSize="10px"
-            textTransform="uppercase"
-            letterSpacing="0.08em"
-            color="muted.foreground/60"
-          >
-            {entry.items.length} modules
-          </styled.span>
-        </styled.div>
-        <styled.div display="grid" gridTemplateColumns="repeat(2, minmax(0, 1fr))" gap="1.5" pt="2">
+      <PopoverContent align="start" sideOffset={18} w="520px" p="2">
+        <styled.div display="grid" gridTemplateColumns="repeat(2, minmax(0, 1fr))" gap="1">
           {entry.items.map(item => (
             <NavDropdownItem
               key={item.to}
@@ -223,20 +216,22 @@ function NavDropdown({
 const dropdownItem = cva({
   base: {
     display: 'flex',
+    minW: '0',
     alignItems: 'center',
     gap: '3',
     rounded: 'control',
     borderWidth: '1px',
-    p: '3',
-    transitionProperty: 'colors',
+    p: '2.5',
+    transitionProperty: 'color, background-color, border-color, scale',
     transitionDuration: 'fast',
     transitionTimingFunction: 'outQuart',
     outlineStyle: 'none',
+    _active: { scale: '0.98' },
     _focusVisible: { boxShadow: '0 0 0 2px color-mix(in srgb, {colors.ring} 70%, transparent)' },
   },
   variants: {
     active: {
-      true: { borderColor: 'foreground/16', bg: 'primary/12' },
+      true: { borderColor: 'foreground/16', bg: 'domain.accent/12' },
       false: { borderColor: 'transparent', _hover: { bg: 'accent/50' } },
     },
   },
@@ -252,8 +247,13 @@ function NavDropdownItem({
   onNavigate: () => void
 }) {
   return (
-    <Link to={item.to} onClick={onNavigate} className={dropdownItem({ active })}>
-      <NavIconTile icon={item.icon} />
+    <Link
+      to={item.to}
+      onClick={onNavigate}
+      className={dropdownItem({ active })}
+      {...(active ? { 'aria-current': 'page' as const } : {})}
+    >
+      <NavIconTile icon={item.icon} active={active} />
       <styled.span minW="0">
         <styled.span display="block" truncate textStyle="sm" fontWeight="medium" color="foreground">
           {item.label}
@@ -285,13 +285,24 @@ const modeBadge = cva({
   },
   variants: {
     mode: {
-      admin: { borderColor: 'primary/40', fontWeight: 'medium', color: 'primary' },
+      admin: { borderColor: 'domain.accent/40', fontWeight: 'medium', color: 'domain.accent' },
       demo: { borderColor: 'foreground/16', color: 'foreground/55' },
     },
   },
 })
 
-function ModeBadge({ authViewState }: { authViewState: 'pending' | 'demo' | 'admin' }) {
+/**
+ * Session marker. Finance and Maison serve fixtures to visitors: the persistent `Mode démo`
+ * badge (contract v1 §3). RIFT//OS and CHESS LAB serve public data to visitors: `PUBLIC`, the
+ * word of the hub cards. The hub mixes both and says `VISITEUR`.
+ */
+function ModeBadge({
+  authViewState,
+  domain,
+}: {
+  authViewState: AuthViewState
+  domain: DomainId | null
+}) {
   if (authViewState === 'pending') {
     return (
       <div
@@ -300,8 +311,11 @@ function ModeBadge({ authViewState }: { authViewState: 'pending' | 'demo' | 'adm
       />
     )
   }
-  if (authViewState === 'admin') {
-    return <span className={modeBadge({ mode: 'admin' })}>ADMIN</span>
-  }
-  return <span className={modeBadge({ mode: 'demo' })}>DÉMO</span>
+  if (authViewState !== 'admin' && isDemoBadgeDomain(domain)) return <DemoModeBadge />
+  const label = shellModeLabel(domain ? DOMAINS[domain] : null, authViewState)
+  return (
+    <span className={modeBadge({ mode: authViewState === 'admin' ? 'admin' : 'demo' })}>
+      {label}
+    </span>
+  )
 }

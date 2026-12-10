@@ -44,3 +44,19 @@ test('the migration runs on the network PostgreSQL listens on', () => {
   assert.ok(networksOf(compose.services.migrate).includes('finance_os_internal'))
   assert.deepEqual(networksOf(compose.services.postgres), ['finance_os_internal'])
 })
+
+test('the worker env points CHESS LAB at the binaries the worker image ships, analysis off', () => {
+  const env = compose.services.worker.environment
+  const dockerfile = readFileSync(new URL('../infra/docker/Dockerfile', import.meta.url), 'utf8')
+  const defaultOf = name => /:-([^}]*)\}/.exec(String(env[name]))?.[1]
+  assert.equal(defaultOf('CHESS_ANALYSIS_ENABLED'), 'false')
+  assert.equal(defaultOf('CHESS_CORE_BIN'), '/opt/chess/bin/chess-core')
+  assert.equal(defaultOf('CHESS_ENGINE_PATH'), '/opt/chess/stockfish/stockfish')
+  assert.match(
+    dockerfile,
+    /COPY --from=build-chess-core \/out\/chess-core \/opt\/chess\/bin\/chess-core/
+  )
+  assert.match(dockerfile, /COPY --from=stockfish \/out\/ \/opt\/chess\/stockfish\//)
+  assert.match(dockerfile, /ADD --checksum=sha256:\$\{STOCKFISH_SHA256\}/)
+  assert.match(dockerfile, /cargo build --release --locked --bin chess-core/)
+})

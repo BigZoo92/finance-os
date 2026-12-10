@@ -1,18 +1,24 @@
 /**
  * NavIconTile — canonical framed icon tile used across navigation surfaces
- * (dropdown items, mobile tabs, drawer rows). Low radius, thin warm frame,
- * canvas background.
+ * (dropdown items, universe switcher, command palette, mobile tabs, drawer rows). Low radius,
+ * thin warm frame, canvas background.
+ *
+ * Sizes keep the 24 px pixel grid readable: `md` draws the glyph at its native 24 px in a
+ * 40 px tile (menus, drawer, palette), `sm` draws it at 20 px in a 32 px tile (mobile tabs,
+ * where the label sits under the tile).
  */
-import { cva, cx } from '@finance-os/styled-system/css'
+import { css, cva, cx } from '@finance-os/styled-system/css'
 import type { IconComponent } from '@finance-os/ui/icons/types'
 
 type NavIconTileProps = {
   icon: IconComponent
   size?: 'sm' | 'md'
-  /** Active tabs get the signal orange frame treatment. */
+  /** Active tiles take the domain accent frame and tint. */
   active?: boolean
   className?: string
 }
+
+const GLYPH_SIZE = { sm: 20, md: 24 } as const
 
 const navIconTile = cva({
   base: {
@@ -20,17 +26,17 @@ const navIconTile = cva({
     flexShrink: '0',
     placeItems: 'center',
     borderWidth: '1px',
-    transitionProperty: 'colors',
+    transitionProperty: 'color, background-color, border-color',
     transitionDuration: 'fast',
     transitionTimingFunction: 'outQuart',
   },
   variants: {
     size: {
-      sm: { h: '5', w: '5', rounded: 'tile', '& svg': { h: '3', w: '3' } },
-      md: { h: '9', w: '9', rounded: 'control', '& svg': { h: '4', w: '4' } },
+      sm: { h: '8', w: '8', rounded: 'tile' },
+      md: { h: '10', w: '10', rounded: 'control' },
     },
     active: {
-      true: { borderColor: 'primary', bg: 'primary/12', color: 'primary' },
+      true: { borderColor: 'domain.accent', bg: 'domain.accent/12', color: 'domain.accent' },
       false: { borderColor: 'foreground/16', bg: 'background', color: 'foreground/70' },
     },
   },
@@ -42,9 +48,22 @@ export function NavIconTile({ icon: Icon, size = 'md', active, className }: NavI
       aria-hidden="true"
       className={cx(navIconTile({ size, active: Boolean(active) }), className)}
     >
-      <Icon size={size === 'sm' ? 12 : 16} />
+      <Icon size={GLYPH_SIZE[size]} />
     </span>
   )
 }
+
+/**
+ * Disclosure caret of the navbar triggers (groups, universe switcher): a drawn icon, never a
+ * text glyph, that turns over while its popover is open.
+ */
+export const navCaret = css({
+  flexShrink: '0',
+  color: 'foreground/45',
+  transitionProperty: 'rotate',
+  transitionDuration: 'fast',
+  transitionTimingFunction: 'outQuart',
+  '[data-state=open] > &': { rotate: '180deg' },
+})
 
 export default NavIconTile

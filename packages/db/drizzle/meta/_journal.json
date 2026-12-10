@@ -379,6 +379,55 @@
       "when": 1796385918295,
       "tag": "0053_provider_call_budget",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1796668617927,
+      "tag": "0054_reliability_runtime",
+      "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1796668618967,
+      "tag": "0055_home_energy",
+      "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1796668619995,
+      "tag": "0056_ingest_collector",
+      "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1796668621046,
+      "tag": "0057_rift",
+      "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1796668622124,
+      "tag": "0058_chess_lab",
+      "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1796670360623,
+      "tag": "0059_rift_public_id_salt",
+      "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1796671676709,
+      "tag": "0060_rift_production_key_since",
+      "breakpoints": true
     }
   ]
 }

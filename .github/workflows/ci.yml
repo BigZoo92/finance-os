@@ -97,6 +97,9 @@ jobs:
       - name: Moon graph and constraints
         run: pnpm moon:validate
 
+      - name: Package graph has no cycle and no cross-domain import
+        run: node docs/bigzoo-os/graphs/generate.mjs --check
+
       - name: Database schema check
         run: pnpm db:check
 
@@ -318,6 +321,26 @@ jobs:
         working-directory: crates/hypercube
         run: cargo clippy --locked --all-targets -- -D warnings
 
+  # Required: chess-core parses PGN and drives Stockfish for the CHESS LAB worker pipeline.
+  # Stockfish itself is not needed here: the engine driver is tested against a fake UCI engine.
+  chess-core:
+    name: chess-core (Rust)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: crates/chess-core
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Format, lint, test, release build
+        run: |
+          cargo fmt --all -- --check
+          cargo clippy --all-targets --locked -- -D warnings
+          cargo test --locked
+          cargo build --release --locked
+
   # Required: ops-alerts runs the Go binary in production. This job gates every merge and,
   # through the reusable CI call in release.yml, every image publication.
   ops-alerts-go:
@@ -349,7 +372,7 @@ jobs:
           go test -race ./...
 
       - name: Vulnerabilities
-        run: go run golang.org/x/vuln/cmd/govulncheck@v1.1.4 ./...
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
 
       - name: Same webhook calls as the Bun rollback monitor
         working-directory: .
@@ -360,11 +383,51 @@ jobs:
       - name: Image builds for the VPS platform
         run: docker build --platform linux/amd64 -t ops-alerts:ci .
 
+  collector-go:
+    name: collector (Go)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/collector
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: apps/collector/go.mod
+          cache: false
+
+      - name: Format, vet, race tests, module hygiene
+        run: |
+          test -z "$(gofmt -l .)"
+          go vet ./...
+          go test -race ./...
+          go mod verify
+          go mod tidy -diff
+
+      - name: Vulnerabilities
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+
+      - name: Image builds for the VPS platform
+        run: docker build --platform linux/amd64 -t collector:ci .
+
   ci-gate:
     name: CI gate
     runs-on: ubuntu-latest
     if: always()
-    needs: [validate, integration, e2e-smoke, docker-build-smoke, ops-alerts-go]
+    needs:
+      [
+        validate,
+        integration,
+        e2e-smoke,
+        docker-build-smoke,
+        ops-alerts-go,
+        collector-go,
+        chess-core,
+      ]
     steps:
       - name: Every required job passed
         env:

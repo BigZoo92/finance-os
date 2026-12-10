@@ -5,6 +5,7 @@ import { EyePixelIcon } from '@finance-os/ui/icons/pixel/eye'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, Link, redirect, useNavigate } from '@tanstack/react-router'
 import { type FormEvent, useState } from 'react'
+import { documentTitle, PRODUCT_NAME } from '@/components/brand/brand'
 import { BrandMark } from '@/components/brand/brand-mark'
 import { postAuthLogin } from '@/features/auth-api'
 import { authMeQueryOptions } from '@/features/auth-query-options'
@@ -31,6 +32,7 @@ export const Route = createFileRoute('/login')({
   validateSearch: search => ({
     reason: search.reason === 'powens_admin_required' ? 'powens_admin_required' : undefined,
   }),
+  head: () => ({ meta: [{ title: documentTitle('Connexion') }] }),
   loader: async ({ context }) => {
     const auth = await context.queryClient.fetchQuery(authMeQueryOptions())
     if (auth.mode === 'admin') throw redirect({ to: '/' })
@@ -403,7 +405,7 @@ function LoginPage() {
           letterSpacing="-0.01em"
           md={{ fontSize: '15px' }}
         >
-          Finance-OS
+          {PRODUCT_NAME}
         </styled.span>
       </header>
 
@@ -413,7 +415,7 @@ function LoginPage() {
             <styled.span position="absolute" left="-0.5" top="0" boxSize="1" bg="primary" />
           </div>
           <h1 id="login-title" className={wordmark}>
-            <styled.span display="block">FINANCE</styled.span>
+            <styled.span display="block">BIGZOO</styled.span>
             <styled.span display="flex" alignItems="flex-start" gap="2.5" md={{ gap: '18px' }}>
               <span className={wordmarkOutline}>OS</span>
               <styled.span mt="3" boxSize="1.5" bg="primary" md={{ mt: '22px', boxSize: '9px' }} />
@@ -428,7 +430,7 @@ function LoginPage() {
             color="foreground/40"
             md={{ mt: '34px', fontSize: '11px', letterSpacing: '0.34em' }}
           >
-            Personal finance OS
+            Personal OS
           </styled.p>
         </section>
 

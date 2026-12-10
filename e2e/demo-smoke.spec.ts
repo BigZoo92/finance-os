@@ -62,10 +62,10 @@ test('demo cockpit boots and auth/me stays safe', async ({ page, request }) => {
     openCount: expect.any(Number),
   })
 
-  await page.goto('/', { waitUntil: 'domcontentloaded' })
+  await page.goto('/finance', { waitUntil: 'domcontentloaded' })
 
   const body = page.locator('body')
-  await expect(body).toContainText(/Finance[- ]OS/i)
+  await expect(body).toContainText(/BigZoo-OS/)
   await expect(body).toContainText(/cockpit/i)
   await expect(body).toContainText(/mode/i)
   await expect(body).not.toContainText(

@@ -1,7 +1,15 @@
 import { randomUUID } from 'node:crypto'
 import { cors } from '@elysiajs/cors'
 import { createDbClient } from '@finance-os/db'
+import { pickReliabilityEnv } from '@finance-os/env'
 import { resolveExternalInvestmentServerConfig } from '@finance-os/external-investments/server-config'
+import {
+  createIntegrationRuntimeLayer,
+  dryRunNoticeSink,
+  envKillSwitchReader,
+  readReliabilityConfig,
+} from '@finance-os/integrations'
+import { DrizzleReliabilityStoreLayer } from '@finance-os/integrations/drizzle-store'
 import { resolveRuntimeVersion } from '@finance-os/prelude'
 import { createInMemoryRedisClient, createRedisClient } from '@finance-os/redis'
 import { Elysia } from 'elysia'
@@ -25,12 +33,17 @@ import { hasServiceAccess } from './auth/service-routes'
 import { env } from './env'
 import { buildApiFeatureFlagsAudit, detectCriticalFeatureFlagWarnings } from './feature-flags-audit'
 import { isApiDebugEnabled, logApiEvent, toErrorLogFields } from './observability/logger'
+import { createChessRoutes } from './routes/chess/router'
+import { createChessSqlStore } from './routes/chess/sql-store'
 import { createDashboardRoutes } from './routes/dashboard/router'
 import { createDebugRoutes } from './routes/debug/router'
 import { createEnrichmentRoutes } from './routes/enrichment/router'
+import { createHomeRoutes } from './routes/home/router'
 import { createExternalInvestmentsRoutes } from './routes/integrations/external-investments/router'
 import { createPowensRoutes } from './routes/integrations/powens/router'
 import { createNotificationsRoutes } from './routes/notifications/router'
+import { createOpsReliabilityRoutes } from './routes/ops/reliability'
+import { createRiftRoutes } from './routes/rift/router'
 import { registerSystemRoutes } from './routes/system'
 import { applyApiSecurityHeaders, createApiSecurityHeaders } from './security/http-headers'
 
@@ -101,6 +114,7 @@ const NO_STORE_EXACT_PATHS = new Set([
 ])
 
 const NO_STORE_PREFIX_PATHS = [
+  '/ops/reliability/',
   '/auth/',
   '/integrations/powens/',
   '/integrations/external-investments/',
@@ -286,6 +300,8 @@ const assertRequiredProductionRoutes = ({
 
   throw new Error(`Missing required API routes: ${missingRoutes.join(', ')}`)
 }
+
+const reliabilityConfig = readReliabilityConfig(pickReliabilityEnv(env))
 
 const registerAppRoutes = (app: Elysia) => {
   const withFeatureRoutes = app
@@ -474,6 +490,22 @@ const registerAppRoutes = (app: Elysia) => {
         env,
       })
     )
+    .use(
+      createOpsReliabilityRoutes({
+        layer: createIntegrationRuntimeLayer({
+          store: DrizzleReliabilityStoreLayer(db),
+          settings: reliabilityConfig.settings,
+          // The API never sends notices: the worker owns delivery (dry run by default).
+          sink: dryRunNoticeSink,
+          log: () => {},
+        }),
+        repair: reliabilityConfig.repair,
+        envKillSwitches: envKillSwitchReader(process.env),
+      })
+    )
+    .use(createHomeRoutes({ db, env }))
+    .use(createRiftRoutes({ db }))
+    .use(createChessRoutes({ store: createChessSqlStore(db) }))
     .use(
       createDebugRoutes({
         db,

@@ -1,6 +1,49 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
-import { isEditableTarget } from './command-palette'
+import { buildPaletteSections, isEditableTarget } from './command-palette'
+
+describe('command palette sections', () => {
+  it('starts with the universes, then the current domain', () => {
+    const sections = buildPaletteSections('rift', 'demo')
+    expect(sections[0]?.id).toBe('univers')
+    expect(sections[0]?.links.map(link => link.to)).toEqual([
+      '/',
+      '/finance',
+      '/maison',
+      '/rift',
+      '/chess',
+    ])
+    // The current domain's sections come next, then Finance.
+    const domains = sections.slice(1).map(section => section.id.split(':')[0])
+    expect(domains.slice(0, 3)).toEqual(['rift', 'rift', 'rift'])
+    expect(domains[domains.findIndex(domain => domain !== 'rift')]).toBe('finance')
+  })
+
+  it('lists RIFT//OS and CHESS LAB sections, CHESS LAB settings for the owner only', () => {
+    const demoLinks = buildPaletteSections(null, 'demo').flatMap(section => section.links)
+    const adminLinks = buildPaletteSections(null, 'admin').flatMap(section => section.links)
+    for (const path of ['/rift/parties', '/rift/infini', '/chess/ouvertures', '/chess/galerie']) {
+      expect(demoLinks.some(link => link.to === path)).toBe(true)
+    }
+    expect(demoLinks.some(link => link.to === '/chess/reglages')).toBe(false)
+    expect(adminLinks.some(link => link.to === '/chess/reglages')).toBe(true)
+  })
+
+  it('keeps Finance pages reachable from anywhere and hides owner pages from visitors', () => {
+    const demoLinks = buildPaletteSections(null, 'demo').flatMap(section => section.links)
+    const adminLinks = buildPaletteSections(null, 'admin').flatMap(section => section.links)
+    expect(demoLinks.some(link => link.to === '/depenses')).toBe(true)
+    expect(demoLinks.some(link => link.to === '/sante')).toBe(false)
+    expect(adminLinks.some(link => link.to === '/sante')).toBe(true)
+  })
+
+  it('never lists a destination twice', () => {
+    for (const current of ['finance', 'rift', 'chess', null] as const) {
+      const links = buildPaletteSections(current, 'admin').flatMap(section => section.links)
+      expect(new Set(links.map(link => link.to)).size).toBe(links.length)
+    }
+  })
+})
 
 describe('command palette editable-field guard', () => {
   it('treats form controls as editable', () => {

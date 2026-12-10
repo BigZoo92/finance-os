@@ -1,0 +1,23 @@
+{
+  "name": "@finance-os/rift",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./contracts": "./src/contracts/index.ts",
+    "./riot": "./src/riot/index.ts",
+    "./fixtures": "./src/riot/fixtures/riot-fixtures.ts",
+    "./showcase": "./src/showcase/index.ts",
+    "./analytics": "./src/analytics/index.ts",
+    "./dto": "./src/dto/index.ts",
+    "./static": "./src/static/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
+    "test": "bun test src"
+  },
+  "dependencies": {
+    "zod": "catalog:"
+  }
+}

@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "Finance OS",
-  "short_name": "Finance OS",
-  "description": "Cockpit finance avec mode demo deterministe et mode admin securise.",
+  "name": "BigZoo-OS",
+  "short_name": "BigZoo-OS",
+  "description": "OS personnel : Finance, Maison, RIFT//OS et CHESS LAB. Mode démo sans session.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

@@ -21,7 +21,7 @@ Read `DESIGN.md` and `apps/web/AGENTS.md` before editing UI. `DESIGN.md` is the 
 - Reuse tokens from `packages/styled-system/src/preset.ts` before adding values (see the `panda-css` skill for authoring).
 - Prefer the canonical shared surfaces documented in `DESIGN.md`, including `KpiTile`, `Panel`, `PageHeader`, `RangePill`, `BrandMark`, and `StatusDot`.
 - Customize the vendored React Bits copies in place when needed; do not reinstall them.
-- Keep navigation sourced from `apps/web/src/components/shell/nav-items.ts` and update `docs/product.md` when product or route structure changes.
+- Keep navigation sourced from `apps/web/src/domains/nav.ts` (canonical per-domain registry read by the shell, switcher and command palette); Finance groups and mobile tabs stay in `apps/web/src/components/shell/nav-items.ts`, which `nav.ts` imports. Update `docs/product.md` when product or route structure changes.
 - Iconography is owned by the `finance-os-icon-system` skill: consult it before adding or changing any icon, icon button, navigation icon, or status symbol. The canonical order is Pixel Icon, then Phosphor, then Pxlkit for rare expressive moments. Keep icons as micro-expression, never decoration across every surface.
 
 ## Required states

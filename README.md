@@ -1,6 +1,15 @@
-# Finance-OS
+# BigZoo-OS
 
-Finance-OS is a strictly personal, single-user finance cockpit. It combines deterministic financial calculations, read-only provider ingestion, operational diagnostics, and an advisory AI layer. It never executes trades, transfers, withdrawals, or automatic rebalancing.
+BigZoo-OS is a strictly personal, single-user OS with four domains behind one hub (`/`):
+
+| Domain | Web | Visitor without a session | Owner |
+|---|---|---|---|
+| Finance | `/finance` (cockpit) and the existing Finance routes | deterministic demo fixtures | live data |
+| Maison | `/maison` | demo fixtures | electricity data and integrations |
+| RIFT//OS | `/rift` | public showcase | League of Legends analytics |
+| CHESS LAB | `/chess` | public showcase | personal chess lab |
+
+Finance, the original product, combines deterministic financial calculations, read-only provider ingestion, operational diagnostics, and an advisory AI layer. It never executes trades, transfers, withdrawals, or automatic rebalancing. Internal identifiers keep the `finance-os` name (`@finance-os/*` packages, images, cookies, database); see `docs/bigzoo-os/rename-plan.md` before renaming anything.
 
 ## Runtime modes
 
@@ -18,6 +27,9 @@ Dependency failures degrade individual surfaces; they do not make the cockpit un
 | `apps/worker` | Redis job consumer and scheduled ingestion |
 | `apps/knowledge-service` | Internal temporal knowledge/GraphRAG service |
 | `apps/quant-service` | Isolated research and backtest service |
+| `apps/collector` | Go collector: Chess.com, Riot and Data Dragon into raw documents in PostgreSQL |
+| `crates/chess-core` | Rust CLI for PGN replay and Stockfish (subprocess) analysis, spawned by the worker |
+| `contracts` | JSON Schemas and fixtures shared by TypeScript, Go and Rust |
 | `packages/*` | Shared finance, provider, data, env, Redis, and UI contracts |
 | `infra/docker` | Containers, health checks, and production alerting |
 
@@ -36,6 +48,8 @@ pnpm dev:apps
 ```
 
 Do not overwrite an existing `.env`; it is local and may contain secrets. Provider credentials are optional for deterministic demo work.
+
+Then open `http://localhost:3000`: the hub at `/`, Finance demo at `/finance`, Maison demo at `/maison`, RIFT//OS and CHESS LAB showcases at `/rift` and `/chess`, owner login at `/login`. The collector, the rift normalizer, chess analysis and the reliability loop stay off until configured; the French operator guide ([docs/bigzoo-os/guide-fr.md](docs/bigzoo-os/guide-fr.md)) walks through each one.
 
 Useful commands:
 
@@ -70,6 +84,7 @@ pnpm affected:test          run only the tests of projects touched since main
 - [Operations](docs/operations.md)
 - [Claude/Codex system](docs/agentic.md)
 - [Command Pixel design system](DESIGN.md)
+- BigZoo-OS: [contract](docs/bigzoo-os/contract.md), [ADRs](docs/bigzoo-os/adr/README.md), [graphs](docs/bigzoo-os/graphs/README.md), [reliability](docs/bigzoo-os/reliability.md), [rename plan](docs/bigzoo-os/rename-plan.md), [guide opérateur (FR)](docs/bigzoo-os/guide-fr.md)
 - [Modernization V1 notes](docs/modernization-v1.md) (deviations, defects fixed, measurements, validation matrix)
 
 Repository instructions live in the nearest `AGENTS.md`; Claude-specific bootstrap guidance lives in `CLAUDE.md`.

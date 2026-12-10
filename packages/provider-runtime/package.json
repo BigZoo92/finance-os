@@ -13,7 +13,8 @@
     "./sync-meta": "./src/sync-meta.ts",
     "./diagnostics": "./src/diagnostics.ts",
     "./test-harness": "./src/test-harness.ts",
-    "./policy": "./src/policy.ts"
+    "./policy": "./src/policy.ts",
+    "./run-report": "./src/run-report.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",

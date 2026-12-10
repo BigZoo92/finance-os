@@ -1,8 +1,26 @@
 # Product and safety boundaries
 
-Finance-OS is an advisory, read-only personal cockpit. It organizes financial data and analysis for one owner; it is not a bank, broker, robo-advisor, or multi-tenant platform.
+BigZoo-OS is a strictly personal, single-user OS with four domains behind the hub at `/`. Finance (formerly the whole product, Finance-OS) is an advisory, read-only personal cockpit. It organizes financial data and analysis for one owner; it is not a bank, broker, robo-advisor, or multi-tenant platform.
 
-## Main surfaces
+## Domains and access
+
+The scope is derived by the API from the session, never from the client ([ADR 002](bigzoo-os/adr/002-server-derived-access-scopes.md)). Every domain view shows its provenance label.
+
+| Domain | Web | Visitor (no session) | Owner (admin session) |
+|---|---|---|---|
+| Finance | `/finance` and the Finance routes below | deterministic fixtures, `Mode démo` and `Données fictives` badges | live data, provider lifecycle, decisions |
+| Maison | `/maison` | deterministic fixtures, same badges | Enedis daily consumption through Conso API, load curve when enabled, tariffs, manual refresh with cooldown; `Non configuré` without token and PRM, never a fixture fallback |
+| RIFT//OS | `/rift` | public: published owner data when the owner enabled publication, otherwise the synthetic showcase, labelled | same plus Riot ID target, preferences, notes, duo consent, publication |
+| CHESS LAB | `/chess` | public: published owner data or the synthetic showcase (`ivoire_lab`), labelled | same plus Chess.com username, private journal, training, analysis requests, publication |
+
+Hard rules per domain ([contract](bigzoo-os/contract.md) §9):
+
+- Maison: no scraping, no bypass of consent; a cost is an estimate, never an invoice.
+- RIFT//OS: post-match only; no hidden MMR, no live scouting, no Arena augment winrates; other players pseudonymized; duo data only with recorded consent; data from a development or personal Riot key never powers a public view.
+- CHESS LAB: engine analysis only for completed games; no visitor endpoint accepts an arbitrary position; no live import, overlay or extension.
+- Everywhere: no anonymous route triggers a provider call, an engine run or an LLM call; no paid API is enabled by default.
+
+## Main surfaces (Finance)
 
 | Area | Current role |
 |---|---|
@@ -23,9 +41,9 @@ Finance-OS is an advisory, read-only personal cockpit. It organizes financial da
 | Laboratoire | Falsifiable hypotheses with calibration, versioned theses, and the opportunity log; isolated from every decision |
 | Trading Lab | Research scenarios and backtests only |
 
-The route tree under `apps/web/src/routes/` is the routing source of truth; `apps/web/src/components/shell/nav-items.ts` defines visible navigation.
+The route tree under `apps/web/src/routes/` is the routing source of truth; `apps/web/src/components/shell/nav-items.ts` defines the Finance navigation and `apps/web/src/domains/nav.ts` the per-domain navigation of BigZoo-OS. `/` is the BigZoo-OS hub (the four domains); the Finance cockpit is `/finance`, and every other Finance URL is unchanged. Each shell route declares its domain in `staticData` (`apps/web/src/domains/registry.ts`).
 
-Primary navigation follows the canonical Command Pixel route map: Cockpit, Argent (Dépenses, Patrimoine, Investissements, Objectifs), IA (Advisor, Chat, Mémoire), Radar, and Ops (Orchestration, Coûts, Intégrations, Santé, Admin mode only). Mobile uses Cockpit, Dépenses, Patrimoine, Advisor, and Plus (secondary destinations and Admin Ops entries). Nav visibility is not a security boundary; pages keep their own demo/admin handling.
+Primary Finance navigation follows the canonical Command Pixel route map: Cockpit, Argent (Dépenses, Patrimoine, Investissements, Objectifs), IA (Advisor, Chat, Mémoire), Radar, and Ops (Orchestration, Coûts, Intégrations, Santé, Admin mode only). Mobile uses Cockpit, Dépenses, Patrimoine, Advisor, and Plus (secondary destinations and Admin Ops entries). Nav visibility is not a security boundary; pages keep their own demo/admin handling.
 
 Radar lives at `/radar` and Social Intelligence at `/social-intelligence`, a separate canonical screen of the Radar product area reached from Radar, the command palette, and the mobile Plus drawer; both are normal product destinations available in demo and admin. The legacy `/signaux`, `/signaux/marches`, `/marches`, and `/actualites` routes redirect permanently to `/radar`; `/signaux/social` and `/signaux/x-twitter` redirect to `/social-intelligence`.
 

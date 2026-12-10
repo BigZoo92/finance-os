@@ -11,7 +11,8 @@ import { expect, test } from '@playwright/test'
 
 const LABEL = process.env.DESIGN_CAPTURE
 const PAGES = [
-  ['cockpit', '/'],
+  ['hub', '/'],
+  ['cockpit', '/finance'],
   ['depenses', '/depenses'],
   ['patrimoine', '/patrimoine'],
   ['objectifs', '/objectifs'],

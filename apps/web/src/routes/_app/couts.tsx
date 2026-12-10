@@ -30,6 +30,7 @@ import { prefetchPanelQuery } from '@/features/route-prefetch'
 import { useIsMobile } from '@/lib/use-is-mobile'
 
 export const Route = createFileRoute('/_app/couts')({
+  staticData: { domain: 'finance' },
   loader: async ({ context }) => {
     const auth = await context.queryClient.fetchQuery(authMeQueryOptions())
     const mode: AuthMode | undefined =

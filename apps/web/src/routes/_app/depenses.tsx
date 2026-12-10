@@ -48,6 +48,7 @@ const resolveRange = (value: string | undefined): DashboardRange =>
   value === '7d' || value === '90d' ? value : '30d'
 
 export const Route = createFileRoute('/_app/depenses')({
+  staticData: { domain: 'finance' },
   validateSearch: search => searchSchema.parse(search),
   loaderDeps: ({ search }) => ({ range: resolveRange(search.range) }),
   loader: async ({ context, deps }) => {

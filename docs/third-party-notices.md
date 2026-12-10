@@ -39,6 +39,16 @@ Vendored as `packages/ui/src/styles/preflight.css` so the element reset stays by
 
 **Not currently installed or used.** Pxlkit is reserved for rare expressive surfaces. Before shipping any Pxlkit asset, re-read the upstream `LICENSE-ASSETS` and add the required attribution to this file.
 
+## CHESS LAB engine and chess libraries
+
+- **Stockfish 19** ([official-stockfish/Stockfish](https://github.com/official-stockfish/Stockfish), tag `sf_19`): GPL-3.0. Shipped in the worker image (`infra/docker/Dockerfile`, stage `stockfish`) as the unmodified official `stockfish-linux-x86-64-universal.tar.gz` release asset, pinned by tag and verified by sha256 (`ADD --checksum`). It runs as a separate process over UCI, started by `crates/chess-core`, and is never linked into a BigZoo-OS program. The binary itself is not committed (`crates/chess-core/.engines/` is gitignored).
+  - GPL-3.0 obligations as implemented: the image carries the upstream licence text as `/opt/chess/stockfish/Copying.txt` (extracted from the release archive; the build fails if it is missing), the version line as `/opt/chess/stockfish/VERSION`, and `/opt/chess/stockfish/SOURCE.txt` (from `infra/docker/chess/STOCKFISH-SOURCE.txt`), which names the program, version and licence and gives the corresponding source for this exact release: <https://github.com/official-stockfish/Stockfish/tree/sf_19> and the `sf_19` source archive. The image only links to the upstream source; it does not embed it. Because the binary is unmodified and the source is the upstream tag, that link identifies the complete corresponding source. Changing the engine (a patched build or another version) means updating `STOCKFISH-SOURCE.txt`, and shipping a modified build means offering its source yourself.
+  - The engine runs only when `CHESS_ANALYSIS_ENABLED=true`. Committed showcase analyses in `packages/chess/data/showcase` record the engine version.
+- **cozy-chess** 0.3.4 (Rust move generation in `crates/chess-core`): MIT.
+- **chess.js** 1.4.0 (`@finance-os/chess`, benchmark oracle and TypeScript helpers): BSD-2-Clause.
+- **ajv** 8.18.0 (dev only, contract fixture validation): MIT.
+- CHESS LAB is an independent personal application, not affiliated with or endorsed by Chess.com.
+
 ## Related
 
 Icon selection and implementation rules live in the `finance-os-icon-system` skill.

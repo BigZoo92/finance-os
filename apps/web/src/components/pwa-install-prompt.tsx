@@ -121,7 +121,7 @@ export function PwaInstallPrompt() {
         shadow="lg"
       >
         <styled.p textStyle="sm" fontWeight="semibold">
-          Installer Finance OS
+          Installer BigZoo-OS
         </styled.p>
         <styled.p mt="1" textStyle="xs" color="muted.foreground">
           Ajoute l’application à ton écran d’accueil pour un accès plus rapide.

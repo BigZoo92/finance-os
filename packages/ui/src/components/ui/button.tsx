@@ -42,6 +42,18 @@ const buttonRecipe = cva({
           filter: 'brightness(1.06)',
         },
       },
+      // Primary action in the current domain accent (BigZoo-OS `[data-domain]`); Finance
+      // resolves to the same signal orange as `default`.
+      accent: {
+        bg: 'domain.accent',
+        color: 'domain.accentForeground',
+        boxShadow: '0 1px 2px oklch(0 0 0 / 18%), inset 0 1px 0 oklch(1 0 0 / 18%)',
+        _hover: {
+          boxShadow:
+            '0 6px 18px -4px oklch(from {colors.domain.accent} l c h / 45%), inset 0 1px 0 oklch(1 0 0 / 22%)',
+          filter: 'brightness(1.06)',
+        },
+      },
       destructive: {
         bg: 'destructive',
         color: 'white',
@@ -57,15 +69,22 @@ const buttonRecipe = cva({
         borderColor: 'border',
         bg: 'transparent',
         shadow: 'xs',
-        _hover: { bg: 'accent/60', borderColor: 'primary/30', color: 'primary', shadow: 'sm' },
+        // The domain accent (the signal orange on Finance), so a Maison or RIFT//OS outline
+        // button never hovers in Finance orange.
+        _hover: {
+          bg: 'accent/60',
+          borderColor: 'domain.accent/30',
+          color: 'domain.accent',
+          shadow: 'sm',
+        },
       },
       soft: {
-        // Quiet brand-tinted secondary action.
-        bg: 'primary/10',
-        color: 'primary',
+        // Quiet accent-tinted secondary action, in the current domain accent.
+        bg: 'domain.accent/10',
+        color: 'domain.accent',
         borderWidth: '1px',
-        borderColor: 'primary/20',
-        _hover: { bg: 'primary/15', borderColor: 'primary/30' },
+        borderColor: 'domain.accent/20',
+        _hover: { bg: 'domain.accent/15', borderColor: 'domain.accent/30' },
       },
       secondary: {
         bg: 'secondary',

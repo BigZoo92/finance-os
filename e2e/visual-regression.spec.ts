@@ -13,6 +13,7 @@ import { VISUAL_FIXED_TIME } from './support/visual-clock'
  */
 const routes = [
   '/',
+  '/finance',
   '/depenses',
   '/patrimoine',
   '/investissements',

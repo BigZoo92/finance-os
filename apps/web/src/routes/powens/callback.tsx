@@ -181,7 +181,7 @@ function PowensCallbackPage() {
           </Button>
         ) : null}
         <Button asChild type="button" variant="outline">
-          <Link to="/">Retour dashboard</Link>
+          <Link to="/finance">Retour au cockpit</Link>
         </Button>
       </styled.div>
     )
@@ -202,7 +202,7 @@ function PowensCallbackPage() {
           {syncMutation.isPending ? 'Sync...' : 'Lancer sync'}
         </Button>
         <Button asChild type="button" variant="outline">
-          <Link to="/">Retour dashboard</Link>
+          <Link to="/finance">Retour au cockpit</Link>
         </Button>
       </styled.div>
     </>

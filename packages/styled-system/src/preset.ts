@@ -18,8 +18,72 @@ import { definePreset } from '@pandacss/dev'
 
 const color = (light: string, dark: string) => ({ value: { base: light, _dark: dark } })
 
+type DomainAccentRole = 'accent' | 'accentForeground' | 'accentMuted'
+type ThemePair = readonly [light: string, dark: string]
+
+/**
+ * Domain accent palettes, light then dark. Finance is the base (no attribute); the other
+ * domains resolve under `[data-domain=<id>]` (conditions below), so a nested
+ * `data-domain` (a hub card, a portal) re-themes its subtree without React.
+ */
+export const DOMAIN_PALETTES = {
+  // Soft Orange: Finance and the BigZoo-OS identity (accent = primary).
+  finance: {
+    accent: ['#de5e1e', '#f97a3c'],
+    accentForeground: ['#1a1209', '#241c10'],
+    accentMuted: ['#f3e3d0', '#3a2f22'],
+  },
+  // Jade and sage: Maison.
+  home: {
+    accent: ['#1d7558', '#4fc49b'],
+    accentForeground: ['#f4fbf6', '#0e1f18'],
+    accentMuted: ['#e1eee5', '#203a30'],
+  },
+  // Observatory starlight blue: RIFT//OS.
+  rift: {
+    accent: ['#3d55d6', '#8ea4ff'],
+    accentForeground: ['#f5f7ff', '#0f1430'],
+    accentMuted: ['#e4e7f7', '#272c48'],
+  },
+  // Brass on obsidian and ivory: CHESS LAB.
+  chess: {
+    accent: ['#7d6024', '#d8b770'],
+    accentForeground: ['#fffaf0', '#1a160e'],
+    accentMuted: ['#efe6cf', '#3a3222'],
+  },
+} as const satisfies Record<string, Record<DomainAccentRole, ThemePair>>
+
+// Each domain needs a light and a dark condition: a combined `_domainHome: { _dark }` makes
+// Panda emit `[data-domain=home].dark` (same element), while `.dark` sits on <html> and
+// `data-domain` on a descendant.
+const domainColor = (palettes: typeof DOMAIN_PALETTES, role: DomainAccentRole) => ({
+  value: {
+    base: palettes.finance[role][0],
+    _dark: palettes.finance[role][1],
+    _domainFinance: palettes.finance[role][0],
+    _domainFinanceDark: palettes.finance[role][1],
+    _domainHome: palettes.home[role][0],
+    _domainHomeDark: palettes.home[role][1],
+    _domainRift: palettes.rift[role][0],
+    _domainRiftDark: palettes.rift[role][1],
+    _domainChess: palettes.chess[role][0],
+    _domainChessDark: palettes.chess[role][1],
+  },
+})
+
 export const financeOsPreset = definePreset({
   name: '@finance-os/panda-preset',
+  // Domain scopes (BigZoo-OS). Usable as `_domainRift` in styles and in semantic tokens.
+  conditions: {
+    domainFinance: '[data-domain=finance] &',
+    domainHome: '[data-domain=home] &',
+    domainRift: '[data-domain=rift] &',
+    domainChess: '[data-domain=chess] &',
+    domainFinanceDark: '.dark [data-domain=finance] &',
+    domainHomeDark: '.dark [data-domain=home] &',
+    domainRiftDark: '.dark [data-domain=rift] &',
+    domainChessDark: '.dark [data-domain=chess] &',
+  },
   theme: {
     extend: {
       tokens: {
@@ -145,6 +209,16 @@ export const financeOsPreset = definePreset({
           positive: color('#00778a', '#36a6b8'),
           negative: color('#b23e2c', '#e8775f'),
           warning: color('#a97614', '#d9a441'),
+          // BigZoo-OS domain accent (contract v1, DESIGN.md Domains). The base values are
+          // Finance's, so unthemed surfaces (hub, login) keep the Soft Orange identity; the
+          // shell's `[data-domain]` attribute swaps them through CSS variables only. Accent is
+          // for indicators and fills (3:1 UI contrast), text stays `foreground`; the pairs are
+          // checked in packages/ui/src/lib/domain-contrast.test.ts.
+          domain: {
+            accent: domainColor(DOMAIN_PALETTES, 'accent'),
+            accentForeground: domainColor(DOMAIN_PALETTES, 'accentForeground'),
+            accentMuted: domainColor(DOMAIN_PALETTES, 'accentMuted'),
+          },
           // Canonical support accents.
           teal: color('#3e8578', '#6fb5aa'),
           warmAccent: color('#9c8557', '#dccba6'),

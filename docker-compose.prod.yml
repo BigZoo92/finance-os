@@ -55,6 +55,19 @@ x-resource-ops-alerts: &resource-ops-alerts
       reservations:
         memory: 16M
 
+# collector (Go): Chess.com, Riot and Data Dragon into ingest_raw_document (apps/collector/README.md).
+# Idle and healthy until COLLECTOR_ENABLED=true and a provider is configured.
+x-resource-collector: &resource-collector
+  deploy:
+    replicas: ${COLLECTOR_REPLICAS:-1}
+    resources:
+      limits:
+        cpus: '0.25'
+        memory: 192M
+        pids: 32
+      reservations:
+        memory: 32M
+
 x-resource-knowledge-service: &resource-knowledge-service
   deploy:
     resources:
@@ -148,7 +161,7 @@ services:
       API_INTERNAL_URL: http://finance-os-api:3001
       VITE_API_BASE_URL: ${VITE_API_BASE_URL:-/api}
       VITE_APP_ORIGIN: ${VITE_APP_ORIGIN:-}
-      VITE_APP_TITLE: ${VITE_APP_TITLE:-finance-os}
+      VITE_APP_TITLE: ${VITE_APP_TITLE:-BigZoo-OS}
       VITE_POWENS_SYNC_COOLDOWN_UI_ENABLED: ${VITE_POWENS_SYNC_COOLDOWN_UI_ENABLED:-true}
       VITE_POWENS_SYNC_COOLDOWN_UI_SECONDS: ${VITE_POWENS_SYNC_COOLDOWN_UI_SECONDS:-300}
       VITE_DASHBOARD_HEALTH_SIGNALS_ENABLED: ${VITE_DASHBOARD_HEALTH_SIGNALS_ENABLED:-true}
@@ -296,6 +309,10 @@ services:
       #   "transaction categorization rolloutPercent=0 fallback_rate=1"
       # See scripts/check-compose-env-parity.ts for the automated guard.
       EXTERNAL_INTEGRATIONS_SAFE_MODE: ${EXTERNAL_INTEGRATIONS_SAFE_MODE:-false}
+      HOME_MANUAL_REFRESH_COOLDOWN_SECONDS: ${HOME_MANUAL_REFRESH_COOLDOWN_SECONDS:-3600}
+      RELIABILITY_ENABLED: ${RELIABILITY_ENABLED:-false}
+      REPAIR_KILL_SWITCH: ${REPAIR_KILL_SWITCH:-false}
+      REPAIR_DISABLED_PROVIDERS: ${REPAIR_DISABLED_PROVIDERS:-}
       DEMO_DATASET_STRATEGY: ${DEMO_DATASET_STRATEGY:-v1}
       DEMO_PERSONA_MATCHING_ENABLED: ${DEMO_PERSONA_MATCHING_ENABLED:-true}
       TRANSACTIONS_SNAPSHOT_FIRST_ENABLED: ${TRANSACTIONS_SNAPSHOT_FIRST_ENABLED:-true}
@@ -588,6 +605,22 @@ services:
       NOTIFICATION_RELAY_INTERVAL_MS: ${NOTIFICATION_RELAY_INTERVAL_MS:-60000}
       # Production health: critical checks go to #finance-system through the outbox.
       PRODUCTION_HEALTH_ALERTS_ENABLED: ${PRODUCTION_HEALTH_ALERTS_ENABLED:-true}
+      RELIABILITY_ENABLED: ${RELIABILITY_ENABLED:-false}
+      RELIABILITY_DISCORD_MODE: ${RELIABILITY_DISCORD_MODE:-dry_run}
+      REPAIR_ENABLED: ${REPAIR_ENABLED:-false}
+      # Maison electricity (Conso API). Inactive without token and PRM.
+      HOME_ENERGY_SYNC_ENABLED: ${HOME_ENERGY_SYNC_ENABLED:-true}
+      HOME_CONSO_API_TOKEN: ${HOME_CONSO_API_TOKEN:-}
+      HOME_CONSO_API_PRM: ${HOME_CONSO_API_PRM:-}
+      HOME_LOAD_CURVE_ENABLED: ${HOME_LOAD_CURVE_ENABLED:-false}
+      # RIFT//OS normalizer and CHESS LAB analysis (off by default). The worker image ships
+      # chess-core and Stockfish at these paths; analysis runs only with CHESS_ANALYSIS_ENABLED.
+      RIFT_NORMALIZER_ENABLED: ${RIFT_NORMALIZER_ENABLED:-false}
+      CHESS_ANALYSIS_ENABLED: ${CHESS_ANALYSIS_ENABLED:-false}
+      CHESS_CORE_BIN: ${CHESS_CORE_BIN:-/opt/chess/bin/chess-core}
+      CHESS_ENGINE_PATH: ${CHESS_ENGINE_PATH:-/opt/chess/stockfish/stockfish}
+      REPAIR_KILL_SWITCH: ${REPAIR_KILL_SWITCH:-false}
+      REPAIR_DISABLED_PROVIDERS: ${REPAIR_DISABLED_PROVIDERS:-}
       PRODUCTION_HEALTH_ALERTS_INTERVAL_MS: ${PRODUCTION_HEALTH_ALERTS_INTERVAL_MS:-3600000}
       DISCORD_WEBHOOK_FLASH_URL: ${DISCORD_WEBHOOK_FLASH_URL:-}
       DISCORD_WEBHOOK_MONTHLY_URL: ${DISCORD_WEBHOOK_MONTHLY_URL:-}
@@ -652,6 +685,48 @@ services:
       timeout: 5s
       retries: 10
       start_period: 40s
+    security_opt:
+      - no-new-privileges:true
+
+  collector:
+    <<: *resource-collector
+    image: ${GHCR_IMAGE_NAME:?GHCR_IMAGE_NAME is required}-collector:${APP_IMAGE_TAG:?APP_IMAGE_TAG is required}
+    pull_policy: always
+    restart: unless-stopped
+    logging: *default-logging
+    init: true
+    read_only: true
+    cap_drop:
+      - ALL
+    command: ['serve']
+    healthcheck:
+      test: ['CMD', '/collector', 'healthcheck']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    environment:
+      TZ: ${TZ:-UTC}
+      GOMEMLIMIT: 160MiB
+      # Least-privilege role (docs/deployment.md, collector role); falls back to the app URL.
+      DATABASE_URL: ${COLLECTOR_DATABASE_URL:-${DATABASE_URL:-}}
+      COLLECTOR_ENABLED: ${COLLECTOR_ENABLED:-false}
+      COLLECTOR_CHESSCOM_ENABLED: ${COLLECTOR_CHESSCOM_ENABLED:-}
+      COLLECTOR_RIOT_ENABLED: ${COLLECTOR_RIOT_ENABLED:-}
+      COLLECTOR_DDRAGON_ENABLED: ${COLLECTOR_DDRAGON_ENABLED:-}
+      COLLECTOR_LOG_LEVEL: ${COLLECTOR_LOG_LEVEL:-info}
+      COLLECTOR_MAX_BODY_BYTES: ${COLLECTOR_MAX_BODY_BYTES:-16777216}
+      CHESSCOM_CONTACT: ${CHESSCOM_CONTACT:-}
+      RIOT_API_KEY: ${RIOT_API_KEY:-}
+      RIOT_API_KEY_TYPE: ${RIOT_API_KEY_TYPE:-development}
+      RIOT_COHORT_ENABLED: ${RIOT_COHORT_ENABLED:-false}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+    networks:
+      - finance_os_internal
     security_opt:
       - no-new-privileges:true
 

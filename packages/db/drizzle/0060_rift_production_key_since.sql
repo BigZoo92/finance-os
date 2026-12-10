@@ -1,0 +1,1 @@
+ALTER TABLE "rift_owner_settings" ADD COLUMN "production_key_since" timestamp with time zone;

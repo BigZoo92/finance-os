@@ -2,18 +2,25 @@
 
 import { cleanup, render, screen } from '@testing-library/react'
 import type { ComponentProps, ReactNode } from 'react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { usePrefersReducedMotionMock, useAdminSessionLossWatchMock } = vi.hoisted(() => ({
-  usePrefersReducedMotionMock: vi.fn<() => boolean>(),
-  useAdminSessionLossWatchMock: vi.fn<() => void>(),
-}))
+type MockMatch = { staticData?: { domain?: string; layout?: string } }
+
+const FINANCE_MATCHES: MockMatch[] = [{}, { staticData: {} }, { staticData: { domain: 'finance' } }]
+
+const { usePrefersReducedMotionMock, useAdminSessionLossWatchMock, routerState } = vi.hoisted(
+  () => ({
+    usePrefersReducedMotionMock: vi.fn<() => boolean>(),
+    useAdminSessionLossWatchMock: vi.fn<() => void>(),
+    routerState: { location: { pathname: '/ia/memoire' }, matches: [] as MockMatch[] },
+  })
+)
 
 vi.mock('@tanstack/react-router', () => ({
   createFileRoute: () => (options: unknown) => options,
   Outlet: () => <p>Contenu</p>,
-  useRouterState: ({ select }: { select: (state: { location: { pathname: string } }) => string }) =>
-    select({ location: { pathname: '/ia/memoire' } }),
+  useRouterState: ({ select }: { select: (state: typeof routerState) => unknown }) =>
+    select(routerState),
 }))
 
 vi.mock('motion/react', () => ({
@@ -51,9 +58,46 @@ vi.mock('@/features/auth-session-loss', () => ({
 
 import { AppLayout } from './_app'
 
+beforeEach(() => {
+  routerState.matches = FINANCE_MATCHES
+})
+
 afterEach(() => {
   cleanup()
   usePrefersReducedMotionMock.mockReset()
+})
+
+describe('AppLayout domain chrome', () => {
+  it('sets the matched route domain on the shell root with the standard container', () => {
+    usePrefersReducedMotionMock.mockReturnValue(false)
+
+    const { container } = render(<AppLayout />)
+
+    const shell = container.querySelector('[data-shell]')
+    expect(shell?.getAttribute('data-domain')).toBe('finance')
+    expect(shell?.getAttribute('data-layout')).toBe('standard')
+  })
+
+  it('leaves the hub without a domain', () => {
+    usePrefersReducedMotionMock.mockReturnValue(false)
+    routerState.matches = [{}, { staticData: {} }, { staticData: {} }]
+
+    const { container } = render(<AppLayout />)
+
+    expect(container.querySelector('[data-shell]')?.hasAttribute('data-domain')).toBe(false)
+  })
+
+  it('gives an immersive route a full-bleed main', () => {
+    usePrefersReducedMotionMock.mockReturnValue(false)
+    routerState.matches = [{}, { staticData: { domain: 'rift', layout: 'immersive' } }]
+
+    const { container } = render(<AppLayout />)
+
+    const shell = container.querySelector('[data-shell]')
+    expect(shell?.getAttribute('data-domain')).toBe('rift')
+    expect(shell?.getAttribute('data-layout')).toBe('immersive')
+    expect(screen.getByRole('main').id).toBe('main-content')
+  })
 })
 
 describe('AppLayout route transition', () => {

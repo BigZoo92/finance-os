@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { DOMAIN_NAV } from '@/domains/nav'
 import {
+  activeNavEntryKey,
   getPaletteLinks,
   getVisibleDrawerSections,
   getVisibleNavEntries,
@@ -9,6 +11,7 @@ import {
   MOBILE_TABS,
   NAV_ENTRIES,
   type NavEntry,
+  pickActive,
 } from './nav-items'
 
 const groupOf = (entries: NavEntry[], id: string) =>
@@ -180,5 +183,34 @@ describe('active route semantics', () => {
     expect(isGroupActive('/ia/couts', ops)).toBe(false)
     expect(isGroupActive('/couts', ops)).toBe(true)
     expect(isGroupActive('/', argent)).toBe(false)
+  })
+})
+
+describe('single current navbar entry', () => {
+  it('underlines the section group, not the domain overview, under a section page', () => {
+    const entries = DOMAIN_NAV.rift.entries
+    expect(activeNavEntryKey('/rift', entries)).toBe('/rift')
+    expect(activeNavEntryKey('/rift/parties', entries)).toBe('rift-joueur')
+    expect(activeNavEntryKey('/rift/parties/EUW1_42', entries)).toBe('rift-joueur')
+    expect(activeNavEntryKey('/rift/meta', entries)).toBe('rift-analyse')
+    // A domain page outside every group keeps the overview current.
+    expect(activeNavEntryKey('/rift/duo', entries)).toBe('/rift')
+  })
+
+  it('keeps the Finance matches (activeFor, exact /ia) and returns null elsewhere', () => {
+    expect(activeNavEntryKey('/social-intelligence', NAV_ENTRIES)).toBe('/radar')
+    expect(activeNavEntryKey('/ia/chat', NAV_ENTRIES)).toBe('ia')
+    expect(activeNavEntryKey('/patrimoine', NAV_ENTRIES)).toBe('argent')
+    expect(activeNavEntryKey('/maison', NAV_ENTRIES)).toBeNull()
+  })
+
+  it('picks Plus for a mobile page that lives in the drawer', () => {
+    const pick = (pathname: string) =>
+      pickActive(pathname, [
+        ...MOBILE_TABS.map(tab => ({ key: tab.to, links: [tab] })),
+        { key: 'plus', links: getVisibleDrawerSections('admin').flatMap(s => s.items) },
+      ])
+    expect(pick('/depenses')).toBe('/depenses')
+    expect(pick('/objectifs')).toBe('plus')
   })
 })

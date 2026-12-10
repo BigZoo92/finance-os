@@ -50,6 +50,7 @@ const assetTypeLabel = (type: DashboardSummaryResponse['assets'][number]['type']
 }
 
 export const Route = createFileRoute('/_app/patrimoine')({
+  staticData: { domain: 'finance' },
   validateSearch: search => searchSchema.parse(search),
   loaderDeps: ({ search }) => ({ range: resolveRange(search.range) }),
   loader: async ({ context, deps }) => {

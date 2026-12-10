@@ -21,7 +21,9 @@ import { HeartbeatIcon } from '@phosphor-icons/react/dist/csr/Heartbeat'
 import type { AuthViewState } from '@/features/auth-view-state'
 
 /**
- * Canonical Command Pixel navigation registry.
+ * Finance domain navigation registry (Command Pixel). The shell picks the navigation of the
+ * current domain from `src/domains/nav.ts`; the Finance cockpit lives at `/finance` and `/`
+ * is the BigZoo-OS hub.
  *
  * Desktop: Cockpit, Argent (dropdown), IA (dropdown), Radar, Ops (dropdown,
  * Admin only), per `.design/command-pixel-v1/ROUTE_MAP.md`. Social
@@ -51,7 +53,16 @@ export type NavLink = {
   activeFor?: string[]
 }
 
-export type NavGroupId = 'argent' | 'ia' | 'ops'
+export type NavGroupId =
+  | 'argent'
+  | 'ia'
+  | 'ops'
+  | 'rift-joueur'
+  | 'rift-analyse'
+  | 'rift-galerie'
+  | 'chess-joueur'
+  | 'chess-jeu'
+  | 'chess-explorer'
 
 export type NavEntry =
   | {
@@ -69,7 +80,7 @@ export type NavEntry =
     }
 
 const COCKPIT: NavLink = {
-  to: '/',
+  to: '/finance',
   label: 'Cockpit',
   icon: HomePixelIcon,
   description: 'Vue quotidienne',
@@ -276,19 +287,29 @@ export const isNavEntryVisible = (entry: NavEntry, authViewState: AuthViewState)
 }
 
 /** Visible primary entries, with group items filtered per auth state. */
-export const getVisibleNavEntries = (authViewState: AuthViewState): NavEntry[] =>
-  NAV_ENTRIES.filter(entry => isNavEntryVisible(entry, authViewState)).map(entry =>
-    entry.kind === 'group'
-      ? { ...entry, items: entry.items.filter(item => isNavLinkVisible(item, authViewState)) }
-      : entry
-  )
+export const getVisibleNavEntries = (
+  authViewState: AuthViewState,
+  entries: readonly NavEntry[] = NAV_ENTRIES
+): NavEntry[] =>
+  entries
+    .filter(entry => isNavEntryVisible(entry, authViewState))
+    .map(entry =>
+      entry.kind === 'group'
+        ? { ...entry, items: entry.items.filter(item => isNavLinkVisible(item, authViewState)) }
+        : entry
+    )
 
 /** Visible mobile drawer sections for the Plus drawer. */
-export const getVisibleDrawerSections = (authViewState: AuthViewState): MobileDrawerSection[] =>
-  MOBILE_DRAWER_SECTIONS.map(section => ({
-    ...section,
-    items: section.items.filter(item => isNavLinkVisible(item, authViewState)),
-  })).filter(section => section.items.length > 0)
+export const getVisibleDrawerSections = (
+  authViewState: AuthViewState,
+  sections: readonly MobileDrawerSection[] = MOBILE_DRAWER_SECTIONS
+): MobileDrawerSection[] =>
+  sections
+    .map(section => ({
+      ...section,
+      items: section.items.filter(item => isNavLinkVisible(item, authViewState)),
+    }))
+    .filter(section => section.items.length > 0)
 
 /** Every visible destination (primary, related and secondary) for the palette. */
 export const getPaletteLinks = (authViewState: AuthViewState): NavLink[] => {
@@ -313,6 +334,50 @@ export const isRouteActive = (pathname: string, to: string): boolean => {
 export const isNavLinkActive = (pathname: string, link: NavLink): boolean =>
   isRouteActive(pathname, link.to) ||
   (link.activeFor ?? []).some(prefix => isRouteActive(pathname, prefix))
+
+/** Length of the longest destination of `link` that matches `pathname`, 0 when none does. */
+const matchLength = (pathname: string, link: NavLink): number =>
+  [link.to, ...(link.activeFor ?? [])].reduce(
+    (best, to) => (isRouteActive(pathname, to) && to.length > best ? to.length : best),
+    0
+  )
+
+/**
+ * The single current candidate: the longest matching destination wins. A domain overview
+ * (`/rift`) prefixes every section of its domain, so a plain prefix match marked it current
+ * next to the real section (two underlines). `null` when nothing matches.
+ */
+export const pickActive = <K>(
+  pathname: string,
+  candidates: ReadonlyArray<{ key: K; links: readonly NavLink[] }>
+): K | null => {
+  let winner: K | null = null
+  let best = 0
+  for (const candidate of candidates) {
+    for (const link of candidate.links) {
+      const length = matchLength(pathname, link)
+      if (length > best) {
+        best = length
+        winner = candidate.key
+      }
+    }
+  }
+  return winner
+}
+
+/** Navbar entry key: the link destination or the group id. */
+export const navEntryKey = (entry: NavEntry): string =>
+  entry.kind === 'link' ? entry.link.to : entry.id
+
+/** The current navbar entry (one at most), by longest match over links and group items. */
+export const activeNavEntryKey = (pathname: string, entries: readonly NavEntry[]) =>
+  pickActive(
+    pathname,
+    entries.map(entry => ({
+      key: navEntryKey(entry),
+      links: entry.kind === 'link' ? [entry.link] : entry.items,
+    }))
+  )
 
 /** A group is active when one of its (visible or not) items is active. */
 export const isGroupActive = (

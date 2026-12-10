@@ -54,6 +54,8 @@ test('merge and deploy are blocked on every required gate', () => {
   const gate = workflow.jobs['ci-gate']
   assert.equal(gate.if, 'always()')
   assert.deepEqual([...gate.needs].sort(), [
+    'chess-core',
+    'collector-go',
     'docker-build-smoke',
     'e2e-smoke',
     'integration',
@@ -62,6 +64,8 @@ test('merge and deploy are blocked on every required gate', () => {
   ])
   // ops-alerts runs the Go binary in production: its job is required, never optional.
   assert.equal(workflow.jobs['ops-alerts-go']['continue-on-error'], undefined)
+  // The Go collector ships to production too: its job is required.
+  assert.equal(workflow.jobs['collector-go']['continue-on-error'], undefined)
   // The optional Rust experiment never blocks a merge or a release.
   assert.equal(workflow.jobs.hypercube['continue-on-error'], true)
   assert.ok(!gate.needs.includes('hypercube'))
@@ -122,4 +126,19 @@ test('a gate runs each package with its own runner and stops at the first failur
   )
   assert.equal(spawned, 1)
   assert.throws(() => runGate({ id: 'nope', logger: silent }), /Unknown CI gate/)
+})
+
+test('GHCR cleanup prunes every image the release workflow publishes', () => {
+  const cleanup = load(readFileSync(resolve(ROOT, '.github/workflows/ghcr-cleanup.yml'), 'utf8'))
+  const pruned = new Set(cleanup.jobs.cleanup.strategy.matrix.package)
+  const published = Object.values(release.jobs).flatMap(job => {
+    const name = job.env?.IMAGE_NAME
+    if (typeof name !== 'string') return []
+    const suffix = name.replace(/^\$\{\{ needs\.prepare\.outputs\.image_base \}\}-/, '')
+    return suffix === '${{ matrix.target }}' ? job.strategy.matrix.target : [suffix]
+  })
+  assert.ok(published.includes('collector'))
+  for (const image of published) {
+    assert.ok(pruned.has(`finance-os-${image}`), `ghcr-cleanup misses finance-os-${image}`)
+  }
 })

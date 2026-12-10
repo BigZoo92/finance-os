@@ -7,6 +7,7 @@ import { expect, type Page, test } from '@playwright/test'
 
 const ROUTES = [
   '/',
+  '/finance',
   '/depenses',
   '/patrimoine',
   '/investissements',
@@ -125,7 +126,7 @@ test.describe('Content security policy', () => {
 
   test('the hydrated shell navigates on the client', async ({ page }) => {
     const csp = await watchCsp(page)
-    await page.goto('/', { waitUntil: 'networkidle' })
+    await page.goto('/finance', { waitUntil: 'networkidle' })
     await page.evaluate(() => {
       ;(window as unknown as { __sameDocument?: boolean }).__sameDocument = true
     })

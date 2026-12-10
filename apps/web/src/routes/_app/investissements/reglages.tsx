@@ -31,6 +31,7 @@ import { prefetchPanelQuery } from '@/features/route-prefetch'
 import { toErrorMessage } from '@/lib/format'
 
 export const Route = createFileRoute('/_app/investissements/reglages')({
+  staticData: { domain: 'finance' },
   loader: async ({ context }) => {
     const auth = await context.queryClient.fetchQuery(authMeQueryOptions())
     const mode: AuthMode | undefined =
