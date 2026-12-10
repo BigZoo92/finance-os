@@ -27,8 +27,8 @@
       "largestJsChunkGzipBytes": 16000
     },
     "rift": {
-      "$comment": "29 chunks, 324395 B gzip, 1140252 B raw, largest three.module 180934 B (shared with the Memoire graph).",
-      "jsGzipBytes": 341000,
+      "$comment": "29 chunks, 324395 B gzip, 1140252 B raw, largest three.module 180934 B (shared with the Memoire graph). Observatory pass 2026-12-10: 33 chunks, 344430 B gzip, 1191629 B raw, largest three.module 176.7 kB; +20 kB for the scene kit (rim, shell and halo shaders, anchored labels, 5.5 kB), the scene frame with legends and icons (4.2 kB) and charts at 1:1 (5.2 kB). Budget raised 341000 to 362000 (+6.2 %, measurement + 5 %).",
+      "jsGzipBytes": 362000,
       "jsRawBytes": 1198000,
       "largestJsChunkGzipBytes": 190000
     },
