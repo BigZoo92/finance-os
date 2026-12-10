@@ -13,7 +13,7 @@ import {
  * Works without any LLM. Post-match only: never live advice.
  */
 import type { ParticipantGame } from '../model'
-import { championName } from '../static/champions'
+import { championName, type ChampionNamer } from '../static/champions'
 import { durationProfile } from './meta'
 import { METRICS, type MetricId, metricValues } from './metrics'
 import { detectPatterns } from './patterns'
@@ -85,18 +85,19 @@ export const askCoach = (
   questionId: CoachQuestionId,
   games: readonly ParticipantGame[],
   population: readonly ParticipantGame[],
-  options: { championId?: number } = {}
+  options: { championId?: number } = {},
+  names: ChampionNamer = championName
 ): CoachAnswer => {
   const question = COACH_QUESTIONS.find(item => item.id === questionId)?.label ?? questionId
   switch (questionId) {
     case 'why-losing-champion':
-      return whyLosingWithChampion(question, games, population, options.championId)
+      return whyLosingWithChampion(question, games, population, options.championId, names)
     case 'early-vs-late':
       return earlyVsLate(question, games)
     case 'improvement-axes':
       return improvementAxes(question, games, population)
     case 'best-champions':
-      return bestChampions(question, games)
+      return bestChampions(question, games, names)
     case 'tilt':
       return tilt(question, games)
   }
@@ -106,14 +107,15 @@ const whyLosingWithChampion = (
   question: string,
   games: readonly ParticipantGame[],
   population: readonly ParticipantGame[],
-  championId: number | undefined
+  championId: number | undefined,
+  names: ChampionNamer
 ): CoachAnswer => {
   if (championId === undefined)
     return insufficient('why-losing-champion', question, 0, MIN_N.comparison)
   const own = games.filter(game => game.championId === championId)
   if (own.length < MIN_N.comparison)
     return insufficient('why-losing-champion', question, own.length, MIN_N.comparison)
-  const name = championName(championId)
+  const name = names(championId)
   const others = games.filter(game => game.championId !== championId)
   const reference = population.filter(row => row.championId === championId)
   const wins = own.filter(game => game.win).length
@@ -198,7 +200,7 @@ const whyLosingWithChampion = (
     .sort((left, right) => left.rate - right.rate)[0]
   if (hardest) {
     claims.push({
-      text: `Matchup le plus difficile observé : ${championName(hardest.opponent)} (${hardest.list.filter(game => game.win).length} sur ${hardest.list.length}).`,
+      text: `Matchup le plus difficile observé : ${names(hardest.opponent)} (${hardest.list.filter(game => game.win).length} sur ${hardest.list.length}).`,
       kind: 'observed',
       n: hardest.list.length,
       value: hardest.rate,
@@ -344,7 +346,11 @@ const improvementAxes = (
   }
 }
 
-const bestChampions = (question: string, games: readonly ParticipantGame[]): CoachAnswer => {
+const bestChampions = (
+  question: string,
+  games: readonly ParticipantGame[],
+  names: ChampionNamer
+): CoachAnswer => {
   const groups = new Map<number, ParticipantGame[]>()
   for (const game of games)
     groups.set(game.championId, [...(groups.get(game.championId) ?? []), game])
@@ -360,9 +366,9 @@ const bestChampions = (question: string, games: readonly ParticipantGame[]): Coa
     questionId: 'best-champions',
     question,
     status: 'ok',
-    summary: `Champion le plus fiable : ${championName(ranked[0]!.championId)} (borne basse de l’intervalle la plus haute).`,
+    summary: `Champion le plus fiable : ${names(ranked[0]!.championId)} (borne basse de l’intervalle la plus haute).`,
     claims: ranked.slice(0, 4).map(item => ({
-      text: `${championName(item.championId)} : ${item.wins} sur ${item.list.length}, intervalle ${pct(item.interval.low)} à ${pct(item.interval.high)}.`,
+      text: `${names(item.championId)} : ${item.wins} sur ${item.list.length}, intervalle ${pct(item.interval.low)} à ${pct(item.interval.high)}.`,
       kind: 'computed' as const,
       n: item.list.length,
       value: item.wins / item.list.length,

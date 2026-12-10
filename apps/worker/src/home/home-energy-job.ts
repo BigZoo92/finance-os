@@ -198,6 +198,10 @@ export const createHomeEnergyJob = ({
         latestDay: summary.latestDay,
         missingRecentDays: summary.missingRecentDays.length,
         errorCode: summary.errorCode,
+        // Which provider call failed, and where the available history starts (no secrets).
+        failedOperation: summary.failedOperation,
+        earliestDay: summary.earliestDay,
+        loadCurveUnavailable: summary.loadCurveUnavailable,
       })
       return { status: 'ran', summary }
     } catch (error) {

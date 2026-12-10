@@ -17,7 +17,7 @@ import {
  * cosine of two z-vectors (1 = same profile, 0 = unrelated, -1 = opposite).
  */
 import type { ParticipantGame } from '../model'
-import { championById, championName, type Role } from '../static/champions'
+import { championById, championName, type ChampionNamer, type Role } from '../static/champions'
 
 export const CHAMPION_FEATURES = [
   { id: 'damageShare', label: 'Dégâts', value: (g: ParticipantGame) => g.damageShare },
@@ -101,7 +101,8 @@ const featureMean = (
 
 export const buildChampionSpace = (
   population: readonly ParticipantGame[],
-  minN: number = MIN_N.distribution
+  minN: number = MIN_N.distribution,
+  names: ChampionNamer = championName
 ): ChampionSpace => {
   const byChampion = new Map<number, ParticipantGame[]>()
   for (const row of population) {
@@ -131,7 +132,7 @@ export const buildChampionSpace = (
   return {
     profiles: rawProfiles.map(profile => ({
       championId: profile.championId,
-      name: championName(profile.championId),
+      name: names(profile.championId),
       n: profile.games.length,
       winRate: profile.games.filter(game => game.win).length / profile.games.length,
       raw: Object.fromEntries(
@@ -384,7 +385,8 @@ const pairStats = (
   rows: readonly ParticipantGame[],
   championId: number,
   other: (game: ParticipantGame) => number | null,
-  minN: number
+  minN: number,
+  names: ChampionNamer
 ): PairStat[] => {
   const own = rows.filter(row => row.championId === championId)
   const base = own.length > 0 ? own.filter(row => row.win).length / own.length : 0.5
@@ -401,7 +403,7 @@ const pairStats = (
     .map(([otherChampionId, group]) => ({
       championId,
       otherChampionId,
-      otherName: championName(otherChampionId),
+      otherName: names(otherChampionId),
       n: group.n,
       wins: group.wins,
       winRate: group.wins / group.n,
@@ -416,15 +418,17 @@ const pairStats = (
 export const matchupStats = (
   rows: readonly ParticipantGame[],
   championId: number,
-  minN: number = MIN_N.rate
-) => pairStats(rows, championId, row => row.opponentChampionId, minN)
+  minN: number = MIN_N.rate,
+  names: ChampionNamer = championName
+) => pairStats(rows, championId, row => row.opponentChampionId, minN, names)
 
 /** Bot lane synergy (BOTTOM with UTILITY partner). */
 export const synergyStats = (
   rows: readonly ParticipantGame[],
   championId: number,
-  minN: number = MIN_N.rate
-) => pairStats(rows, championId, row => row.partnerChampionId, minN)
+  minN: number = MIN_N.rate,
+  names: ChampionNamer = championName
+) => pairStats(rows, championId, row => row.partnerChampionId, minN, names)
 
 export type PoolLabResult = {
   role: Role
@@ -460,7 +464,8 @@ export const poolLab = (
   playerGames: readonly ParticipantGame[],
   role: Role,
   space: ChampionSpace,
-  options: { pool?: number[]; minN?: number } = {}
+  options: { pool?: number[]; minN?: number } = {},
+  names: ChampionNamer = championName
 ): PoolLabResult => {
   const minN = options.minN ?? 8
   const personal = new Map<number, number>()
@@ -506,11 +511,11 @@ export const poolLab = (
     }
     const pickRate = count / totalEnemies
     if (best && best.posterior >= 0.5) {
-      covered.push({ enemyChampionId: enemy, name: championName(enemy), pickRate, ...best })
+      covered.push({ enemyChampionId: enemy, name: names(enemy), pickRate, ...best })
     } else {
       gaps.push({
         enemyChampionId: enemy,
-        name: championName(enemy),
+        name: names(enemy),
         pickRate,
         bestPosterior: best?.posterior ?? null,
       })
@@ -550,7 +555,7 @@ export const poolLab = (
     if (gapsCovered > 0 && (!suggestion || pickRateCovered > suggestion.pickRateCovered)) {
       suggestion = {
         championId: candidate,
-        name: championName(candidate),
+        name: names(candidate),
         gapsCovered,
         pickRateCovered,
       }
@@ -561,7 +566,7 @@ export const poolLab = (
     role,
     pool: pool.map(id => ({
       championId: id,
-      name: championName(id),
+      name: names(id),
       personalGames: personal.get(id) ?? 0,
     })),
     coverage: covered.reduce((sum, item) => sum + item.pickRate, 0),

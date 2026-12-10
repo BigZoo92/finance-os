@@ -7,7 +7,7 @@ import { compareProportions, type Interval, MIN_N, wilsonInterval } from '../cor
  * (matches, replay, comparison, coach question, quest): the continuity loop.
  */
 import type { ParticipantGame, RiftMatch } from '../model'
-import { championName } from '../static/champions'
+import { championName, type ChampionNamer } from '../static/champions'
 import type { CoachQuestionId } from './coach'
 import { metaWeather, personalPatchImpact } from './meta'
 import type { MetricId } from './metrics'
@@ -167,7 +167,8 @@ export const duoStats = (
   matches: readonly RiftMatch[],
   ownerPuuid: string,
   consentedPuuids: readonly string[],
-  labels: Readonly<Record<string, string>> = {}
+  labels: Readonly<Record<string, string>> = {},
+  names: ChampionNamer = championName
 ): DuoStats[] => {
   const consented = new Set(consentedPuuids)
   const byPartner = new Map<
@@ -239,7 +240,7 @@ export const duoStats = (
         .map(pair => ({
           ownChampionId: pair.own,
           partnerChampionId: pair.partner,
-          name: `${championName(pair.own)} et ${championName(pair.partner)}`,
+          name: `${names(pair.own)} et ${names(pair.partner)}`,
           games: pair.games,
           wins: pair.wins,
         })),

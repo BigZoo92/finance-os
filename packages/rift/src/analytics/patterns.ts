@@ -11,7 +11,7 @@ import {
  * reported as detected only when q < fdr and both groups reach MIN_N.comparison.
  */
 import type { ParticipantGame } from '../model'
-import { championName } from '../static/champions'
+import { championName, type ChampionNamer } from '../static/champions'
 
 export type PatternFamily =
   | 'session'
@@ -53,7 +53,8 @@ const hourUtc = (iso: string) => new Date(iso).getUTCHours()
 
 export const detectPatterns = (
   games: readonly ParticipantGame[],
-  options: { fdr?: number; minN?: number } = {}
+  options: { fdr?: number; minN?: number } = {},
+  names: ChampionNamer = championName
 ) => {
   const fdr = options.fdr ?? 0.1
   const minN = options.minN ?? MIN_N.comparison
@@ -148,8 +149,8 @@ export const detectPatterns = (
     hypotheses.push({
       id: `matchup-${opponent}`,
       family: 'matchup',
-      label: `Face à ${championName(opponent)}`,
-      groupLabel: `Contre ${championName(opponent)}`,
+      label: `Face à ${names(opponent)}`,
+      groupLabel: `Contre ${names(opponent)}`,
       restLabel: 'Autres adversaires',
       inGroup: game => game.opponentChampionId === opponent,
     })

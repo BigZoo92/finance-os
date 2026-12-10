@@ -164,6 +164,55 @@ describe('owner dataset from records', () => {
     expect(ownerViews.overview().source.kind).toBe('riot')
   })
 
+  describe('champion names', () => {
+    const showcase = getShowcaseDataset()
+    const unknownId = 9999
+    const build = (championNames?: ReadonlyMap<number, string>) =>
+      createRiftViews(
+        datasetFromRecords({
+          account: showcase.account,
+          ranks: [],
+          masteries: [
+            {
+              championId: unknownId,
+              championLevel: 7,
+              championPoints: 1000,
+              lastPlayTime: '2026-12-01',
+            },
+          ],
+          matches: showcase.matches.slice(0, 40),
+          timelines: showcase.timelines,
+          consentedDuoPuuids: [],
+          ...(championNames ? { championNames } : {}),
+        }),
+        'private'
+      )
+    const masteryName = (built: ReturnType<typeof build>) =>
+      built.champions().masteries.find(item => item.championId === unknownId)?.name
+
+    it('uses the Data Dragon catalog for ids the static list does not know', () => {
+      const first = showcase.playerGames[0]?.championId ?? 0
+      const built = build(
+        new Map([
+          [unknownId, 'Nouvelle Championne'],
+          [first, 'Nom Du Catalogue'],
+        ])
+      )
+      expect(masteryName(built)).toBe('Nouvelle Championne')
+      expect(
+        built.games({ limit: 100 }).items.some(game => game.championName === 'Nom Du Catalogue')
+      ).toBe(true)
+    })
+
+    it('falls back to the static list when the catalog is missing or empty', () => {
+      expect(masteryName(build())).toBe(`Champion ${unknownId}`)
+      expect(masteryName(build(new Map()))).toBe(`Champion ${unknownId}`)
+      const built = build(new Map())
+      const first = built.games({ limit: 1 }).items[0]!
+      expect(first.championName).not.toMatch(/^Champion \d+$/)
+    })
+  })
+
   it('reports insufficient samples on a few personal games instead of faking analyses', () => {
     const showcase = getShowcaseDataset()
     const owner = datasetFromRecords({

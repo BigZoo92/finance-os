@@ -14,7 +14,7 @@ import {
  * and the research notebook query engine.
  */
 import type { ParticipantGame } from '../model'
-import { championName, type Role } from '../static/champions'
+import { championName, type ChampionNamer, type Role } from '../static/champions'
 import { METRICS, type MetricId, metricValues } from './metrics'
 
 /** Curve resampled to minutes 0..length-1, last value carried forward. */
@@ -185,7 +185,11 @@ export type EcosystemEdge = {
  * whose joint win rate exceeds the mean of their individual win rates (lift) with
  * n ≥ minN. Counter edges: lane matchups with Wilson interval entirely above 50 %.
  */
-export const ecosystemGraph = (population: readonly ParticipantGame[], minN = 25) => {
+export const ecosystemGraph = (
+  population: readonly ParticipantGame[],
+  minN = 25,
+  names: ChampionNamer = championName
+) => {
   const nodeCounts = new Map<number, { n: number; wins: number }>()
   for (const row of population) {
     const node = nodeCounts.get(row.championId) ?? { n: 0, wins: 0 }
@@ -243,7 +247,7 @@ export const ecosystemGraph = (population: readonly ParticipantGame[], minN = 25
   return {
     nodes: [...nodeCounts.entries()].map(([championId, node]) => ({
       championId,
-      name: championName(championId),
+      name: names(championId),
       n: node.n,
       winRate: node.wins / node.n,
     })),

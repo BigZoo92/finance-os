@@ -173,7 +173,7 @@ export const classifyConsoResponse = ({
   switch (status) {
     case 400:
     case 405:
-      return new InvalidConfiguration({ message: `request rejected (${status})` })
+      return new InvalidConfiguration({ message: `request rejected (${status})`, status })
     case 401:
       if (tokenExpiry && tokenExpiry.getTime() <= nowMs) {
         return new ConsentExpired({

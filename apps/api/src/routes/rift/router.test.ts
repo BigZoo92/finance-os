@@ -233,6 +233,27 @@ describe('rift public reads', () => {
     expect(healthy.degraded).toBeUndefined()
   })
 
+  it('names owner champions from the Data Dragon catalog, with the static fallback', async () => {
+    const withMastery = (championNames?: ReadonlyMap<number, string>): OwnerRecords => ({
+      ...ownerRecords,
+      masteries: [
+        { championId: 9999, championLevel: 5, championPoints: 100, lastPlayTime: '2026-12-01' },
+      ],
+      ...(championNames ? { championNames } : {}),
+    })
+    const nameOf = async (owner: OwnerRecords) => {
+      const body = await (
+        await get(createApp('admin', createStore({ owner }).store), '/rift/champions')
+      ).json()
+      return body.masteries.find((item: { championId: number }) => item.championId === 9999)?.name
+    }
+    expect(await nameOf(withMastery(new Map([[9999, 'Vraie Championne']])))).toBe(
+      'Vraie Championne'
+    )
+    expect(await nameOf(withMastery())).toBe('Champion 9999')
+    expect(await nameOf(withMastery(new Map()))).toBe('Champion 9999')
+  })
+
   it('return 404 for an unknown match and serve a known one with replay data', async () => {
     const app = createApp('demo', createStore().store)
     expect((await get(app, '/rift/games/EUW1_missing')).status).toBe(404)

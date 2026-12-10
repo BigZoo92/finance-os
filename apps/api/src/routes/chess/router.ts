@@ -171,6 +171,39 @@ export const createChessRoutes = (deps: ChessRouteDeps = {}) => {
 
   const isAdmin = (context: object) => getAuth(context).mode === 'admin'
 
+  type HeaderContext = { set: { headers: Record<string, string | number | undefined> } }
+
+  /**
+   * Dataset behind a main-page read. An admin session sees its own games (provenance
+   * `private`, `private, no-store`, `vary: cookie`); an empty or failing owner store falls
+   * back to the public dataset. A visitor never reaches the owner store.
+   */
+  const readDataset = async (context: HeaderContext): Promise<ChessDataset> => {
+    const { requestId } = getRequestMeta(context)
+    if (store && isAdmin(context)) {
+      context.set.headers['cache-control'] = PRIVATE_CACHE
+      context.set.headers.vary = 'cookie'
+      try {
+        const owned = await store.loadOwnerDataset()
+        if (owned && owned.views.length > 0) return owned
+      } catch (error) {
+        log({
+          level: 'warn',
+          msg: 'chess owner dataset unavailable, serving public data',
+          requestId,
+          errName: error instanceof Error ? error.name : typeof error,
+        })
+      }
+    }
+    return publicDataset(requestId)
+  }
+
+  /** Public cache header, never downgrading an owner response already marked private. */
+  const setPublicCache = (context: HeaderContext) => {
+    if (context.set.headers['cache-control'] !== PRIVATE_CACHE)
+      context.set.headers['cache-control'] = PUBLIC_CACHE
+  }
+
   /**
    * Owner storage call. A failure (database down, query error) answers the retryable 503
    * envelope Rift and Maison use, never the global 500, and logs the request id and the
@@ -218,8 +251,8 @@ export const createChessRoutes = (deps: ChessRouteDeps = {}) => {
           context.set.status = 400
           return invalid(requestId, 'Invalid filter')
         }
-        context.set.headers['cache-control'] = PUBLIC_CACHE
-        return overviewDto(await publicDataset(requestId), filter)
+        setPublicCache(context)
+        return overviewDto(await readDataset(context), filter)
       })
       .get('/games', async context => {
         const filter = readFilter(context.query)
@@ -230,12 +263,12 @@ export const createChessRoutes = (deps: ChessRouteDeps = {}) => {
           context.set.status = 400
           return invalid(requestId, 'Invalid filter')
         }
-        context.set.headers['cache-control'] = PUBLIC_CACHE
-        return gameListDto(await publicDataset(requestId), filter, limit, offset)
+        setPublicCache(context)
+        return gameListDto(await readDataset(context), filter, limit, offset)
       })
       .get('/games/:gameId', async context => {
         const { requestId } = getRequestMeta(context)
-        const detail = gameDetailDto(await publicDataset(requestId), context.params.gameId)
+        const detail = gameDetailDto(await readDataset(context), context.params.gameId)
         if (!detail) {
           context.set.status = 404
           return {
@@ -246,12 +279,12 @@ export const createChessRoutes = (deps: ChessRouteDeps = {}) => {
             requestId,
           }
         }
-        context.set.headers['cache-control'] = PUBLIC_CACHE
+        setPublicCache(context)
         return detail
       })
       .get('/games/:gameId/poster.svg', async context => {
         const { requestId } = getRequestMeta(context)
-        const dataset = await publicDataset(requestId)
+        const dataset = await readDataset(context)
         const view = dataset.views.find(v => v.id === context.params.gameId)
         if (!view) {
           context.set.status = 404
@@ -264,23 +297,23 @@ export const createChessRoutes = (deps: ChessRouteDeps = {}) => {
           }
         }
         context.set.headers['content-type'] = 'image/svg+xml; charset=utf-8'
-        context.set.headers['cache-control'] = PUBLIC_CACHE
+        setPublicCache(context)
         return posterSvg(view)
       })
       .get('/identity', async context => {
         const filter = readFilter(context.query) ?? {}
-        context.set.headers['cache-control'] = PUBLIC_CACHE
-        return identityDto(await publicDataset(getRequestMeta(context).requestId), filter)
+        setPublicCache(context)
+        return identityDto(await readDataset(context), filter)
       })
       .get('/mind', async context => {
         const filter = readFilter(context.query) ?? {}
-        context.set.headers['cache-control'] = PUBLIC_CACHE
-        return mindLabDto(await publicDataset(getRequestMeta(context).requestId), filter)
+        setPublicCache(context)
+        return mindLabDto(await readDataset(context), filter)
       })
       .get('/openings', async context => {
         const filter = readFilter(context.query) ?? {}
-        context.set.headers['cache-control'] = PUBLIC_CACHE
-        return openingsDto(await publicDataset(getRequestMeta(context).requestId), filter)
+        setPublicCache(context)
+        return openingsDto(await readDataset(context), filter)
       })
       .get('/space', async context => {
         const filter = readFilter(context.query) ?? {}
@@ -290,38 +323,32 @@ export const createChessRoutes = (deps: ChessRouteDeps = {}) => {
             : undefined
         const side = context.query.side === 'opponent' ? 'opponent' : 'player'
         const orientation = context.query.orientation === 'absolute' ? 'absolute' : 'player'
-        context.set.headers['cache-control'] = PUBLIC_CACHE
+        setPublicCache(context)
         return spaceDto(
-          await publicDataset(getRequestMeta(context).requestId),
+          await readDataset(context),
           piece ? { piece, side, orientation } : { side, orientation },
           filter
         )
       })
       .get('/endgames', async context => {
-        context.set.headers['cache-control'] = PUBLIC_CACHE
-        return endgamesDto(
-          await publicDataset(getRequestMeta(context).requestId),
-          readFilter(context.query) ?? {}
-        )
+        setPublicCache(context)
+        return endgamesDto(await readDataset(context), readFilter(context.query) ?? {})
       })
       .get('/discoveries', async context => {
-        context.set.headers['cache-control'] = PUBLIC_CACHE
-        return discoveriesDto(
-          await publicDataset(getRequestMeta(context).requestId),
-          readFilter(context.query) ?? {}
-        )
+        setPublicCache(context)
+        return discoveriesDto(await readDataset(context), readFilter(context.query) ?? {})
       })
       .get('/training', async context => {
-        context.set.headers['cache-control'] = PUBLIC_CACHE
-        return trainingDto(await publicDataset(getRequestMeta(context).requestId))
+        setPublicCache(context)
+        return trainingDto(await readDataset(context))
       })
       .get('/journey', async context => {
-        context.set.headers['cache-control'] = PUBLIC_CACHE
-        return journeyDto(await publicDataset(getRequestMeta(context).requestId))
+        setPublicCache(context)
+        return journeyDto(await readDataset(context))
       })
       .get('/gallery', async context => {
-        context.set.headers['cache-control'] = PUBLIC_CACHE
-        return galleryDto(await publicDataset(getRequestMeta(context).requestId))
+        setPublicCache(context)
+        return galleryDto(await readDataset(context))
       })
       // Owner routes: admin session only, private and never cached.
       .group('/owner', owner =>

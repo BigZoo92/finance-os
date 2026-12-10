@@ -7,7 +7,7 @@ import { mean, percentileRank, standardDeviation } from '../core/stats'
  * positions between frames are estimates.
  */
 import type { ParticipantGame, RiftMatch, RiftTimeline, TeamId } from '../model'
-import { championName } from '../static/champions'
+import { championName, type ChampionNamer } from '../static/champions'
 import { RIFT_MAP } from '../static/index'
 
 export type ReplayParticipant = {
@@ -53,13 +53,14 @@ const MONSTER_LABEL: Record<string, string> = {
 export const buildReplay = (
   match: RiftMatch,
   timeline: RiftTimeline,
-  focusPuuid: string | null
+  focusPuuid: string | null,
+  names: ChampionNamer = championName
 ): ReplayData => {
   const focus = match.participants.find(participant => participant.puuid === focusPuuid) ?? null
   const ids = match.participants.map(participant => participant.participantId)
   const nameOf = (id: number | null) => {
     const participant = match.participants.find(item => item.participantId === id)
-    return participant ? championName(participant.championId) : 'Inconnu'
+    return participant ? names(participant.championId) : 'Inconnu'
   }
   return {
     matchId: match.matchId,
@@ -69,7 +70,7 @@ export const buildReplay = (
       participantId: participant.participantId,
       teamId: participant.teamId,
       championId: participant.championId,
-      championName: championName(participant.championId),
+      championName: names(participant.championId),
       role: participant.role,
       isFocus: participant.participantId === focus?.participantId,
     })),
@@ -201,7 +202,11 @@ export const heatmap = (
 }
 
 /** Gold & XP Terrain: minute × participant matrices plus team gold difference. */
-export const goldXpTerrain = (match: RiftMatch, timeline: RiftTimeline) => {
+export const goldXpTerrain = (
+  match: RiftMatch,
+  timeline: RiftTimeline,
+  names: ChampionNamer = championName
+) => {
   const ids = match.participants.map(participant => participant.participantId)
   const teamOf = new Map(
     match.participants.map(participant => [participant.participantId, participant.teamId])
@@ -210,7 +215,7 @@ export const goldXpTerrain = (match: RiftMatch, timeline: RiftTimeline) => {
     participants: match.participants.map(participant => ({
       participantId: participant.participantId,
       teamId: participant.teamId,
-      championName: championName(participant.championId),
+      championName: names(participant.championId),
       role: participant.role,
     })),
     minutes: timeline.frames.map(frame => frame.minute),

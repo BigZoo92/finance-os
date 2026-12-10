@@ -19,7 +19,7 @@ import {
  * Impact, Patch Time Machine and meta anomalies. Never scraped third-party stats.
  */
 import type { ParticipantGame } from '../model'
-import { championName, type Role } from '../static/champions'
+import { championName, type ChampionNamer, type Role } from '../static/champions'
 import type { RankTier } from '../static/index'
 import { BOOTS, itemName, keystoneName } from '../static/items'
 import { CHAMPION_FEATURES, type ChampionSpace } from './champions'
@@ -62,7 +62,8 @@ export type MetaRow = {
 export const metaTable = (
   rows: readonly ParticipantGame[],
   filter: MetaFilter,
-  bans: readonly BanRecord[] = []
+  bans: readonly BanRecord[] = [],
+  names: ChampionNamer = championName
 ): MetaRow[] => {
   const scoped = filterRows(rows, filter)
   const matches = new Set(scoped.map(row => row.matchId)).size || 1
@@ -87,7 +88,7 @@ export const metaTable = (
       const wins = games.filter(game => game.win).length
       return {
         championId: first.championId,
-        name: championName(first.championId),
+        name: names(first.championId),
         role: first.role,
         games: games.length,
         pickRate: games.length / matches,
@@ -310,7 +311,8 @@ export const patchImpact = (
   championId: number,
   prePatch: string,
   postPatch: string,
-  role?: Role
+  role?: Role,
+  names: ChampionNamer = championName
 ) => {
   const pre = filterRows(rows, role ? { patch: prePatch, role } : { patch: prePatch })
   const post = filterRows(rows, role ? { patch: postPatch, role } : { patch: postPatch })
@@ -320,7 +322,7 @@ export const patchImpact = (
   const postMatches = new Set(post.map(row => row.matchId)).size || 1
   return {
     championId,
-    name: championName(championId),
+    name: names(championId),
     prePatch,
     postPatch,
     winRate: compareProportions(
@@ -337,10 +339,13 @@ export const patchImpact = (
 export const patchImpactAll = (
   rows: readonly ParticipantGame[],
   prePatch: string,
-  postPatch: string
+  postPatch: string,
+  names: ChampionNamer = championName
 ) => {
   const champions = [...new Set(rows.map(row => row.championId))]
-  const impacts = champions.map(championId => patchImpact(rows, championId, prePatch, postPatch))
+  const impacts = champions.map(championId =>
+    patchImpact(rows, championId, prePatch, postPatch, undefined, names)
+  )
   const qValues = benjaminiHochberg(impacts.map(impact => impact.winRate.pValue))
   return impacts
     .map((impact, index) => ({ ...impact, qValue: qValues[index] ?? 1 }))
@@ -439,7 +444,8 @@ export type MetaAnomaly = {
 export const metaAnomalies = (
   rows: readonly ParticipantGame[],
   patches: readonly string[],
-  options: { minN?: number; zThreshold?: number } = {}
+  options: { minN?: number; zThreshold?: number } = {},
+  names: ChampionNamer = championName
 ): MetaAnomaly[] => {
   const minN = options.minN ?? 50
   const zThreshold = options.zThreshold ?? 3
@@ -459,7 +465,7 @@ export const metaAnomalies = (
       if (Math.abs(zScore) >= zThreshold) {
         anomalies.push({
           championId,
-          name: championName(championId),
+          name: names(championId),
           patch,
           n: current.length,
           winRate,

@@ -8,7 +8,7 @@ import { z } from 'zod'
  * appears in a public payload.
  */
 
-export const chessProvenanceSchema = z.enum(['published', 'showcase'])
+export const chessProvenanceSchema = z.enum(['published', 'showcase', 'private'])
 export type ChessProvenance = z.infer<typeof chessProvenanceSchema>
 
 const nullableNumber = z.number().nullable()
