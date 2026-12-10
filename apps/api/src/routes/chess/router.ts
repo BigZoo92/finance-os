@@ -34,7 +34,7 @@ import { loadShowcaseDataset } from '@finance-os/chess/showcase'
 import { Elysia } from 'elysia'
 import { getAuth, getRequestMeta } from '../../auth/context'
 import { demoAccessDeniedResponse } from '../../auth/guard'
-import { logApiEvent, toErrorLogFields } from '../../observability/logger'
+import { logApiEvent } from '../../observability/logger'
 import type { ChessOwnerStore } from './store'
 
 /**
@@ -157,11 +157,12 @@ export const createChessRoutes = (deps: ChessRouteDeps = {}) => {
         const published = await publishedMemo.get()
         if (published) return published
       } catch (error) {
-        logApiEvent({
+        // Class and request id only: a database error message carries SQL and parameters.
+        log({
           level: 'warn',
           msg: 'chess published dataset unavailable, serving showcase',
           requestId,
-          ...toErrorLogFields({ error, includeStack: false }),
+          errName: error instanceof Error ? error.name : typeof error,
         })
       }
     }
