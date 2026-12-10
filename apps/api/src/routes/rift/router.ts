@@ -112,8 +112,10 @@ export const createRiftRoutes = (deps: Deps = {}) => {
         requestId: getRequestMeta(context).requestId,
       })
     }
+    // Owner only: a storage failure serves the labelled showcase, and the owner is told.
+    const ownerDegraded = resolved.degraded && modeOf(context) === 'admin'
     context.set.headers['cache-control'] =
-      resolved.provenance === 'private' || options.ownerFields === true
+      resolved.provenance === 'private' || options.ownerFields === true || ownerDegraded
         ? PRIVATE_CACHE
         : PUBLIC_CACHE
     context.set.headers.vary = 'cookie'
@@ -122,7 +124,7 @@ export const createRiftRoutes = (deps: Deps = {}) => {
       context.set.status = 404
       return errorBody(context, 'NOT_FOUND', 'Élément introuvable')
     }
-    return body
+    return ownerDegraded && typeof body === 'object' ? { ...body, degraded: true as const } : body
   }
 
   /** Owner-only action: admin guard first (DEMO_MODE_FORBIDDEN), private headers, store errors mapped to 503. */

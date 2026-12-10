@@ -211,6 +211,28 @@ describe('rift public reads', () => {
     expect((await response.json()).provenance).toBe('showcase')
   })
 
+  it('tell the owner the showcase is a degraded fallback, never a visitor', async () => {
+    const admin = await get(
+      createApp('admin', createStore({ failing: true }).store),
+      '/rift/overview'
+    )
+    expect(admin.status).toBe(200)
+    expect(admin.headers.get('cache-control')).toBe('private, no-store')
+    const adminBody = await admin.json()
+    expect(adminBody.provenance).toBe('showcase')
+    expect(adminBody.degraded).toBe(true)
+
+    const visitorBody = await (
+      await get(createApp('demo', createStore({ failing: true }).store), '/rift/overview')
+    ).json()
+    expect(visitorBody.degraded).toBeUndefined()
+
+    const healthy = await (
+      await get(createApp('admin', createStore({ owner: ownerRecords }).store), '/rift/overview')
+    ).json()
+    expect(healthy.degraded).toBeUndefined()
+  })
+
   it('return 404 for an unknown match and serve a known one with replay data', async () => {
     const app = createApp('demo', createStore().store)
     expect((await get(app, '/rift/games/EUW1_missing')).status).toBe(404)
