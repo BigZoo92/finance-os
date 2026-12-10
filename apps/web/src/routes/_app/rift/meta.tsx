@@ -10,6 +10,7 @@ import {
   type RiftMeta,
   type RiftPatches,
   riftQueries,
+  useRiftScope,
 } from '@/domains/rift/api'
 import { Sparkline } from '@/domains/rift/components/charts'
 import {
@@ -25,6 +26,7 @@ import {
   srOnly,
   table,
   tableWrap,
+  pageTitle,
 } from '@/domains/rift/components/primitives'
 import { fmtDec, fmtInterval, fmtPct, fmtPoints, ROLE_FR, tierLabel } from '@/domains/rift/format'
 
@@ -54,10 +56,9 @@ export const Route = createFileRoute('/_app/rift/meta')({
   loaderDeps: ({ search }) => search,
   loader: ({ context, deps }) => {
     const { vue, ...filter } = deps
-    return prefetchRift(
-      context.queryClient,
-      vue === 'patchs' ? riftQueries.patches() : riftQueries.meta(filter)
-    )
+    return prefetchRift(context.queryClient, scope => [
+      vue === 'patchs' ? riftQueries.patches(scope) : riftQueries.meta(scope, filter),
+    ])
   },
   component: MetaPage,
 })
@@ -73,16 +74,15 @@ function MetaPage() {
   const search = Route.useSearch()
   const navigate = useNavigate({ from: Route.fullPath })
   const { vue = 'observatoire', ...filter } = search
-  const meta = useQuery({ ...riftQueries.meta(filter), enabled: vue !== 'patchs' })
-  const patches = useQuery({ ...riftQueries.patches(), enabled: vue === 'patchs' })
+  const scope = useRiftScope()
+  const meta = useQuery({ ...riftQueries.meta(scope, filter), enabled: vue !== 'patchs' })
+  const patches = useQuery({ ...riftQueries.patches(scope), enabled: vue === 'patchs' })
 
   return (
     <>
       <styled.header display="grid" gap="3">
         <span className={eyebrow}>Méta</span>
-        <styled.h1 textStyle="3xl" fontWeight="semibold" letterSpacing="tight">
-          Meta Observatory
-        </styled.h1>
+        <h1 className={pageTitle}>Meta Observatory</h1>
         <Disclaimer>
           Statistiques calculées uniquement sur la population collectée ou synthétique de RIFT//OS.
           Aucune donnée de site tiers.

@@ -23,6 +23,7 @@ import {
   SourceLine,
   Stat,
   StatRow,
+  pageTitle,
 } from './primitives'
 
 const orbitDot = css({
@@ -128,14 +129,9 @@ export function Cockpit({ overview }: { overview: RiftOverview }) {
       >
         <styled.div display="grid" gap="4">
           <span className={eyebrow}>Univers du joueur</span>
-          <styled.h1
-            id="rift-universe-title"
-            textStyle="3xl"
-            fontWeight="semibold"
-            letterSpacing="tight"
-          >
+          <h1 id="rift-universe-title" className={pageTitle}>
             {model.title}
-          </styled.h1>
+          </h1>
           <SourceLine provenance={overview.provenance} source={overview.source} />
           <StatRow>
             <Stat

@@ -1,6 +1,6 @@
 import { styled } from '@finance-os/styled-system/jsx'
 import { createFileRoute } from '@tanstack/react-router'
-import { Disclaimer, eyebrow, Section } from '@/domains/rift/components/primitives'
+import { Disclaimer, eyebrow, Section, pageTitle } from '@/domains/rift/components/primitives'
 
 export const Route = createFileRoute('/_app/rift/legal')({
   staticData: { domain: 'rift' },
@@ -12,9 +12,7 @@ function LegalPage() {
     <>
       <styled.header display="grid" gap="3">
         <span className={eyebrow}>Mentions</span>
-        <styled.h1 textStyle="3xl" fontWeight="semibold" letterSpacing="tight">
-          Mentions, confidentialité et conditions
-        </styled.h1>
+        <h1 className={pageTitle}>Mentions, confidentialité et conditions</h1>
         <Disclaimer>
           Brouillons rédigés pour la collecte réelle. Ils ne valent pas approbation de Riot Games et
           seront revus avant toute ouverture publique de données réelles.

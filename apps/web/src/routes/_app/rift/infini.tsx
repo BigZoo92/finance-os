@@ -2,17 +2,21 @@ import { styled } from '@finance-os/styled-system/jsx'
 import { Button } from '@finance-os/ui/components'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
-import { eyebrow, linkStyle } from '@/domains/rift/components/primitives'
+import { eyebrow, linkStyle, pageTitle } from '@/domains/rift/components/primitives'
 import type { Room } from '@/domains/rift/scenes/infinite-rift-scene'
 import { LazyInfiniteRift } from '@/domains/rift/scenes/loaders'
 import { SceneFrame } from '@/domains/rift/scenes/scene-frame'
 import { RIFT_SECTIONS } from '@/domains/rift/view-models'
 
 export const Route = createFileRoute('/_app/rift/infini')({
-  staticData: { domain: 'rift' },
+  staticData: { domain: 'rift', layout: 'immersive' },
   component: InfiniteRiftPage,
 })
 
+/**
+ * Fixed visual rhythm of the ring, not a data measure: the copy says so. Deriving heights from
+ * real volumes would need every section read on this page (eleven queries) for a decorative cue.
+ */
 const ROOM_WEIGHT: Record<string, number> = {
   univers: 0.6,
   identite: 0.8,
@@ -59,11 +63,10 @@ function InfiniteRiftPage() {
     <>
       <styled.header display="grid" gap="3">
         <span className={eyebrow}>Infinite Rift</span>
-        <styled.h1 textStyle="3xl" fontWeight="semibold" letterSpacing="tight">
-          Navigation spatiale
-        </styled.h1>
+        <h1 className={pageTitle}>Navigation spatiale</h1>
         <styled.p textStyle="sm" color="muted.foreground">
-          Chaque salle est une section. Sa hauteur suit le volume d’analyses qu’elle contient.
+          Chaque salle ouvre une section de RIFT//OS. Les hauteurs sont un repère visuel fixe, pas
+          une mesure.
         </styled.p>
       </styled.header>
       <SceneFrame
@@ -71,7 +74,7 @@ function InfiniteRiftPage() {
         props={{ rooms: ROOMS, active, onOpen: open }}
         fallback={fallback}
         label="Anneau des salles"
-        height={460}
+        height={520}
       />
       <styled.div display="flex" gap="3" alignItems="center" flexWrap="wrap">
         <Button

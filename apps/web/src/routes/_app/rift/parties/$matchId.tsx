@@ -3,7 +3,13 @@ import { Button } from '@finance-os/ui/components'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { useState } from 'react'
-import { ownerMutations, prefetchRift, type RiftGame, riftQueries } from '@/domains/rift/api'
+import {
+  ownerMutations,
+  prefetchRift,
+  type RiftGame,
+  riftQueries,
+  useRiftScope,
+} from '@/domains/rift/api'
 import { BandChart, DivergingColumns, Sparkline } from '@/domains/rift/components/charts'
 import {
   ContinuityLinks,
@@ -19,6 +25,7 @@ import {
   srOnly,
   table,
   tableWrap,
+  pageTitle,
 } from '@/domains/rift/components/primitives'
 import { ReplayLab } from '@/domains/rift/components/replay-lab'
 import {
@@ -36,13 +43,14 @@ import { authMeQueryOptions } from '@/features/auth-query-options'
 export const Route = createFileRoute('/_app/rift/parties/$matchId')({
   staticData: { domain: 'rift' },
   loader: ({ context, params }) =>
-    prefetchRift(context.queryClient, riftQueries.game(params.matchId, 10)),
+    prefetchRift(context.queryClient, scope => [riftQueries.game(scope, params.matchId, 10)]),
   component: MatchPage,
 })
 
 function MatchPage() {
   const { matchId } = Route.useParams()
-  const game = useQuery(riftQueries.game(matchId, 10))
+  const scope = useRiftScope()
+  const game = useQuery(riftQueries.game(scope, matchId, 10))
   return (
     <QueryView query={game} label="Partie">
       {data => <Match data={data} />}
@@ -57,9 +65,9 @@ function Match({ data }: { data: RiftGame }) {
     <>
       <styled.header display="grid" gap="3">
         <span className={eyebrow}>Replay Lab</span>
-        <styled.h1 textStyle="3xl" fontWeight="semibold" letterSpacing="tight">
+        <h1 className={pageTitle}>
           {game.championName} face à {game.opponentName ?? 'n/d'}
-        </styled.h1>
+        </h1>
         <styled.div display="flex" flexWrap="wrap" gap="4" alignItems="center" textStyle="sm">
           <ResultMark win={game.win} />
           <span className={mono}>

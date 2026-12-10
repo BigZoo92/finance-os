@@ -2,7 +2,7 @@ import { css } from '@finance-os/styled-system/css'
 import { styled } from '@finance-os/styled-system/jsx'
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
-import { prefetchRift, type RiftGame, riftQueries } from '@/domains/rift/api'
+import { prefetchRift, type RiftGame, riftQueries, useRiftScope } from '@/domains/rift/api'
 import { BandChart } from '@/domains/rift/components/charts'
 import {
   Disclaimer,
@@ -14,6 +14,7 @@ import {
   SampleNote,
   Section,
   SourceLine,
+  pageTitle,
 } from '@/domains/rift/components/primitives'
 import { fmtInterval, fmtPct, tierLabel } from '@/domains/rift/format'
 
@@ -30,19 +31,23 @@ export const Route = createFileRoute('/_app/rift/multivers')({
     return result
   },
   loaderDeps: ({ search }) => search,
-  loader: ({ context, deps }) =>
-    deps.match
-      ? prefetchRift(context.queryClient, riftQueries.game(deps.match, deps.minute ?? 10))
-      : prefetchRift(context.queryClient, riftQueries.overview()),
+  loader: ({ context, deps: { match, minute } }) =>
+    prefetchRift(context.queryClient, scope => [
+      match ? riftQueries.game(scope, match, minute ?? 10) : riftQueries.overview(scope),
+    ]),
   component: MultiversePage,
 })
 
 function MultiversePage() {
   const search = Route.useSearch()
-  const overview = useQuery({ ...riftQueries.overview(), enabled: !search.match })
+  const scope = useRiftScope()
+  const overview = useQuery({ ...riftQueries.overview(scope), enabled: !search.match })
   const matchId = search.match ?? overview.data?.recent[0]?.matchId
   const minute = search.minute ?? 10
-  const game = useQuery({ ...riftQueries.game(matchId ?? '', minute), enabled: Boolean(matchId) })
+  const game = useQuery({
+    ...riftQueries.game(scope, matchId ?? '', minute),
+    enabled: Boolean(matchId),
+  })
   if (!matchId) {
     return (
       <QueryView query={overview} label="Multivers">
@@ -109,9 +114,9 @@ function Multiverse({ data, minute }: { data: RiftGame; minute: number }) {
     <>
       <styled.header display="grid" gap="3">
         <span className={eyebrow}>Twin et multivers</span>
-        <styled.h1 textStyle="3xl" fontWeight="semibold" letterSpacing="tight">
+        <h1 className={pageTitle}>
           {data.game.championName} à {minute} min
-        </styled.h1>
+        </h1>
         <SourceLine provenance={data.provenance} source={data.source} />
         <styled.label display="grid" gap="1" textStyle="sm" maxW="md">
           Minute de comparaison : {minute}

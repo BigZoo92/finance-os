@@ -4,7 +4,7 @@ import { Button } from '@finance-os/ui/components'
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { useRef } from 'react'
-import { prefetchRift, type RiftMuseum, riftQueries } from '@/domains/rift/api'
+import { prefetchRift, type RiftMuseum, riftQueries, useRiftScope } from '@/domains/rift/api'
 import { Sparkline } from '@/domains/rift/components/charts'
 import {
   Disclaimer,
@@ -16,17 +16,19 @@ import {
   SourceLine,
   Stat,
   StatRow,
+  pageTitle,
 } from '@/domains/rift/components/primitives'
 import { CLAIM_KIND_FR, fmtDay, fmtPct } from '@/domains/rift/format'
 
 export const Route = createFileRoute('/_app/rift/musee')({
   staticData: { domain: 'rift' },
-  loader: ({ context }) => prefetchRift(context.queryClient, riftQueries.museum()),
+  loader: ({ context }) => prefetchRift(context.queryClient, scope => [riftQueries.museum(scope)]),
   component: MuseumPage,
 })
 
 function MuseumPage() {
-  const museum = useQuery(riftQueries.museum())
+  const scope = useRiftScope()
+  const museum = useQuery(riftQueries.museum(scope))
   return (
     <QueryView query={museum} label="Musée">
       {data => <Museum data={data} />}
@@ -114,9 +116,7 @@ function Museum({ data }: { data: RiftMuseum }) {
     <>
       <styled.header display="grid" gap="3">
         <span className={eyebrow}>Musée</span>
-        <styled.h1 textStyle="3xl" fontWeight="semibold" letterSpacing="tight">
-          Year in the Rift
-        </styled.h1>
+        <h1 className={pageTitle}>Year in the Rift</h1>
         <SourceLine provenance={data.provenance} source={data.source} />
       </styled.header>
 

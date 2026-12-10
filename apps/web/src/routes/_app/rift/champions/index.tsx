@@ -5,7 +5,7 @@ import { token } from '@finance-os/styled-system/tokens'
 import { SegmentedControl } from '@finance-os/ui/components'
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
-import { prefetchRift, type RiftChampions, riftQueries } from '@/domains/rift/api'
+import { prefetchRift, type RiftChampions, riftQueries, useRiftScope } from '@/domains/rift/api'
 import { LegendSwatch } from '@/domains/rift/components/charts'
 import {
   Disclaimer,
@@ -20,6 +20,7 @@ import {
   srOnly,
   table,
   tableWrap,
+  pageTitle,
 } from '@/domains/rift/components/primitives'
 import { fmtDec, fmtInt, fmtPct, ROLE_FR } from '@/domains/rift/format'
 import { LazyPointCloud } from '@/domains/rift/scenes/loaders'
@@ -47,13 +48,14 @@ export const Route = createFileRoute('/_app/rift/champions/')({
       : {},
   loaderDeps: ({ search }) => ({ role: search.role }),
   loader: ({ context, deps }) =>
-    prefetchRift(context.queryClient, riftQueries.champions(deps.role)),
+    prefetchRift(context.queryClient, scope => [riftQueries.champions(scope, deps.role)]),
   component: ChampionsPage,
 })
 
 function ChampionsPage() {
   const { role } = Route.useSearch()
-  const champions = useQuery(riftQueries.champions(role))
+  const scope = useRiftScope()
+  const champions = useQuery(riftQueries.champions(scope, role))
   return (
     <QueryView query={champions} label="Champions">
       {data => <Champions data={data} />}
@@ -139,9 +141,7 @@ function Champions({ data }: { data: RiftChampions }) {
     <>
       <styled.header display="grid" gap="3">
         <span className={eyebrow}>Champions</span>
-        <styled.h1 textStyle="3xl" fontWeight="semibold" letterSpacing="tight">
-          Galaxie des champions
-        </styled.h1>
+        <h1 className={pageTitle}>Galaxie des champions</h1>
         <SourceLine provenance={data.provenance} source={data.source} />
       </styled.header>
 

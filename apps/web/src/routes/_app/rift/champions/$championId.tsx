@@ -1,7 +1,7 @@
 import { styled } from '@finance-os/styled-system/jsx'
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, notFound } from '@tanstack/react-router'
-import { prefetchRift, type RiftChampion, riftQueries } from '@/domains/rift/api'
+import { prefetchRift, type RiftChampion, riftQueries, useRiftScope } from '@/domains/rift/api'
 import { Sparkline } from '@/domains/rift/components/charts'
 import {
   Disclaimer,
@@ -16,6 +16,7 @@ import {
   srOnly,
   table,
   tableWrap,
+  pageTitle,
 } from '@/domains/rift/components/primitives'
 import { fmtDec, fmtPct } from '@/domains/rift/format'
 
@@ -30,13 +31,16 @@ export const Route = createFileRoute('/_app/rift/champions/$championId')({
     stringify: params => ({ championId: params.championId }),
   },
   loader: ({ context, params }) =>
-    prefetchRift(context.queryClient, riftQueries.champion(Number(params.championId))),
+    prefetchRift(context.queryClient, scope => [
+      riftQueries.champion(scope, Number(params.championId)),
+    ]),
   component: ChampionPage,
 })
 
 function ChampionPage() {
   const { championId } = Route.useParams()
-  const champion = useQuery(riftQueries.champion(Number(championId)))
+  const scope = useRiftScope()
+  const champion = useQuery(riftQueries.champion(scope, Number(championId)))
   return (
     <QueryView query={champion} label="Champion">
       {data => <Champion data={data} />}
@@ -114,9 +118,7 @@ function Champion({ data }: { data: RiftChampion }) {
     <>
       <styled.header display="grid" gap="3">
         <span className={eyebrow}>Champion</span>
-        <styled.h1 textStyle="3xl" fontWeight="semibold" letterSpacing="tight">
-          {data.name}
-        </styled.h1>
+        <h1 className={pageTitle}>{data.name}</h1>
         <SourceLine provenance={data.provenance} source={data.source} />
       </styled.header>
 

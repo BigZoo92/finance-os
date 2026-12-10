@@ -13,6 +13,7 @@ import {
   prefetchRift,
   type RiftLab,
   riftQueries,
+  useRiftScope,
 } from '@/domains/rift/api'
 import { Sparkline } from '@/domains/rift/components/charts'
 import {
@@ -24,6 +25,7 @@ import {
   SampleNote,
   Section,
   SourceLine,
+  pageTitle,
 } from '@/domains/rift/components/primitives'
 import { fmtDec, fmtPct, fmtPoints, ROLE_FR } from '@/domains/rift/format'
 import { LazyPointCloud } from '@/domains/rift/scenes/loaders'
@@ -40,12 +42,13 @@ import { authMeQueryOptions } from '@/features/auth-query-options'
 
 export const Route = createFileRoute('/_app/rift/lab')({
   staticData: { domain: 'rift' },
-  loader: ({ context }) => prefetchRift(context.queryClient, riftQueries.lab()),
+  loader: ({ context }) => prefetchRift(context.queryClient, scope => [riftQueries.lab(scope)]),
   component: LabPage,
 })
 
 function LabPage() {
-  const lab = useQuery(riftQueries.lab())
+  const scope = useRiftScope()
+  const lab = useQuery(riftQueries.lab(scope))
   return (
     <QueryView query={lab} label="Lab">
       {data => <Lab data={data} />}
@@ -95,9 +98,7 @@ function Lab({ data }: { data: RiftLab }) {
     <>
       <styled.header display="grid" gap="3">
         <span className={eyebrow}>Lab</span>
-        <styled.h1 textStyle="3xl" fontWeight="semibold" letterSpacing="tight">
-          Laboratoire expérimental
-        </styled.h1>
+        <h1 className={pageTitle}>Laboratoire expérimental</h1>
         <SourceLine provenance={data.provenance} source={data.source} />
         <Disclaimer>
           Analyses exploratoires : elles décrivent des formes et des proximités, elles n’expliquent

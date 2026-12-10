@@ -3,7 +3,7 @@ import { SegmentedControl } from '@finance-os/ui/components'
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { useState } from 'react'
-import { prefetchRift, type RiftIdentity, riftQueries } from '@/domains/rift/api'
+import { prefetchRift, type RiftIdentity, riftQueries, useRiftScope } from '@/domains/rift/api'
 import { Sparkline } from '@/domains/rift/components/charts'
 import {
   Disclaimer,
@@ -18,6 +18,7 @@ import {
   srOnly,
   table,
   tableWrap,
+  pageTitle,
 } from '@/domains/rift/components/primitives'
 import { CONFIDENCE_FR, fmtDec, fmtPct } from '@/domains/rift/format'
 import { LazyDnaSculpture } from '@/domains/rift/scenes/loaders'
@@ -25,7 +26,8 @@ import { SceneFrame } from '@/domains/rift/scenes/scene-frame'
 
 export const Route = createFileRoute('/_app/rift/identite')({
   staticData: { domain: 'rift' },
-  loader: ({ context }) => prefetchRift(context.queryClient, riftQueries.identity()),
+  loader: ({ context }) =>
+    prefetchRift(context.queryClient, scope => [riftQueries.identity(scope)]),
   component: IdentityPage,
 })
 
@@ -33,7 +35,8 @@ const fmtComponentValue = (unit: string, value: number | null) =>
   unit === '%' ? fmtPct(value) : fmtDec(value)
 
 function IdentityPage() {
-  const identity = useQuery(riftQueries.identity())
+  const scope = useRiftScope()
+  const identity = useQuery(riftQueries.identity(scope))
   return (
     <QueryView query={identity} label="Identité">
       {data => <Identity data={data} />}
@@ -96,9 +99,7 @@ function Identity({ data }: { data: RiftIdentity }) {
     <>
       <styled.header display="grid" gap="3">
         <span className={eyebrow}>Identité</span>
-        <styled.h1 textStyle="3xl" fontWeight="semibold" letterSpacing="tight">
-          ADN du joueur
-        </styled.h1>
+        <h1 className={pageTitle}>ADN du joueur</h1>
         <SourceLine provenance={data.provenance} source={data.source} />
       </styled.header>
 

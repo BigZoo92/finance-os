@@ -10,6 +10,7 @@ import {
   type RiftDiscoveries,
   riftKeys,
   riftQueries,
+  useRiftScope,
 } from '@/domains/rift/api'
 import {
   ClaimList,
@@ -25,10 +26,10 @@ import {
   table,
   tableWrap,
   ToggleButton,
+  pageTitle,
 } from '@/domains/rift/components/primitives'
 import { fmtDec, fmtPct, fmtPoints } from '@/domains/rift/format'
 import { continuityLinks } from '@/domains/rift/view-models'
-import { authMeQueryOptions } from '@/features/auth-query-options'
 
 type Search = { question?: CoachQuestionId | undefined; championId?: number | undefined }
 
@@ -44,12 +45,11 @@ export const Route = createFileRoute('/_app/rift/decouvertes')({
   },
   loaderDeps: ({ search }) => search,
   loader: ({ context, deps }) =>
-    prefetchRift(
-      context.queryClient,
-      riftQueries.discoveries(),
-      riftQueries.coach(deps.question ?? 'improvement-axes', deps.championId),
-      riftQueries.overview()
-    ),
+    prefetchRift(context.queryClient, scope => [
+      riftQueries.discoveries(scope),
+      riftQueries.coach(scope, deps.question ?? 'improvement-axes', deps.championId),
+      riftQueries.overview(scope),
+    ]),
   component: DiscoveriesPage,
 })
 
@@ -62,7 +62,8 @@ const CATEGORY_FR = {
 type Category = keyof typeof CATEGORY_FR
 
 function DiscoveriesPage() {
-  const discoveries = useQuery(riftQueries.discoveries())
+  const scope = useRiftScope()
+  const discoveries = useQuery(riftQueries.discoveries(scope))
   return (
     <QueryView query={discoveries} label="Découvertes">
       {data => <Discoveries data={data} />}
@@ -74,16 +75,16 @@ function Discoveries({ data }: { data: RiftDiscoveries }) {
   const search = Route.useSearch()
   const navigate = useNavigate({ from: Route.fullPath })
   const queryClient = useQueryClient()
-  const auth = useQuery(authMeQueryOptions())
-  const isOwner = auth.data?.mode === 'admin'
-  const overview = useQuery(riftQueries.overview())
+  const scope = useRiftScope()
+  const isOwner = scope === 'owner'
+  const overview = useQuery(riftQueries.overview(scope))
   const question = search.question ?? 'improvement-axes'
-  const coach = useQuery(riftQueries.coach(question, search.championId))
+  const coach = useQuery(riftQueries.coach(scope, question, search.championId))
   const [muted, setMuted] = useState<Category[]>(data.preferences.mutedCategories)
   const [minStrength, setMinStrength] = useState(data.preferences.minStrength)
   const savePreferences = useMutation({
     ...ownerMutations.preferences(),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: riftKeys.discoveries() }),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: riftKeys.discoveries(scope) }),
   })
   const order = { low: 0, medium: 1, high: 2 } as const
   const insights = data.insights.filter(
@@ -95,9 +96,7 @@ function Discoveries({ data }: { data: RiftDiscoveries }) {
     <>
       <styled.header display="grid" gap="3">
         <span className={eyebrow}>Découvertes</span>
-        <styled.h1 textStyle="3xl" fontWeight="semibold" letterSpacing="tight">
-          Pattern Room et Coach Studio
-        </styled.h1>
+        <h1 className={pageTitle}>Pattern Room et Coach Studio</h1>
         <SourceLine provenance={data.provenance} source={data.source} />
       </styled.header>
 
