@@ -4,9 +4,10 @@
  * navigation (scrollable on phones, Réglages last), the page, and the Riot notice. The cosmic
  * identity lives in the scenes, never in the chrome.
  */
-import { css } from '@finance-os/styled-system/css'
+import { css, cx } from '@finance-os/styled-system/css'
 import { Link, useRouterState } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
+import { useRouteLayout } from '../../shared/use-shell-state'
 import { RIFT_SECTIONS } from '../view-models'
 
 const NAV = [...RIFT_SECTIONS, { id: 'reglages', label: 'Réglages', to: '/rift/reglages' }] as const
@@ -36,6 +37,16 @@ const root = css({
   // read as the RIFT//OS accent inside the domain, never as a second, orange accent.
   '--colors-primary': '{colors.domain.accent}',
   '--colors-primary-foreground': '{colors.domain.accentForeground}',
+})
+/**
+ * Immersive routes (`staticData.layout: 'immersive'`): the shell drops its container and floats
+ * the navbars over the canvas. The frame keeps its gutters and clears the floating bars itself:
+ * the desktop navbar (1rem offset, 58px bar) and the mobile top row (safe area, one row), and
+ * the mobile bottom tabs at the end.
+ */
+const immersiveRoot = css({
+  pt: { base: 'calc(max(0.5rem, env(safe-area-inset-top)) + 4rem)', lg: '28' },
+  pb: { base: '28', lg: '14' },
 })
 const eyebrow = css({
   textStyle: 'eyebrow',
@@ -94,9 +105,14 @@ const footerLink = css({
 export function RiftShell({ children }: { children: ReactNode }) {
   const pathname = useRouterState({ select: state => state.location.pathname })
   const active = activeRiftSection(pathname)
+  const layout = useRouteLayout()
 
   return (
-    <div className={root} data-domain="rift">
+    <div
+      className={cx(root, layout === 'immersive' && immersiveRoot)}
+      data-domain="rift"
+      data-rift-layout={layout}
+    >
       <header className={css({ display: 'grid', gap: '2' })}>
         <Link to="/rift" className={eyebrow} aria-label="RIFT//OS, accueil">
           RIFT//OS

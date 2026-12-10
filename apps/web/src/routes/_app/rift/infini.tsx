@@ -9,7 +9,7 @@ import { SceneFrame } from '@/domains/rift/scenes/scene-frame'
 import { RIFT_SECTIONS } from '@/domains/rift/view-models'
 
 export const Route = createFileRoute('/_app/rift/infini')({
-  staticData: { domain: 'rift' },
+  staticData: { domain: 'rift', layout: 'immersive' },
   component: InfiniteRiftPage,
 })
 
@@ -74,7 +74,7 @@ function InfiniteRiftPage() {
         props={{ rooms: ROOMS, active, onOpen: open }}
         fallback={fallback}
         label="Anneau des salles"
-        height={460}
+        height={520}
       />
       <styled.div display="flex" gap="3" alignItems="center" flexWrap="wrap">
         <Button
