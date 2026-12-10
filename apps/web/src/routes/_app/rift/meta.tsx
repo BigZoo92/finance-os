@@ -10,6 +10,7 @@ import {
   type RiftMeta,
   type RiftPatches,
   riftQueries,
+  useRiftScope,
 } from '@/domains/rift/api'
 import { Sparkline } from '@/domains/rift/components/charts'
 import {
@@ -54,10 +55,9 @@ export const Route = createFileRoute('/_app/rift/meta')({
   loaderDeps: ({ search }) => search,
   loader: ({ context, deps }) => {
     const { vue, ...filter } = deps
-    return prefetchRift(
-      context.queryClient,
-      vue === 'patchs' ? riftQueries.patches() : riftQueries.meta(filter)
-    )
+    return prefetchRift(context.queryClient, scope => [
+      vue === 'patchs' ? riftQueries.patches(scope) : riftQueries.meta(scope, filter),
+    ])
   },
   component: MetaPage,
 })
@@ -73,8 +73,9 @@ function MetaPage() {
   const search = Route.useSearch()
   const navigate = useNavigate({ from: Route.fullPath })
   const { vue = 'observatoire', ...filter } = search
-  const meta = useQuery({ ...riftQueries.meta(filter), enabled: vue !== 'patchs' })
-  const patches = useQuery({ ...riftQueries.patches(), enabled: vue === 'patchs' })
+  const scope = useRiftScope()
+  const meta = useQuery({ ...riftQueries.meta(scope, filter), enabled: vue !== 'patchs' })
+  const patches = useQuery({ ...riftQueries.patches(scope), enabled: vue === 'patchs' })
 
   return (
     <>

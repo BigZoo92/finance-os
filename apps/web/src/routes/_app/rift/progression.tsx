@@ -4,7 +4,7 @@ import { token } from '@finance-os/styled-system/tokens'
 import { Badge } from '@finance-os/ui/components'
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { prefetchRift, type RiftProgression, riftQueries } from '@/domains/rift/api'
+import { prefetchRift, type RiftProgression, riftQueries, useRiftScope } from '@/domains/rift/api'
 import {
   Disclaimer,
   eyebrow,
@@ -25,7 +25,8 @@ export const Route = createFileRoute('/_app/rift/progression')({
     typeof search.metric === 'string' && /^[a-zA-Z0-9]{2,30}$/.test(search.metric)
       ? { metric: search.metric }
       : {},
-  loader: ({ context }) => prefetchRift(context.queryClient, riftQueries.progression()),
+  loader: ({ context }) =>
+    prefetchRift(context.queryClient, scope => [riftQueries.progression(scope)]),
   component: ProgressionPage,
 })
 
@@ -33,7 +34,8 @@ const STATUS_FR = { active: 'En cours', completed: 'Réussie', failed: 'Manquée
 const DIFFICULTY_FR = { easy: 'Facile', medium: 'Moyenne', hard: 'Difficile' } as const
 
 function ProgressionPage() {
-  const progression = useQuery(riftQueries.progression())
+  const scope = useRiftScope()
+  const progression = useQuery(riftQueries.progression(scope))
   return (
     <QueryView query={progression} label="Progression">
       {data => <Progression data={data} />}

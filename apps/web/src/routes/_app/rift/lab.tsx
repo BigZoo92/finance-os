@@ -13,6 +13,7 @@ import {
   prefetchRift,
   type RiftLab,
   riftQueries,
+  useRiftScope,
 } from '@/domains/rift/api'
 import { Sparkline } from '@/domains/rift/components/charts'
 import {
@@ -40,12 +41,13 @@ import { authMeQueryOptions } from '@/features/auth-query-options'
 
 export const Route = createFileRoute('/_app/rift/lab')({
   staticData: { domain: 'rift' },
-  loader: ({ context }) => prefetchRift(context.queryClient, riftQueries.lab()),
+  loader: ({ context }) => prefetchRift(context.queryClient, scope => [riftQueries.lab(scope)]),
   component: LabPage,
 })
 
 function LabPage() {
-  const lab = useQuery(riftQueries.lab())
+  const scope = useRiftScope()
+  const lab = useQuery(riftQueries.lab(scope))
   return (
     <QueryView query={lab} label="Lab">
       {data => <Lab data={data} />}

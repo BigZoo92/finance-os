@@ -4,7 +4,7 @@ import { styled } from '@finance-os/styled-system/jsx'
 import { Button, SegmentedControl } from '@finance-os/ui/components'
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
-import { type GamesSearch, prefetchRift, riftQueries } from '@/domains/rift/api'
+import { type GamesSearch, prefetchRift, riftQueries, useRiftScope } from '@/domains/rift/api'
 import { HeatmapMap } from '@/domains/rift/components/charts'
 import { GameTable } from '@/domains/rift/components/game-table'
 import {
@@ -53,11 +53,10 @@ export const Route = createFileRoute('/_app/rift/parties/')({
   loaderDeps: ({ search }) => search,
   loader: ({ context, deps }) => {
     const { heat, ...games } = deps
-    return prefetchRift(
-      context.queryClient,
-      riftQueries.games(games),
-      riftQueries.heatmap(heat ?? 'presence', games.championId)
-    )
+    return prefetchRift(context.queryClient, scope => [
+      riftQueries.games(scope, games),
+      riftQueries.heatmap(scope, heat ?? 'presence', games.championId),
+    ])
   },
   component: LibraryPage,
 })
@@ -66,8 +65,9 @@ function LibraryPage() {
   const search = Route.useSearch()
   const navigate = useNavigate({ from: Route.fullPath })
   const { heat, ...gameSearch } = search
-  const games = useQuery(riftQueries.games(gameSearch))
-  const heatmap = useQuery(riftQueries.heatmap(heat ?? 'presence', gameSearch.championId))
+  const scope = useRiftScope()
+  const games = useQuery(riftQueries.games(scope, gameSearch))
+  const heatmap = useQuery(riftQueries.heatmap(scope, heat ?? 'presence', gameSearch.championId))
   const setSearch = (patch: Partial<Search>) =>
     void navigate({ search: previous => ({ ...previous, ...patch, offset: undefined }) })
 

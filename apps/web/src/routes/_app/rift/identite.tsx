@@ -3,7 +3,7 @@ import { SegmentedControl } from '@finance-os/ui/components'
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { useState } from 'react'
-import { prefetchRift, type RiftIdentity, riftQueries } from '@/domains/rift/api'
+import { prefetchRift, type RiftIdentity, riftQueries, useRiftScope } from '@/domains/rift/api'
 import { Sparkline } from '@/domains/rift/components/charts'
 import {
   Disclaimer,
@@ -25,7 +25,8 @@ import { SceneFrame } from '@/domains/rift/scenes/scene-frame'
 
 export const Route = createFileRoute('/_app/rift/identite')({
   staticData: { domain: 'rift' },
-  loader: ({ context }) => prefetchRift(context.queryClient, riftQueries.identity()),
+  loader: ({ context }) =>
+    prefetchRift(context.queryClient, scope => [riftQueries.identity(scope)]),
   component: IdentityPage,
 })
 
@@ -33,7 +34,8 @@ const fmtComponentValue = (unit: string, value: number | null) =>
   unit === '%' ? fmtPct(value) : fmtDec(value)
 
 function IdentityPage() {
-  const identity = useQuery(riftQueries.identity())
+  const scope = useRiftScope()
+  const identity = useQuery(riftQueries.identity(scope))
   return (
     <QueryView query={identity} label="Identité">
       {data => <Identity data={data} />}

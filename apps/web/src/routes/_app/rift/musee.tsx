@@ -4,7 +4,7 @@ import { Button } from '@finance-os/ui/components'
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { useRef } from 'react'
-import { prefetchRift, type RiftMuseum, riftQueries } from '@/domains/rift/api'
+import { prefetchRift, type RiftMuseum, riftQueries, useRiftScope } from '@/domains/rift/api'
 import { Sparkline } from '@/domains/rift/components/charts'
 import {
   Disclaimer,
@@ -21,12 +21,13 @@ import { CLAIM_KIND_FR, fmtDay, fmtPct } from '@/domains/rift/format'
 
 export const Route = createFileRoute('/_app/rift/musee')({
   staticData: { domain: 'rift' },
-  loader: ({ context }) => prefetchRift(context.queryClient, riftQueries.museum()),
+  loader: ({ context }) => prefetchRift(context.queryClient, scope => [riftQueries.museum(scope)]),
   component: MuseumPage,
 })
 
 function MuseumPage() {
-  const museum = useQuery(riftQueries.museum())
+  const scope = useRiftScope()
+  const museum = useQuery(riftQueries.museum(scope))
   return (
     <QueryView query={museum} label="Musée">
       {data => <Museum data={data} />}

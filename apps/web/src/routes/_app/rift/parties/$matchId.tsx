@@ -3,7 +3,13 @@ import { Button } from '@finance-os/ui/components'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { useState } from 'react'
-import { ownerMutations, prefetchRift, type RiftGame, riftQueries } from '@/domains/rift/api'
+import {
+  ownerMutations,
+  prefetchRift,
+  type RiftGame,
+  riftQueries,
+  useRiftScope,
+} from '@/domains/rift/api'
 import { BandChart, DivergingColumns, Sparkline } from '@/domains/rift/components/charts'
 import {
   ContinuityLinks,
@@ -36,13 +42,14 @@ import { authMeQueryOptions } from '@/features/auth-query-options'
 export const Route = createFileRoute('/_app/rift/parties/$matchId')({
   staticData: { domain: 'rift' },
   loader: ({ context, params }) =>
-    prefetchRift(context.queryClient, riftQueries.game(params.matchId, 10)),
+    prefetchRift(context.queryClient, scope => [riftQueries.game(scope, params.matchId, 10)]),
   component: MatchPage,
 })
 
 function MatchPage() {
   const { matchId } = Route.useParams()
-  const game = useQuery(riftQueries.game(matchId, 10))
+  const scope = useRiftScope()
+  const game = useQuery(riftQueries.game(scope, matchId, 10))
   return (
     <QueryView query={game} label="Partie">
       {data => <Match data={data} />}

@@ -5,7 +5,7 @@ import { token } from '@finance-os/styled-system/tokens'
 import { SegmentedControl } from '@finance-os/ui/components'
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
-import { prefetchRift, type RiftChampions, riftQueries } from '@/domains/rift/api'
+import { prefetchRift, type RiftChampions, riftQueries, useRiftScope } from '@/domains/rift/api'
 import { LegendSwatch } from '@/domains/rift/components/charts'
 import {
   Disclaimer,
@@ -47,13 +47,14 @@ export const Route = createFileRoute('/_app/rift/champions/')({
       : {},
   loaderDeps: ({ search }) => ({ role: search.role }),
   loader: ({ context, deps }) =>
-    prefetchRift(context.queryClient, riftQueries.champions(deps.role)),
+    prefetchRift(context.queryClient, scope => [riftQueries.champions(scope, deps.role)]),
   component: ChampionsPage,
 })
 
 function ChampionsPage() {
   const { role } = Route.useSearch()
-  const champions = useQuery(riftQueries.champions(role))
+  const scope = useRiftScope()
+  const champions = useQuery(riftQueries.champions(scope, role))
   return (
     <QueryView query={champions} label="Champions">
       {data => <Champions data={data} />}

@@ -67,7 +67,7 @@ function OwnerSettingsView({ settings }: { settings: OwnerSettings }) {
   const [platform, setPlatform] = useState(settings.target?.platform || 'EUW1')
   const [enabled, setEnabled] = useState(settings.target?.enabled ?? false)
   const preview = useQuery({
-    queryKey: [...riftKeys.owner(), 'preview'],
+    queryKey: riftKeys.ownerPreview(),
     queryFn: () =>
       apiFetch<{ available: boolean; overview: RiftOverview | null }>(
         '/rift/owner/publication/preview'

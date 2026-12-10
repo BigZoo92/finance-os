@@ -3,7 +3,13 @@ import { styled } from '@finance-os/styled-system/jsx'
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 import { lazy, useMemo, useState } from 'react'
-import { ownerSettingsQuery, prefetchRift, type RiftDuo, riftQueries } from '@/domains/rift/api'
+import {
+  ownerSettingsQuery,
+  prefetchRift,
+  type RiftDuo,
+  riftQueries,
+  useRiftScope,
+} from '@/domains/rift/api'
 import {
   Disclaimer,
   eyebrow,
@@ -26,12 +32,13 @@ const LazyDuoConstellation = lazy(() => import('@/domains/rift/duo-constellation
 
 export const Route = createFileRoute('/_app/rift/duo')({
   staticData: { domain: 'rift' },
-  loader: ({ context }) => prefetchRift(context.queryClient, riftQueries.duo()),
+  loader: ({ context }) => prefetchRift(context.queryClient, scope => [riftQueries.duo(scope)]),
   component: DuoPage,
 })
 
 function DuoPage() {
-  const duo = useQuery(riftQueries.duo())
+  const scope = useRiftScope()
+  const duo = useQuery(riftQueries.duo(scope))
   return (
     <>
       <styled.header display="grid" gap="3">
