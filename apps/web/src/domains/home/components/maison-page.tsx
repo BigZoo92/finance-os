@@ -1,10 +1,9 @@
 import type { HomeEnergyOverview, HomeTariffList } from '@finance-os/home/contracts'
-import { css } from '@finance-os/styled-system/css'
+import { css, cva } from '@finance-os/styled-system/css'
 import { styled } from '@finance-os/styled-system/jsx'
 import { Button, Status } from '@finance-os/ui/components'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
-import { KpiTile } from '@/components/surfaces/kpi-tile'
+import { lazy, Suspense, useState } from 'react'
 import { PageHeader } from '@/components/surfaces/page-header'
 import { Panel } from '@/components/surfaces/panel'
 import { UnavailableState } from '@/components/surfaces/unavailable-state'
@@ -14,6 +13,7 @@ import { postHomeRefresh } from '../api'
 import { homeOverviewQueryOptions, homeQueryKeys, homeTariffsQueryOptions } from '../query-options'
 import {
   buildHomeSummary,
+  comparableMomBp,
   formatChangeBp,
   formatDayLong,
   formatDayShort,
@@ -22,49 +22,155 @@ import {
   formatKwh,
   formatKwhCompact,
   formatMonthLong,
-  freshnessCopy,
+  formatWatts,
+  historyWindow,
   integrationCopy,
   refreshHint,
+  statusLine,
 } from '../view-model'
+import { DailyTrend } from './daily-trend'
 import { EnergyHeatmap } from './energy-heatmap'
 import { IntradayCurve } from './intraday-curve'
 import { MonthlyBars } from './monthly-bars'
-import { TariffPanel } from './tariff-panel'
+
+// The tariff panel (table, form and mutations) sits below the fold in its own chunk, which
+// keeps the Maison route chunk within its budget.
+const TariffPanel = lazy(() =>
+  import('./tariff-panel').then(module => ({ default: module.TariffPanel }))
+)
 
 /**
- * Maison: electricity cockpit. One overview query drives the page; each
- * panel renders its own empty and degraded state, and a missing source
- * shows `Non configuré` without ever falling back to fixtures.
+ * Maison: electricity cockpit. One overview query drives the page; each panel renders its
+ * own empty and degraded state, and a missing source shows `Non configuré` without ever
+ * falling back to fixtures. Essentials first: four figures, then the days, the months and
+ * the load curve, each chart with its table.
  */
 
-const kpiGrid = css({
+/* ------------------------------------------------------------------ figures */
+
+const statGrid = css({
   display: 'grid',
-  gap: '3',
   gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+  gap: '1px',
+  overflow: 'hidden',
+  rounded: 'surface',
+  borderWidth: '1px',
+  borderColor: 'border/60',
+  bg: 'border/60',
   lg: { gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' },
 })
-const twoColumns = css({
+const statCell = css({
   display: 'grid',
-  gap: '4',
-  lg: { gridTemplateColumns: 'minmax(0, 3fr) minmax(0, 2fr)' },
+  alignContent: 'start',
+  gap: '1.5',
+  minW: '0',
+  bg: 'card',
+  px: '4',
+  py: '3.5',
+  md: { px: '5', py: '4.5' },
 })
-const strip = css({
-  display: 'flex',
-  flexWrap: 'wrap',
-  alignItems: 'center',
-  rowGap: '2',
-  columnGap: '5',
-  borderYWidth: '1px',
-  borderColor: 'border/60',
-  py: '3',
-  fontSize: 'xs',
-  color: 'muted.foreground',
+const statValue = cva({
+  base: {
+    display: 'flex',
+    alignItems: 'baseline',
+    gap: '1',
+    minH: '8',
+    fontFamily: 'mono',
+    fontWeight: 'medium',
+    letterSpacing: '-0.02em',
+    lineHeight: '1',
+    fontSize: '26px',
+    md: { fontSize: '32px' },
+    '& small': { fontSize: 'sm', letterSpacing: '0', color: 'muted.foreground' },
+  },
+  variants: {
+    tone: { plain: { color: 'foreground' }, warning: { color: 'warning', fontSize: 'lg' } },
+  },
 })
-const stripValue = css({ color: 'foreground', fontVariantNumeric: 'tabular-nums' })
+const statHint = css({ textStyle: 'xs', color: 'muted.foreground', truncate: true })
+const shimmer = css({
+  h: '8',
+  w: '28',
+  rounded: 'tile',
+  bgImage:
+    'linear-gradient(90deg, {colors.muted} 0%, oklch(from {colors.muted} calc(l + 0.05) c h) 50%, {colors.muted} 100%)',
+  backgroundSize: '200% 100%',
+  animation: 'shimmer 1.8s ease-in-out infinite',
+})
+
+/** "22,1 kWh" as a large number with a small unit. */
+const UNIT = /^(.+?)[\s  ](kWh|€)$/
+
+function Stat({
+  label,
+  value,
+  hint,
+  tone = 'plain',
+}: {
+  label: string
+  value?: string
+  hint?: string | null
+  tone?: 'plain' | 'warning'
+}) {
+  const parts = value ? UNIT.exec(value) : null
+  return (
+    <div className={statCell}>
+      <styled.p textStyle="microLabel" color="muted.foreground">
+        {label}
+      </styled.p>
+      {value === undefined ? (
+        <div className={shimmer} aria-hidden="true" />
+      ) : (
+        <p className={statValue({ tone })}>
+          {parts ? (
+            <>
+              {parts[1]}
+              <small>{parts[2]}</small>
+            </>
+          ) : (
+            value
+          )}
+        </p>
+      )}
+      <p className={statHint}>{hint ?? ' '}</p>
+    </div>
+  )
+}
+
+const STAT_LABELS = ['Hier', 'Moyenne 30 jours', 'Ce mois', 'Coût estimé du mois']
+
+function Stats({ overview }: { overview: HomeEnergyOverview | undefined }) {
+  if (!overview) {
+    return (
+      <div className={statGrid} aria-busy="true">
+        {STAT_LABELS.map(label => (
+          <Stat key={label} label={label} />
+        ))}
+      </div>
+    )
+  }
+  const summary = buildHomeSummary(overview)
+  return (
+    <div className={statGrid}>
+      <Stat label={summary.latestLabel} value={summary.latestValue} hint={summary.latestHint} />
+      <Stat label={summary.averageLabel} value={summary.averageValue} hint={summary.trendLabel} />
+      <Stat label="Ce mois" value={summary.monthValue} hint={summary.monthHint} />
+      <Stat
+        label="Coût estimé du mois"
+        value={summary.costValue}
+        hint={summary.costHint}
+        tone={overview.cost.state === 'missing_tariff' ? 'warning' : 'plain'}
+      />
+    </div>
+  )
+}
+
+/* ------------------------------------------------------------------- tables */
+
 const table = css({
   w: 'full',
-  minW: '520px',
-  fontSize: 'sm',
+  minW: '480px',
+  textStyle: 'sm',
   borderCollapse: 'collapse',
   '& th, & td': {
     py: '1.5',
@@ -73,7 +179,7 @@ const table = css({
     borderBottomWidth: '1px',
     borderColor: 'border/50',
   },
-  '& th': { textStyle: 'microLabel', color: 'muted.foreground', fontWeight: 'normal' },
+  '& thead th': { textStyle: 'microLabel', color: 'muted.foreground', fontWeight: 'normal' },
   '& td[data-numeric]': {
     fontFamily: 'mono',
     fontVariantNumeric: 'tabular-nums',
@@ -81,13 +187,158 @@ const table = css({
   },
 })
 const detailsSummary = css({
+  display: 'inline-flex',
+  alignItems: 'center',
+  minH: '8',
+  mt: '1',
   cursor: 'pointer',
-  fontSize: 'xs',
+  textStyle: 'xs',
   color: 'muted.foreground',
-  mt: '3',
   _hover: { color: 'foreground' },
 })
-const emptyText = css({ fontSize: 'sm', color: 'muted.foreground', py: '6', textAlign: 'center' })
+
+/** A chart's table view, closed by default. `numeric` flags the right-aligned columns. */
+function TableDetails({
+  summary,
+  caption,
+  head,
+  numeric,
+  rows,
+}: {
+  summary: string
+  caption: string
+  head: readonly string[]
+  numeric: readonly boolean[]
+  rows: ReadonlyArray<readonly [key: string, ...cells: string[]]>
+}) {
+  return (
+    <details>
+      <summary className={detailsSummary}>{summary}</summary>
+      <styled.div overflowX="auto" mt="2">
+        <table className={table}>
+          <caption className={css({ srOnly: true })}>{caption}</caption>
+          <thead>
+            <tr>
+              {head.map(label => (
+                <th key={label} scope="col">
+                  {label}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(([key, first, ...cells]) => (
+              <tr key={key}>
+                <th scope="row">{first}</th>
+                {cells.map((value, column) => (
+                  <td
+                    key={head[column + 1]}
+                    {...(numeric[column + 1] ? { 'data-numeric': '' } : {})}
+                  >
+                    {value}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </styled.div>
+    </details>
+  )
+}
+
+const STATUS_LABEL = {
+  measured: 'Mesuré',
+  corrected: 'Corrigé',
+  missing: 'Manquant',
+  pending: 'Non publié',
+} as const
+
+function DailyTable({ overview }: { overview: HomeEnergyOverview }) {
+  const rows = historyWindow(overview.days, 31)
+    .filter(day => !day.before)
+    .reverse()
+    .map(
+      day =>
+        [
+          day.day,
+          formatDayShort(day.day),
+          formatKwh(day.energyWh),
+          STATUS_LABEL[day.status],
+          formatEuros(day.costMicroEur),
+        ] as const
+    )
+  return (
+    <TableDetails
+      summary={`Voir les ${rows.length} derniers jours`}
+      caption="Consommation quotidienne"
+      head={['Jour', 'Énergie', 'État', 'Coût estimé']}
+      numeric={[false, true, false, true]}
+      rows={rows}
+    />
+  )
+}
+
+function MonthlyTable({ overview }: { overview: HomeEnergyOverview }) {
+  const { months } = overview
+  const latestDay = overview.freshness.latestDay
+  const rows = months
+    .map(
+      (month, index) =>
+        [
+          month.month,
+          formatMonthLong(month.month),
+          formatKwhCompact(month.energyWh),
+          `${month.daysMeasured}/${month.daysInMonth}`,
+          formatKwh(month.dailyAverageWh),
+          formatChangeBp(comparableMomBp(months, index, latestDay)),
+          formatEuros(month.costMicroEur),
+        ] as const
+    )
+    .reverse()
+    .slice(0, 24)
+  return (
+    <TableDetails
+      summary="Voir le tableau des mois"
+      caption="Consommation et coût estimé par mois"
+      head={['Mois', 'Total', 'Jours', 'Moyenne par jour', 'Sur un mois', 'Coût estimé']}
+      numeric={[false, true, true, true, true, true]}
+      rows={rows}
+    />
+  )
+}
+
+function HourlyTable({ intraday }: { intraday: NonNullable<HomeEnergyOverview['intraday']> }) {
+  const hours = new Map<string, { sum: number; count: number; offPeak: number }>()
+  for (const point of intraday.points) {
+    const hour = point.localStart.slice(0, 2)
+    const entry = hours.get(hour) ?? { sum: 0, count: 0, offPeak: 0 }
+    entry.sum += point.averagePowerW
+    entry.count += 1
+    if (point.period === 'off_peak') entry.offPeak += 1
+    hours.set(hour, entry)
+  }
+  const rows = [...hours].map(
+    ([hour, entry]) =>
+      [
+        hour,
+        `${hour}h`,
+        formatWatts(Math.round(entry.sum / entry.count)),
+        entry.offPeak * 2 >= entry.count ? 'Heures creuses' : 'Heures pleines',
+      ] as const
+  )
+  return (
+    <TableDetails
+      summary="Voir les valeurs par heure"
+      caption="Puissance moyenne par heure"
+      head={['Heure', 'Puissance moyenne', 'Période']}
+      numeric={[false, true, false]}
+      rows={rows}
+    />
+  )
+}
+
+/* ------------------------------------------------------------------- states */
 
 function IntegrationAlert({ overview }: { overview: HomeEnergyOverview }) {
   const { integration } = overview
@@ -99,13 +350,14 @@ function IntegrationAlert({ overview }: { overview: HomeEnergyOverview }) {
     state !== 'degraded'
   )
     return null
+  // `broken` (status.ts: InvalidConfiguration or SchemaChanged) names both causes.
   const detail =
     state === 'auth_required'
       ? integration.lastErrorCode === 'ConsentExpired'
         ? 'Le consentement Enedis a expiré. Renouvelez-le sur Conso API puis mettez à jour le jeton.'
         : 'Jeton refusé ou consentement retiré. Vérifiez le jeton et le PRM.'
       : state === 'broken'
-        ? 'La configuration ou le format des données a changé. Les données affichées restent les dernières reçues.'
+        ? 'Configuration du worker ou format Enedis à vérifier. Les dernières données reçues restent affichées.'
         : 'Conso API ne répond pas. Les dernières données restent affichées, une nouvelle tentative est prévue.'
   return (
     <Panel
@@ -113,7 +365,7 @@ function IntegrationAlert({ overview }: { overview: HomeEnergyOverview }) {
       title={integrationCopy(state).label}
       description={detail}
     >
-      <styled.p fontSize="xs" color="muted.foreground">
+      <styled.p textStyle="xs" color="muted.foreground">
         Dernière réussite : {formatInstant(integration.lastSuccessAt)}
       </styled.p>
     </Panel>
@@ -136,7 +388,7 @@ function RefreshAction({ overview }: { overview: HomeEnergyOverview }) {
   return (
     <styled.div display="flex" alignItems="center" gap="2" flexWrap="wrap">
       {hint ? (
-        <styled.span fontSize="xs" color="muted.foreground" role="status">
+        <styled.span textStyle="xs" color="muted.foreground" role="status">
           {hint}
         </styled.span>
       ) : null}
@@ -149,7 +401,7 @@ function RefreshAction({ overview }: { overview: HomeEnergyOverview }) {
         {refresh.isPending ? 'Envoi' : 'Actualiser'}
       </Button>
       {refresh.isError ? (
-        <styled.span fontSize="xs" color="negative">
+        <styled.span textStyle="xs" color="negative">
           Demande impossible
         </styled.span>
       ) : null}
@@ -157,107 +409,46 @@ function RefreshAction({ overview }: { overview: HomeEnergyOverview }) {
   )
 }
 
-function FreshnessStrip({ overview }: { overview: HomeEnergyOverview }) {
-  const freshness = freshnessCopy(overview.freshness)
-  const summary = buildHomeSummary(overview)
+/**
+ * One compact status line. The visitor keeps the demo provenance badge; the owner's private
+ * provenance is stated to assistive tech and carried by `data-provenance`, the navbar already
+ * says ADMIN.
+ */
+function HeaderStatus({
+  mode,
+  overview,
+}: {
+  mode: AuthMode | undefined
+  overview: HomeEnergyOverview | undefined
+}) {
+  const line = overview ? statusLine(overview) : null
   return (
-    <div className={strip} data-testid="home-freshness">
-      <Status tone={freshness.tone} label={freshness.label} />
-      <span>
-        Dernier jour publié :{' '}
-        <span className={stripValue}>
-          {overview.freshness.latestDay ? formatDayLong(overview.freshness.latestDay) : 'aucun'}
-        </span>
-      </span>
-      <span>
-        Dernière synchro :{' '}
-        <span className={stripValue}>{formatInstant(overview.integration.lastSuccessAt)}</span>
-      </span>
-      <span>Aujourd’hui : publié demain par Enedis</span>
-      {summary.incompleteNotes.map(note => (
-        <Status key={note} tone="attention" label={note} />
-      ))}
-    </div>
+    <styled.div display="flex" gap="3" flexWrap="wrap" alignItems="center">
+      {mode === 'demo' ? <ProvenanceBadge provenance="demo" /> : null}
+      {mode === 'admin' ? (
+        <styled.span data-provenance="private" srOnly>
+          Données privées
+        </styled.span>
+      ) : null}
+      {line ? <Status tone={line.tone} label={line.label} /> : null}
+    </styled.div>
   )
 }
 
-function MonthlyTable({ overview }: { overview: HomeEnergyOverview }) {
-  const rows = [...overview.months].reverse().slice(0, 24)
-  return (
-    <details>
-      <summary className={detailsSummary}>Voir le tableau des mois</summary>
-      <styled.div overflowX="auto" mt="2">
-        <table className={table}>
-          <caption className={css({ srOnly: true })}>Consommation et coût estimé par mois</caption>
-          <thead>
-            <tr>
-              <th scope="col">Mois</th>
-              <th scope="col">Total</th>
-              <th scope="col">Jours</th>
-              <th scope="col">Moyenne par jour</th>
-              <th scope="col">vs mois précédent</th>
-              <th scope="col">Coût estimé</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map(month => (
-              <tr key={month.month}>
-                <th scope="row">{formatMonthLong(month.month)}</th>
-                <td data-numeric="">{formatKwhCompact(month.energyWh)}</td>
-                <td data-numeric="">
-                  {month.daysMeasured}/{month.daysInMonth}
-                </td>
-                <td data-numeric="">{formatKwh(month.dailyAverageWh)}</td>
-                <td data-numeric="">{formatChangeBp(month.momChangeBp)}</td>
-                <td data-numeric="">{formatEuros(month.costMicroEur)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </styled.div>
-    </details>
-  )
-}
+/* --------------------------------------------------------------------- page */
 
-function DailyTable({ overview }: { overview: HomeEnergyOverview }) {
-  const rows = [...overview.days].reverse().slice(0, 31)
-  const statusLabel = {
-    measured: 'Mesuré',
-    corrected: 'Corrigé',
-    missing: 'Manquant',
-    pending: 'Non publié',
-  } as const
-  return (
-    <details>
-      <summary className={detailsSummary}>Voir les 31 derniers jours</summary>
-      <styled.div overflowX="auto" mt="2">
-        <table className={table}>
-          <caption className={css({ srOnly: true })}>
-            Consommation quotidienne des 31 derniers jours
-          </caption>
-          <thead>
-            <tr>
-              <th scope="col">Jour</th>
-              <th scope="col">Énergie</th>
-              <th scope="col">État</th>
-              <th scope="col">Coût estimé</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map(day => (
-              <tr key={day.day}>
-                <th scope="row">{formatDayShort(day.day)}</th>
-                <td data-numeric="">{formatKwh(day.energyWh)}</td>
-                <td>{statusLabel[day.status]}</td>
-                <td data-numeric="">{formatEuros(day.costMicroEur)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </styled.div>
-    </details>
-  )
-}
+const dayGrid = css({
+  display: 'grid',
+  gap: '6',
+  alignItems: 'start',
+  xl: { gridTemplateColumns: 'minmax(0, 1fr) auto' },
+})
+const twoColumns = css({
+  display: 'grid',
+  gap: '4',
+  lg: { gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)' },
+})
+const emptyText = css({ textStyle: 'sm', color: 'muted.foreground', py: '6', textAlign: 'center' })
 
 function EnergyBody({
   overview,
@@ -268,13 +459,14 @@ function EnergyBody({
   tariffs: HomeTariffList | undefined
   isOwner: boolean
 }) {
-  const summary = buildHomeSummary(overview)
   const hasData = overview.freshness.latestDay !== null
   const notConfigured =
     overview.integration.state === 'not_configured' || overview.integration.state === 'disabled'
+  // A short history keeps the calendar beside the columns; a year of it needs the full width.
+  const longHistory = historyWindow(overview.days, 400).length > 26 * 7
 
   return (
-    <styled.div display="grid" gap="5">
+    <>
       <IntegrationAlert overview={overview} />
       {notConfigured && !hasData ? (
         <NotConfiguredState
@@ -282,51 +474,30 @@ function EnergyBody({
           detail="Renseignez le jeton Conso API et le PRM dans l’environnement du worker. Aucune donnée fictive n’est affichée."
         />
       ) : null}
-      {hasData || !notConfigured ? <FreshnessStrip overview={overview} /> : null}
       {hasData ? (
         <>
-          <div className={kpiGrid}>
-            <KpiTile
-              label={summary.latestLabel}
-              displayValue={summary.latestValue}
-              {...(summary.latestHint ? { hint: summary.latestHint } : {})}
-            />
-            <KpiTile
-              label="Moyenne 30 jours"
-              displayValue={summary.averageValue}
-              {...(summary.trendLabel ? { hint: summary.trendLabel } : {})}
-            />
-            <KpiTile
-              label="Ce mois"
-              displayValue={summary.monthValue}
-              {...(summary.monthHint ? { hint: summary.monthHint } : {})}
-            />
-            <KpiTile
-              label="Coût estimé du mois"
-              displayValue={summary.costValue}
-              hint={summary.costHint}
-              tone={overview.cost.state === 'missing_tariff' ? 'warning' : 'plain'}
-            />
-          </div>
-          <Panel title="Historique quotidien" description="12 derniers mois, un carré par jour">
-            <EnergyHeatmap days={overview.days} />
+          <Stats overview={overview} />
+          <Panel title="Par jour">
+            <div className={longHistory ? css({ display: 'grid', gap: '6' }) : dayGrid}>
+              <DailyTrend days={overview.days} averageWh={overview.stats.dailyAverage30Wh} />
+              <EnergyHeatmap days={overview.days} />
+            </div>
             <DailyTable overview={overview} />
           </Panel>
           <div className={twoColumns}>
-            <Panel title="Totaux mensuels" description="13 derniers mois">
-              <MonthlyBars months={overview.months} />
+            <Panel title="Par mois" description="Sous le mois : évolution de la moyenne par jour">
+              <MonthlyBars months={overview.months} latestDay={overview.freshness.latestDay} />
               <MonthlyTable overview={overview} />
             </Panel>
             <Panel
               title="Courbe de charge"
-              description={
-                overview.intraday
-                  ? formatDayLong(overview.intraday.day)
-                  : 'Puissance moyenne par demi-heure'
-              }
+              {...(overview.intraday ? { description: formatDayLong(overview.intraday.day) } : {})}
             >
               {overview.intraday ? (
-                <IntradayCurve intraday={overview.intraday} />
+                <>
+                  <IntradayCurve intraday={overview.intraday} />
+                  <HourlyTable intraday={overview.intraday} />
+                </>
               ) : (
                 <p className={emptyText}>
                   {overview.integration.loadCurveEnabled
@@ -338,12 +509,21 @@ function EnergyBody({
           </div>
         </>
       ) : !notConfigured ? (
-        <Panel title="Historique quotidien">
+        <Panel title="Par jour">
           <p className={emptyText}>Aucune donnée reçue pour l’instant</p>
         </Panel>
       ) : null}
-      <TariffPanel versions={tariffs?.versions ?? []} isOwner={isOwner} today={overview.today} />
-    </styled.div>
+      {/* Same title as the panel it stands for: no jump while the chunk arrives. */}
+      <Suspense
+        fallback={
+          <Panel title="Tarifs" minH="56">
+            <div aria-busy="true" />
+          </Panel>
+        }
+      >
+        <TariffPanel versions={tariffs?.versions ?? []} isOwner={isOwner} today={overview.today} />
+      </Suspense>
+    </>
   )
 }
 
@@ -353,29 +533,17 @@ export function MaisonPage({ mode }: { mode: AuthMode | undefined }) {
   const tariffsQuery = useQuery(homeTariffsQueryOptions(options))
   const overview = overviewQuery.data
   const isOwner = mode === 'admin'
-  const integration = overview ? integrationCopy(overview.integration.state) : null
 
   return (
     <styled.div display="grid" gap="5" data-domain="home">
       <PageHeader
         eyebrow="Électricité"
         title="Maison"
-        status={
-          <styled.div display="flex" gap="2" flexWrap="wrap" alignItems="center">
-            {mode ? <ProvenanceBadge provenance={mode === 'demo' ? 'demo' : 'private'} /> : null}
-            {integration && mode === 'admin' ? (
-              <Status tone={integration.tone} label={integration.label} />
-            ) : null}
-          </styled.div>
-        }
+        status={<HeaderStatus mode={mode} overview={overview} />}
         actions={isOwner && overview ? <RefreshAction overview={overview} /> : null}
       />
       {overviewQuery.isPending ? (
-        <div className={kpiGrid} aria-busy="true">
-          {['Hier', 'Moyenne 30 jours', 'Ce mois', 'Coût estimé du mois'].map(label => (
-            <KpiTile key={label} label={label} loading />
-          ))}
-        </div>
+        <Stats overview={undefined} />
       ) : overviewQuery.isError || !overview ? (
         <UnavailableState
           label="Données électricité indisponibles"

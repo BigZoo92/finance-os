@@ -1,7 +1,6 @@
 import type { HomeDailyPoint } from '@finance-os/home/contracts'
-import { css, cva } from '@finance-os/styled-system/css'
-import { styled } from '@finance-os/styled-system/jsx'
-import { useMemo, useState } from 'react'
+import { css, cva, cx } from '@finance-os/styled-system/css'
+import { useMemo } from 'react'
 import {
   buildHeatmapWeeks,
   formatDayLong,
@@ -10,44 +9,50 @@ import {
   formatMonthShort,
   type HeatCell,
 } from '../view-model'
+import { axisText, chartSvg, readout, useChartCursor } from './chart-kit'
 
 /**
- * Calendar heatmap of daily consumption (sequential, one hue: the Home
- * accent from light to dark). Missing days are hatched, unpublished days are
- * outlined, so absence never reads as low consumption.
+ * Calendar heatmap of daily consumption (sequential, one hue: the Home accent from light to
+ * dark), weeks as columns. It starts on the Monday of the first reading, so a short history
+ * is a short calendar, not a year of blanks. Missing days are hatched, unpublished days have
+ * a dashed outline, corrected days a ring: absence never reads as low consumption.
  */
 
-const CELL = 11
-const GAP = 2
-const STEP = CELL + GAP
-const TOP = 16
-const LEFT = 22
-
 const cell = cva({
-  base: { strokeWidth: '1', transitionProperty: 'opacity', transitionDuration: 'fast' },
+  base: { strokeWidth: '1' },
   variants: {
     level: {
-      0: { fill: 'transparent', stroke: 'border' },
+      0: { fill: 'transparent', stroke: 'border/70' },
       1: { fill: 'domain.accent/15', stroke: 'transparent' },
       2: { fill: 'domain.accent/32', stroke: 'transparent' },
       3: { fill: 'domain.accent/52', stroke: 'transparent' },
       4: { fill: 'domain.accent/74', stroke: 'transparent' },
       5: { fill: 'domain.accent', stroke: 'transparent' },
     },
-    missing: { true: { fill: 'url(#home-heat-missing)', stroke: 'warning/70' }, false: {} },
+    status: {
+      measured: {},
+      corrected: { stroke: 'foreground/60' },
+      missing: { fill: 'url(#home-heat-missing)', stroke: 'warning/70' },
+      pending: { strokeDasharray: '2 2' },
+      before: { stroke: 'border/40' },
+    },
     active: { true: { stroke: 'foreground', strokeWidth: '1.5' }, false: {} },
   },
 })
 
-const axisText = css({ fill: 'muted.foreground', fontFamily: 'mono', fontSize: '9px' })
+const wideSvg = css({ minW: '640px' })
+const scrollFromRight = css({ direction: 'rtl' })
+
 const legendRow = css({
   display: 'flex',
   flexWrap: 'wrap',
   alignItems: 'center',
-  gap: '3',
-  mt: '3',
-  fontSize: 'xs',
+  columnGap: '3',
+  rowGap: '1',
+  mt: '1',
+  textStyle: 'xs',
   color: 'muted.foreground',
+  '& > span': { display: 'inline-flex', alignItems: 'center', gap: '1.5' },
 })
 const swatch = cva({
   base: { display: 'inline-block', w: '2.5', h: '2.5', rounded: '2px', borderWidth: '1px' },
@@ -57,54 +62,68 @@ const swatch = cva({
       mid: { bg: 'domain.accent/52', borderColor: 'transparent' },
       high: { bg: 'domain.accent', borderColor: 'transparent' },
       missing: { bg: 'warning/20', borderColor: 'warning/70' },
-      pending: { bg: 'transparent', borderColor: 'border' },
+      corrected: { bg: 'domain.accent/52', borderColor: 'foreground/60' },
+      pending: { bg: 'transparent', borderColor: 'border', borderStyle: 'dashed' },
     },
   },
 })
-const readout = css({
-  minH: '5',
-  mt: '2',
-  fontSize: 'xs',
-  color: 'muted.foreground',
-  fontVariantNumeric: 'tabular-nums',
-})
 
-const describe = (target: HeatCell) => {
-  const { point } = target
-  if (point.status === 'missing') return `${formatDayLong(point.day)} : jour manquant`
-  if (point.status === 'pending') return `${formatDayLong(point.day)} : pas encore publié`
+export const describeDay = (point: HomeDailyPoint & { before?: boolean }) => {
+  const day = formatDayLong(point.day)
+  if (point.before) return `${day} : avant le premier relevé`
+  if (point.status === 'missing') return `${day} : jour manquant`
+  if (point.status === 'pending') return `${day} : pas encore publié`
   const corrected = point.status === 'corrected' ? ' (corrigé)' : ''
   const cost = point.costMicroEur === null ? '' : `, ${formatEuros(point.costMicroEur)} estimés`
-  return `${formatDayLong(point.day)} : ${formatKwh(point.energyWh)}${cost}${corrected}`
+  return `${day} : ${formatKwh(point.energyWh)}${cost}${corrected}`
 }
 
 const WEEKDAY_LABELS = ['lun', '', 'mer', '', 'ven', '', '']
 
 export function EnergyHeatmap({ days }: { days: readonly HomeDailyPoint[] }) {
   const weeks = useMemo(() => buildHeatmapWeeks(days), [days])
-  const [active, setActive] = useState<HeatCell | null>(null)
-  const width = LEFT + weeks.length * STEP
-  const height = TOP + 7 * STEP
+  const cells = useMemo(
+    () =>
+      weeks.flatMap((week, column) =>
+        week.cells.flatMap((target, row) => (target ? [{ target, column, row }] : []))
+      ),
+    [weeks]
+  )
+  const { index, setIndex, svgProps } = useChartCursor(cells.length, 7, 1)
+  // A short history gets larger cells drawn at their natural size; a year fills the width.
+  const compact = weeks.length <= 26
+  const size = compact ? 16 : 11
+  const step = size + (compact ? 3 : 2)
+  const top = 16
+  const left = 24
+  const width = left + weeks.length * step
+  const height = top + 7 * step
+  // At rest the readout stays empty (its height reserved): the daily columns above already
+  // state the latest day, so the calendar only speaks for the day under the cursor.
+  const shown: HeatCell | null = index === null ? null : (cells[index]?.target ?? null)
+  const has = (status: HomeDailyPoint['status']) =>
+    cells.some(({ target }) => target.point.status === status && !target.point.before)
 
-  const monthMarks = weeks.flatMap((week, index) => {
-    const first = week.cells.find(cellValue => cellValue !== null)
+  const monthMarks = weeks.flatMap((week, column) => {
+    const first = week.cells.find(value => value !== null)
+    const previous = weeks[column - 1]?.cells.find(value => value !== null)
     if (!first) return []
-    const previous = weeks[index - 1]?.cells.find(cellValue => cellValue !== null)
     const month = first.day.slice(0, 7)
-    return index === 0 || previous?.day.slice(0, 7) !== month ? [{ index, month }] : []
+    return column === 0 || previous?.day.slice(0, 7) !== month ? [{ column, month }] : []
   })
 
   return (
     <figure>
-      {/* Right-to-left scroll origin: on narrow screens the most recent weeks show first. */}
-      <styled.div overflowX="auto" pb="1" direction="rtl">
+      {/* A year scrolls from the right: on narrow screens the most recent weeks show first. */}
+      <div className={cx(css({ overflowX: 'auto', pb: '1' }), !compact && scrollFromRight)}>
         <svg
           viewBox={`0 0 ${width} ${height}`}
-          width="100%"
-          className={css({ direction: 'ltr', minW: '640px', display: 'block' })}
+          width={compact ? width : '100%'}
+          height={compact ? height : undefined}
+          className={cx(chartSvg, css({ direction: 'ltr' }), !compact && wideSvg)}
           role="img"
-          aria-label="Consommation quotidienne sur un an, du plus clair au plus foncé"
-          onPointerLeave={() => setActive(null)}
+          aria-label="Calendrier de la consommation quotidienne, du plus clair au plus foncé"
+          {...svgProps}
         >
           <defs>
             <pattern
@@ -126,53 +145,65 @@ export function EnergyHeatmap({ days }: { days: readonly HomeDailyPoint[] }) {
             </pattern>
           </defs>
           {monthMarks.map(mark => (
-            <text key={mark.month} x={LEFT + mark.index * STEP} y={10} className={axisText}>
+            <text key={mark.month} x={left + mark.column * step} y={10} className={axisText}>
               {formatMonthShort(mark.month)}
             </text>
           ))}
-          {WEEKDAY_LABELS.map((label, index) =>
+          {WEEKDAY_LABELS.map((label, row) =>
             label ? (
-              <text key={label} x={0} y={TOP + index * STEP + CELL - 2} className={axisText}>
+              <text key={label} x={0} y={top + row * step + size - 3} className={axisText}>
                 {label}
               </text>
             ) : null
           )}
-          {weeks.map((week, weekIndex) =>
-            week.cells.map((target, weekday) =>
-              target ? (
-                <rect
-                  key={target.day}
-                  x={LEFT + weekIndex * STEP}
-                  y={TOP + weekday * STEP}
-                  width={CELL}
-                  height={CELL}
-                  rx={2}
-                  data-status={target.point.status}
-                  className={cell({
-                    level: target.level,
-                    missing: target.point.status === 'missing',
-                    active: active?.day === target.day,
-                  })}
-                  onPointerEnter={() => setActive(target)}
-                />
-              ) : null
-            )
-          )}
+          {cells.map(({ target, column, row }, position) => (
+            <rect
+              key={target.day}
+              x={left + column * step}
+              y={top + row * step}
+              width={size}
+              height={size}
+              rx={2}
+              data-status={target.point.before ? 'before' : target.point.status}
+              className={cell({
+                level: target.level,
+                status: target.point.before ? 'before' : target.point.status,
+                active: shown?.day === target.day,
+              })}
+              onPointerEnter={() => setIndex(position)}
+            />
+          ))}
         </svg>
-      </styled.div>
+      </div>
       <p className={readout} aria-live="polite">
-        {active ? describe(active) : 'Survolez un jour pour le détail'}
+        {shown ? describeDay(shown.point) : null}
       </p>
       <div className={legendRow}>
-        <span>Moins</span>
-        <span className={swatch({ kind: 'low' })} aria-hidden="true" />
-        <span className={swatch({ kind: 'mid' })} aria-hidden="true" />
-        <span className={swatch({ kind: 'high' })} aria-hidden="true" />
-        <span>Plus</span>
-        <span className={swatch({ kind: 'missing' })} aria-hidden="true" />
-        <span>Manquant</span>
-        <span className={swatch({ kind: 'pending' })} aria-hidden="true" />
-        <span>Non publié</span>
+        <span>
+          Moins
+          <span className={swatch({ kind: 'low' })} aria-hidden="true" />
+          <span className={swatch({ kind: 'mid' })} aria-hidden="true" />
+          <span className={swatch({ kind: 'high' })} aria-hidden="true" />
+          Plus
+        </span>
+        {has('missing') ? (
+          <span>
+            <span className={swatch({ kind: 'missing' })} aria-hidden="true" />
+            Manquant
+          </span>
+        ) : null}
+        {has('corrected') ? (
+          <span>
+            <span className={swatch({ kind: 'corrected' })} aria-hidden="true" />
+            Corrigé
+          </span>
+        ) : null}
+        {has('pending') ? (
+          <span>
+            <span className={swatch({ kind: 'pending' })} aria-hidden="true" />
+            Non publié
+          </span>
+        ) : null}
       </div>
     </figure>
   )

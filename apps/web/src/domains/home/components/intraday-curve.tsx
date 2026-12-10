@@ -1,138 +1,140 @@
 import type { HomeIntraday } from '@finance-os/home/contracts'
 import { css } from '@finance-os/styled-system/css'
-import { max } from 'd3-array'
 import { scaleLinear } from 'd3-scale'
-import { area, curveStepAfter, line } from 'd3-shape'
-import { useRef, useState } from 'react'
+import { useRef } from 'react'
 import { useElementWidth } from '@/lib/use-element-width'
 import { formatKwh, formatPowerTick, formatWatts } from '../view-model'
+import { axisText, baseLine, chartSvg, gridLine, readout, useChartCursor } from './chart-kit'
 
 /**
- * Intraday load curve: average power per interval as a step area. Off-peak
- * intervals sit on a shaded band labelled "Heures creuses", so the HP/HC
- * split never relies on color alone. 23 and 25 hour days keep every interval.
+ * Intraday load curve: average power per interval as a step line over a light wash. Off-peak
+ * intervals sit on shaded bands labelled `HC` in place, so the HP/HC split never relies on
+ * color alone; the resting readout gives the day's total, peak and off-peak share. 23 and 25
+ * hour days keep every interval.
  */
 
-const HEIGHT = 200
-const MARGIN = { top: 16, right: 8, bottom: 22, left: 48 }
+const HEIGHT = 196
+const MARGIN = { top: 20, right: 8, bottom: 22, left: 40 }
 
-const areaFill = css({ fill: 'domain.accent/18' })
-const lineStroke = css({ fill: 'none', stroke: 'domain.accent', strokeWidth: '2' })
+const areaFill = css({ fill: 'domain.accent/10' })
+const lineStroke = css({
+  fill: 'none',
+  stroke: 'domain.accent',
+  strokeWidth: '2',
+  strokeLinejoin: 'round',
+})
 const offPeakBand = css({ fill: 'foreground/6' })
-const gridLine = css({ stroke: 'border/60', strokeWidth: '1' })
 const crosshair = css({ stroke: 'foreground/40', strokeWidth: '1' })
-const axisText = css({ fill: 'muted.foreground', fontFamily: 'mono', fontSize: '10px' })
-const readout = css({
-  minH: '5',
-  mt: '2',
-  fontSize: 'xs',
-  color: 'muted.foreground',
-  fontVariantNumeric: 'tabular-nums',
-})
-const legend = css({
-  display: 'flex',
-  gap: '4',
-  mt: '2',
-  fontSize: 'xs',
-  color: 'muted.foreground',
-  alignItems: 'center',
-})
-const legendSwatch = css({
-  display: 'inline-block',
-  w: '3',
-  h: '2.5',
-  bg: 'foreground/6',
-  borderWidth: '1px',
-  borderColor: 'border',
-  mr: '1.5',
-})
+const shareFormat = new Intl.NumberFormat('fr-FR', { style: 'percent', maximumFractionDigits: 0 })
+
+export const offPeakShare = (intraday: HomeIntraday) =>
+  intraday.offPeakEnergyWh === null || intraday.energyWh === 0
+    ? null
+    : shareFormat.format(intraday.offPeakEnergyWh / intraday.energyWh)
 
 export function IntradayCurve({ intraday }: { intraday: HomeIntraday }) {
   const containerRef = useRef<HTMLElement | null>(null)
-  const width = useElementWidth(containerRef)
-  const [activeIndex, setActiveIndex] = useState<number | null>(null)
-  const chartWidth = Math.max(width, 280)
+  const width = Math.max(useElementWidth(containerRef), 280)
   const points = intraday.points
   const count = points.length
+  const { index, setIndex, svgProps } = useChartCursor(count)
   const x = scaleLinear()
     .domain([0, Math.max(1, count)])
-    .range([MARGIN.left, chartWidth - MARGIN.right])
-  const top = max(points, point => point.averagePowerW) ?? 0
+    .range([MARGIN.left, width - MARGIN.right])
+  const top = Math.max(0, ...points.map(point => point.averagePowerW))
   const y = scaleLinear()
     .domain([0, top > 0 ? top : 1])
     .nice(3)
     .range([HEIGHT - MARGIN.bottom, MARGIN.top])
-  // Repeat the last value so the final step reaches the end of the day.
-  const stepped = [
-    ...points.map((point, index) => ({ index, value: point.averagePowerW })),
-    { index: count, value: points.at(-1)?.averagePowerW ?? 0 },
-  ]
-  const areaPath = area<{ index: number; value: number }>()
-    .x(d => x(d.index))
-    .y0(HEIGHT - MARGIN.bottom)
-    .y1(d => y(d.value))
-    .curve(curveStepAfter)(stepped)
-  const linePath = line<{ index: number; value: number }>()
-    .x(d => x(d.index))
-    .y(d => y(d.value))
-    .curve(curveStepAfter)(stepped)
+  // Step-after path: each interval holds its value until the next one starts, and the last
+  // one reaches the end of the day. Drawn by hand, no shape library needed for steps.
+  const steps = points
+    .map((point, position) => `V${y(point.averagePowerW)}H${x(position + 1)}`)
+    .join('')
+  const linePath = count ? `M${x(0)},${y(points[0]?.averagePowerW ?? 0)}${steps}` : null
+  const areaPath = count
+    ? `M${x(0)},${HEIGHT - MARGIN.bottom}${steps}V${HEIGHT - MARGIN.bottom}Z`
+    : null
   const hourTicks = points
-    .map((point, index) => ({ index, label: point.localStart }))
+    .map((point, position) => ({ position, label: point.localStart }))
     .filter(tick => tick.label.endsWith(':00') && Number(tick.label.slice(0, 2)) % 6 === 0)
-  const active = activeIndex === null ? null : (points[activeIndex] ?? null)
-  const hasOffPeak = points.some(point => point.period === 'off_peak')
+  // Off-peak runs, each labelled once in place.
+  const bands: Array<{ from: number; to: number }> = []
+  points.forEach((point, position) => {
+    if (point.period !== 'off_peak') return
+    const last = bands.at(-1)
+    if (last && last.to === position) last.to = position + 1
+    else bands.push({ from: position, to: position + 1 })
+  })
+  const active = index === null ? null : (points[index] ?? null)
+  const share = offPeakShare(intraday)
 
   return (
     <figure ref={containerRef}>
       <svg
-        viewBox={`0 0 ${chartWidth} ${HEIGHT}`}
+        viewBox={`0 0 ${width} ${HEIGHT}`}
         width="100%"
         height={HEIGHT}
         role="img"
-        aria-label={`Puissance moyenne par tranche de ${intraday.intervalMinutes} minutes`}
-        onPointerLeave={() => setActiveIndex(null)}
+        aria-label={`Puissance moyenne en watts par tranche de ${intraday.intervalMinutes} minutes`}
+        className={chartSvg}
         onPointerMove={event => {
           const box = event.currentTarget.getBoundingClientRect()
-          const scale = box.width > 0 ? chartWidth / box.width : 1
-          const index = Math.floor(x.invert((event.clientX - box.left) * scale))
-          setActiveIndex(index >= 0 && index < count ? index : null)
+          const scale = box.width > 0 ? width / box.width : 1
+          const position = Math.floor(x.invert((event.clientX - box.left) * scale))
+          setIndex(position >= 0 && position < count ? position : null)
         }}
+        {...svgProps}
       >
-        {points.map((point, index) =>
-          point.period === 'off_peak' ? (
+        {bands.map(band => (
+          <g key={band.from}>
             <rect
-              key={point.startUtc}
-              x={x(index)}
+              x={x(band.from)}
               y={MARGIN.top}
-              width={Math.max(0, x(index + 1) - x(index))}
+              width={Math.max(0, x(band.to) - x(band.from))}
               height={HEIGHT - MARGIN.top - MARGIN.bottom}
               className={offPeakBand}
             />
-          ) : null
-        )}
-        {y.ticks(3).map(tick => (
-          <g key={tick}>
-            <line
-              x1={MARGIN.left}
-              x2={chartWidth - MARGIN.right}
-              y1={y(tick)}
-              y2={y(tick)}
-              className={gridLine}
-            />
-            <text x={MARGIN.left - 6} y={y(tick) + 3} textAnchor="end" className={axisText}>
-              {formatPowerTick(tick)}
-            </text>
+            {x(band.to) - x(band.from) >= 22 ? (
+              <text x={x(band.from) + 4} y={MARGIN.top - 6} className={axisText}>
+                HC
+              </text>
+            ) : null}
           </g>
         ))}
-        <text x={0} y={MARGIN.top - 4} className={axisText}>
+        {y
+          .ticks(3)
+          .filter(tick => tick > 0)
+          .map(tick => (
+            <g key={tick}>
+              <line
+                x1={MARGIN.left}
+                x2={width - MARGIN.right}
+                y1={y(tick)}
+                y2={y(tick)}
+                className={gridLine}
+              />
+              <text x={MARGIN.left - 6} y={y(tick) + 3} textAnchor="end" className={axisText}>
+                {formatPowerTick(tick)}
+              </text>
+            </g>
+          ))}
+        <text x={0} y={MARGIN.top - 6} className={axisText}>
           W
         </text>
         {areaPath ? <path d={areaPath} className={areaFill} /> : null}
         {linePath ? <path d={linePath} className={lineStroke} /> : null}
+        <line
+          x1={MARGIN.left}
+          x2={width - MARGIN.right}
+          y1={HEIGHT - MARGIN.bottom}
+          y2={HEIGHT - MARGIN.bottom}
+          className={baseLine}
+        />
         {hourTicks.map(tick => (
           <text
-            key={`${tick.index}-${tick.label}`}
-            x={x(tick.index)}
+            key={`${tick.position}-${tick.label}`}
+            x={x(tick.position)}
             y={HEIGHT - 6}
             textAnchor="middle"
             className={axisText}
@@ -140,10 +142,10 @@ export function IntradayCurve({ intraday }: { intraday: HomeIntraday }) {
             {tick.label.slice(0, 2)}h
           </text>
         ))}
-        {active && activeIndex !== null ? (
+        {index !== null ? (
           <line
-            x1={x(activeIndex + 0.5)}
-            x2={x(activeIndex + 0.5)}
+            x1={x(index + 0.5)}
+            x2={x(index + 0.5)}
             y1={MARGIN.top}
             y2={HEIGHT - MARGIN.bottom}
             className={crosshair}
@@ -151,21 +153,21 @@ export function IntradayCurve({ intraday }: { intraday: HomeIntraday }) {
         ) : null}
       </svg>
       <p className={readout} aria-live="polite">
-        {active
-          ? `${active.localStart} : ${formatWatts(active.averagePowerW)} en moyenne${active.period === 'off_peak' ? ', heures creuses' : active.period === 'peak' ? ', heures pleines' : ''}`
-          : `Total ${formatKwh(intraday.energyWh)}, pic ${formatWatts(intraday.peakPowerW)}${intraday.hoursInDay === 24 ? '' : `, journée de ${intraday.hoursInDay} h`}`}
+        {active ? (
+          `${active.localStart} : ${formatWatts(active.averagePowerW)} en moyenne${active.period === 'off_peak' ? ', heures creuses' : active.period === 'peak' ? ', heures pleines' : ''}`
+        ) : (
+          <>
+            Total <b>{formatKwh(intraday.energyWh)}</b>, pic{' '}
+            <b>{formatWatts(intraday.peakPowerW)}</b>
+            {share ? (
+              <>
+                , heures creuses <b>{share}</b>
+              </>
+            ) : null}
+            {intraday.hoursInDay === 24 ? '' : `, journée de ${intraday.hoursInDay} h`}
+          </>
+        )}
       </p>
-      {hasOffPeak ? (
-        <div className={legend}>
-          <span>
-            <span className={legendSwatch} aria-hidden="true" />
-            Heures creuses
-          </span>
-          {intraday.offPeakEnergyWh !== null ? (
-            <span>{formatKwh(intraday.offPeakEnergyWh)} en heures creuses</span>
-          ) : null}
-        </div>
-      ) : null}
     </figure>
   )
 }

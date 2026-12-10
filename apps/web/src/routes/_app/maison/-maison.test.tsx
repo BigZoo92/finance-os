@@ -114,9 +114,11 @@ describe('/maison', () => {
     expect(await screen.findByText('Données de démonstration')).toBeTruthy()
     // The shell owns the persistent `Mode démo` badge (top bar and mobile nav), never the page.
     expect(screen.queryByText('Mode démo')).toBeNull()
-    expect(await screen.findByText('Historique quotidien')).toBeTruthy()
+    expect(await screen.findByText('Par jour')).toBeTruthy()
     expect(screen.getByText('Coût estimé du mois')).toBeTruthy()
-    expect(screen.getAllByText('Tarifs fictifs de démonstration').length).toBeGreaterThan(0)
+    expect((await screen.findAllByText('Tarifs fictifs de démonstration')).length).toBeGreaterThan(
+      0
+    )
     expect(screen.queryByRole('button', { name: 'Actualiser' })).toBeNull()
     expect(
       apiFetchMock.mock.calls.map(call => call[0]).filter(path => String(path).startsWith('/home'))
@@ -140,12 +142,33 @@ describe('/maison', () => {
     expect(await screen.findByText('Demande envoyée, synchro au prochain passage')).toBeTruthy()
   })
 
+  it('reads a short history (42 days) without a year of blanks or a misleading change', async () => {
+    const demo = buildDemoHomeOverview()
+    const first = demo.days.length - 43
+    const days = demo.days.map((day, index) =>
+      index < first
+        ? { ...day, energyWh: null, status: 'missing' as const, revision: null, costMicroEur: null }
+        : day
+    )
+    apiFetchMock.mockImplementation(respondAs('admin', privateOverview({ days })))
+    renderPage()
+    expect(await screen.findByText('Historique insuffisant')).toBeTruthy()
+    expect(screen.queryByText(/vs 30 jours précédents/)).toBeNull()
+    // The calendar starts on the Monday of the first reading: at most 49 cells, one missing.
+    const calendar = await screen.findByRole('img', { name: /Calendrier de la consommation/ })
+    expect(calendar.querySelectorAll('rect[data-status]').length).toBeLessThanOrEqual(49)
+    expect(calendar.querySelectorAll('rect[data-status="missing"]')).toHaveLength(1)
+    // The noisy freshness strip is gone: one status line.
+    expect(screen.queryByText(/publié demain par Enedis/)).toBeNull()
+    expect(screen.getByText(/^À jour au /)).toBeTruthy()
+  })
+
   it('shows Non configuré for the owner without falling back to fixtures', async () => {
     apiFetchMock.mockImplementation(respondAs('admin', emptyOverview()))
     renderPage()
     expect(await screen.findByText('Électricité non configurée')).toBeTruthy()
     expect(screen.getAllByText('Non configuré').length).toBeGreaterThan(0)
-    expect(screen.queryByText('Historique quotidien')).toBeNull()
+    expect(screen.queryByText('Par jour')).toBeNull()
     expect(screen.queryByText('Mode démo')).toBeNull()
   })
 
