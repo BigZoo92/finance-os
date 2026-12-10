@@ -38,7 +38,7 @@ const section = async (title, query) => {
 try {
   await section(
     'Migrations appliquées (attendu: 61)',
-    'select count(*) as n from drizzle.__drizzle_migrations'
+    'select count(*) as total from drizzle.__drizzle_migrations'
   )
   await section(
     'Tables BigZoo-OS (t = présente)',
@@ -50,20 +50,20 @@ try {
   await section('Cibles du collecteur', 'select provider, target_key, enabled from ingest_target')
   await section(
     'Documents collectés (fournisseur | total | traités)',
-    'select provider, count(*), count(processed_at) from ingest_raw_document group by 1'
+    'select provider, count(*) as total, count(processed_at) as traites from ingest_raw_document group by 1'
   )
   await section(
     'Dernier passage du collecteur (fournisseur | statut | fin | clé)',
-    `select provider, cursor->>'status', cursor->>'finishedAt', cursor->>'keyType'
+    `select provider, cursor->>'status' as statut, cursor->>'finishedAt' as fin, cursor->>'keyType' as cle
      from ingest_cursor where scope_key = 'run:last'`
   )
   await section(
     'Données par domaine',
-    `select 'maison jours', count(*) from home_energy_daily_reading
-     union all select 'maison synchros', count(*) from home_energy_sync_run
-     union all select 'rift parties', count(*) from rift_match
-     union all select 'chess parties', count(*) from chess_game
-     union all select 'chess analyses', count(*) from chess_analysis`
+    `select 'maison jours' as domaine, count(*) as total from home_energy_daily_reading
+     union all select 'maison synchros' as domaine, count(*) as total from home_energy_sync_run
+     union all select 'rift parties' as domaine, count(*) as total from rift_match
+     union all select 'chess parties' as domaine, count(*) as total from chess_game
+     union all select 'chess analyses' as domaine, count(*) as total from chess_analysis`
   )
   await section(
     'Dernières synchros Maison (statut | déclencheur | code | début)',
