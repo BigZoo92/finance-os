@@ -221,7 +221,11 @@ export const createRiftResolver = (options: { now?: () => number } = {}) => {
       return views
         ? ({ views, provenance: 'published', degraded: false } satisfies ResolvedViews)
         : showcase(false)
-    }).pipe(Effect.catchTag('RiftStoreError', () => Effect.succeed(showcase(true))))
+    }).pipe(
+      // Fail soft (AGENTS.md): any source failure, typed or not, degrades to the labelled
+      // showcase; the route logs `degraded`. A broken store never takes RIFT//OS down.
+      Effect.catchAllCause(() => Effect.succeed(showcase(true)))
+    )
 
   /**
    * Owner preview of what visitors would see once publication is enabled: limited to the

@@ -242,6 +242,27 @@ describe('rift public reads', () => {
   })
 })
 
+describe('rift public reads stay up when the source breaks unexpectedly', () => {
+  it('serves the labelled showcase to a visitor when the store dies with a defect', async () => {
+    const base = createStore({ publication: true, owner: ownerRecords }).store
+    const store: RiftStoreShape = {
+      ...base,
+      getPublicationState: Effect.die(new Error('connection reset')),
+    }
+    const response = await get(createApp('demo', store), '/rift/overview')
+    expect(response.status).toBe(200)
+    expect((await response.json()).provenance).toBe('showcase')
+  })
+
+  it('serves the labelled showcase to the owner when loading records dies', async () => {
+    const base = createStore({ owner: ownerRecords }).store
+    const store: RiftStoreShape = { ...base, loadOwnerRecords: Effect.die(new Error('timeout')) }
+    const response = await get(createApp('admin', store), '/rift/overview')
+    expect(response.status).toBe(200)
+    expect((await response.json()).provenance).toBe('showcase')
+  })
+})
+
 describe('rift owner routes', () => {
   it('reject visitor mutations with DEMO_MODE_FORBIDDEN before touching the store', async () => {
     const { store, calls } = createStore()
