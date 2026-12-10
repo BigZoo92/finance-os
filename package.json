@@ -38,6 +38,8 @@
     "check:write": "oxlint --fix && oxfmt",
     "smoke:api": "node scripts/smoke-api.mjs",
     "smoke:prod": "node scripts/smoke-prod.mjs",
+    "local:diag": "node --env-file=.env scripts/with-env.mjs bash scripts/local-diag.sh",
+    "collector:once": "node --env-file=.env scripts/with-env.mjs go -C apps/collector run ./cmd/collector run --once",
     "api:dev": "pnpm --filter @finance-os/api dev",
     "api:start": "pnpm --filter @finance-os/api start",
     "api:typecheck": "pnpm --filter @finance-os/api typecheck",
