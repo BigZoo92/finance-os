@@ -335,6 +335,50 @@ export const isNavLinkActive = (pathname: string, link: NavLink): boolean =>
   isRouteActive(pathname, link.to) ||
   (link.activeFor ?? []).some(prefix => isRouteActive(pathname, prefix))
 
+/** Length of the longest destination of `link` that matches `pathname`, 0 when none does. */
+const matchLength = (pathname: string, link: NavLink): number =>
+  [link.to, ...(link.activeFor ?? [])].reduce(
+    (best, to) => (isRouteActive(pathname, to) && to.length > best ? to.length : best),
+    0
+  )
+
+/**
+ * The single current candidate: the longest matching destination wins. A domain overview
+ * (`/rift`) prefixes every section of its domain, so a plain prefix match marked it current
+ * next to the real section (two underlines). `null` when nothing matches.
+ */
+export const pickActive = <K>(
+  pathname: string,
+  candidates: ReadonlyArray<{ key: K; links: readonly NavLink[] }>
+): K | null => {
+  let winner: K | null = null
+  let best = 0
+  for (const candidate of candidates) {
+    for (const link of candidate.links) {
+      const length = matchLength(pathname, link)
+      if (length > best) {
+        best = length
+        winner = candidate.key
+      }
+    }
+  }
+  return winner
+}
+
+/** Navbar entry key: the link destination or the group id. */
+export const navEntryKey = (entry: NavEntry): string =>
+  entry.kind === 'link' ? entry.link.to : entry.id
+
+/** The current navbar entry (one at most), by longest match over links and group items. */
+export const activeNavEntryKey = (pathname: string, entries: readonly NavEntry[]) =>
+  pickActive(
+    pathname,
+    entries.map(entry => ({
+      key: navEntryKey(entry),
+      links: entry.kind === 'link' ? [entry.link] : entry.items,
+    }))
+  )
+
 /** A group is active when one of its (visible or not) items is active. */
 export const isGroupActive = (
   pathname: string,
