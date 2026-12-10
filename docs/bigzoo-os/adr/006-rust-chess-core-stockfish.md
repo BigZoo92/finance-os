@@ -25,7 +25,7 @@ one engine thread, 16 MB hash, 60 s of analysis, 5 min job timeout.
 
 - An image that ships Stockfish must include the GPL-3.0 text (`Copying.txt`) and a link to the source
   at tag `sf_19` ([third-party notices](../../third-party-notices.md)).
-- The worker image does not ship `chess-core` nor Stockfish yet. À vérifier après intégration.
+- The worker image ships `chess-core` and Stockfish 19 (`infra/docker/Dockerfile`, `infra/docker/chess/`), with `Copying.txt` and `SOURCE.txt` next to the engine. The scheduler stays off unless `CHESS_ANALYSIS_ENABLED=true`.
 - Required CI job `chess-core`: fmt, clippy `-D warnings`, tests, release build.
 
 ## Evidence
