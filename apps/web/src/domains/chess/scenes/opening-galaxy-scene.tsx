@@ -1,14 +1,25 @@
 /**
- * C-09 Opening Universe galaxy. One instanced mesh draws every position (one draw
- * call); moves and transpositions are two line-segment buffers. Picking uses the
- * instance id. Selecting a position eases the orbit to it (instant under reduced
- * motion); the DOM panel lists its games.
+ * C-09 Opening Universe galaxy. Question: which opening lines earn or cost me points?
+ * Level of detail keeps thousands of positions legible: the most played positions are
+ * lit instanced nodes (one draw call, per-instance colour and `aHighlight` attribute,
+ * fresnel rim), every other position is dust (one point each, one draw call), and only
+ * lit nodes carry move edges. Family names are anchored labels; hover names a node;
+ * a selection eases the orbit to it (instant under reduced motion).
  */
-import { useLayoutEffect, useMemo, useRef } from 'react'
-import { BufferGeometry, Color, Float32BufferAttribute, type InstancedMesh, Object3D } from 'three'
+import { useThree } from '@react-three/fiber'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import {
+  BufferGeometry,
+  Color,
+  Float32BufferAttribute,
+  InstancedBufferAttribute,
+  type InstancedMesh,
+  Object3D,
+} from 'three'
 import { SCENE } from '../palette'
-import { ChessCanvas, useDisposeOnUnmount } from './kit'
-import type { GalaxyEdge, GalaxyNode } from './models'
+import { ChessCanvas, type SceneLabel, useDisposeOnUnmount, useMaterial } from './kit'
+import { instancedNodes } from './materials'
+import type { GalaxyCluster, GalaxyEdge, GalaxyNode } from './models'
 import type { SceneCommonProps } from './stage'
 
 const segments = (edges: readonly GalaxyEdge[]) => {
@@ -25,12 +36,19 @@ const segments = (edges: readonly GalaxyEdge[]) => {
 
 function Stars({
   nodes,
+  selectedKey,
+  highlighted,
   onSelect,
+  onHover,
 }: {
   nodes: readonly GalaxyNode[]
+  selectedKey: string | null
+  highlighted: ReadonlySet<string>
   onSelect: (key: string) => void
+  onHover: (key: string | null) => void
 }) {
   const mesh = useRef<InstancedMesh>(null)
+  const material = useMaterial(instancedNodes)
   useLayoutEffect(() => {
     const target = mesh.current
     if (!target) return
@@ -43,45 +61,96 @@ function Stars({
       target.setMatrixAt(index, dummy.matrix)
       target.setColorAt(index, color.set(node.color))
     })
+    target.geometry.setAttribute(
+      'aHighlight',
+      new InstancedBufferAttribute(new Float32Array(nodes.length), 1)
+    )
     target.instanceMatrix.needsUpdate = true
     if (target.instanceColor) target.instanceColor.needsUpdate = true
     target.computeBoundingSphere()
   }, [nodes])
+  // Only the attribute changes on search or selection: no matrix rebuild, one frame.
+  const invalidate = useThree(state => state.invalidate)
+  useLayoutEffect(() => {
+    const attribute = mesh.current?.geometry.getAttribute('aHighlight')
+    if (!(attribute instanceof InstancedBufferAttribute)) return
+    nodes.forEach((node, index) => {
+      attribute.setX(index, node.key === selectedKey ? 2 : highlighted.has(node.key) ? 1 : 0)
+    })
+    attribute.needsUpdate = true
+    invalidate()
+  }, [nodes, selectedKey, highlighted, invalidate])
   return (
     <instancedMesh
       ref={mesh}
-      args={[undefined, undefined, nodes.length]}
+      args={[undefined, material, nodes.length]}
       onClick={event => {
         event.stopPropagation()
         const node = event.instanceId === undefined ? undefined : nodes[event.instanceId]
         if (node) onSelect(node.key)
       }}
+      onPointerMove={event => {
+        event.stopPropagation()
+        const node = event.instanceId === undefined ? undefined : nodes[event.instanceId]
+        onHover(node?.key ?? null)
+      }}
+      onPointerOut={() => onHover(null)}
     >
-      <sphereGeometry args={[1, 18, 12]} />
-      <meshStandardMaterial metalness={0.3} roughness={0.4} />
+      <sphereGeometry args={[1, 20, 14]} />
     </instancedMesh>
   )
 }
 
-function Marker({ node, strong }: { node: GalaxyNode; strong: boolean }) {
+function Dust({ nodes }: { nodes: readonly GalaxyNode[] }) {
+  const geometry = useMemo(() => {
+    const g = new BufferGeometry()
+    const color = new Color()
+    g.setAttribute(
+      'position',
+      new Float32BufferAttribute(
+        nodes.flatMap(n => n.position),
+        3
+      )
+    )
+    g.setAttribute(
+      'color',
+      new Float32BufferAttribute(
+        nodes.flatMap(n => color.set(n.color).toArray()),
+        3
+      )
+    )
+    return g
+  }, [nodes])
+  useDisposeOnUnmount(geometry)
+  if (nodes.length === 0) return null
   return (
-    <mesh position={node.position}>
-      <sphereGeometry args={[node.size * (strong ? 1.9 : 1.55), 20, 14]} />
-      <meshBasicMaterial color={SCENE.brass} wireframe transparent opacity={strong ? 0.9 : 0.45} />
-    </mesh>
+    <points geometry={geometry} raycast={() => null}>
+      <pointsMaterial
+        size={0.05}
+        vertexColors
+        transparent
+        opacity={0.55}
+        sizeAttenuation
+        depthWrite={false}
+      />
+    </points>
   )
 }
 
 export default function OpeningGalaxyScene({
   nodes,
+  dust,
   edges,
+  clusters,
   selectedKey,
   highlighted,
   onSelect,
   reducedMotion,
 }: SceneCommonProps & {
   nodes: readonly GalaxyNode[]
+  dust: readonly GalaxyNode[]
   edges: readonly GalaxyEdge[]
+  clusters: readonly GalaxyCluster[]
   selectedKey: string | null
   highlighted: readonly string[]
   onSelect: (key: string) => void
@@ -90,39 +159,63 @@ export default function OpeningGalaxyScene({
   const transpositions = useMemo(() => segments(edges.filter(e => e.transposition)), [edges])
   useDisposeOnUnmount(moves)
   useDisposeOnUnmount(transpositions)
+  const [hovered, setHovered] = useState<string | null>(null)
+  const lit = useMemo(() => new Set(highlighted), [highlighted])
   const selected = nodes.find(n => n.key === selectedKey) ?? null
-  const marks = useMemo(
-    () => nodes.filter(n => highlighted.includes(n.key) && n.key !== selectedKey),
-    [nodes, highlighted, selectedKey]
-  )
   const focus = useMemo(
     () =>
       selected
-        ? { target: selected.position, distance: 3.4 }
-        : { target: [0, 0, 0] as [number, number, number], distance: 13 },
+        ? { target: selected.position, distance: 3.6 }
+        : { target: [0, 0, 0] as [number, number, number], distance: 16 },
     [selected]
   )
+  const labels = useMemo(() => {
+    const list: SceneLabel[] = clusters.slice(0, 8).map(cluster => ({
+      id: `family-${cluster.family}`,
+      position: cluster.position,
+      text: cluster.family,
+      tone: 'muted',
+    }))
+    const hover = hovered === null ? null : nodes.find(n => n.key === hovered)
+    for (const node of [selected, hover === selected ? null : hover]) {
+      if (!node) continue
+      const score =
+        node.playerScore === null ? 'score n.d.' : `${Math.round(node.playerScore * 100)} %`
+      list.push({
+        id: `node-${node.key}`,
+        position: [node.position[0], node.position[1] + node.size * 2.2, node.position[2]],
+        text: `${node.line.split(' ').slice(-2).join(' ') || 'Départ'}  ${node.games} p.  ${score}`,
+        tone: 'strong',
+      })
+    }
+    return list
+  }, [clusters, hovered, nodes, selected])
   return (
     <ChessCanvas
-      label="Galaxie des ouvertures : chaque sphère est une position, chaque bras une famille. Taille selon la fréquence, couleur selon le score. Le tableau et la recherche donnent les valeurs."
+      label="Galaxie des ouvertures : chaque sphère est une position jouée, chaque bras une famille. Taille selon le nombre de parties, couleur selon le score. La recherche et le panneau donnent les valeurs."
       reducedMotion={reducedMotion}
-      camera={{ distance: 13, theta: 0.4, phi: 0.9 }}
+      camera={{ distance: 16, theta: 0.4, phi: 0.95 }}
       focus={focus}
       minDistance={1.5}
-      maxDistance={26}
+      maxDistance={28}
+      labels={labels}
     >
       <lineSegments geometry={moves}>
-        <lineBasicMaterial color={SCENE.bone} transparent opacity={0.16} />
+        <lineBasicMaterial color={SCENE.bone} transparent opacity={0.14} />
       </lineSegments>
       <lineSegments geometry={transpositions}>
         <lineBasicMaterial color={SCENE.brass} transparent opacity={0.85} />
       </lineSegments>
+      <Dust nodes={dust} />
       {/* The instance count is fixed at creation: a new filter result gets a new mesh. */}
-      <Stars key={nodes.length} nodes={nodes} onSelect={onSelect} />
-      {marks.map(node => (
-        <Marker key={node.key} node={node} strong={false} />
-      ))}
-      {selected ? <Marker node={selected} strong /> : null}
+      <Stars
+        key={nodes.length}
+        nodes={nodes}
+        selectedKey={selectedKey}
+        highlighted={lit}
+        onSelect={onSelect}
+        onHover={key => setHovered(current => (current === key ? current : key))}
+      />
     </ChessCanvas>
   )
 }
