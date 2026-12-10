@@ -83,13 +83,18 @@ test('chess showcase journey: list, analysis, critical position, training card',
   expect(log.consoleErrors).toEqual([])
 })
 
-test.fixme('chess analysis shows the score or mate with its perspective (mission §9.1 #6)', async ({
+test('chess analysis shows the score or mate with its perspective (mission §9.1 #6)', async ({
   page,
 }) => {
-  // Gap found by QA: the game detail carries `evalAfter: { cp | mate }` (White perspective,
-  // contract §7) but the page renders no score or mate readout, only the player expected
-  // score curve. Expected once built: a readout such as "+0,2 (Blancs)" or "Mat en 3 (Noirs)".
+  // The game detail carries `evalAfter: { cp | mate }` (White perspective, contract §7); the
+  // page reads it at the selected ply from the player's side, like the curve, with its engine.
   await page.goto('/chess/parties/showcase-072', { waitUntil: 'networkidle' })
+  const readout = page.locator('[data-eval-readout]')
+  await expect(readout).toContainText('Évaluation')
+  await expect(readout).toContainText(/Point de vue du joueur \((Blancs|Noirs)\), Stockfish \d+/)
+  // The initial position has no stored evaluation: it says so instead of showing 0.
+  await expect(readout).toContainText('non analysé')
   await page.getByRole('button', { name: 'Coup suivant' }).click()
-  await expect(page.getByText(/\((Blancs|Noirs|point de vue)/)).toBeVisible()
+  await expect(readout).toContainText(/Évaluation\s*([+-]?\d+,\d{2}|M[+-]\d+)\s*Point de vue/)
+  await expect(readout).not.toContainText('non analysé')
 })

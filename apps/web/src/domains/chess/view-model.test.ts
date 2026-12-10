@@ -1,15 +1,18 @@
 import { describe, expect, it } from 'vitest'
+import { toQueryString, validateChessSearch } from './search'
 import {
   boardFromFen,
   curvePath,
   describePosition,
+  evalSourceLabel,
   formatClock,
+  formatEval,
   formatPercent,
   MISSING,
+  NOT_ANALYZED,
   normalize,
   playerCurve,
 } from './view-model'
-import { toQueryString, validateChessSearch } from './search'
 
 describe('chess view model', () => {
   it('renders missing values as n.d., never as 0', () => {
@@ -44,7 +47,9 @@ describe('chess view model', () => {
     expect(squares[0]).toMatchObject({ square: 'a8', piece: 'k' })
     expect(squares.find(s => s.square === 'b1')?.piece).toBe('Q')
     expect(boardFromFen('8/8/8/8/8/8/8/8 w - - 0 1', true)[0]?.square).toBe('h1')
-    expect(describePosition('k7/8/8/8/8/8/8/7K b - - 0 1')).toBe('Trait aux noirs. roi noir a8, roi blanc h1')
+    expect(describePosition('k7/8/8/8/8/8/8/7K b - - 0 1')).toBe(
+      'Trait aux noirs. roi noir a8, roi blanc h1'
+    )
   })
 
   it('normalizes heat values', () => {
@@ -53,14 +58,55 @@ describe('chess view model', () => {
   })
 })
 
+describe('chess evaluation readout', () => {
+  it('formats centipawns as signed pawns from the requested side', () => {
+    expect(formatEval({ cp: 35 }, 'white')).toBe('+0,35')
+    expect(formatEval({ cp: 35 }, 'black')).toBe('-0,35')
+    expect(formatEval({ cp: -140 }, 'white')).toBe('-1,40')
+    expect(formatEval({ cp: -140 }, 'black')).toBe('+1,40')
+    expect(formatEval({ cp: 0 }, 'black')).toBe('0,00')
+  })
+
+  it('formats mates as M±moves with the sign of the requested side', () => {
+    // Plies to mate, White perspective: 5 plies is mate in 3 moves.
+    expect(formatEval({ mate: 5 }, 'white')).toBe('M+3')
+    expect(formatEval({ mate: 5 }, 'black')).toBe('M-3')
+    expect(formatEval({ mate: -2 }, 'white')).toBe('M-1')
+    expect(formatEval({ mate: -1 }, 'black')).toBe('M+1')
+  })
+
+  it('keeps a missing evaluation as "non analysé", never 0', () => {
+    expect(formatEval(null, 'white')).toBe(NOT_ANALYZED)
+    expect(formatEval(undefined, 'black')).toBe(NOT_ANALYZED)
+    expect(NOT_ANALYZED).toBe('non analysé')
+  })
+
+  it('names the perspective and the engine source', () => {
+    expect(evalSourceLabel('white', 'Stockfish 19')).toBe(
+      'Point de vue du joueur (Blancs), Stockfish 19'
+    )
+    expect(evalSourceLabel('black', null)).toBe('Point de vue du joueur (Noirs), moteur n.d.')
+  })
+})
+
 describe('chess cross-filters', () => {
   it('keeps only known values', () => {
-    expect(validateChessSearch({ timeClass: 'blitz', color: 'green', from: '2026-01-01', to: 'yesterday', piece: 'n' })).toEqual({
+    expect(
+      validateChessSearch({
+        timeClass: 'blitz',
+        color: 'green',
+        from: '2026-01-01',
+        to: 'yesterday',
+        piece: 'n',
+      })
+    ).toEqual({
       timeClass: 'blitz',
       from: '2026-01-01',
       piece: 'n',
     })
-    expect(toQueryString({ timeClass: 'rapid', color: 'black' })).toBe('?timeClass=rapid&color=black')
+    expect(toQueryString({ timeClass: 'rapid', color: 'black' })).toBe(
+      '?timeClass=rapid&color=black'
+    )
     expect(toQueryString({})).toBe('')
   })
 })
