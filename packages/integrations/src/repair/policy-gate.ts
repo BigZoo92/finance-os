@@ -67,6 +67,12 @@ const addPath = (file: MutableFile, path: string) => {
   if (!file.paths.includes(path)) file.paths.push(path)
 }
 
+/** Relative, slash-separated, no empty, `.` or `..` segment, no backslash. */
+const isCanonicalRepoPath = (path: string) =>
+  path.length > 0 &&
+  !path.includes('\\') &&
+  path.split('/').every(segment => segment !== '' && segment !== '.' && segment !== '..')
+
 /**
  * Parses a git unified diff strictly. Headers (`---`, `+++`, mode, rename,
  * copy, binary) are accepted only between `diff --git` and the first hunk.
@@ -74,13 +80,7 @@ const addPath = (file: MutableFile, path: string) => {
  * line that looks like a header stays an added line. Anything that does not
  * fit marks the diff malformed.
  */
-export /** Relative, slash-separated, no empty, `.` or `..` segment, no backslash. */
-const isCanonicalRepoPath = (path: string) =>
-  path.length > 0 &&
-  !path.includes('\\') &&
-  path.split('/').every(segment => segment !== '' && segment !== '.' && segment !== '..')
-
-const parseDiff = (diff: string): ParsedDiff => {
+export const parseDiff = (diff: string): ParsedDiff => {
   const files: MutableFile[] = []
   let current: MutableFile | null = null
   let malformed = false

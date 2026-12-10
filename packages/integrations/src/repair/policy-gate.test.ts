@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 import { createIntegrationRegistry } from '../providers'
-import { evaluateRepairDiff, parseGitRawZ, parseUnifiedDiff } from './policy-gate'
+import { evaluateRepairDiff, parseDiff, parseGitRawZ, parseUnifiedDiff } from './policy-gate'
 
 const registry = createIntegrationRegistry()
 const enedis = registry.policyOf('enedis')!
@@ -251,5 +251,20 @@ describe('repair eligibility of the read-only finance boundary', () => {
     expect(verdict.reasons).toEqual(
       expect.arrayContaining(['provider_not_repair_eligible', 'path:external_investments'])
     )
+  })
+})
+
+describe('parseDiff', () => {
+  it('is exported and flags a non canonical path as malformed', () => {
+    const diff = [
+      'diff --git a/x/../y.ts b/x/../y.ts',
+      '--- a/x/../y.ts',
+      '+++ b/x/../y.ts',
+      '@@ -1,1 +1,1 @@',
+      '-a',
+      '+b',
+      '',
+    ].join('\n')
+    expect(parseDiff(diff).malformed).toBe(true)
   })
 })
