@@ -3,9 +3,17 @@ import type { HomeProviderStateRecord, StoredDailyReading } from '@finance-os/ho
 import { withEffectiveTo } from '@finance-os/home'
 import type { TariffInput, TariffVersion } from '@finance-os/home/contracts'
 import type { NormalizedLoadCurveInterval } from '@finance-os/home/provider'
-import { and, asc, eq, gte, isNull, max } from 'drizzle-orm'
+import { and, asc, eq, gte, isNull, max, sql } from 'drizzle-orm'
 
 type Db = ReturnType<typeof createDbClient>['db']
+type Reader = Pick<Db, 'select'>
+
+/**
+ * PostgreSQL statement timeout of an owner read: slightly above the router's 1.5 s deadline, so
+ * a read the router abandoned stops on the server instead of running to completion. Scoped to
+ * the read's own transaction (`SET LOCAL`): the shared pool settings that Finance uses stay as is.
+ */
+export const OWNER_READ_STATEMENT_TIMEOUT_MS = 1_750
 
 const PROVIDER = 'conso_api'
 
@@ -46,31 +54,45 @@ const toTariffVersion = (
   fictional: false,
 })
 
-export const createHomeApiRepository = (db: Db): HomeApiRepository => {
+export const createHomeApiRepository = (
+  db: Db,
+  options: { readonly statementTimeoutMs?: number } = {}
+): HomeApiRepository => {
+  const statementTimeoutMs = Math.trunc(
+    options.statementTimeoutMs ?? OWNER_READ_STATEMENT_TIMEOUT_MS
+  )
+  /** Runs an owner read in a transaction whose statements stop after `statementTimeoutMs`. */
+  const bounded = <T>(read: (reader: Reader) => Promise<T>): Promise<T> =>
+    db.transaction(async tx => {
+      await tx.execute(sql.raw(`set local statement_timeout = ${statementTimeoutMs}`))
+      return read(tx)
+    })
+
   const state = schema.homeEnergyProviderState
   const daily = schema.homeEnergyDailyReading
   const curve = schema.homeEnergyLoadCurveInterval
   const tariff = schema.homeTariffVersion
 
-  const readProviderState = async (): Promise<HomeProviderStateView | null> => {
-    const [row] = await db.select().from(state).where(eq(state.provider, PROVIDER)).limit(1)
-    if (!row) return null
-    return {
-      enabled: row.enabled,
-      configured: row.configured,
-      lastAttemptAt: row.lastAttemptAt,
-      lastSuccessAt: row.lastSuccessAt,
-      lastErrorCode: row.lastErrorCode,
-      latestDay: row.latestDay,
-      consentExpiresAt: row.consentExpiresAt,
-      loadCurveEnabled: row.loadCurveEnabled,
-      manualRequestedAt: row.manualRequestedAt,
-    }
-  }
+  const readProviderState = (): Promise<HomeProviderStateView | null> =>
+    bounded(async reader => {
+      const [row] = await reader.select().from(state).where(eq(state.provider, PROVIDER)).limit(1)
+      if (!row) return null
+      return {
+        enabled: row.enabled,
+        configured: row.configured,
+        lastAttemptAt: row.lastAttemptAt,
+        lastSuccessAt: row.lastSuccessAt,
+        lastErrorCode: row.lastErrorCode,
+        latestDay: row.latestDay,
+        consentExpiresAt: row.consentExpiresAt,
+        loadCurveEnabled: row.loadCurveEnabled,
+        manualRequestedAt: row.manualRequestedAt,
+      }
+    })
 
   /** Readings of the current meter only (a new PRM starts a new history). */
-  const currentMeterKey = async () => {
-    const [row] = await db
+  const currentMeterKey = async (reader: Reader) => {
+    const [row] = await reader
       .select({ meterKey: state.meterKey })
       .from(state)
       .where(eq(state.provider, PROVIDER))
@@ -80,47 +102,50 @@ export const createHomeApiRepository = (db: Db): HomeApiRepository => {
 
   return {
     readProviderState,
-    readDailyReadings: async sinceDay => {
-      const meterKey = await currentMeterKey()
-      if (!meterKey) return []
-      return db
-        .select({ day: daily.day, energyWh: daily.energyWh, revision: daily.revision })
-        .from(daily)
-        .where(
-          and(eq(daily.meterKey, meterKey), eq(daily.source, PROVIDER), gte(daily.day, sinceDay))
-        )
-        .orderBy(asc(daily.day))
-    },
-    readLoadCurve: async sinceDay => {
-      const meterKey = await currentMeterKey()
-      if (!meterKey) return []
-      const rows = await db
-        .select()
-        .from(curve)
-        .where(
-          and(
-            eq(curve.meterKey, meterKey),
-            eq(curve.source, PROVIDER),
-            gte(curve.localDay, sinceDay)
+    readDailyReadings: sinceDay =>
+      bounded(async reader => {
+        const meterKey = await currentMeterKey(reader)
+        if (!meterKey) return []
+        return reader
+          .select({ day: daily.day, energyWh: daily.energyWh, revision: daily.revision })
+          .from(daily)
+          .where(
+            and(eq(daily.meterKey, meterKey), eq(daily.source, PROVIDER), gte(daily.day, sinceDay))
           )
-        )
-        .orderBy(asc(curve.intervalStart))
-      return rows.map(row => ({
-        day: row.localDay,
-        startUtc: row.intervalStart.toISOString(),
-        endUtc: row.intervalEnd.toISOString(),
-        intervalMinutes: row.intervalMinutes,
-        averagePowerW: row.averagePowerW,
-      }))
-    },
-    listTariffs: async () => {
-      const rows = await db
-        .select()
-        .from(tariff)
-        .where(isNull(tariff.supersededAt))
-        .orderBy(asc(tariff.effectiveFrom))
-      return withEffectiveTo(rows.map(toTariffVersion))
-    },
+          .orderBy(asc(daily.day))
+      }),
+    readLoadCurve: sinceDay =>
+      bounded(async reader => {
+        const meterKey = await currentMeterKey(reader)
+        if (!meterKey) return []
+        const rows = await reader
+          .select()
+          .from(curve)
+          .where(
+            and(
+              eq(curve.meterKey, meterKey),
+              eq(curve.source, PROVIDER),
+              gte(curve.localDay, sinceDay)
+            )
+          )
+          .orderBy(asc(curve.intervalStart))
+        return rows.map(row => ({
+          day: row.localDay,
+          startUtc: row.intervalStart.toISOString(),
+          endUtc: row.intervalEnd.toISOString(),
+          intervalMinutes: row.intervalMinutes,
+          averagePowerW: row.averagePowerW,
+        }))
+      }),
+    listTariffs: () =>
+      bounded(async reader => {
+        const rows = await reader
+          .select()
+          .from(tariff)
+          .where(isNull(tariff.supersededAt))
+          .orderBy(asc(tariff.effectiveFrom))
+        return withEffectiveTo(rows.map(toTariffVersion))
+      }),
     createTariffVersion: async (input, now) => {
       await db.transaction(async tx => {
         const [latest] = await tx

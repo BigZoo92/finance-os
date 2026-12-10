@@ -9,6 +9,7 @@ import { Link, useRouterState } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import { useRouteLayout } from '../../shared/use-shell-state'
 import { RIFT_SECTIONS } from '../view-models'
+import { RiftDegradedNotice } from './rift-degraded-notice'
 
 const NAV = [...RIFT_SECTIONS, { id: 'reglages', label: 'Réglages', to: '/rift/reglages' }] as const
 
@@ -120,6 +121,7 @@ export function RiftShell({ children }: { children: ReactNode }) {
         <p className={notice}>
           Observatoire indépendant, sans lien avec Riot Games. Analyses après match uniquement.
         </p>
+        <RiftDegradedNotice />
       </header>
       <nav aria-label="Sections RIFT//OS" className={nav}>
         {NAV.map(section => (

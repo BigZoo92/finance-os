@@ -12,7 +12,8 @@ import { type AuthViewState, resolveAuthViewState } from '@/features/auth-view-s
 import { apiFetch } from '@/lib/api'
 import { useAuthViewState } from '../shared/use-shell-state'
 
-export type RiftOverview = ReturnType<RiftViews['overview']>
+/** `degraded` is set by the API for the owner only, when storage failed and the showcase is served. */
+export type RiftOverview = ReturnType<RiftViews['overview']> & { degraded?: boolean }
 export type RiftGames = ReturnType<RiftViews['games']>
 export type RiftGame = NonNullable<ReturnType<RiftViews['game']>>
 export type RiftIdentity = ReturnType<RiftViews['identity']>

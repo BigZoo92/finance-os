@@ -211,6 +211,28 @@ describe('rift public reads', () => {
     expect((await response.json()).provenance).toBe('showcase')
   })
 
+  it('tell the owner the showcase is a degraded fallback, never a visitor', async () => {
+    const admin = await get(
+      createApp('admin', createStore({ failing: true }).store),
+      '/rift/overview'
+    )
+    expect(admin.status).toBe(200)
+    expect(admin.headers.get('cache-control')).toBe('private, no-store')
+    const adminBody = await admin.json()
+    expect(adminBody.provenance).toBe('showcase')
+    expect(adminBody.degraded).toBe(true)
+
+    const visitorBody = await (
+      await get(createApp('demo', createStore({ failing: true }).store), '/rift/overview')
+    ).json()
+    expect(visitorBody.degraded).toBeUndefined()
+
+    const healthy = await (
+      await get(createApp('admin', createStore({ owner: ownerRecords }).store), '/rift/overview')
+    ).json()
+    expect(healthy.degraded).toBeUndefined()
+  })
+
   it('return 404 for an unknown match and serve a known one with replay data', async () => {
     const app = createApp('demo', createStore().store)
     expect((await get(app, '/rift/games/EUW1_missing')).status).toBe(404)
@@ -473,6 +495,24 @@ describe('published data is limited to records collected under the production ke
     expect((await send(app, 'PUT', '/rift/owner/publication', { enabled: false })).status).toBe(200)
     expect(calls.setPublication).toEqual([true, false])
     expect(calls.productionKeySince).toEqual(['2026-10-05T07:30:00.000Z', undefined])
+  })
+
+  it('refuses to re-enable after a development run and cuts off at a new production run', async () => {
+    const afterDevRun = createStore({ owner: mixed, keyType: 'development' })
+    const devApp = createApp('admin', afterDevRun.store)
+    expect((await send(devApp, 'PUT', '/rift/owner/publication', { enabled: false })).status).toBe(
+      200
+    )
+    expect((await send(devApp, 'PUT', '/rift/owner/publication', { enabled: true })).status).toBe(
+      409
+    )
+    expect(afterDevRun.calls.setPublication).toEqual([false])
+
+    const newRun = createStore({ owner: mixed, runStartedAt: '2026-12-05T10:00:00.000Z' })
+    const app = createApp('admin', newRun.store)
+    await send(app, 'PUT', '/rift/owner/publication', { enabled: false })
+    expect((await send(app, 'PUT', '/rift/owner/publication', { enabled: true })).status).toBe(200)
+    expect(newRun.calls.productionKeySince).toEqual([undefined, '2026-12-05T10:00:00.000Z'])
   })
 
   it('refuses to enable publication when the production run has no start time', async () => {

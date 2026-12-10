@@ -175,6 +175,24 @@ describe('chess public routes', () => {
     const payload = await readJson(get(createApp('demo', failing), '/chess/overview'))
     expect(payload.provenance).toBe('showcase')
   })
+
+  it('logs only the error class and request id when published data fails', async () => {
+    const { store } = createMemoryStore()
+    const failing: ChessOwnerStore = {
+      ...store,
+      publishedVersion: async () => 'v1',
+      loadPublishedDataset: async () =>
+        Promise.reject(new Error('Failed query: select secret from chess_owner_settings')),
+    }
+    const logs: Record<string, unknown>[] = []
+    const app = createApp('demo', failing, entry => logs.push(entry as Record<string, unknown>))
+    await get(app, '/chess/overview')
+    expect(logs).toHaveLength(1)
+    expect(Object.keys(logs[0] ?? {}).sort()).toEqual(['errName', 'level', 'msg', 'requestId'])
+    expect(logs[0]?.errName).toBe('Error')
+    expect(logs[0]?.requestId).toBe('req-chess-test')
+    expect(JSON.stringify(logs)).not.toContain('Failed query')
+  })
 })
 
 describe('chess owner routes', () => {
