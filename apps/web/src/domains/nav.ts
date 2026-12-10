@@ -190,6 +190,7 @@ const CHESS_NAV = sectionedNav(
         CHESS_PARTIES,
         CHESS_OUVERTURES,
         chess('/chess/finales', 'Finales', 'Familles de finales'),
+        chess('/chess/jumeau', 'Jumeau', 'Positions semblables', 'similaires twin'),
         CHESS_ENTRAINEMENT,
       ],
     },

@@ -79,6 +79,7 @@ describe('domain navigation', () => {
         '/chess/parties',
         '/chess/ouvertures',
         '/chess/finales',
+        '/chess/jumeau',
         '/chess/entrainement',
         '/chess/espace',
         '/chess/decouvertes',

@@ -249,8 +249,7 @@ export function TrendChart({
     .reverse()
     .join(' ')
   const last = band.at(-1)?.mean ?? 0
-  const fmt = (v: number) =>
-    `${v.toFixed(digits)}${unit}`
+  const fmt = (v: number) => `${v.toFixed(digits)}${unit}`
   const focus =
     hover === null ? null : { i: hover, v: values[hover] ?? 0, m: band[hover]?.mean ?? 0 }
   return (
@@ -594,10 +593,7 @@ export function DotCompare({
   const hi = values.length > 0 ? Math.max(...values) : 1
   const span = Math.max(1e-6, hi - lo)
   const pos = (v: number) => (values.length < 2 ? 50 : 8 + ((v - lo) / span) * 84)
-  const show =
-    format ??
-    ((v: number) =>
-      v.toFixed(digits))
+  const show = format ?? ((v: number) => v.toFixed(digits))
   return (
     <ul className={css({ display: 'grid', gap: '1' })}>
       {rows.map(row => {
