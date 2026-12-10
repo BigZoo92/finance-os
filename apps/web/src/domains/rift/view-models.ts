@@ -49,12 +49,14 @@ export const linePath = (
   values: readonly (number | null)[],
   width: number,
   height: number,
-  domain?: [number, number]
+  domain?: [number, number],
+  /** Vertical breathing room so a 2px stroke and an end dot are never clipped. */
+  inset = 0
 ) => {
   const finite = values.filter((value): value is number => value !== null && Number.isFinite(value))
   const [min, max] = domain ?? extent(finite)
   const x = scaleLinear([0, Math.max(1, values.length - 1)], [0, width])
-  const y = scaleLinear([min, max], [height, 0])
+  const y = scaleLinear([min, max], [height - inset, inset])
   let path = ''
   values.forEach((value, index) => {
     if (value === null || !Number.isFinite(value)) return
@@ -140,14 +142,31 @@ export const sculptureRadii = (dna: readonly { id: string; score: number | null 
   }))
 
 /** Normalize nebula points to -1..1 cubes for the 3D scene and its 2D alternative. */
+const quantile = (sorted: readonly number[], q: number) => {
+  if (sorted.length === 0) return 0
+  const position = (sorted.length - 1) * q
+  const low = Math.floor(position)
+  const high = Math.ceil(position)
+  return (sorted[low] ?? 0) + ((sorted[high] ?? 0) - (sorted[low] ?? 0)) * (position - low)
+}
+
+/**
+ * Robust axis: the player's median game sits at 0 and the 5th to 95th percentile spans -1..1,
+ * so the cloud is centred and one outlier cannot squash it. Outliers are clamped to the cube.
+ */
+const robustAxis = (values: readonly number[]) => {
+  const sorted = [...values].sort((a, b) => a - b)
+  const median = quantile(sorted, 0.5)
+  const spread = Math.max(quantile(sorted, 0.95) - median, median - quantile(sorted, 0.05)) || 1
+  return (value: number) => Math.max(-1, Math.min(1, (value - median) / spread))
+}
+
+/** Data Nebula: each game in (gold diff at 15, CS per minute, kill participation), centred on the median game. */
 export const nebulaCloud = (nebula: RiftLab['nebula']) => {
   const usable = nebula.filter(point => point.goldDiff15 !== null)
-  const [gMin, gMax] = extent(usable.map(point => point.goldDiff15 ?? 0))
-  const [cMin, cMax] = extent(usable.map(point => point.csPerMin))
-  const [kMin, kMax] = extent(usable.map(point => point.killParticipation))
-  const nx = scaleLinear([gMin, gMax], [-1, 1])
-  const ny = scaleLinear([cMin, cMax], [-1, 1])
-  const nz = scaleLinear([kMin, kMax], [-1, 1])
+  const nx = robustAxis(usable.map(point => point.goldDiff15 ?? 0))
+  const ny = robustAxis(usable.map(point => point.csPerMin))
+  const nz = robustAxis(usable.map(point => point.killParticipation))
   return usable.map(point => ({
     matchId: point.matchId,
     win: point.win,

@@ -84,12 +84,16 @@ describe('rift view models', () => {
     expect(onFrame.markers.filter(marker => marker.isFocus)).toHaveLength(1)
   })
 
-  it('normalizes the nebula into a unit cube', () => {
+  it('centres the nebula on the median game, inside a unit cube', () => {
     const cloud = nebulaCloud(views.lab().nebula)
     expect(cloud.length).toBeGreaterThan(250)
     for (const point of cloud)
       for (const axis of [point.x, point.y, point.z])
         expect(Math.abs(axis)).toBeLessThanOrEqual(1.0001)
+    const median = (values: number[]) =>
+      values.sort((a, b) => a - b)[Math.floor(values.length / 2)]!
+    for (const key of ['x', 'y', 'z'] as const)
+      expect(Math.abs(median(cloud.map(point => point[key])))).toBeLessThan(0.05)
   })
 
   it('keeps rolling win rates undefined until the window has enough games', () => {
