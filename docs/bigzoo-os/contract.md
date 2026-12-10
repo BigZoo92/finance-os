@@ -110,5 +110,6 @@ Shared-file changes outside a scope (root package.json scripts, worker index reg
 
 - Chess: analysis only for completed games; no endpoint accepts an arbitrary position for engine analysis from a visitor; no live game import, overlay or extension. Public training uses precomputed positions from completed games.
 - Rift: post-match only; no hidden MMR, no live scouting of hidden information, no Arena augment winrates; other players aggregated or minimized; duo data only with recorded consent. Riot personal/development keys never power a public feature; public mode runs on the synthetic showcase until a production key is approved.
+- Rift publication coarsening (UTC day, whole-minute duration and replay end) is defence in depth: the day, champion and KDA can still align a published match with Riot's public history.
 - Enedis: no scraping, no bypass of consent; a cost is an estimate, never an invoice.
 - No paid API call is enabled by default anywhere. No LLM call from an anonymous visitor.

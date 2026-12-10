@@ -61,13 +61,34 @@ export const toUtcDay = (iso: string) => {
   return Number.isNaN(time) ? iso.slice(0, 10) : new Date(time).toISOString().slice(0, 10)
 }
 
+/** Rounds a timeline's end to a whole minute so it cannot reveal the duration in seconds. */
+const coarsenTimeline = (timeline: RiftTimeline): RiftTimeline => {
+  const lastTimestamp = timeline.frames[timeline.frames.length - 1]?.timestampMs
+  if (lastTimestamp === undefined) return timeline
+  const lastFullMinute = Math.floor(lastTimestamp / 60_000) * 60_000
+  const end = Math.max(60_000, Math.round(lastTimestamp / 60_000) * 60_000)
+  return {
+    ...timeline,
+    frames: timeline.frames.map((frame, index) =>
+      index === timeline.frames.length - 1 ? { ...frame, timestampMs: end } : frame
+    ),
+    events: timeline.events.map(event => ({
+      ...event,
+      timestampMs:
+        event.timestampMs > lastFullMinute ? end : Math.floor(event.timestampMs / 1000) * 1000,
+    })),
+  }
+}
+
 /**
  * Published data never pins a match in time: with the owner's public Riot ID, an exact
  * start time or a duration in seconds aligns an opaque id with the real Riot match and
  * undoes the pseudonymization of the other nine players (contract §9). Every absolute
  * timestamp becomes its UTC day and every match duration whole minutes, after sessions
- * were assigned from exact times. In-game relative timestamps (timeline frames and
- * events) are kept. Order is kept, so chronological order survives same-day ties.
+ * were assigned from exact times. Timelines end on the exact millisecond the nexus
+ * falls, so the last frame is rounded to a whole minute and events of the final partial
+ * minute collapse onto it; other events keep whole seconds. Order is kept, so
+ * chronological order survives same-day ties.
  */
 export const coarsenForPublication = (dataset: RiftDataset): RiftDataset => {
   const coarsenGame = (game: ParticipantGame): ParticipantGame => ({
@@ -86,6 +107,9 @@ export const coarsenForPublication = (dataset: RiftDataset): RiftDataset => {
       startedAt: toUtcDay(match.startedAt),
       durationS: Math.max(60, Math.round(match.durationS / 60) * 60),
     })),
+    timelines: new Map(
+      [...dataset.timelines].map(([matchId, timeline]) => [matchId, coarsenTimeline(timeline)])
+    ),
     playerGames: dataset.playerGames.map(coarsenGame),
     population: dataset.population.map(coarsenGame),
   }
