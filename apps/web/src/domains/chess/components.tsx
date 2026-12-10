@@ -1,6 +1,7 @@
 import { css, cx } from '@finance-os/styled-system/css'
 import { Button } from '@finance-os/ui/components'
 import type { ReactNode } from 'react'
+import { Disclosure, InsufficientSample, MIN_SAMPLE } from './essentials'
 import { SCENE } from './palette'
 import {
   boardFromFen,
@@ -64,11 +65,15 @@ const sectionNote = css({ textStyle: 'xs', color: 'muted.foreground', maxW: '72c
 export function LabSection({
   title,
   note,
+  caption,
   children,
   id,
 }: {
   title: string
+  /** Method detail, behind « Méthode ». */
   note?: string
+  /** A provenance or honesty statement that must stay on screen. */
+  caption?: string
   children: ReactNode
   id?: string
 }) {
@@ -78,7 +83,12 @@ export function LabSection({
         {title}
       </h2>
       {children}
-      {note ? <p className={sectionNote}>{note}</p> : null}
+      {caption ? <p className={sectionNote}>{caption}</p> : null}
+      {note ? (
+        <Disclosure summary="Méthode">
+          <p className={sectionNote}>{note}</p>
+        </Disclosure>
+      ) : null}
     </section>
   )
 }
@@ -147,13 +157,29 @@ const barValue = css({
 export function Bars({
   rows,
 }: {
-  rows: readonly { label: string; value: number | null; display: string; hint?: string }[]
+  rows: readonly {
+    label: string
+    value: number | null
+    display: string
+    hint?: string
+    /** Sample size: below MIN_SAMPLE the bar is withheld and the row says so. */
+    n?: number
+  }[]
 }) {
-  const max = Math.max(0, ...rows.map(r => r.value ?? 0))
+  const sized = rows.map(row =>
+    row.n !== undefined && row.n < MIN_SAMPLE
+      ? { ...row, value: null, small: true }
+      : { ...row, small: false }
+  )
+  const max = Math.max(0, ...sized.map(r => r.value ?? 0))
   return (
     <ul className={css({ display: 'grid', gap: '2' })}>
-      {rows.map(row => (
-        <li key={row.label} className={barRow}>
+      {sized.map(row => (
+        <li
+          key={row.label}
+          className={barRow}
+          title={row.n === undefined ? undefined : `n ${row.n}`}
+        >
           <span>
             {row.label}
             {row.hint ? (
@@ -172,7 +198,7 @@ export function Bars({
               }}
             />
           </span>
-          <span className={barValue}>{row.display}</span>
+          <span className={barValue}>{row.small ? <InsufficientSample /> : row.display}</span>
         </li>
       ))}
     </ul>
@@ -186,12 +212,15 @@ export function EvalCurve({
   onSelect,
   markers = [],
   label,
+  percentAxis = false,
 }: {
   points: readonly CurvePoint[]
   selectedPly?: number
   onSelect?: (ply: number) => void
   markers?: readonly number[]
   label: string
+  /** Label the y axis 0, 50 and 100 % (only for an expected score curve). */
+  percentAxis?: boolean
 }) {
   const width = 640
   const height = 140
@@ -213,11 +242,24 @@ export function EvalCurve({
           className={css({ stroke: 'border' })}
           strokeDasharray="2 6"
         />
+        {/* Expected score axis: the curve is the player's chance, 0 to 100 %. */}
+        {(percentAxis
+          ? [
+              ['100 %', 12],
+              ['50 %', height / 2 + 4],
+              ['0 %', height - 4],
+            ]
+          : []
+        ).map(([text, y]) => (
+          <text key={text} x="4" y={y} fontSize="11" className={css({ fill: 'muted.foreground' })}>
+            {text}
+          </text>
+        ))}
         <path
           d={curvePath(points, width, height)}
           fill="none"
-          className={css({ stroke: 'foreground' })}
-          strokeWidth="1.5"
+          className={css({ stroke: 'domain.accent' })}
+          strokeWidth="2"
         />
         {markers.map(ply => (
           <circle
@@ -255,6 +297,10 @@ export function EvalCurve({
   )
 }
 
+/** Board tones: warm bone and a brass tinted walnut, readable under both pieces. */
+const BOARD_LIGHT = '#e6dcc6'
+const BOARD_DARK = '#8a7350'
+
 /** SVG board from a FEN: obsidian and ivory scene material, described for screen readers. */
 export function Board({
   fen,
@@ -290,7 +336,7 @@ export function Board({
               y={row * cell}
               width={cell}
               height={cell}
-              fill={square.dark ? SCENE.graphite : SCENE.bone}
+              fill={square.dark ? BOARD_DARK : BOARD_LIGHT}
             />
             {lit ? (
               <rect
@@ -298,21 +344,46 @@ export function Board({
                 y={row * cell}
                 width={cell}
                 height={cell}
-                fill={SCENE.ember}
-                opacity="0.35"
+                fill={SCENE.brass}
+                opacity="0.45"
               />
             ) : null}
+            {/* Coordinates on the edge squares, in the opposite square tone. */}
+            {col === 0 ? (
+              <text
+                x={2}
+                y={row * cell + cell * 0.24}
+                fontSize={cell * 0.18}
+                fill={square.dark ? BOARD_LIGHT : BOARD_DARK}
+              >
+                {square.square.slice(1)}
+              </text>
+            ) : null}
+            {row === 7 ? (
+              <text
+                x={col * cell + cell - 2}
+                y={size - 3}
+                textAnchor="end"
+                fontSize={cell * 0.18}
+                fill={square.dark ? BOARD_LIGHT : BOARD_DARK}
+              >
+                {square.square.slice(0, 1)}
+              </text>
+            ) : null}
             {square.piece ? (
+              // Filled glyphs for both sides (the outline set reads hollow at small
+              // sizes), U+FE0E forces text presentation so no platform draws an emoji.
               <text
                 x={col * cell + cell / 2}
-                y={row * cell + cell * 0.74}
+                y={row * cell + cell * 0.8}
                 textAnchor="middle"
-                fontSize={cell * 0.78}
+                fontSize={cell * 0.86}
                 fill={square.piece === square.piece.toUpperCase() ? SCENE.ivory : SCENE.obsidian}
-                stroke={square.piece === square.piece.toUpperCase() ? SCENE.obsidian : SCENE.metal}
-                strokeWidth="0.6"
+                stroke={square.piece === square.piece.toUpperCase() ? SCENE.obsidian : SCENE.bone}
+                strokeWidth={cell * 0.02}
+                paintOrder="stroke"
               >
-                {glyph(square.piece)}
+                {`${glyph(square.piece.toLowerCase())}︎`}
               </text>
             ) : null}
           </g>

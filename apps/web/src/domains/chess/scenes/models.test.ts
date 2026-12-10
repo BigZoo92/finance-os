@@ -8,6 +8,7 @@ import {
   dnaRadius,
   GALAXY_STEP,
   galaxyLayout,
+  galaxyLod,
   hash01,
   LANDSCAPE_CELL,
   LANDSCAPE_RELIEF,
@@ -16,6 +17,8 @@ import {
   multiverseLayout,
   practiceChoices,
   searchGalaxy,
+  TERRAIN_ROWS,
+  terrainField,
 } from './models'
 
 const dims = [
@@ -238,5 +241,89 @@ describe('Multiverse mapping (C-12)', () => {
     expect(tokens.pieces).toHaveLength(32)
     expect(tokens.pieces.filter(p => p.white)).toHaveLength(16)
     expect(Math.max(...tokens.pieces.map(p => p.height))).toBe(0.9)
+  })
+})
+
+/** The owner's real account: 1,221 games over about 300 sessions. */
+const scaleLandscape = () => {
+  const sessions = Array.from({ length: 300 }, (_, index) => ({
+    id: `s${index}`,
+    index,
+    date: `2025-${String(1 + Math.floor(index / 30)).padStart(2, '0')}-01`,
+    games: 0,
+  }))
+  const points = Array.from({ length: 1221 }, (_, index) => {
+    const sessionIndex = Math.floor((index * 300) / 1221)
+    const indexInSession = index - Math.ceil((sessionIndex * 1221) / 300)
+    return {
+      gameId: `g${index}`,
+      sessionId: `s${sessionIndex}`,
+      sessionIndex,
+      indexInSession: Math.max(0, indexInSession),
+      date: null,
+      outcome: index % 3 === 0 ? 'loss' : 'win',
+      // Analyses arrive gradually: one game in three is not analysed yet.
+      accuracy: index % 3 === 2 ? null : 80 + (index % 17),
+      performance: index % 3 === 2 ? null : ((index % 11) - 5) / 10,
+      drop: index % 29 === 0 ? 8 : null,
+    }
+  })
+  return { sessions, points, faultDrop: 5 }
+}
+
+describe('Terrain field at scale (C-11, 1,221 games)', () => {
+  const field = terrainField(scaleLandscape(), 72)
+
+  it('aggregates 300 sessions into at most 72 columns and keeps every game once', () => {
+    expect(field.cols).toBe(72)
+    expect(field.rows).toBe(TERRAIN_ROWS)
+    expect(field.cells).toHaveLength(72 * TERRAIN_ROWS)
+    expect(field.cells.reduce((sum, cell) => sum + cell.n, 0)).toBe(1221)
+    expect(new Set(field.cells.flatMap(cell => cell.gameIds)).size).toBe(1221)
+  })
+
+  it('averages only analysed games and leaves empty cells null, never zero', () => {
+    const empty = field.cells.filter(cell => cell.n === 0)
+    expect(empty.every(cell => cell.performance === null && cell.accuracy === null)).toBe(true)
+    const measured = field.cells.filter(cell => cell.accuracy !== null)
+    expect(measured.every(cell => (cell.quality ?? -1) >= 0)).toBe(true)
+    expect(field.cells.some(cell => cell.n > 0 && cell.accuracy !== null)).toBe(true)
+  })
+
+  it('keeps one column per session when there are few sessions', () => {
+    const small = terrainField({
+      ...scaleLandscape(),
+      sessions: scaleLandscape().sessions.slice(0, 20),
+      points: scaleLandscape().points.filter(p => p.sessionIndex < 20),
+    })
+    expect(small.cols).toBe(20)
+    expect(small.cells[0]?.sessions).toEqual({ from: 0, to: 0 })
+  })
+
+  it('handles an empty landscape', () => {
+    const empty = terrainField({ sessions: [], points: [], faultDrop: 5 })
+    expect(empty.cols).toBe(1)
+    expect(empty.cells.every(cell => cell.n === 0)).toBe(true)
+  })
+})
+
+describe('Galaxy level of detail (C-09, thousands of positions)', () => {
+  const nodes = Array.from({ length: 3200 }, (_, index) => ({
+    key: `k${index}`,
+    depth: index === 0 ? 0 : 1 + (index % 16),
+    games: index === 0 ? 1221 : Math.max(2, Math.round(600 / (1 + index / 4))),
+  }))
+
+  it('lights at most the budget, always keeps the first two plies, dusts the rest', () => {
+    const lod = galaxyLod(nodes, 420)
+    expect(lod.lit).toHaveLength(420)
+    expect(lod.dust).toHaveLength(3200 - 420)
+    expect(lod.lit.some(node => node.depth === 0)).toBe(true)
+    const shallow = nodes.filter(node => node.depth <= 2).length
+    expect(lod.lit.filter(node => node.depth <= 2)).toHaveLength(Math.min(420, shallow))
+  })
+
+  it('leaves a small tree whole', () => {
+    expect(galaxyLod(nodes.slice(0, 80), 420).dust).toHaveLength(0)
   })
 })

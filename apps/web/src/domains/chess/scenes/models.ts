@@ -306,6 +306,118 @@ export const landscapeModel = (input: LandscapeInput) => {
   }
 }
 
+/**
+ * Terrain field (C-11 at scale): the landscape aggregated into at most `maxColumns`
+ * time columns (consecutive sessions merged, so 1,221 games stay one readable relief)
+ * and `rows` rank rows (the last row gathers every later game). Each cell carries the
+ * mean rating-adjusted performance, the mean accuracy (normalized on the player's own
+ * range), its size, its faults and its game ids. Empty cells stay `n = 0`, never zero.
+ */
+export type TerrainCell = {
+  col: number
+  row: number
+  n: number
+  /** Mean performance (score minus expected), null when no game in the cell has one. */
+  performance: number | null
+  /** Mean accuracy (0 to 100), null when no game in the cell is analysed. */
+  accuracy: number | null
+  /** Accuracy normalized on the player's range (0 to 1), null when unknown. */
+  quality: number | null
+  faults: number
+  gameIds: string[]
+  sessions: { from: number; to: number }
+  dates: { from: string | null; to: string | null }
+}
+
+export const TERRAIN_ROWS = 6
+
+export const terrainField = (input: LandscapeInput, maxColumns = 72, rows = TERRAIN_ROWS) => {
+  const sessionCount = Math.max(1, input.sessions.length)
+  const cols = Math.max(1, Math.min(maxColumns, sessionCount))
+  const perColumn = sessionCount / cols
+  const colOf = (sessionIndex: number) =>
+    Math.min(cols - 1, Math.floor(Math.max(0, sessionIndex) / perColumn))
+  const accuracies = input.points.flatMap(p => (p.accuracy === null ? [] : [p.accuracy]))
+  const low = accuracies.length === 0 ? 0 : Math.min(...accuracies)
+  const high = accuracies.length === 0 ? 100 : Math.max(...accuracies)
+  const span = high - low || 1
+  type Acc = { perf: number[]; acc: number[]; faults: number; ids: string[] }
+  const acc: Acc[] = Array.from({ length: cols * rows }, () => ({
+    perf: [],
+    acc: [],
+    faults: 0,
+    ids: [],
+  }))
+  for (const p of input.points) {
+    const cell = acc[Math.min(rows - 1, p.indexInSession) * cols + colOf(p.sessionIndex)]
+    if (!cell) continue
+    cell.ids.push(p.gameId)
+    if (p.performance !== null) cell.perf.push(p.performance)
+    if (p.accuracy !== null) cell.acc.push(p.accuracy)
+    if (p.drop !== null) cell.faults += 1
+  }
+  const mean = (values: readonly number[]) =>
+    values.length === 0 ? null : values.reduce((s, v) => s + v, 0) / values.length
+  const sessionsOf = (col: number) => ({
+    from: Math.floor(col * perColumn),
+    to: Math.max(Math.floor(col * perColumn), Math.ceil((col + 1) * perColumn) - 1),
+  })
+  const cells: TerrainCell[] = acc.map((cell, index) => {
+    const col = index % cols
+    const row = Math.floor(index / cols)
+    const accuracy = mean(cell.acc)
+    const sessions = sessionsOf(col)
+    return {
+      col,
+      row,
+      n: cell.ids.length,
+      performance: mean(cell.perf),
+      accuracy,
+      quality: accuracy === null ? null : (accuracy - low) / span,
+      faults: cell.faults,
+      gameIds: cell.ids,
+      sessions,
+      dates: {
+        from: input.sessions[sessions.from]?.date ?? null,
+        to: input.sessions[Math.min(sessions.to, sessionCount - 1)]?.date ?? null,
+      },
+    }
+  })
+  return { cols, rows, cells, accuracyRange: [low, high] as const, perColumn }
+}
+
+const signedPoints = (value: number) => `${value >= 0 ? '+' : ''}${Math.round(value * 100)}`
+
+/** Short caption of a terrain cell, shared by the 3D label and the 2D panel. */
+export const cellCaption = (cell: TerrainCell) =>
+  cell.performance === null
+    ? `${cell.n} parties, analyse en cours`
+    : `${signedPoints(cell.performance)} pts, précision ${Math.round(cell.accuracy ?? 0)} (n ${cell.n})`
+
+/**
+ * Galaxy level of detail: the `budget` most played positions (the start and the first
+ * two plies always included) become lit, pickable nodes with edges; every other
+ * position joins the dust layer (one point each, no edge, no label). Order is stable.
+ */
+export const galaxyLod = <T extends { key: string; depth: number; games: number }>(
+  nodes: readonly T[],
+  budget = 420
+) => {
+  if (nodes.length <= budget) return { lit: [...nodes], dust: [] as T[] }
+  const ranked = [...nodes].sort(
+    (a, b) =>
+      Number(b.depth <= 2) - Number(a.depth <= 2) ||
+      b.games - a.games ||
+      a.depth - b.depth ||
+      a.key.localeCompare(b.key)
+  )
+  const keep = new Set(ranked.slice(0, budget).map(n => n.key))
+  return {
+    lit: nodes.filter(n => keep.has(n.key)),
+    dust: nodes.filter(n => !keep.has(n.key)),
+  }
+}
+
 /* --------------------------------------------------------- C-12 Multiverse */
 
 export type BranchInput = {

@@ -7,7 +7,7 @@ import { css } from '@finance-os/styled-system/css'
 import { Link } from '@tanstack/react-router'
 import { useId, useMemo, useState } from 'react'
 import type { ChessIdentity } from './api'
-import { LabSection } from './components'
+import { Disclosure, InsufficientSample, MIN_SAMPLE, Swatch } from './essentials'
 import { SCENE } from './palette'
 import { LazyDnaSculpture } from './scenes/loaders'
 import { dnaFacets, monthLabel } from './scenes/models'
@@ -40,9 +40,9 @@ const select = css({
   textStyle: 'sm',
 })
 const legend = css({
-  display: 'grid',
-  gridTemplateColumns: { base: '1fr', sm: 'repeat(2, minmax(0, 1fr))' },
-  gap: '1',
+  display: 'flex',
+  flexWrap: 'wrap',
+  gap: '4',
   textStyle: 'xs',
   color: 'muted.foreground',
 })
@@ -56,7 +56,10 @@ const facetButton = css({
   textStyle: 'sm',
   fontFamily: 'mono',
   color: 'muted.foreground',
+  transitionProperty: 'transform',
+  transitionDuration: 'fast',
   _hover: { color: 'foreground' },
+  _active: { transform: 'scale(0.97)' },
   '&[aria-pressed=true]': {
     color: 'domain.accentForeground',
     bg: 'domain.accent',
@@ -148,7 +151,18 @@ export function DnaExplorer({ data }: { data: ChessIdentity }) {
           }}
           fallback={fallback}
           label="Sculpture ADN"
-          height={420}
+          height={440}
+          legend={
+            <p className={legend}>
+              <span>Rayon : valeur sur 100</span>
+              <span>Hauteur : nombre de parties</span>
+              <span>
+                <Swatch color={SCENE.brass} shape="line" />
+                Anneau : 50
+              </span>
+              {ghost ? <span>Fil : période comparée</span> : null}
+            </p>
+          }
         />
         <div className={controls}>
           <div className={field}>
@@ -195,35 +209,29 @@ export function DnaExplorer({ data }: { data: ChessIdentity }) {
             </button>
           ))}
         </div>
-        <LabSection title="Lecture de la sculpture">
-          <ul className={legend}>
-            <li>Angle : une dimension, Précision en premier</li>
-            <li>Rayon : la valeur, de 0 à 100</li>
-            <li>Hauteur : l’échantillon n, échelle logarithmique</li>
-            <li>
-              Anneau <span style={{ color: SCENE.brass }}>laiton</span> : la valeur 50
-            </li>
-            <li>Fil de laiton : la période comparée</li>
-            <li>Encoche basse : dimension non mesurée, jamais zéro</li>
-          </ul>
-        </LabSection>
       </div>
       <aside className={panel} aria-live="polite" aria-label="Facette sélectionnée">
-        <span className={css({ textStyle: 'eyebrow', color: 'muted.foreground' })}>
-          {facet?.label}
-        </span>
-        <span className={big}>{formatNumber(facet?.value ?? null, 0)}</span>
+        <span className={css({ textStyle: 'sm', color: 'muted.foreground' })}>{facet?.label}</span>
+        <span className={big}>{facet?.value == null ? 'n.d.' : formatNumber(facet.value, 0)}</span>
         <span className={small}>
-          n {facet?.n ?? 0}, {windowLabel.toLowerCase()}
-          {facet?.delta === null || facet?.delta === undefined || !ghostPeriod
-            ? ''
-            : `, ${formatSigned(facet.delta, 0)} contre ${monthLabel(ghostPeriod.id)}`}
+          {facet?.n ?? 0} parties, {windowLabel.toLowerCase()}
         </span>
-        <p className={css({ textStyle: 'sm' })}>{meta?.formula}</p>
-        <p className={small}>{meta?.limits}</p>
+        {ghostPeriod && facet ? (
+          <span className={small}>
+            {facet.delta === null || facet.n < MIN_SAMPLE || ghostPeriod.games < MIN_SAMPLE ? (
+              <InsufficientSample />
+            ) : (
+              `${formatSigned(facet.delta, 0)} contre ${monthLabel(ghostPeriod.id)}`
+            )}
+          </span>
+        ) : null}
+        <Disclosure summary="Méthode">
+          <p className={css({ textStyle: 'sm' })}>{meta?.formula}</p>
+          <p className={small}>{meta?.limits}</p>
+        </Disclosure>
         <div className={css({ display: 'grid', gap: '1' })}>
-          <span className={css({ textStyle: 'microLabel', color: 'muted.foreground' })}>
-            Parties de référence (toutes périodes)
+          <span className={css({ textStyle: 'sm', color: 'muted.foreground' })}>
+            Parties de référence
           </span>
           {meta && meta.evidenceGameIds.length > 0 ? (
             <ul

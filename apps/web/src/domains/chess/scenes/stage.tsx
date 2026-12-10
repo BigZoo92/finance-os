@@ -7,6 +7,8 @@
  */
 import { css } from '@finance-os/styled-system/css'
 import { Button } from '@finance-os/ui/components'
+import { ChartNetworkPixelIcon } from '@finance-os/ui/icons/pixel/chart-network'
+import { GridPixelIcon } from '@finance-os/ui/icons/pixel/grid'
 import { Component, type ComponentType, type ReactNode, Suspense, useState } from 'react'
 import { useIsClient } from '@/lib/use-is-client'
 import { usePrefersReducedMotion } from '@/lib/use-prefers-reduced-motion'
@@ -47,7 +49,11 @@ const bar = css({
   gap: '3',
   flexWrap: 'wrap',
 })
-const hint = css({ textStyle: 'xs', color: 'muted.foreground' })
+const hint = css({
+  textStyle: 'xs',
+  color: 'muted.foreground',
+  display: { base: 'none', md: 'block' },
+})
 const stage = css({
   position: 'relative',
   w: 'full',
@@ -79,7 +85,8 @@ export function ChessStage<P extends object>({
   fallback,
   label,
   height = 440,
-  keys = 'Flèches pour tourner, plus et moins pour zoomer.',
+  keys = 'Glisser ou flèches pour tourner, plus et moins pour zoomer',
+  legend,
 }: {
   Scene: ComponentType<P & SceneCommonProps>
   props: P
@@ -87,6 +94,8 @@ export function ChessStage<P extends object>({
   label: string
   height?: number
   keys?: string
+  /** One compact legend row, shown under the 3D view and the 2D view alike. */
+  legend?: ReactNode
 }) {
   const isClient = useIsClient()
   const reducedMotion = usePrefersReducedMotion()
@@ -99,20 +108,20 @@ export function ChessStage<P extends object>({
     <figure className={frame} aria-label={label} data-scene={state}>
       <div className={bar}>
         <figcaption className={hint}>
-          {webgl
-            ? view === '3d'
-              ? `Glisser ou ${keys.charAt(0).toLowerCase()}${keys.slice(1)}`
-              : 'Vue 2D accessible'
-            : 'Vue 2D, WebGL indisponible'}
+          {webgl ? (view === '3d' ? keys : 'Vue 2D') : 'Vue 2D, WebGL indisponible'}
         </figcaption>
         {webgl ? (
           <Button
             type="button"
-            size="sm"
+            size="lg"
             variant="outline"
             aria-pressed={view === '2d'}
             onClick={() => setView(view === '3d' ? '2d' : '3d')}
+            ml="auto"
+            gap="2"
+            _active={{ transform: 'scale(0.97)' }}
           >
+            {view === '3d' ? <GridPixelIcon size={20} /> : <ChartNetworkPixelIcon size={20} />}
             {view === '3d' ? 'Vue 2D' : 'Vue 3D'}
           </Button>
         ) : null}
@@ -140,6 +149,7 @@ export function ChessStage<P extends object>({
       ) : (
         fallback
       )}
+      {legend}
     </figure>
   )
 }

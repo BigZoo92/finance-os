@@ -1,115 +1,159 @@
 /**
- * C-11 Tilt Landscape: 3D terrain (lazy) or its 2D map, both built from the
- * session landscape. Picking a game (terrain, map cell or the session list)
- * opens its session and games.
+ * C-11 Tilt Landscape. Question: where in my sessions does my play sink below what my
+ * rating predicts? 3D relief (lazy) or its 2D heat map, both from the terrain field,
+ * which merges sessions into at most 72 columns so 1,221 games stay legible. The panel
+ * leads with the deepest troughs (keyboard path) and opens a cell with its games.
  */
 import { css } from '@finance-os/styled-system/css'
 import { Link } from '@tanstack/react-router'
-import { useId, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import type { ChessSpace } from './api'
-import { qualityColor, SCENE } from './palette'
+import { Swatch } from './essentials'
+import { performanceColor, SCENE } from './palette'
 import { LazyTiltLandscape } from './scenes/loaders'
-import { landscapeModel } from './scenes/models'
+import { cellCaption, type TerrainCell, terrainField } from './scenes/models'
 import { ChessStage } from './scenes/stage'
-import { OUTCOME_LABELS } from './search'
-import { formatNumber, formatSigned } from './view-model'
+import { formatNumber } from './view-model'
 
 type Landscape = ChessSpace['landscape']
 
+const ROW_LABELS = ['1re partie', '2e', '3e', '4e', '5e', '6e et plus']
+const MIN_TROUGH_GAMES = 2
 const small = css({ textStyle: 'xs', color: 'muted.foreground' })
-const select = css({
+const legendRow = css({
+  display: 'flex',
+  flexWrap: 'wrap',
+  gap: '4',
+  alignItems: 'center',
+  textStyle: 'xs',
+  color: 'muted.foreground',
+})
+const pick = css({
+  display: 'grid',
+  gridTemplateColumns: '1fr auto',
+  gap: '3',
+  alignItems: 'center',
+  w: 'full',
   minH: '11',
   px: '3',
   rounded: 'control',
-  borderWidth: '1px',
-  borderColor: 'border',
-  bg: 'surface.1',
-  color: 'foreground',
+  textAlign: 'left',
   textStyle: 'sm',
-  w: 'full',
+  borderWidth: '1px',
+  borderColor: 'transparent',
+  transitionProperty: 'background-color, transform',
+  transitionDuration: 'fast',
+  _hover: { bg: 'surface.2' },
+  _active: { transform: 'scale(0.98)' },
+  '&[aria-pressed=true]': { borderColor: 'domain.accent', bg: 'domain.accentMuted' },
 })
 
-/** 2D map: one cell per game (x session, y rank), fill = accuracy, tick = performance, ember = fault. */
-function LandscapeMap({
-  landscape,
+const periodLabel = (cell: TerrainCell) =>
+  cell.dates.from && cell.dates.to && cell.dates.from !== cell.dates.to
+    ? `${cell.dates.from} au ${cell.dates.to}`
+    : (cell.dates.from ?? `session ${cell.sessions.from + 1}`)
+
+/** 2D map: one cell per (period, rank), fill = performance against expectation. */
+function FieldMap({
+  field,
   selected,
   onSelect,
 }: {
-  landscape: Landscape
-  selected: string | null
-  onSelect: (gameId: string) => void
+  field: ReturnType<typeof terrainField>
+  selected: TerrainCell | null
+  onSelect: (cell: TerrainCell) => void
 }) {
-  const model = landscapeModel(landscape)
-  const cell = 22
-  const rows = Math.max(1, ...landscape.points.map(p => p.indexInSession + 1))
-  const width = landscape.sessions.length * cell + 30
-  const height = rows * cell * 2 + 20
-  const [low, high] = model.accuracyRange
+  const cell = Math.max(6, Math.min(22, 640 / field.cols))
+  const left = 72
+  const width = left + field.cols * cell
+  const height = field.rows * 22 + 8
   return (
     <svg
       viewBox={`0 0 ${width} ${height}`}
       className={css({ w: 'full', h: 'auto', rounded: 'surface' })}
       role="img"
-      aria-label="Carte 2D du paysage : sessions en colonnes, rang dans la session en lignes. Teinte selon la précision, trait vertical selon la performance ajustée."
+      aria-label="Carte du tilt : périodes en colonnes, rang de la partie en lignes, couleur selon la performance par rapport au classement. Le panneau liste les creux."
     >
       <rect width={width} height={height} fill={SCENE.obsidian} />
-      {landscape.points.map(point => {
-        const x = 24 + point.sessionIndex * cell
-        const y = 10 + point.indexInSession * cell * 2 + cell / 2
-        const t = point.accuracy === null ? null : (point.accuracy - low) / (high - low || 1)
-        const tick = (point.performance ?? 0) * cell * 0.9
-        return (
-          <g
-            key={point.gameId}
-            onClick={() => onSelect(point.gameId)}
+      {ROW_LABELS.slice(0, field.rows).map((label, row) => (
+        <text
+          key={label}
+          x={left - 8}
+          y={4 + row * 22 + 15}
+          textAnchor="end"
+          fontSize="11"
+          fill={SCENE.bone}
+        >
+          {label}
+        </text>
+      ))}
+      {field.cells.map(c =>
+        c.n === 0 ? null : (
+          <rect
+            key={`${c.col}-${c.row}`}
+            x={left + c.col * cell + 1}
+            y={4 + c.row * 22 + 1}
+            width={cell - 2}
+            height={20}
+            rx="2"
+            fill={c.performance === null ? SCENE.graphite : performanceColor(0.5 + c.performance)}
+            stroke={selected === c ? SCENE.ivory : 'none'}
+            strokeWidth="2"
+            onClick={() => onSelect(c)}
             style={{ cursor: 'pointer' }}
           >
-            <rect
-              x={x}
-              y={y - cell / 2}
-              width={cell - 3}
-              height={cell - 3}
-              rx="2"
-              fill={qualityColor(t)}
-              stroke={point.gameId === selected ? SCENE.brass : 'none'}
-              strokeWidth="2"
-            />
-            {point.performance === null ? null : (
-              <line
-                x1={x + (cell - 3) / 2}
-                x2={x + (cell - 3) / 2}
-                y1={y + cell / 2}
-                y2={y + cell / 2 + Math.abs(tick)}
-                stroke={tick >= 0 ? SCENE.ivory : SCENE.slate}
-                strokeWidth="2"
-              />
-            )}
-            {point.drop === null ? null : (
-              <line
-                x1={x - 1}
-                x2={x + cell - 2}
-                y1={y - cell / 2 - 3}
-                y2={y - cell / 2 - 3}
-                stroke={SCENE.ember}
-                strokeWidth="2.5"
-              />
-            )}
-          </g>
+            <title>{`${periodLabel(c)}, ${ROW_LABELS[c.row] ?? ''} : ${cellCaption(c)}`}</title>
+          </rect>
         )
-      })}
+      )}
     </svg>
   )
 }
 
 export function LandscapeExplorer({ landscape }: { landscape: Landscape }) {
-  const sessionId = useId()
-  const model = useMemo(() => landscapeModel(landscape), [landscape])
-  const [selectedGameId, setSelectedGameId] = useState<string | null>(null)
-  const point = landscape.points.find(p => p.gameId === selectedGameId) ?? null
-  const sessionIndex = point?.sessionIndex ?? null
-  const session = sessionIndex === null ? null : landscape.sessions[sessionIndex]
-  const sessionGames = landscape.points.filter(p => p.sessionIndex === sessionIndex)
-  const [low, high] = model.accuracyRange
+  const field = useMemo(() => terrainField(landscape, 72), [landscape])
+  const [selected, setSelected] = useState<TerrainCell | null>(null)
+  const troughs = useMemo(
+    () =>
+      field.cells
+        .filter(c => c.performance !== null && c.performance < 0 && c.n >= MIN_TROUGH_GAMES)
+        .sort((a, b) => (a.performance ?? 0) - (b.performance ?? 0))
+        .slice(0, 4),
+    [field]
+  )
+  const [low, high] = field.accuracyRange
+  const edgeDates = {
+    from: landscape.sessions[0]?.date ?? null,
+    to: landscape.sessions.at(-1)?.date ?? null,
+  }
+  const points = new Map(landscape.points.map(p => [p.gameId, p]))
+
+  const legend = (
+    <div className={legendRow}>
+      <span>
+        <Swatch color={SCENE.brass} /> Relief au dessus du laiton : mieux que le classement
+      </span>
+      <span
+        className={css({ display: 'inline-flex', alignItems: 'center', gap: '2' })}
+        title="Précision moyenne de la case"
+      >
+        Précision {formatNumber(low, 0)}
+        <span
+          aria-hidden="true"
+          style={{
+            width: 56,
+            height: 10,
+            borderRadius: 2,
+            background: `linear-gradient(90deg, ${SCENE.brassDeep}, ${SCENE.brassPale})`,
+          }}
+        />
+        {formatNumber(high, 0)}
+      </span>
+      <span>
+        <Swatch color={SCENE.ember} /> Chute de précision
+      </span>
+    </div>
+  )
 
   return (
     <div
@@ -120,127 +164,93 @@ export function LandscapeExplorer({ landscape }: { landscape: Landscape }) {
         alignItems: 'start',
       })}
     >
-      <div className={css({ display: 'grid', gap: '3', minW: '0' })}>
-        <ChessStage
-          Scene={LazyTiltLandscape}
-          props={{
-            columns: model.columns,
-            faults: model.faults,
-            size: model.size,
-            selectedGameId,
-            onSelect: setSelectedGameId,
-          }}
-          fallback={
-            <LandscapeMap
-              landscape={landscape}
-              selected={selectedGameId}
-              onSelect={setSelectedGameId}
-            />
-          }
-          label="Paysage du tilt en relief"
-          height={400}
-        />
-        <ul className={css({ display: 'flex', flexWrap: 'wrap', gap: '4' })}>
-          <li className={small}>
-            Colonnes : sessions dans l’ordre, profondeur : rang de la partie dans la session
-          </li>
-          <li className={small}>
-            Hauteur : score moins score attendu par l’écart Elo (niveau de la mer : attendu)
-          </li>
-          <li className={small}>
-            Teinte : précision, de {formatNumber(low, 0)} (bronze) à {formatNumber(high, 0)} (laiton
-            clair)
-          </li>
-          <li className={small}>
-            Faille cuivre : baisse de précision d’au moins {formatNumber(landscape.faultDrop, 1)}{' '}
-            points dans la session
-          </li>
-        </ul>
-      </div>
+      <ChessStage
+        Scene={LazyTiltLandscape}
+        props={{ field, rowLabels: ROW_LABELS, edgeDates, selected, onSelect: setSelected }}
+        fallback={<FieldMap field={field} selected={selected} onSelect={setSelected} />}
+        label="Paysage du tilt en relief"
+        height={420}
+        legend={legend}
+      />
       <aside
-        aria-live="polite"
-        aria-label="Session sélectionnée"
+        aria-label="Creux du paysage"
         className={css({ display: 'grid', gap: '3', alignContent: 'start' })}
       >
-        <label htmlFor={sessionId} className={small}>
-          Choisir une session
-        </label>
-        <select
-          id={sessionId}
-          className={select}
-          value={sessionIndex === null ? '' : String(sessionIndex)}
-          onChange={event => {
-            const first = landscape.points.find(p => p.sessionIndex === Number(event.target.value))
-            setSelectedGameId(first?.gameId ?? null)
-          }}
-        >
-          <option value="">Aucune</option>
-          {landscape.sessions.map(s => (
-            <option key={s.id} value={s.index}>
-              Session {s.index + 1}, {s.date ?? 'date n.d.'} ({s.games})
-            </option>
-          ))}
-        </select>
-        {session && point ? (
-          <>
-            <span className={css({ textStyle: 'eyebrow', color: 'muted.foreground' })}>
-              Session {session.index + 1}, {session.date ?? 'date n.d.'}
-            </span>
-            <ol className={css({ display: 'grid', gap: '1' })}>
-              {sessionGames.map(game => (
-                <li
-                  key={game.gameId}
-                  className={css({
-                    display: 'grid',
-                    gridTemplateColumns: 'auto 1fr',
-                    gap: '2',
-                    alignItems: 'center',
-                  })}
+        <h3 className={css({ textStyle: 'sm', fontWeight: 'medium' })}>Plus forts creux</h3>
+        {troughs.length === 0 ? (
+          <p className={small}>Échantillon insuffisant.</p>
+        ) : (
+          <ul className={css({ display: 'grid', gap: '1' })}>
+            {troughs.map(c => (
+              <li key={`${c.col}-${c.row}`}>
+                <button
+                  type="button"
+                  className={pick}
+                  aria-pressed={selected === c}
+                  onClick={() => setSelected(selected === c ? null : c)}
                 >
-                  <button
-                    type="button"
-                    aria-pressed={game.gameId === selectedGameId}
-                    onClick={() => setSelectedGameId(game.gameId)}
-                    className={css({
-                      minH: '11',
-                      minW: '11',
-                      rounded: 'control',
-                      borderWidth: '1px',
-                      borderColor: 'border',
-                      fontFamily: 'mono',
-                      textStyle: 'sm',
-                      '&[aria-pressed=true]': {
-                        bg: 'domain.accent',
-                        color: 'domain.accentForeground',
-                      },
-                    })}
-                  >
-                    {game.indexInSession + 1}
-                  </button>
-                  <span className={css({ textStyle: 'sm' })}>
-                    <Link
-                      to="/chess/parties/$gameId"
-                      params={{ gameId: game.gameId }}
-                      className={css({ textDecoration: 'underline', textUnderlineOffset: '3px' })}
+                  <span>
+                    {ROW_LABELS[c.row]}
+                    <span
+                      className={css(
+                        { display: 'block' },
+                        { textStyle: 'xs', color: 'muted.foreground' }
+                      )}
                     >
-                      {OUTCOME_LABELS[game.outcome] ?? game.outcome}
-                    </Link>
-                    <span className={small}>
-                      {' '}
-                      précision {formatNumber(game.accuracy, 1)}, perf.{' '}
-                      {formatSigned(game.performance === null ? null : game.performance * 100, 0)}
-                      {game.drop === null ? '' : `, faille ${formatNumber(game.drop, 1)}`}
+                      {periodLabel(c)}
                     </span>
                   </span>
-                </li>
-              ))}
-            </ol>
-          </>
-        ) : (
-          <p className={small}>
-            Choisissez une colonne du relief ou une session pour lister ses parties.
-          </p>
+                  <span className={css({ fontFamily: 'mono', fontVariantNumeric: 'tabular-nums' })}>
+                    {Math.round((c.performance ?? 0) * 100)}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
         )}
+        <section
+          aria-live="polite"
+          aria-label="Case sélectionnée"
+          className={css({ display: 'grid', gap: '2' })}
+        >
+          {selected ? (
+            <>
+              <p className={css({ textStyle: 'sm' })}>
+                {ROW_LABELS[selected.row]}, {periodLabel(selected)}
+              </p>
+              <p className={small}>{cellCaption(selected)}</p>
+              <ul
+                aria-label="Parties de la case"
+                className={css({ display: 'flex', flexWrap: 'wrap', gap: '1' })}
+              >
+                {selected.gameIds.slice(0, 12).map(gameId => {
+                  const game = points.get(gameId)
+                  return (
+                    <li key={gameId}>
+                      <Link
+                        to="/chess/parties/$gameId"
+                        params={{ gameId }}
+                        className={css({
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          minH: '11',
+                          px: '2',
+                          fontFamily: 'mono',
+                          textStyle: 'sm',
+                          textDecoration: 'underline',
+                          textUnderlineOffset: '3px',
+                        })}
+                      >
+                        {game?.outcome === 'win' ? 'G' : game?.outcome === 'loss' ? 'P' : 'N'}{' '}
+                        {gameId.replace(/^showcase-/, '#')}
+                      </Link>
+                    </li>
+                  )
+                })}
+              </ul>
+            </>
+          ) : null}
+        </section>
       </aside>
     </div>
   )

@@ -8,13 +8,16 @@
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import { Color, type Group, type InstancedMesh, Object3D, Vector3 } from 'three'
 import { SCENE } from '../palette'
-import { ChessCanvas } from './kit'
+import { ChessCanvas, type SceneLabel, useMaterial } from './kit'
+import { lacquer } from './materials'
 import { boardTokens, type BranchView } from './models'
 import type { SceneCommonProps } from './stage'
 
 function BoardMesh({ fen, flipped }: { fen: string; flipped: boolean }) {
   const squares = useRef<InstancedMesh>(null)
   const pieces = useRef<InstancedMesh>(null)
+  const squareMat = useMaterial(() => lacquer(0.55))
+  const pieceMat = useMaterial(() => lacquer(0.3))
   const tokens = useMemo(() => boardTokens(fen, flipped), [fen, flipped])
   useLayoutEffect(() => {
     const dummy = new Object3D()
@@ -26,7 +29,7 @@ function BoardMesh({ fen, flipped }: { fen: string; flipped: boolean }) {
         dummy.scale.set(1, 1, 1)
         dummy.updateMatrix()
         sq.setMatrixAt(index, dummy.matrix)
-        sq.setColorAt(index, color.set(square.dark ? SCENE.graphite : SCENE.bone))
+        sq.setColorAt(index, color.set(square.dark ? '#8a7350' : '#e6dcc6'))
       })
       sq.instanceMatrix.needsUpdate = true
       if (sq.instanceColor) sq.instanceColor.needsUpdate = true
@@ -47,13 +50,11 @@ function BoardMesh({ fen, flipped }: { fen: string; flipped: boolean }) {
   }, [tokens])
   return (
     <group>
-      <instancedMesh ref={squares} args={[undefined, undefined, 64]}>
+      <instancedMesh ref={squares} args={[undefined, squareMat, 64]}>
         <boxGeometry args={[1, 0.12, 1]} />
-        <meshStandardMaterial roughness={0.55} metalness={0.1} />
       </instancedMesh>
-      <instancedMesh ref={pieces} args={[undefined, undefined, 32]}>
-        <cylinderGeometry args={[0.26, 0.32, 1, 20]} />
-        <meshStandardMaterial roughness={0.3} metalness={0.25} />
+      <instancedMesh ref={pieces} args={[undefined, pieceMat, 32]}>
+        <cylinderGeometry args={[0.24, 0.33, 1, 24]} />
       </instancedMesh>
     </group>
   )
@@ -135,13 +136,30 @@ export default function MultiverseScene({
   selectedRank: number | null
   onSelect: (rank: number) => void
 }) {
+  // Each floating board is named in place: its move and expected score once revealed,
+  // a neutral mark while practice mode hides the engine's answer.
+  const labels = useMemo<SceneLabel[]>(
+    () => [
+      { id: 'root', position: [0, 0.35, 2.6], text: 'Position critique', tone: 'muted' },
+      ...branches.map((branch): SceneLabel => ({
+        id: `branch-${branch.rank}`,
+        position: [branch.position[0], branch.position[1] - 1.55, branch.position[2]] as const,
+        text: revealed
+          ? `${branch.isPlayed ? 'Joué ' : ''}${branch.firstSan}  ${Math.round(branch.expectedScore * 100)} %`
+          : 'Coup caché',
+        tone: revealed && branch.rank === selectedRank ? 'strong' : 'normal',
+      })),
+    ],
+    [branches, revealed, selectedRank]
+  )
   return (
     <ChessCanvas
-      label="Multivers : la position critique sur la table, une planche flottante par continuation moteur. Colonne de laiton égale à l’espérance. La liste donne les coups et les écarts."
+      label="Multivers : la position critique sur la table, une planche flottante par continuation moteur, chacune nommée par son coup et son espérance. La liste donne les coups et les écarts."
       reducedMotion={reducedMotion}
       camera={{ distance: 13.5, theta: 0, phi: 1.02, target: [0, 1.2, 0] }}
       minDistance={5}
       maxDistance={24}
+      labels={labels}
     >
       <group scale={0.42} position={[0, 0, 0.6]}>
         <BoardMesh fen={rootFen} flipped={flipped} />
