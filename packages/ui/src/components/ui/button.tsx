@@ -69,15 +69,22 @@ const buttonRecipe = cva({
         borderColor: 'border',
         bg: 'transparent',
         shadow: 'xs',
-        _hover: { bg: 'accent/60', borderColor: 'primary/30', color: 'primary', shadow: 'sm' },
+        // The domain accent (the signal orange on Finance), so a Maison or RIFT//OS outline
+        // button never hovers in Finance orange.
+        _hover: {
+          bg: 'accent/60',
+          borderColor: 'domain.accent/30',
+          color: 'domain.accent',
+          shadow: 'sm',
+        },
       },
       soft: {
-        // Quiet brand-tinted secondary action.
-        bg: 'primary/10',
-        color: 'primary',
+        // Quiet accent-tinted secondary action, in the current domain accent.
+        bg: 'domain.accent/10',
+        color: 'domain.accent',
         borderWidth: '1px',
-        borderColor: 'primary/20',
-        _hover: { bg: 'primary/15', borderColor: 'primary/30' },
+        borderColor: 'domain.accent/20',
+        _hover: { bg: 'domain.accent/15', borderColor: 'domain.accent/30' },
       },
       secondary: {
         bg: 'secondary',
