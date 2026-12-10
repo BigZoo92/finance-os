@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import type { ChessGameRecord } from '@finance-os/chess/records'
-import { Duration, Effect, Fiber, Layer } from 'effect'
+import { Duration, Effect, Fiber, Layer, Logger } from 'effect'
 import { ChessCoreError, ChessCoreRunner, runProcess } from './chess-core-runner'
 import { extractArchiveGames } from './normalize'
 import {
@@ -309,5 +309,87 @@ describe('chess-core process runner', () => {
       runProcess('/nonexistent/chess-core', [], '', Duration.seconds(2)).pipe(Effect.flip)
     )
     expect(error.reason).toBe('spawn')
+  })
+})
+
+describe('archive batch failure falls back to game by game', () => {
+  const game = (n: number, pgn: string) => ({
+    ...archive.games[0]!,
+    url: `https://www.chess.com/game/live/${100 + n}`,
+    pgn,
+  })
+  const multi = {
+    games: [
+      game(1, '[Event "ok-1"]\n\n1. e4 e5 *'),
+      game(2, '[Event "SECRET-BAD"]\n\n1. e4 e5 *'),
+      game(3, '[Event "ok-3"]\n\n1. d4 d5 *'),
+    ],
+  }
+  const withDocument = (memory: ReturnType<typeof createMemoryStore>, payload: unknown) => ({
+    ...memory.store,
+    unprocessedDocuments: async () =>
+      memory.processed.has(1) ? [] : [{ id: 1, payload } as const],
+  })
+  // chess-core rejects any input holding the bad game: the batch fails, the good games parse alone.
+  const runnerFailingOn = (reason: 'exit' | 'timeout', isBad: (stdin: string) => boolean) =>
+    Layer.succeed(ChessCoreRunner, {
+      run: (_args, stdin) =>
+        isBad(stdin)
+          ? Effect.fail(new ChessCoreError({ reason, exitCode: 1, detail: 'boom' }))
+          : Effect.succeed(
+              Array.from({ length: stdin.split('[Event ').length - 1 }, () =>
+                JSON.stringify(gameRecord)
+              ).join('\n')
+            ),
+    })
+  const capture = () => {
+    const lines: string[] = []
+    const logger = Logger.make(({ message, annotations }) => {
+      lines.push(JSON.stringify({ message, annotations: Object.fromEntries(annotations) }))
+    })
+    return { lines, layer: Logger.replace(Logger.defaultLogger, logger) }
+  }
+
+  it('keeps the games that parse and skips only the failing one', async () => {
+    const memory = createMemoryStore()
+    const result = await Effect.runPromise(
+      normalizeDocuments(withDocument(memory, multi)).pipe(
+        Effect.provide(runnerFailingOn('exit', stdin => stdin.includes('SECRET-BAD')))
+      )
+    )
+    expect(memory.games.size).toBe(2)
+    expect(result.failedDocuments).toBe(0)
+    expect(result.skipped).toBe(1)
+    expect(memory.processed.has(1)).toBe(true)
+  })
+
+  it('leaves the document unprocessed on a timeout and logs its id and class only', async () => {
+    const memory = createMemoryStore()
+    const logs = capture()
+    const result = await Effect.runPromise(
+      normalizeDocuments(withDocument(memory, multi)).pipe(
+        Effect.provide(runnerFailingOn('timeout', stdin => stdin.includes('SECRET-BAD'))),
+        Effect.provide(logs.layer)
+      )
+    )
+    expect(memory.games.size).toBe(2)
+    expect(result.failedDocuments).toBe(0)
+    expect(memory.processed.has(1)).toBe(false)
+    const text = logs.lines.join('\n')
+    expect(text).toContain('timeout')
+    expect(text).toContain('"documentId":1')
+    expect(text).not.toContain('SECRET-BAD')
+  })
+
+  it('sets the document aside only when no game parses and no failure is a timeout', async () => {
+    const memory = createMemoryStore()
+    const result = await Effect.runPromise(
+      normalizeDocuments(withDocument(memory, multi)).pipe(
+        Effect.provide(runnerFailingOn('exit', () => true))
+      )
+    )
+    expect(memory.games.size).toBe(0)
+    expect(result.failedDocuments).toBe(1)
+    expect(memory.processed.has(1)).toBe(true)
   })
 })

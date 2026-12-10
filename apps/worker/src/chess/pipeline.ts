@@ -83,25 +83,51 @@ const planKey = (config: ChessWorkerConfig, depth: 'fast' | 'deep') =>
     ? `fast=nodes:${config.fastNodes}`
     : `fast=nodes:${config.fastNodes}|deep=nodes:${config.deepNodes}x3`
 
+type ParsedGame = ChessGameRecord | { kind: 'error' }
+
+/**
+ * Parses one archive. The batch is tried first; when it fails or returns the wrong number
+ * of records, games are parsed one by one so one bad game never costs the others. Failing
+ * games become `error` records. A `spawn` failure (missing binary) always propagates.
+ * `failures` counts failed runs and `timedOut` flags a retryable one; both log the document
+ * id and the error class only, never the PGN.
+ */
 const parseArchive = (
   runner: Context.Tag.Service<typeof ChessCoreRunner>,
+  documentId: number,
   games: ReadonlyArray<{ readonly pgn: string }>
 ) =>
   Effect.gen(function* () {
-    const output = yield* runner.run(
-      ['parse', '--features'],
-      games.map(g => g.pgn).join('\n\n'),
-      Duration.seconds(60)
-    )
-    const records = parseJsonLines<ChessGameRecord | { kind: 'error' }>(output)
-    if (records.length === games.length) return records
-    // A malformed PGN merged or split chunks: parse game by game to keep the mapping exact.
-    const single: Array<ChessGameRecord | { kind: 'error' }> = []
-    for (const game of games) {
-      const out = yield* runner.run(['parse', '--features'], game.pgn, Duration.seconds(10))
-      single.push(parseJsonLines<ChessGameRecord | { kind: 'error' }>(out)[0] ?? { kind: 'error' })
+    const batch = yield* runner
+      .run(['parse', '--features'], games.map(g => g.pgn).join('\n\n'), Duration.seconds(60))
+      .pipe(Effect.either)
+    if (batch._tag === 'Left' && batch.left.reason === 'spawn')
+      return yield* Effect.fail(batch.left)
+    if (batch._tag === 'Right') {
+      const records = parseJsonLines<ParsedGame>(batch.right)
+      if (records.length === games.length) return { records, failures: 0, timedOut: false }
     }
-    return single
+    // The batch failed or a malformed PGN merged or split chunks: parse game by game.
+    const records: ParsedGame[] = []
+    let failures = 0
+    let timedOut = false
+    for (const game of games) {
+      const out = yield* runner
+        .run(['parse', '--features'], game.pgn, Duration.seconds(10))
+        .pipe(Effect.either)
+      if (out._tag === 'Left') {
+        if (out.left.reason === 'spawn') return yield* Effect.fail(out.left)
+        failures += 1
+        if (out.left.reason === 'timeout') timedOut = true
+        yield* Effect.logWarning('chess archive game failed to parse').pipe(
+          Effect.annotateLogs({ documentId, errorClass: out.left.reason })
+        )
+        records.push({ kind: 'error' })
+        continue
+      }
+      records.push(parseJsonLines<ParsedGame>(out.right)[0] ?? { kind: 'error' })
+    }
+    return { records, failures, timedOut }
   })
 
 export const normalizeDocuments = (store: ChessWorkerStore, limit = 20) =>
@@ -116,18 +142,15 @@ export const normalizeDocuments = (store: ChessWorkerStore, limit = 20) =>
     for (const document of documents) {
       const archive = extractArchiveGames(document.payload)
       skipped += archive.skipped
+      let failures = 0
+      let timedOut = false
+      let parsedGames = 0
       if (archive.games.length > 0) {
-        const parsed = yield* parseArchive(runner, archive.games).pipe(Effect.either)
-        if (parsed._tag === 'Left') {
-          // A missing binary fails every document: stop the tick and keep them for later.
-          if (parsed.left.reason === 'spawn') return yield* Effect.fail(parsed.left)
-          // Any other chess-core failure on this archive would repeat on every tick: set it
-          // aside so later archives still progress.
-          failedDocuments += 1
-          yield* Effect.promise(() => store.markProcessed(document.id))
-          continue
-        }
-        const records = parsed.right
+        const parsed = yield* parseArchive(runner, document.id, archive.games)
+        const { records } = parsed
+        failures = parsed.failures
+        timedOut = parsed.timedOut
+        parsedGames = records.filter(record => record.kind === 'game').length
         for (const [index, game] of archive.games.entries()) {
           const record = records[index]
           if (!record || record.kind !== 'game') {
@@ -151,6 +174,10 @@ export const normalizeDocuments = (store: ChessWorkerStore, limit = 20) =>
           }
         }
       }
+      // A timeout is retryable: keep the document for the next tick (games are idempotent).
+      if (timedOut) continue
+      // Set aside only when nothing parsed and a chess-core run failed: it would repeat.
+      if (failures > 0 && parsedGames === 0) failedDocuments += 1
       yield* Effect.promise(() => store.markProcessed(document.id))
     }
     return { documents: documents.length, games, skipped, failedDocuments }
