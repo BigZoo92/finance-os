@@ -184,7 +184,7 @@ function DiscoveriesPage() {
                     label: `${cell.phase} ${cell.outcome === 'win' ? 'gain' : cell.outcome === 'loss' ? 'perte' : 'nulle'}`,
                     value: cell.pressure,
                     display: formatNumber(cell.pressure, 2),
-                    hint: `n ${cell.n}`,
+                    n: cell.n,
                   }))}
                 />
               </LabSection>

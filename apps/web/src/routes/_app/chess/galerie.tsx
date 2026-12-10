@@ -139,7 +139,7 @@ function GalleryPage() {
                     label: row.period,
                     value: row.perGame,
                     display: row.perGame.toFixed(2),
-                    hint: `n ${row.games}`,
+                    n: row.games,
                   }))}
                 />
               </LabSection>

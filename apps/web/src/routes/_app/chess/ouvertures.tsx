@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 import { chessQueries } from '@/domains/chess/api'
 import { Bars, LabSection, tableClass } from '@/domains/chess/components'
+import { Disclosure } from '@/domains/chess/essentials'
 import { ChessFrame } from '@/domains/chess/frame'
 import { GalaxyExplorer } from '@/domains/chess/galaxy-explorer'
 import { SCENE } from '@/domains/chess/palette'
@@ -95,16 +96,26 @@ function OpeningsPage() {
                     label: row.family,
                     value: row.expectedScore,
                     display: formatPercent(row.expectedScore),
-                    hint: `n ${row.n}`,
+                    n: row.n,
                   }))}
                 />
-                <p className={css({ textStyle: 'sm', color: 'muted.foreground' })}>
-                  {data.nodes.filter(n => n.isTransposition).length} transpositions repérées par clé
-                  de position.
-                </p>
               </LabSection>
             </div>
-            <LabSection title="Répertoire">
+            <LabSection title="Lacunes">
+              <ul className={css({ display: 'grid', gap: '2', textStyle: 'sm' })}>
+                {[...new Map(data.gaps.map(gap => [`${gap.reason}-${gap.detail}`, gap])).values()]
+                  .slice(0, 4)
+                  .map(gap => (
+                    <li key={`${gap.reason}-${gap.key}`}>
+                      <strong className={css({ fontWeight: 'medium' })}>
+                        {GAP_LABELS[gap.reason]}
+                      </strong>{' '}
+                      {gap.detail}
+                    </li>
+                  ))}
+              </ul>
+            </LabSection>
+            <Disclosure summary={`Répertoire complet (${data.families.length})`}>
               <table className={tableClass}>
                 <thead>
                   <tr>
@@ -125,19 +136,7 @@ function OpeningsPage() {
                   ))}
                 </tbody>
               </table>
-            </LabSection>
-            <LabSection title="Lacunes">
-              <ul className={css({ display: 'grid', gap: '2', textStyle: 'sm' })}>
-                {data.gaps.slice(0, 12).map(gap => (
-                  <li key={`${gap.reason}-${gap.key}`}>
-                    <strong className={css({ fontWeight: 'medium' })}>
-                      {GAP_LABELS[gap.reason]}
-                    </strong>{' '}
-                    {gap.detail}
-                  </li>
-                ))}
-              </ul>
-            </LabSection>
+            </Disclosure>
           </>
         )}
       </Section>

@@ -5,6 +5,13 @@ import { createFileRoute } from '@tanstack/react-router'
 import { useState } from 'react'
 import { chessMutations, chessQueries } from '@/domains/chess/api'
 import { Bars, LabSection, Reading, readingsRow } from '@/domains/chess/components'
+import {
+  Disclosure,
+  DotCompare,
+  InsufficientSample,
+  KeyFigure,
+  MIN_SAMPLE,
+} from '@/domains/chess/essentials'
 import { ChessFrame } from '@/domains/chess/frame'
 import { LandscapeExplorer } from '@/domains/chess/landscape-explorer'
 import { TerrainMap } from '@/domains/chess/sculpture'
@@ -38,33 +45,62 @@ function MindLabPage() {
       <Section options={chessQueries.mind(search)}>
         {data => (
           <>
-            <p className={css({ textStyle: 'sm', color: 'muted.foreground', py: '2' })}>
-              {data.disclaimer}
-            </p>
+            <KeyFigure
+              label="Précision après une défaite"
+              value={
+                data.tilt.comparison && data.tilt.comparison.nA >= MIN_SAMPLE ? (
+                  formatSigned(data.tilt.comparison.difference, 1)
+                ) : (
+                  <InsufficientSample />
+                )
+              }
+              detail={
+                data.tilt.comparison && data.tilt.comparison.nA >= MIN_SAMPLE
+                  ? `points contre les autres parties, n ${data.tilt.comparison.nA}`
+                  : undefined
+              }
+            />
+            <LabSection
+              title="Endurance dans la session"
+              note="Précision moyenne selon le rang de la partie dans la session. Trait : intervalle à 95 % par bootstrap des sessions."
+            >
+              <DotCompare
+                rows={data.endurance.map(row => ({
+                  label:
+                    row.indexInSession === 4 ? '5e et plus' : `${row.indexInSession + 1}e partie`,
+                  value: row.accuracy,
+                  n: row.n,
+                  interval: row.interval,
+                }))}
+              />
+            </LabSection>
+          </>
+        )}
+      </Section>
+      <Section options={chessQueries.space(search)}>
+        {space => (
+          <LabSection
+            title="Paysage du tilt"
+            note="Une case par période et par rang dans la session. Corrélations descriptives, pas un diagnostic."
+          >
+            <LandscapeExplorer landscape={space.landscape} />
+          </LabSection>
+        )}
+      </Section>
+      <Section options={chessQueries.mind(search)}>
+        {data => (
+          <Disclosure summary="Plus de mesures">
+            <p className={css({ textStyle: 'xs', color: 'muted.foreground' })}>{data.disclaimer}</p>
             <div className={readingsRow}>
               <Reading
                 label="Risque de tilt"
                 value={formatNumber(data.tilt.riskIndex, 0)}
-                hint="50 = aucun écart après une défaite"
-              />
-              <Reading
-                label="Écart après défaite"
-                value={formatSigned(data.tilt.comparison?.difference ?? null, 1)}
-                hint={
-                  data.tilt.comparison
-                    ? `g ${formatNumber(data.tilt.comparison.effectSize, 2)}, n ${data.tilt.comparison.nA}`
-                    : 'n insuffisant'
-                }
+                hint="50 = aucun écart"
               />
               <Reading
                 label="Après une gaffe"
                 value={formatNumber(data.resilience.afterBlunder)}
-                hint={`base ${formatNumber(data.resilience.baseline)}`}
-              />
-              <Reading
-                label="Coups suivis"
-                value={data.resilience.n}
-                hint="10 coups après chaque gaffe"
+                hint={`base ${formatNumber(data.resilience.baseline)}, ${data.resilience.n} coups`}
               />
             </div>
             <div
@@ -75,20 +111,6 @@ function MindLabPage() {
               })}
             >
               <LabSection
-                title="Endurance dans la session"
-                note="Précision moyenne selon le rang de la partie, intervalle par bootstrap des sessions."
-              >
-                <Bars
-                  rows={data.endurance.map(row => ({
-                    label:
-                      row.indexInSession === 4 ? '5e et plus' : `${row.indexInSession + 1}e partie`,
-                    value: row.accuracy,
-                    display: formatNumber(row.accuracy),
-                    hint: `n ${row.n}`,
-                  }))}
-                />
-              </LabSection>
-              <LabSection
                 title="Vitesse et qualité"
                 note="Part de la pendule restante consacrée au coup contre perte d’espérance."
               >
@@ -97,7 +119,7 @@ function MindLabPage() {
                     label: bin.label,
                     value: bin.meanLoss,
                     display: formatPercent(bin.meanLoss, 1),
-                    hint: `n ${bin.n}`,
+                    n: bin.n,
                   }))}
                 />
               </LabSection>
@@ -107,7 +129,7 @@ function MindLabPage() {
                     label: row.label,
                     value: row.meanLoss,
                     display: formatPercent(row.meanLoss, 1),
-                    hint: `n ${row.n}`,
+                    n: row.n,
                   }))}
                 />
               </LabSection>
@@ -115,35 +137,26 @@ function MindLabPage() {
                 title="Rythme circadien"
                 note="Précision brute puis ajustée sur la cadence. Heures UTC."
               >
-                <Bars
+                <DotCompare
                   rows={data.circadian.map(row => ({
                     label: row.label,
                     value: row.adjustedAccuracy,
-                    display: `${formatNumber(row.accuracy)} / ${formatNumber(row.adjustedAccuracy)}`,
-                    hint: `n ${row.n}`,
+                    n: row.n,
                   }))}
                 />
               </LabSection>
             </div>
-          </>
+          </Disclosure>
         )}
       </Section>
       <Section options={chessQueries.space(search)}>
         {space => (
-          <>
-            <LabSection
-              title="Paysage du tilt"
-              note="Une colonne par partie terminée. Corrélations descriptives, pas un diagnostic."
-            >
-              <LandscapeExplorer landscape={space.landscape} />
-            </LabSection>
-            <LabSection
-              title="Tilt par rang et série"
-              note="Vue 2D agrégée : chaque case montre le nombre de parties, la teinte la perte moyenne par coup. Une case vide n’a pas de données."
-            >
-              <TerrainMap cells={space.terrain} />
-            </LabSection>
-          </>
+          <Disclosure summary="Tilt par rang et série">
+            <TerrainMap cells={space.terrain} />
+            <p className={css({ textStyle: 'xs', color: 'muted.foreground' })}>
+              Nombre de parties par case, teinte selon la perte moyenne par coup.
+            </p>
+          </Disclosure>
         )}
       </Section>
       {isOwner ? <Journal /> : null}

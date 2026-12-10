@@ -4,14 +4,8 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { chessMutations, chessQueries } from '@/domains/chess/api'
-import {
-  Bars,
-  Board,
-  EvalCurve,
-  LabSection,
-  Reading,
-  readingsRow,
-} from '@/domains/chess/components'
+import { Board, EvalCurve, LabSection, Reading } from '@/domains/chess/components'
+import { KeyFigure, MoveTimes } from '@/domains/chess/essentials'
 import { ChessFrame } from '@/domains/chess/frame'
 import { MultiverseExplorer } from '@/domains/chess/multiverse-explorer'
 import { COLOR_LABELS, OUTCOME_LABELS } from '@/domains/chess/search'
@@ -96,28 +90,15 @@ function GameAnalysisPage() {
             setPly(value => Math.max(0, Math.min(data.moves.length, value + delta)))
           return (
             <>
-              <div className={readingsRow}>
-                <Reading
-                  label="Adversaire"
-                  value={data.game.opponent}
-                  hint={`${COLOR_LABELS[data.game.playerColor]}, ${data.game.date ?? 'date n.d.'}`}
-                />
-                <Reading
-                  label="Résultat"
-                  value={OUTCOME_LABELS[data.game.outcome]}
-                  hint={data.game.opening}
-                />
-                <Reading
-                  label="Précision"
-                  value={formatNumber(data.game.accuracy)}
-                  hint={`Moteur ${data.game.engine ?? 'aucun'}`}
-                />
-                <Reading
-                  label="Chaos"
-                  value={formatNumber(data.game.chaos, 0)}
-                  hint="Indice sur 100"
-                />
-              </div>
+              <KeyFigure
+                label={`${OUTCOME_LABELS[data.game.outcome]} contre ${data.game.opponent}`}
+                value={
+                  data.game.accuracy === null
+                    ? 'analyse en cours'
+                    : formatNumber(data.game.accuracy)
+                }
+                detail={`Précision ${data.game.engine ?? ''}, ${COLOR_LABELS[data.game.playerColor]}, ${data.game.date ?? 'date n.d.'}, ${data.game.opening}`}
+              />
               <div
                 className={css({
                   display: 'grid',
@@ -135,17 +116,19 @@ function GameAnalysisPage() {
                   <div className={css({ display: 'flex', gap: '2' })}>
                     <Button
                       variant="outline"
-                      size="sm"
+                      size="lg"
                       onClick={() => step(-1)}
                       aria-label="Coup précédent"
+                      _active={{ transform: 'scale(0.97)' }}
                     >
                       Préc.
                     </Button>
                     <Button
                       variant="outline"
-                      size="sm"
+                      size="lg"
                       onClick={() => step(1)}
                       aria-label="Coup suivant"
+                      _active={{ transform: 'scale(0.97)' }}
                     >
                       Suiv.
                     </Button>
@@ -163,11 +146,13 @@ function GameAnalysisPage() {
                     </span>
                   </div>
                   <div aria-live="polite" data-eval-readout="">
-                    <Reading
-                      label="Évaluation"
-                      value={formatEval(current?.evalAfter, data.game.playerColor)}
-                      hint={evalSourceLabel(data.game.playerColor, data.game.engine)}
-                    />
+                    {current ? (
+                      <Reading
+                        label="Évaluation"
+                        value={formatEval(current.evalAfter, data.game.playerColor)}
+                        hint={evalSourceLabel(data.game.playerColor, data.game.engine)}
+                      />
+                    ) : null}
                   </div>
                   {current?.bestSan && current.isPlayer && current.moveClass !== 'best' ? (
                     <p className={css({ textStyle: 'sm' })}>Choix du moteur : {current.bestSan}</p>
@@ -223,27 +208,18 @@ function GameAnalysisPage() {
               >
                 <MultiverseExplorer nodes={data.multiverse} flipped={flipped} />
               </LabSection>
-              <LabSection
-                title="Chronoscope"
-                note={
-                  data.chronoscope.hasClocks
-                    ? `Corrélation temps et perte ${formatNumber(data.chronoscope.timeLossCorrelation, 2)}. Pendule la plus basse ${formatClock(data.chronoscope.lowestClockMs)}.`
-                    : 'Pas de pendule dans cette partie.'
-                }
-              >
-                {data.chronoscope.hasClocks ? (
-                  <Bars
-                    rows={data.moves
-                      .filter(move => move.isPlayer && move.spentMs !== null)
-                      .slice(0, 60)
-                      .map(move => ({
-                        label: `${Math.ceil(move.ply / 2)}. ${move.san}`,
-                        value: move.spentMs,
-                        display: formatClock(move.spentMs),
-                      }))}
+              {data.chronoscope.hasClocks ? (
+                <LabSection
+                  title="Temps par coup"
+                  note={`Corrélation temps et perte ${formatNumber(data.chronoscope.timeLossCorrelation, 2)}. Pendule la plus basse ${formatClock(data.chronoscope.lowestClockMs)}. Indice de chaos ${formatNumber(data.game.chaos, 0)} sur 100.`}
+                >
+                  <MoveTimes
+                    moves={data.moves.filter(move => move.isPlayer && move.spentMs !== null)}
+                    selectedPly={ply}
+                    onSelect={setPly}
                   />
-                ) : null}
-              </LabSection>
+                </LabSection>
+              ) : null}
               {isOwner ? (
                 <div className={css({ display: 'flex', gap: '3', alignItems: 'center' })}>
                   <Button

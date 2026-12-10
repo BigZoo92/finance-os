@@ -31,18 +31,20 @@ const root = css({
   px: { base: '4', md: '8' },
   py: { base: '6', md: '10' },
 })
-const eyebrow = css({ textStyle: 'eyebrow', color: 'domain.accent', letterSpacing: '0.18em' })
 const title = css({
   fontSize: { base: '3xl', md: '5xl' },
   fontWeight: 'medium',
   letterSpacing: '-0.02em',
   lineHeight: '1',
 })
-const notice = css({ textStyle: 'xs', color: 'muted.foreground' })
+const notice = css({ textStyle: 'xs', color: 'muted.foreground', pt: '6' })
 const nav = css({
   display: 'flex',
   gap: '1',
   overflowX: 'auto',
+  scrollbarWidth: 'none',
+  // The strip scrolls sideways: a soft fade at the far edge says there is more.
+  maskImage: 'linear-gradient(90deg, black calc(100% - 3rem), transparent)',
   borderBottomWidth: '1px',
   borderColor: 'border/60',
   '& a': {
@@ -74,7 +76,6 @@ export function ChessFrame({
   return (
     <div className={root} data-domain="chess">
       <header className={css({ display: 'grid', gap: '3' })}>
-        <span className={eyebrow}>CHESS LAB</span>
         <div
           className={css({
             display: 'flex',
@@ -97,9 +98,6 @@ export function ChessFrame({
             />
           )}
         </div>
-        <p className={notice}>
-          Laboratoire indépendant, sans lien avec Chess.com. Parties terminées uniquement.
-        </p>
       </header>
       <nav aria-label="Sections CHESS LAB" className={nav}>
         {CHESS_SECTIONS.map(section => (
@@ -110,6 +108,9 @@ export function ChessFrame({
       </nav>
       {filters ? <FilterBar to={filters.to} /> : null}
       <div>{children}</div>
+      <p className={notice}>
+        Laboratoire indépendant, sans lien avec Chess.com. Parties terminées uniquement.
+      </p>
     </div>
   )
 }

@@ -2,8 +2,9 @@ import { css } from '@finance-os/styled-system/css'
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 import { chessQueries } from '@/domains/chess/api'
-import { Bars, LabSection, tableClass } from '@/domains/chess/components'
+import { LabSection, tableClass } from '@/domains/chess/components'
 import { DnaExplorer } from '@/domains/chess/dna-explorer'
+import { Disclosure, DotCompare } from '@/domains/chess/essentials'
 import { ChessFrame } from '@/domains/chess/frame'
 import {
   COLOR_LABELS,
@@ -46,20 +47,14 @@ function IdentityPage() {
                 borderColor: 'border/40',
               })}
             >
-              <span className={css({ textStyle: 'eyebrow', color: 'muted.foreground' })}>
-                Archétype
-              </span>
-              <p className={css({ fontSize: '3xl', lineHeight: '1.1' })}>
+              <h2 className={css({ fontSize: '3xl', lineHeight: '1.1', fontWeight: 'medium' })}>
                 {data.archetype?.name ?? 'Pas encore d’archétype'}
-              </p>
+              </h2>
               <p className={css({ color: 'muted.foreground', maxW: '60ch' })}>
                 {data.archetype?.description ?? 'Il faut au moins cinq parties analysées.'}
               </p>
-              <p className={css({ textStyle: 'xs', color: 'muted.foreground' })}>
-                Portrait descriptif des parties passées, pas un jugement.
-              </p>
             </div>
-            <LabSection title="Dimensions">
+            <Disclosure summary="Toutes les dimensions">
               <table className={tableClass}>
                 <thead>
                   <tr>
@@ -86,7 +81,10 @@ function IdentityPage() {
                   ))}
                 </tbody>
               </table>
-            </LabSection>
+              <p className={css({ textStyle: 'xs', color: 'muted.foreground' })}>
+                Portrait descriptif des parties passées, pas un jugement.
+              </p>
+            </Disclosure>
             <div
               className={css({
                 display: 'grid',
@@ -105,7 +103,7 @@ function IdentityPage() {
                         : 'Gains et pertes'
                   }
                 >
-                  <Bars
+                  <DotCompare
                     rows={data.comparisons[key].map(row => ({
                       label:
                         (key === 'color'
@@ -114,8 +112,7 @@ function IdentityPage() {
                             ? TIME_CLASS_LABELS
                             : OUTCOME_LABELS)[row.key] ?? row.key,
                       value: row.accuracy,
-                      display: formatNumber(row.accuracy),
-                      hint: `n ${row.games}`,
+                      n: row.games,
                     }))}
                   />
                 </LabSection>

@@ -2,14 +2,15 @@ import { css } from '@finance-os/styled-system/css'
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { chessQueries } from '@/domains/chess/api'
+import { LabSection, tableClass } from '@/domains/chess/components'
 import {
-  Bars,
-  EvalCurve,
-  LabSection,
-  Reading,
-  readingsRow,
-  tableClass,
-} from '@/domains/chess/components'
+  CoverageLine,
+  Disclosure,
+  DotCompare,
+  KeyFigure,
+  MIN_SAMPLE,
+  TrendChart,
+} from '@/domains/chess/essentials'
 import { ChessFrame } from '@/domains/chess/frame'
 import { OUTCOME_LABELS, TIME_CLASS_LABELS, validateChessSearch } from '@/domains/chess/search'
 import { Section } from '@/domains/chess/use-section'
@@ -25,6 +26,12 @@ export const Route = createFileRoute('/_app/chess/')({
   component: ChessOverviewPage,
 })
 
+const pair = css({
+  display: 'grid',
+  gridTemplateColumns: { base: '1fr', md: '1fr 1fr' },
+  gap: '8',
+})
+
 function ChessOverviewPage() {
   const search = Route.useSearch()
   const overview = useQuery(chessQueries.overview(search))
@@ -37,61 +44,56 @@ function ChessOverviewPage() {
       <Section options={chessQueries.overview(search)}>
         {data => (
           <>
-            <div className={readingsRow}>
-              <Reading
-                label="Parties"
-                value={data.summary.games}
-                hint={`${data.summary.wins} gains, ${data.summary.draws} nulles, ${data.summary.losses} pertes`}
-              />
-              <Reading label="Score" value={formatPercent(data.summary.score)} />
-              <Reading
-                label="Précision CHESS LAB"
-                value={formatNumber(data.summary.accuracy)}
-                hint={`${data.summary.analysedGames} parties analysées`}
-              />
-              <Reading
-                label="Classement"
-                value={data.summary.ratingLast ?? 'n.d.'}
-                hint={`${formatSigned(data.summary.ratingDelta)} sur la période`}
-              />
-            </div>
-            <LabSection
-              title="Précision par partie"
-              note={`Couverture moteur ${formatPercent(data.summary.coverage)}. Moteur ${data.engine ?? 'aucun'}. Dernière partie ${data.summary.lastDate ?? 'n.d.'}.`}
-            >
-              <EvalCurve
-                label="Précision de chaque partie dans l’ordre chronologique"
-                points={data.accuracySeries.map((row, index) => ({
-                  ply: index + 1,
-                  value: row.accuracy / 100,
-                }))}
-              />
-            </LabSection>
             <div
               className={css({
-                display: 'grid',
-                gridTemplateColumns: { base: '1fr', md: '1fr 1fr' },
-                gap: '8',
+                display: 'flex',
+                flexWrap: 'wrap',
+                alignItems: 'end',
+                justifyContent: 'space-between',
+                gap: '4',
               })}
             >
-              <LabSection title="Par cadence">
-                <Bars
+              <KeyFigure
+                label="Classement"
+                value={data.summary.ratingLast ?? 'n.d.'}
+                detail={
+                  data.summary.games >= MIN_SAMPLE && data.summary.ratingDelta !== null
+                    ? `${formatSigned(data.summary.ratingDelta)} sur la période, ${data.summary.games} parties, score ${formatPercent(data.summary.score)}`
+                    : `${data.summary.games} parties, score ${formatPercent(data.summary.score)}`
+                }
+              />
+              <CoverageLine
+                analysed={data.summary.analysedGames}
+                total={data.summary.games}
+                engine={data.engine}
+              />
+            </div>
+            <LabSection title="Précision par partie">
+              <TrendChart
+                values={data.accuracySeries.map(row => row.accuracy)}
+                label="Précision CHESS LAB de chaque partie, dans l’ordre"
+              />
+            </LabSection>
+            <div className={pair}>
+              <LabSection title="Score par cadence">
+                <DotCompare
                   rows={(data.comparisons.timeClass ?? []).map(row => ({
                     label: TIME_CLASS_LABELS[row.key] ?? row.key,
                     value: row.score,
-                    display: formatPercent(row.score),
-                    hint: `n ${row.games}`,
+                    n: row.games,
                   }))}
+                  reference={data.summary.score}
+                  format={value => formatPercent(value)}
                 />
               </LabSection>
-              <LabSection title="Par couleur">
-                <Bars
+              <LabSection title="Précision par couleur">
+                <DotCompare
                   rows={(data.comparisons.color ?? []).map(row => ({
                     label: row.key === 'white' ? 'Blancs' : 'Noirs',
                     value: row.accuracy,
-                    display: formatNumber(row.accuracy),
-                    hint: `n ${row.games}`,
+                    n: row.games,
                   }))}
+                  reference={data.summary.accuracy}
                 />
               </LabSection>
             </div>
@@ -107,7 +109,7 @@ function ChessOverviewPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {data.recent.map(game => (
+                  {data.recent.slice(0, 5).map(game => (
                     <tr key={game.id}>
                       <td data-label="Date">{game.date ?? 'n.d.'}</td>
                       <td data-label="Adversaire">
@@ -118,25 +120,42 @@ function ChessOverviewPage() {
                       <td data-label="Ouverture">{game.opening}</td>
                       <td data-label="Résultat">{OUTCOME_LABELS[game.outcome]}</td>
                       <td data-label="Précision" data-num="">
-                        {formatNumber(game.accuracy)}
+                        {game.accuracy === null ? '' : formatNumber(game.accuracy)}
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
+              <Link
+                to="/chess/parties"
+                className={css({
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  minH: '11',
+                  textStyle: 'sm',
+                  textDecoration: 'underline',
+                  textUnderlineOffset: '3px',
+                })}
+              >
+                Toutes les parties
+              </Link>
             </LabSection>
-            <ul
-              className={css({
-                display: 'grid',
-                gap: '1',
-                textStyle: 'xs',
-                color: 'muted.foreground',
-              })}
-            >
-              {data.notices.map(notice => (
-                <li key={notice}>{notice}</li>
-              ))}
-            </ul>
+            {data.notices.length > 0 ? (
+              <Disclosure summary="Méthode">
+                <ul
+                  className={css({
+                    display: 'grid',
+                    gap: '1',
+                    textStyle: 'xs',
+                    color: 'muted.foreground',
+                  })}
+                >
+                  {data.notices.map(notice => (
+                    <li key={notice}>{notice}</li>
+                  ))}
+                </ul>
+              </Disclosure>
+            ) : null}
           </>
         )}
       </Section>
