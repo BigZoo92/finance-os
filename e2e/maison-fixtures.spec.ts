@@ -16,7 +16,7 @@ test('Maison demo shows the missing day, the corrected day and the tariff change
   await expectDemoBadge(page)
 
   // Heatmap: exactly one missing and one corrected cell, the missing one is announced.
-  const heatmap = page.getByRole('img', { name: /Consommation quotidienne sur un an/ })
+  const heatmap = page.getByRole('img', { name: /Calendrier de la consommation quotidienne/ })
   await expect(heatmap.locator('rect[data-status="missing"]')).toHaveCount(1)
   await expect(heatmap.locator('rect[data-status="corrected"]')).toHaveCount(1)
   await heatmap.locator('rect[data-status="missing"]').hover()

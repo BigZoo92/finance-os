@@ -1,141 +1,157 @@
 import type { HomeMonth } from '@finance-os/home/contracts'
-import { css, cva } from '@finance-os/styled-system/css'
-import { max } from 'd3-array'
-import { scaleBand, scaleLinear } from 'd3-scale'
-import { useRef, useState } from 'react'
+import { css, cx } from '@finance-os/styled-system/css'
+import { scaleLinear } from 'd3-scale'
+import { useRef } from 'react'
 import { useElementWidth } from '@/lib/use-element-width'
 import {
+  comparableMomBp,
   formatChangeBp,
   formatEuros,
   formatKwhCompact,
+  formatKwhNumber,
   formatMonthLong,
   formatMonthShort,
 } from '../view-model'
+import {
+  axisText,
+  baseLine,
+  chartSvg,
+  gridLine,
+  readout,
+  useChartCursor,
+  valueText,
+} from './chart-kit'
 
 /**
- * Monthly totals, one series (the Home accent). A partial month is drawn
- * lighter and says so in the readout: its total is not comparable as is.
+ * Monthly totals, one series (the Home accent), the total on each cap. Under the month, the
+ * change of the daily average against the previous month, shown only when both months are
+ * measured enough to compare; a partial month is drawn lighter and says how many days it holds.
  */
 
-const HEIGHT = 180
-const MARGIN = { top: 12, right: 4, bottom: 22, left: 44 }
+const HEIGHT = 196
+const MARGIN = { top: 20, right: 4, bottom: 34, left: 8 }
 
-const bar = cva({
-  base: { transitionProperty: 'opacity', transitionDuration: 'fast' },
-  variants: {
-    complete: { true: { fill: 'domain.accent' }, false: { fill: 'domain.accent/40' } },
-    dimmed: { true: { opacity: 0.45 }, false: {} },
-  },
-})
-const gridLine = css({ stroke: 'border/60', strokeWidth: '1' })
-const axisText = css({ fill: 'muted.foreground', fontFamily: 'mono', fontSize: '10px' })
-const readout = css({
-  minH: '5',
-  mt: '2',
-  fontSize: 'xs',
-  color: 'muted.foreground',
-  fontVariantNumeric: 'tabular-nums',
-})
+const barFill = css({ fill: 'domain.accent' })
+const barPartial = css({ fill: 'domain.accent/40' })
+const dimmed = css({ opacity: '0.45' })
 
-const describe = (month: HomeMonth) => {
-  const partial = month.complete
-    ? ''
-    : ` (partiel, ${month.daysMeasured} jours sur ${month.daysInMonth})`
-  const mom =
-    month.momChangeBp === null
-      ? ''
-      : `, moyenne/jour ${formatChangeBp(month.momChangeBp)} vs mois précédent`
+const describe = (month: HomeMonth, momBp: number | null) => {
+  const partial = month.complete ? '' : ` (${month.daysMeasured} jours sur ${month.daysInMonth})`
+  const mom = momBp === null ? '' : `, moyenne par jour ${formatChangeBp(momBp)} sur un mois`
   const cost = month.costMicroEur === null ? '' : `, ${formatEuros(month.costMicroEur)} estimés`
   return `${formatMonthLong(month.month)} : ${formatKwhCompact(month.energyWh)}${partial}${mom}${cost}`
 }
 
-export function MonthlyBars({ months }: { months: readonly HomeMonth[] }) {
+export function MonthlyBars({
+  months,
+  latestDay,
+}: {
+  months: readonly HomeMonth[]
+  latestDay: string | null
+}) {
   const containerRef = useRef<HTMLElement | null>(null)
-  const width = useElementWidth(containerRef)
-  const [activeMonth, setActiveMonth] = useState<string | null>(null)
-  const visible = months.slice(-13)
-  const chartWidth = Math.max(width, 280)
-  const x = scaleBand()
-    .domain(visible.map(month => month.month))
-    .range([MARGIN.left, chartWidth - MARGIN.right])
-    .paddingInner(0.28)
-  const top = max(visible, month => month.energyWh) ?? 0
+  const width = Math.max(useElementWidth(containerRef), 280)
+  const offset = Math.max(0, months.length - 13)
+  const visible = months.slice(offset)
+  const { index, setIndex, svgProps } = useChartCursor(visible.length)
+  // One band per month; the bar is capped at 24 px and centered, the rest of the band is air.
+  const band = (width - MARGIN.left - MARGIN.right) / Math.max(1, visible.length)
+  const barWidth = Math.min(24, band * 0.8)
+  const top = Math.max(0, ...visible.map(month => month.energyWh))
   const y = scaleLinear()
     .domain([0, top > 0 ? top : 1])
     .nice(3)
     .range([HEIGHT - MARGIN.bottom, MARGIN.top])
-  const active = visible.find(month => month.month === activeMonth) ?? null
+  const baseline = HEIGHT - MARGIN.bottom
+  // Narrow bands label every other month, counted from the latest, so labels never collide.
+  const everyOther = band < 34
+  // Resting readout: the latest month.
+  const shownIndex = index ?? visible.length - 1
+  const shown = visible[shownIndex] ?? null
 
   return (
     <figure ref={containerRef}>
       <svg
-        viewBox={`0 0 ${chartWidth} ${HEIGHT}`}
+        viewBox={`0 0 ${width} ${HEIGHT}`}
         width="100%"
         height={HEIGHT}
         role="img"
-        aria-label="Consommation totale par mois sur 13 mois"
-        onPointerLeave={() => setActiveMonth(null)}
+        aria-label={`Consommation totale par mois en kWh, ${visible.length} mois`}
+        className={chartSvg}
+        {...svgProps}
       >
-        {y.ticks(3).map(tick => (
-          <g key={tick}>
+        {y
+          .ticks(3)
+          .filter(tick => tick > 0)
+          .map(tick => (
             <line
+              key={tick}
               x1={MARGIN.left}
-              x2={chartWidth - MARGIN.right}
+              x2={width - MARGIN.right}
               y1={y(tick)}
               y2={y(tick)}
               className={gridLine}
             />
-            <text x={MARGIN.left - 6} y={y(tick) + 3} textAnchor="end" className={axisText}>
-              {Math.round(tick / 1000)}
-            </text>
-          </g>
-        ))}
-        <text x={0} y={MARGIN.top - 2} className={axisText}>
-          kWh
-        </text>
-        {visible.map((month, index) => {
-          const x0 = x(month.month) ?? 0
+          ))}
+        {visible.map((month, position) => {
+          const center = MARGIN.left + (position + 0.5) * band
+          const x0 = center - barWidth / 2
           const barTop = y(month.energyWh)
-          const barHeight = Math.max(0, HEIGHT - MARGIN.bottom - barTop)
-          const radius = Math.min(4, barHeight, x.bandwidth() / 2)
-          // Rounded data end, square baseline.
-          const path = `M${x0},${HEIGHT - MARGIN.bottom}V${barTop + radius}q0,-${radius} ${radius},-${radius}h${x.bandwidth() - 2 * radius}q${radius},0 ${radius},${radius}V${HEIGHT - MARGIN.bottom}Z`
+          const barHeight = Math.max(0, baseline - barTop)
+          const radius = Math.min(4, barHeight, barWidth / 2)
+          const momBp = comparableMomBp(months, offset + position, latestDay)
+          const labelled = !everyOther || (visible.length - 1 - position) % 2 === 0
           return (
-            <g key={month.month} onPointerEnter={() => setActiveMonth(month.month)}>
-              {/* Hit target taller than the mark. */}
+            <g key={month.month} onPointerEnter={() => setIndex(position)}>
+              {/* Hit target: the whole band, taller than the mark. */}
               <rect
-                x={x0}
+                x={MARGIN.left + position * band}
                 y={MARGIN.top}
-                width={x.bandwidth()}
-                height={HEIGHT - MARGIN.top - MARGIN.bottom}
+                width={band}
+                height={HEIGHT - MARGIN.top}
                 fill="transparent"
               />
               {barHeight > 0 ? (
                 <path
-                  d={path}
-                  className={bar({
-                    complete: month.complete,
-                    dimmed: activeMonth !== null && activeMonth !== month.month,
-                  })}
+                  d={`M${x0},${baseline}V${barTop + radius}q0,-${radius} ${radius},-${radius}h${barWidth - 2 * radius}q${radius},0 ${radius},${radius}V${baseline}Z`}
+                  className={cx(
+                    month.complete ? barFill : barPartial,
+                    index !== null && index !== position && dimmed
+                  )}
                 />
               ) : null}
-              {/* Narrow screens label every other month so labels never collide. */}
-              {x.bandwidth() >= 26 || (visible.length - 1 - index) % 2 === 0 ? (
-                <text
-                  x={x0 + x.bandwidth() / 2}
-                  y={HEIGHT - 6}
-                  textAnchor="middle"
-                  className={axisText}
-                >
-                  {formatMonthShort(month.month).replace('.', '')}
+              {labelled && barHeight > 0 ? (
+                <text x={center} y={barTop - 6} textAnchor="middle" className={valueText}>
+                  {formatKwhNumber(month.energyWh)}
                 </text>
+              ) : null}
+              {labelled ? (
+                <>
+                  <text x={center} y={HEIGHT - 19} textAnchor="middle" className={axisText}>
+                    {formatMonthShort(month.month).replace('.', '')}
+                  </text>
+                  <text x={center} y={HEIGHT - 6} textAnchor="middle" className={axisText}>
+                    {month.complete
+                      ? momBp === null
+                        ? ''
+                        : formatChangeBp(momBp).replace(',0 ', ' ')
+                      : `${month.daysMeasured} j`}
+                  </text>
+                </>
               ) : null}
             </g>
           )
         })}
+        <line
+          x1={MARGIN.left}
+          x2={width - MARGIN.right}
+          y1={baseline}
+          y2={baseline}
+          className={baseLine}
+        />
       </svg>
       <p className={readout} aria-live="polite">
-        {active ? describe(active) : 'Survolez un mois pour le détail'}
+        {shown ? describe(shown, comparableMomBp(months, offset + shownIndex, latestDay)) : null}
       </p>
     </figure>
   )

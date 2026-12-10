@@ -4,14 +4,17 @@ import { buildTariffInput, emptyTariffDraft } from './tariff-form'
 import {
   buildHeatmapWeeks,
   buildHomeSummary,
+  comparableMomBp,
   formatChangeBp,
   formatEuros,
   formatKwh,
   formatPowerTick,
   formatTariffPeriod,
   freshnessCopy,
+  historyWindow,
   integrationCopy,
   refreshHint,
+  statusLine,
   taxLinesLabel,
   UNAVAILABLE,
 } from './view-model'
@@ -29,15 +32,67 @@ describe('home view model', () => {
     expect(formatChangeBp(null)).toBe(UNAVAILABLE)
   })
 
-  it('summarizes the demo overview with estimate labels and incomplete notes', () => {
+  it('summarizes the demo overview with a full 30-day comparison', () => {
     const summary = buildHomeSummary(buildDemoHomeOverview())
     expect(summary.latestLabel).toBe('Hier')
-    expect(summary.costHint).toBe('Estimation du mois en cours')
-    expect(summary.incompleteNotes).toEqual([
-      '1 jour manquant sur 90 jours',
-      '1 jour corrigé par Enedis',
-      'Répartition HP et HC supposée sans courbe de charge',
-    ])
+    expect(summary.averageLabel).toBe('Moyenne 30 jours')
+    expect(summary.trendLabel).toMatch(/ vs 30 jours précédents$/)
+    expect(summary.costHint).toBe('HP et HC supposés')
+  })
+
+  it('hides comparisons whose baseline is mostly empty (42 days of history)', () => {
+    const overview = buildDemoHomeOverview()
+    const first = overview.days.length - 43
+    const short = {
+      ...overview,
+      days: overview.days.map((day, index) =>
+        index < first
+          ? {
+              ...day,
+              energyWh: null,
+              status: 'missing' as const,
+              revision: null,
+              costMicroEur: null,
+            }
+          : day
+      ),
+    }
+    const summary = buildHomeSummary(short)
+    expect(summary.trendLabel).toBe('Historique insuffisant')
+    expect(summary.averageLabel).toBe('Moyenne 30 jours')
+    // The charts start at the first reading, never on a year of blanks.
+    expect(historyWindow(short.days, 400)).toHaveLength(43)
+    const cells = buildHeatmapWeeks(short.days).flatMap(week => week.cells)
+    expect(
+      cells.filter(cell => cell?.point.status === 'missing' && !cell.point.before)
+    ).toHaveLength(1)
+    expect(cells.filter(cell => cell !== null).length).toBeLessThan(50)
+  })
+
+  it('compares months only when both are measured enough', () => {
+    const months = [
+      { month: '2026-10', daysMeasured: 7, daysInMonth: 31, momChangeBp: null },
+      { month: '2026-11', daysMeasured: 29, daysInMonth: 30, momChangeBp: 1200 },
+      { month: '2026-12', daysMeasured: 6, daysInMonth: 31, momChangeBp: -300 },
+    ].map(month => ({
+      ...month,
+      energyWh: 1,
+      complete: false,
+      dailyAverageWh: 1,
+      costMicroEur: null,
+      previousMonthEnergyWh: null,
+    }))
+    expect(comparableMomBp(months, 1, '2026-12-06')).toBeNull()
+    expect(comparableMomBp(months, 2, '2026-12-06')).toBe(-300)
+    expect(comparableMomBp(months, 2, '2026-12-20')).toBeNull()
+  })
+
+  it('states one compact status line', () => {
+    const overview = buildDemoHomeOverview()
+    expect(statusLine(overview).label).toMatch(/^À jour au /)
+    expect(
+      statusLine({ ...overview, integration: { ...overview.integration, state: 'broken' } })
+    ).toEqual({ label: 'Configuration à corriger', tone: 'negative' })
   })
 
   it('builds Monday-first heatmap weeks with missing and pending cells at level 0', () => {
@@ -81,7 +136,10 @@ describe('home view model', () => {
         nextAllowedAt: '2026-12-07T10:30:00.000Z',
       }) ?? '',
       refreshHint({ allowed: false, reason: 'pending', nextAllowedAt: null }) ?? '',
-      ...buildHomeSummary(buildDemoHomeOverview()).incompleteNotes,
+      ...Object.values(buildHomeSummary(buildDemoHomeOverview())).filter(
+        (value): value is string => typeof value === 'string'
+      ),
+      statusLine(buildDemoHomeOverview()).label,
     ]
     for (const label of labels) expect(label).not.toMatch(FORBIDDEN_COPY)
   })

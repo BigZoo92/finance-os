@@ -221,7 +221,7 @@ Do not use brackets, terminal syntax, or developer-style labels in primary navig
 
 ## Desktop navigation
 
-The navbar reads left to right: the BigZoo-OS mark and name (link to the hub at `/`), the universe switcher (current domain with its accent pixel, a floating list of the hub and the four domains with their scope: Démo, Public or Privé), then the current domain's sub-navigation from `apps/web/src/domains/nav.ts`, the canonical registry of domain navigation (desktop entries, mobile tabs, Plus drawer, universe links; the shell, the switcher and the command palette read it). Finance's own groups (Argent, IA, Ops) and mobile tabs stay defined in `apps/web/src/components/shell/nav-items.ts`, which `nav.ts` imports for the Finance domain. The hub has no sub-navigation. Maison, RIFT//OS and CHESS LAB start with their base link; their owners request entries from the platform owner.
+The navbar reads left to right: the BigZoo-OS mark and name (link to the hub at `/`), the universe switcher (current domain with its accent pixel, a quick floating list of the hub and the four domains: a 40 px tile with a 24 px glyph and the name, plus the visitor scope Démo or Public; the owner sees every domain private, so no scope word), then the current domain's sub-navigation from `apps/web/src/domains/nav.ts`, the canonical registry of domain navigation (desktop entries, mobile tabs, Plus drawer, universe links; the shell, the switcher and the command palette read it). Finance's own groups (Argent, IA, Ops) and mobile tabs stay defined in `apps/web/src/components/shell/nav-items.ts`, which `nav.ts` imports for the Finance domain. The hub has no sub-navigation. One entry is current at most: the longest matching destination wins, so a domain overview is never underlined next to the active section group. Maison, RIFT//OS and CHESS LAB start with their base link; their owners request entries from the platform owner.
 
 Canonical Finance destinations (the cockpit lives at `/finance`):
 
@@ -363,10 +363,11 @@ Rules:
 - Text on an accent fill uses `domain.accentForeground`. Body text on `domain.accentMuted` uses `foreground`.
 - The accent never carries a financial meaning. Positive, negative and warning keep their tokens in every domain.
 - Scene palettes (3D, canvas, data art) stay local to the domain folder and do not leak into global tokens.
+- Shared controls take the domain accent, never `primary`: the SegmentedControl active option, the outline and soft Buttons, the Select hover and caret, the Input focus ring. On Finance the accent is the signal orange, so nothing changes there.
 
 ### Hub
 
-`/` is the BigZoo-OS hub, the daily entry. It is an atlas: four territories in one framed grid that meet at the mark. Each territory carries its index, base path, scope (Démo, Public, or Privé for the owner), a 7 by 7 pixel glyph in its accent, its name in Geist Pixel (the rare pixel accent), a one-line description and, for the owner, cheap existing signals only. A faint accent wash rises from the far corner and strengthens on hover. No loader, no empty future modules, no marketing copy.
+`/` is the BigZoo-OS hub, the daily entry. It is an atlas: four territories in one framed grid that meet at the mark. Each territory carries its index, base path, visitor scope (Démo or Public; the owner sees no chip, every domain being private), a 7 by 7 pixel glyph in its accent, its name in Geist Pixel (the rare pixel accent), a one-line description and, for the owner, cheap existing signals only. A faint accent wash rises from the far corner and strengthens on hover, while its accent rule lengthens toward the glyph. No loader, no empty future modules, no marketing copy.
 
 ### Provenance and demo
 
@@ -375,6 +376,8 @@ Rules:
 ### Layouts
 
 Route `staticData.layout`: `standard` (1240px container) or `immersive` (full-bleed main, the navbar floats over the canvas, the mobile top row floats over it too). An immersive scene still provides a 2D accessible alternative and honors reduced motion.
+
+`apps/web/src/domains/shared/domain-frame.tsx` is the shared domain frame: `DomainFrame` (gutters, accent eyebrow linking to the overview, optional heading, badge and one-line notice, section row, optional footer, `immersive` clearance) and `SectionNav` (one current section by longest path, the overview only on itself, the current tab scrolled into view on a phone, the row only, never the page). Domains adopt it in their own change.
 
 ## Financial semantics
 

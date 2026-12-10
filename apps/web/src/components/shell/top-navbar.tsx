@@ -10,6 +10,7 @@
 import { css, cva, cx } from '@finance-os/styled-system/css'
 import { styled } from '@finance-os/styled-system/jsx'
 import { Popover, PopoverContent, PopoverTrigger } from '@finance-os/ui/components'
+import { ChevronDownPixelIcon } from '@finance-os/ui/icons/pixel'
 import { Link, useRouterState } from '@tanstack/react-router'
 import { useState } from 'react'
 import { PRODUCT_NAME } from '@/components/brand/brand'
@@ -22,14 +23,14 @@ import { isDemoBadgeDomain, useAuthViewState } from '@/domains/shared/use-shell-
 import type { AuthViewState } from '@/features/auth-view-state'
 import { CommandPaletteTrigger } from './command-palette'
 import { DomainSwitcher } from './domain-switcher'
-import { NavIconTile } from './nav-icon-tile'
+import { NavIconTile, navCaret } from './nav-icon-tile'
 import {
+  activeNavEntryKey,
   getVisibleNavEntries,
-  isGroupActive,
-  isNavLinkActive,
   isRouteActive,
   type NavEntry,
   type NavLink,
+  navEntryKey,
 } from './nav-items'
 import { UserMenu } from './user-menu'
 
@@ -110,6 +111,8 @@ export function TopNavbar({
   const pathname = useRouterState({ select: state => state.location.pathname })
   const authViewState = useAuthViewState()
   const entries = getVisibleNavEntries(authViewState, getDomainNav(domain).entries)
+  // One current entry at most: the overview link no longer stays underlined under a section.
+  const activeKey = activeNavEntryKey(pathname, entries)
 
   return (
     <header className={navbarFrame({ layout })}>
@@ -149,8 +152,8 @@ export function TopNavbar({
           gap="6"
         >
           {entries.map(entry => {
+            const active = navEntryKey(entry) === activeKey
             if (entry.kind === 'link') {
-              const active = isNavLinkActive(pathname, entry.link)
               return (
                 <Link
                   key={entry.link.to}
@@ -163,7 +166,7 @@ export function TopNavbar({
                 </Link>
               )
             }
-            return <NavDropdown key={entry.id} entry={entry} pathname={pathname} />
+            return <NavDropdown key={entry.id} entry={entry} pathname={pathname} active={active} />
           })}
         </styled.nav>
 
@@ -180,53 +183,22 @@ export function TopNavbar({
 function NavDropdown({
   entry,
   pathname,
+  active,
 }: {
   entry: Extract<NavEntry, { kind: 'group' }>
   pathname: string
+  active: boolean
 }) {
   const [open, setOpen] = useState(false)
-  const active = isGroupActive(pathname, entry)
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger className={navItem({ active })} data-active={active ? 'true' : undefined}>
         {entry.label}
-        <styled.span aria-hidden="true" fontSize="10px" lineHeight="none" color="foreground/45">
-          {open ? '▴' : '▾'}
-        </styled.span>
+        <ChevronDownPixelIcon size={12} className={navCaret} />
       </PopoverTrigger>
-      <PopoverContent align="start" sideOffset={18} w="560px" p="2.5">
-        <styled.div
-          display="flex"
-          alignItems="center"
-          justifyContent="space-between"
-          borderBottomWidth="1px"
-          borderBottomColor="border/60"
-          px="3"
-          pb="2.5"
-          pt="1.5"
-        >
-          <styled.span
-            fontFamily="mono"
-            fontSize="10px"
-            fontWeight="medium"
-            textTransform="uppercase"
-            letterSpacing="0.16em"
-            color="muted.foreground"
-          >
-            {entry.label}
-          </styled.span>
-          <styled.span
-            fontFamily="mono"
-            fontSize="10px"
-            textTransform="uppercase"
-            letterSpacing="0.08em"
-            color="muted.foreground/60"
-          >
-            {entry.items.length} modules
-          </styled.span>
-        </styled.div>
-        <styled.div display="grid" gridTemplateColumns="repeat(2, minmax(0, 1fr))" gap="1.5" pt="2">
+      <PopoverContent align="start" sideOffset={18} w="520px" p="2">
+        <styled.div display="grid" gridTemplateColumns="repeat(2, minmax(0, 1fr))" gap="1">
           {entry.items.map(item => (
             <NavDropdownItem
               key={item.to}
@@ -244,15 +216,17 @@ function NavDropdown({
 const dropdownItem = cva({
   base: {
     display: 'flex',
+    minW: '0',
     alignItems: 'center',
     gap: '3',
     rounded: 'control',
     borderWidth: '1px',
-    p: '3',
-    transitionProperty: 'colors',
+    p: '2.5',
+    transitionProperty: 'color, background-color, border-color, scale',
     transitionDuration: 'fast',
     transitionTimingFunction: 'outQuart',
     outlineStyle: 'none',
+    _active: { scale: '0.98' },
     _focusVisible: { boxShadow: '0 0 0 2px color-mix(in srgb, {colors.ring} 70%, transparent)' },
   },
   variants: {
@@ -273,8 +247,13 @@ function NavDropdownItem({
   onNavigate: () => void
 }) {
   return (
-    <Link to={item.to} onClick={onNavigate} className={dropdownItem({ active })}>
-      <NavIconTile icon={item.icon} />
+    <Link
+      to={item.to}
+      onClick={onNavigate}
+      className={dropdownItem({ active })}
+      {...(active ? { 'aria-current': 'page' as const } : {})}
+    >
+      <NavIconTile icon={item.icon} active={active} />
       <styled.span minW="0">
         <styled.span display="block" truncate textStyle="sm" fontWeight="medium" color="foreground">
           {item.label}

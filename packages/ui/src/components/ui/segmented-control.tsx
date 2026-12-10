@@ -47,8 +47,13 @@ const segmentedControlItem = cva({
     transitionTimingFunction: 'outQuart',
     color: 'muted.foreground',
     _hover: { color: 'foreground' },
-    // The active tile keeps its brand color under hover (data-* beat hover in Tailwind).
-    '&[data-state=on]': { bg: 'primary/12', color: 'primary', _hover: { color: 'primary' } },
+    // The active tile keeps the domain accent under hover (data-* beat hover). Finance resolves
+    // `domain.accent` to the signal orange, so it renders as before there.
+    '&[data-state=on]': {
+      bg: 'domain.accent/12',
+      color: 'domain.accent',
+      _hover: { color: 'domain.accent' },
+    },
     outline: 'none',
     _focusVisible: {
       boxShadow:

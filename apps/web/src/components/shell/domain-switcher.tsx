@@ -1,53 +1,56 @@
 /**
- * DomainSwitcher — desktop universe switcher next to the brand. Lists the hub and the four
- * domains; each row carries its own `data-domain`, so its tile shows that domain's accent.
- * The scope label says what a visitor gets (Démo or Public); the owner sees Privé.
+ * DomainSwitcher — desktop universe switcher next to the brand: a quick list of the hub and
+ * the four domains. Each row carries its own `data-domain`, so its tile shows that domain's
+ * accent. A visitor sees each domain's scope (Démo or Public); the owner sees every domain
+ * private, so the word would repeat four times and is left out.
  */
-import { cva } from '@finance-os/styled-system/css'
+import { css, cva } from '@finance-os/styled-system/css'
 import { styled } from '@finance-os/styled-system/jsx'
 import { Popover, PopoverContent, PopoverTrigger } from '@finance-os/ui/components'
+import { ChevronDownPixelIcon } from '@finance-os/ui/icons/pixel'
 import { Link } from '@tanstack/react-router'
 import { useState } from 'react'
 import { DOMAIN_LINKS, HUB_LINK } from '@/domains/nav'
 import { DOMAIN_LIST, DOMAINS, type DomainId } from '@/domains/registry'
 import { domainScopeLabel } from '@/domains/shared/domain-scope'
 import { useAuthViewState } from '@/domains/shared/use-shell-state'
-import { NavIconTile } from './nav-icon-tile'
+import { navCaret, NavIconTile } from './nav-icon-tile'
 
-const trigger = cva({
-  base: {
-    display: 'flex',
-    h: '8',
-    alignItems: 'center',
-    gap: '2',
-    rounded: 'control',
-    px: '2',
-    mx: '-2',
-    textStyle: 'sm',
-    fontWeight: 'medium',
-    color: 'foreground',
-    transitionProperty: 'colors',
-    transitionDuration: 'fast',
-    transitionTimingFunction: 'outQuart',
-    outlineStyle: 'none',
-    _hover: { bg: 'accent/50' },
-    _focusVisible: { boxShadow: '0 0 0 2px color-mix(in srgb, {colors.ring} 70%, transparent)' },
-  },
+const trigger = css({
+  display: 'flex',
+  h: '9',
+  alignItems: 'center',
+  gap: '2',
+  rounded: 'control',
+  px: '2',
+  mx: '-2',
+  textStyle: 'sm',
+  fontWeight: 'medium',
+  color: 'foreground',
+  transitionProperty: 'background-color',
+  transitionDuration: 'fast',
+  transitionTimingFunction: 'outQuart',
+  outlineStyle: 'none',
+  _hover: { bg: 'accent/50' },
+  _focusVisible: { boxShadow: '0 0 0 2px color-mix(in srgb, {colors.ring} 70%, transparent)' },
 })
 
 const row = cva({
   base: {
-    display: 'flex',
+    display: 'grid',
+    gridTemplateColumns: 'auto minmax(0, 1fr) auto',
     alignItems: 'center',
-    gap: '3',
+    columnGap: '3',
+    minH: '12',
     rounded: 'control',
     borderWidth: '1px',
-    px: '2.5',
-    py: '2',
-    transitionProperty: 'colors',
+    px: '1.5',
+    py: '1',
+    transitionProperty: 'background-color, border-color, scale',
     transitionDuration: 'fast',
     transitionTimingFunction: 'outQuart',
     outlineStyle: 'none',
+    _active: { scale: '0.98' },
     _focusVisible: { boxShadow: '0 0 0 2px color-mix(in srgb, {colors.ring} 70%, transparent)' },
   },
   variants: {
@@ -58,14 +61,18 @@ const row = cva({
   },
 })
 
+const rowLabel = css({ truncate: true, textStyle: 'sm', fontWeight: 'medium', color: 'foreground' })
+const scopeLabel = css({ textStyle: 'microLabel', color: 'muted.foreground', pr: '1.5' })
+
 export function DomainSwitcher({ domain }: { domain: DomainId | null }) {
   const [open, setOpen] = useState(false)
   const authViewState = useAuthViewState()
+  const isOwner = authViewState === 'admin'
   const current = domain ? DOMAINS[domain].label : 'Univers'
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger className={trigger()} aria-label={`Changer d’univers, actuel ${current}`}>
+      <PopoverTrigger className={trigger} aria-label={`Changer d’univers, actuel ${current}`}>
         <styled.span
           aria-hidden="true"
           w="2"
@@ -74,15 +81,10 @@ export function DomainSwitcher({ domain }: { domain: DomainId | null }) {
           bg={domain ? 'domain.accent' : 'foreground/40'}
         />
         {current}
-        <styled.span aria-hidden="true" fontSize="10px" lineHeight="none" color="foreground/45">
-          {open ? '▴' : '▾'}
-        </styled.span>
+        <ChevronDownPixelIcon size={12} className={navCaret} />
       </PopoverTrigger>
-      <PopoverContent align="start" sideOffset={18} w="340px" p="2">
-        <styled.p textStyle="microLabel" color="muted.foreground" px="2.5" pt="1.5" pb="2">
-          Univers
-        </styled.p>
-        <styled.nav aria-label="Univers" display="grid" gap="1">
+      <PopoverContent align="start" sideOffset={18} w="280px" p="1.5">
+        <styled.nav aria-label="Univers" display="grid" gap="0.5">
           <Link
             to={HUB_LINK.to}
             onClick={() => setOpen(false)}
@@ -90,7 +92,7 @@ export function DomainSwitcher({ domain }: { domain: DomainId | null }) {
             {...(domain === null ? { 'aria-current': 'page' as const } : {})}
           >
             <NavIconTile icon={HUB_LINK.icon} active={domain === null} />
-            <RowText label={HUB_LINK.label} description={HUB_LINK.description} />
+            <span className={rowLabel}>{HUB_LINK.label}</span>
           </Link>
           {DOMAIN_LIST.map(definition => {
             const link = DOMAIN_LINKS[definition.id]
@@ -105,33 +107,15 @@ export function DomainSwitcher({ domain }: { domain: DomainId | null }) {
                 {...(active ? { 'aria-current': 'page' as const } : {})}
               >
                 <NavIconTile icon={link.icon} active />
-                <RowText label={link.label} description={link.description} />
-                <styled.span
-                  ml="auto"
-                  flexShrink="0"
-                  textStyle="microLabel"
-                  color="muted.foreground"
-                >
-                  {domainScopeLabel(definition, authViewState)}
-                </styled.span>
+                <span className={rowLabel}>{link.label}</span>
+                {isOwner ? null : (
+                  <span className={scopeLabel}>{domainScopeLabel(definition, authViewState)}</span>
+                )}
               </Link>
             )
           })}
         </styled.nav>
       </PopoverContent>
     </Popover>
-  )
-}
-
-function RowText({ label, description }: { label: string; description: string }) {
-  return (
-    <styled.span minW="0">
-      <styled.span display="block" truncate textStyle="sm" fontWeight="medium" color="foreground">
-        {label}
-      </styled.span>
-      <styled.span display="block" truncate textStyle="xs" color="muted.foreground">
-        {description}
-      </styled.span>
-    </styled.span>
   )
 }
