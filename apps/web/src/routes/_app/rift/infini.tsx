@@ -2,7 +2,7 @@ import { styled } from '@finance-os/styled-system/jsx'
 import { Button } from '@finance-os/ui/components'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
-import { eyebrow, linkStyle } from '@/domains/rift/components/primitives'
+import { eyebrow, linkStyle, pageTitle } from '@/domains/rift/components/primitives'
 import type { Room } from '@/domains/rift/scenes/infinite-rift-scene'
 import { LazyInfiniteRift } from '@/domains/rift/scenes/loaders'
 import { SceneFrame } from '@/domains/rift/scenes/scene-frame'
@@ -59,9 +59,7 @@ function InfiniteRiftPage() {
     <>
       <styled.header display="grid" gap="3">
         <span className={eyebrow}>Infinite Rift</span>
-        <styled.h1 textStyle="3xl" fontWeight="semibold" letterSpacing="tight">
-          Navigation spatiale
-        </styled.h1>
+        <h1 className={pageTitle}>Navigation spatiale</h1>
         <styled.p textStyle="sm" color="muted.foreground">
           Chaque salle est une section. Sa hauteur suit le volume d’analyses qu’elle contient.
         </styled.p>

@@ -26,6 +26,7 @@ import {
   srOnly,
   table,
   tableWrap,
+  pageTitle,
 } from '@/domains/rift/components/primitives'
 import { fmtDec, fmtInterval, fmtPct, fmtPoints, ROLE_FR, tierLabel } from '@/domains/rift/format'
 
@@ -81,9 +82,7 @@ function MetaPage() {
     <>
       <styled.header display="grid" gap="3">
         <span className={eyebrow}>Méta</span>
-        <styled.h1 textStyle="3xl" fontWeight="semibold" letterSpacing="tight">
-          Meta Observatory
-        </styled.h1>
+        <h1 className={pageTitle}>Meta Observatory</h1>
         <Disclaimer>
           Statistiques calculées uniquement sur la population collectée ou synthétique de RIFT//OS.
           Aucune donnée de site tiers.

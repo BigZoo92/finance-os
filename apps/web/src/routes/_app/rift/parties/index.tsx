@@ -14,6 +14,7 @@ import {
   QueryView,
   Section,
   SourceLine,
+  pageTitle,
 } from '@/domains/rift/components/primitives'
 import { ROLE_FR } from '@/domains/rift/format'
 
@@ -77,9 +78,7 @@ function LibraryPage() {
         <>
           <styled.header display="grid" gap="3">
             <span className={eyebrow}>Parties</span>
-            <styled.h1 textStyle="3xl" fontWeight="semibold" letterSpacing="tight">
-              Bibliothèque des parties
-            </styled.h1>
+            <h1 className={pageTitle}>Bibliothèque des parties</h1>
             <SourceLine provenance={data.provenance} source={data.source} />
           </styled.header>
 

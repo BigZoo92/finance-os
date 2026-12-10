@@ -21,6 +21,7 @@ import {
   SourceLine,
   table,
   tableWrap,
+  pageTitle,
 } from '@/domains/rift/components/primitives'
 import { duoConstellation } from '@/domains/rift/duo-model'
 import { fmtInterval, fmtPct } from '@/domains/rift/format'
@@ -43,9 +44,7 @@ function DuoPage() {
     <>
       <styled.header display="grid" gap="3">
         <span className={eyebrow}>Duo Intelligence</span>
-        <styled.h1 textStyle="3xl" fontWeight="semibold" letterSpacing="tight">
-          Constellation duo
-        </styled.h1>
+        <h1 className={pageTitle}>Constellation duo</h1>
         <styled.p textStyle="sm" color="muted.foreground">
           Deux structures liées, une par joueur. Seuls les partenaires qui ont donné leur
           consentement apparaissent.

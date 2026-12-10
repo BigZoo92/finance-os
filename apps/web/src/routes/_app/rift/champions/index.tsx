@@ -20,6 +20,7 @@ import {
   srOnly,
   table,
   tableWrap,
+  pageTitle,
 } from '@/domains/rift/components/primitives'
 import { fmtDec, fmtInt, fmtPct, ROLE_FR } from '@/domains/rift/format'
 import { LazyPointCloud } from '@/domains/rift/scenes/loaders'
@@ -140,9 +141,7 @@ function Champions({ data }: { data: RiftChampions }) {
     <>
       <styled.header display="grid" gap="3">
         <span className={eyebrow}>Champions</span>
-        <styled.h1 textStyle="3xl" fontWeight="semibold" letterSpacing="tight">
-          Galaxie des champions
-        </styled.h1>
+        <h1 className={pageTitle}>Galaxie des champions</h1>
         <SourceLine provenance={data.provenance} source={data.source} />
       </styled.header>
 

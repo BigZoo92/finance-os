@@ -25,6 +25,7 @@ import {
   SampleNote,
   Section,
   SourceLine,
+  pageTitle,
 } from '@/domains/rift/components/primitives'
 import { fmtDec, fmtPct, fmtPoints, ROLE_FR } from '@/domains/rift/format'
 import { LazyPointCloud } from '@/domains/rift/scenes/loaders'
@@ -97,9 +98,7 @@ function Lab({ data }: { data: RiftLab }) {
     <>
       <styled.header display="grid" gap="3">
         <span className={eyebrow}>Lab</span>
-        <styled.h1 textStyle="3xl" fontWeight="semibold" letterSpacing="tight">
-          Laboratoire expérimental
-        </styled.h1>
+        <h1 className={pageTitle}>Laboratoire expérimental</h1>
         <SourceLine provenance={data.provenance} source={data.source} />
         <Disclaimer>
           Analyses exploratoires : elles décrivent des formes et des proximités, elles n’expliquent

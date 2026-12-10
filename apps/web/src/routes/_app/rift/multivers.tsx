@@ -14,6 +14,7 @@ import {
   SampleNote,
   Section,
   SourceLine,
+  pageTitle,
 } from '@/domains/rift/components/primitives'
 import { fmtInterval, fmtPct, tierLabel } from '@/domains/rift/format'
 
@@ -113,9 +114,9 @@ function Multiverse({ data, minute }: { data: RiftGame; minute: number }) {
     <>
       <styled.header display="grid" gap="3">
         <span className={eyebrow}>Twin et multivers</span>
-        <styled.h1 textStyle="3xl" fontWeight="semibold" letterSpacing="tight">
+        <h1 className={pageTitle}>
           {data.game.championName} à {minute} min
-        </styled.h1>
+        </h1>
         <SourceLine provenance={data.provenance} source={data.source} />
         <styled.label display="grid" gap="1" textStyle="sm" maxW="md">
           Minute de comparaison : {minute}

@@ -16,6 +16,7 @@ import {
   srOnly,
   table,
   tableWrap,
+  pageTitle,
 } from '@/domains/rift/components/primitives'
 import { fmtDec, fmtPct } from '@/domains/rift/format'
 
@@ -117,9 +118,7 @@ function Champion({ data }: { data: RiftChampion }) {
     <>
       <styled.header display="grid" gap="3">
         <span className={eyebrow}>Champion</span>
-        <styled.h1 textStyle="3xl" fontWeight="semibold" letterSpacing="tight">
-          {data.name}
-        </styled.h1>
+        <h1 className={pageTitle}>{data.name}</h1>
         <SourceLine provenance={data.provenance} source={data.source} />
       </styled.header>
 

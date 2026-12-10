@@ -21,6 +21,14 @@ export type SourceDescriptor = {
 
 export const eyebrow = css({ textStyle: 'eyebrow', color: 'muted.foreground' })
 export const srOnly = css({ srOnly: true })
+/** Page title, the same scale as the other BigZoo-OS domain frames (CHESS LAB). */
+export const pageTitle = css({
+  fontSize: { base: '3xl', md: '5xl' },
+  fontWeight: 'medium',
+  letterSpacing: '-0.02em',
+  lineHeight: '1',
+  textWrap: 'balance',
+})
 export const mono = css({ fontFamily: 'mono', fontVariantNumeric: 'tabular-nums' })
 
 /** Provenance, source, period and sample size: shown on every RIFT//OS view. */
@@ -358,9 +366,9 @@ export const table = css({
   textStyle: 'sm',
   '& th': {
     textAlign: 'left',
-    fontWeight: 'medium',
+    fontWeight: 'normal',
     color: 'muted.foreground',
-    textStyle: 'xs',
+    textStyle: 'microLabel',
     py: '2',
     px: '2',
     borderBottomWidth: '1px',

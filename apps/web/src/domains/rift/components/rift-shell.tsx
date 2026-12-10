@@ -1,110 +1,126 @@
 /**
- * RIFT//OS frame: wordmark, one section navigation (horizontal, scrollable on
- * phones), the page, and the unaffiliated Riot notice on every screen.
+ * RIFT//OS frame, on the same pattern as the CHESS LAB frame so the domains read as one product:
+ * shared gutters, an accent eyebrow, one independence notice, one underlined section
+ * navigation (scrollable on phones, Réglages last), the page, and the Riot notice. The cosmic
+ * identity lives in the scenes, never in the chrome.
  */
 import { css } from '@finance-os/styled-system/css'
-import { styled } from '@finance-os/styled-system/jsx'
 import { Link, useRouterState } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import { RIFT_SECTIONS } from '../view-models'
 
-const navLink = css({
+const NAV = [...RIFT_SECTIONS, { id: 'reglages', label: 'Réglages', to: '/rift/reglages' }] as const
+
+/** Longest matching path wins, so a detail page keeps its section active. */
+export const activeRiftSection = (pathname: string) =>
+  [...NAV]
+    .sort((a, b) => b.to.length - a.to.length)
+    .find(section =>
+      section.to === '/rift'
+        ? pathname === '/rift' || pathname === '/rift/'
+        : pathname === section.to || pathname.startsWith(`${section.to}/`)
+    )?.id ?? null
+
+const root = css({
+  display: 'grid',
+  gap: '6',
+  minW: '0',
+  maxW: '6xl',
+  mx: 'auto',
+  w: 'full',
+  px: { base: '4', md: '8' },
+  py: { base: '6', md: '10' },
+  // Native controls (range, checkbox) follow the domain accent, as the shared controls do.
+  accentColor: 'domain.accent',
+  // Shared controls still painted with the Finance brand (segmented control, outline hover)
+  // read as the RIFT//OS accent inside the domain, never as a second, orange accent.
+  '--colors-primary': '{colors.domain.accent}',
+  '--colors-primary-foreground': '{colors.domain.accentForeground}',
+})
+const eyebrow = css({
+  textStyle: 'eyebrow',
+  color: 'domain.accent',
+  letterSpacing: '0.18em',
+  justifySelf: 'start',
+  minH: '6',
   display: 'inline-flex',
   alignItems: 'center',
-  minH: '11',
-  px: '3',
-  textStyle: 'sm',
-  color: 'muted.foreground',
-  whiteSpace: 'nowrap',
-  borderBottomWidth: '2px',
-  borderColor: 'transparent',
-  transitionProperty: 'color, border-color',
-  transitionDuration: 'fast',
-  transitionTimingFunction: 'outQuart',
   _hover: { color: 'foreground' },
-  _focusVisible: { outlineWidth: '2px', outlineColor: 'ring', outlineOffset: '-2px' },
-  '&[aria-current=page]': {
-    color: 'foreground',
-    borderColor: 'domain.accent',
-    fontWeight: 'medium',
-  },
+  _focusVisible: { outlineWidth: '2px', outlineColor: 'ring', outlineOffset: '2px' },
 })
-
-const wordmark = css({
-  fontFamily: 'pixel',
-  textStyle: 'lg',
-  letterSpacing: 'wide',
+const notice = css({ textStyle: 'xs', color: 'muted.foreground' })
+const nav = css({
+  display: 'flex',
+  gap: '1',
+  overflowX: 'auto',
+  borderBottomWidth: '1px',
+  borderColor: 'border/60',
+  '& a': {
+    whiteSpace: 'nowrap',
+    px: '3',
+    minH: '11',
+    display: 'inline-flex',
+    alignItems: 'center',
+    textStyle: 'sm',
+    color: 'muted.foreground',
+    borderBottomWidth: '2px',
+    borderColor: 'transparent',
+    transitionProperty: 'color, border-color',
+    transitionDuration: 'fast',
+    transitionTimingFunction: 'outQuart',
+    _hover: { color: 'foreground' },
+    _focusVisible: { outlineWidth: '2px', outlineColor: 'ring', outlineOffset: '-2px' },
+  },
+  '& a[aria-current=page]': { color: 'foreground', borderColor: 'domain.accent' },
+})
+const footer = css({
+  borderTopWidth: '1px',
+  borderColor: 'border/60',
+  pt: '4',
+  textStyle: 'xs',
+  color: 'muted.foreground',
+  display: 'grid',
+  gap: '1',
+})
+const footerLink = css({
   color: 'foreground',
-  '& span': { color: 'domain.accent' },
+  textDecoration: 'underline',
+  textUnderlineOffset: '2px',
+  textDecorationColor: 'border',
+  _hover: { textDecorationColor: 'domain.accent' },
+  _focusVisible: { outlineWidth: '2px', outlineColor: 'ring', outlineOffset: '2px' },
 })
 
 export function RiftShell({ children }: { children: ReactNode }) {
   const pathname = useRouterState({ select: state => state.location.pathname })
-  const active =
-    [...RIFT_SECTIONS]
-      .sort((a, b) => b.to.length - a.to.length)
-      .find(section =>
-        section.to === '/rift'
-          ? pathname === '/rift' || pathname === '/rift/'
-          : pathname.startsWith(section.to)
-      )?.id ?? null
+  const active = activeRiftSection(pathname)
 
   return (
-    <styled.div data-domain="rift" display="grid" gap="6" minW="0">
-      <styled.header display="grid" gap="3">
-        <styled.div
-          display="flex"
-          alignItems="baseline"
-          justifyContent="space-between"
-          gap="4"
-          flexWrap="wrap"
-        >
-          <Link to="/rift" className={wordmark} aria-label="RIFT//OS, accueil">
-            RIFT<span>{'//'}</span>OS
+    <div className={root} data-domain="rift">
+      <header className={css({ display: 'grid', gap: '2' })}>
+        <Link to="/rift" className={eyebrow} aria-label="RIFT//OS, accueil">
+          RIFT//OS
+        </Link>
+        <p className={notice}>
+          Observatoire indépendant, sans lien avec Riot Games. Analyses après match uniquement.
+        </p>
+      </header>
+      <nav aria-label="Sections RIFT//OS" className={nav}>
+        {NAV.map(section => (
+          <Link
+            key={section.id}
+            to={section.to}
+            // The router marks prefix matches active (`/rift` under every page): the frame
+            // decides the single current section itself.
+            activeOptions={{ exact: true }}
+            aria-current={active === section.id ? 'page' : undefined}
+          >
+            {section.label}
           </Link>
-          <styled.div display="flex" gap="4">
-            <Link to="/rift/reglages" className={navLink} activeProps={{ 'aria-current': 'page' }}>
-              Réglages
-            </Link>
-            <Link to="/rift/legal" className={navLink} activeProps={{ 'aria-current': 'page' }}>
-              Mentions
-            </Link>
-          </styled.div>
-        </styled.div>
-        <styled.nav
-          aria-label="Sections RIFT//OS"
-          overflowX="auto"
-          borderBottomWidth="1px"
-          borderColor="border"
-        >
-          <styled.ul display="flex" gap="1" minW="max-content">
-            {RIFT_SECTIONS.map(section => (
-              <li key={section.id}>
-                <Link
-                  to={section.to}
-                  className={navLink}
-                  aria-current={active === section.id ? 'page' : undefined}
-                  activeOptions={{ exact: true }}
-                >
-                  {section.label}
-                </Link>
-              </li>
-            ))}
-          </styled.ul>
-        </styled.nav>
-      </styled.header>
-      <styled.div minW="0" display="grid" gap="8">
-        {children}
-      </styled.div>
-      <styled.footer
-        borderTopWidth="1px"
-        borderColor="border"
-        pt="4"
-        textStyle="xs"
-        color="muted.foreground"
-        display="grid"
-        gap="1"
-      >
+        ))}
+      </nav>
+      <div className={css({ minW: '0', display: 'grid', gap: '8' })}>{children}</div>
+      <footer className={footer}>
         <p>
           RIFT//OS n’est pas approuvé par Riot Games et ne reflète pas les opinions de Riot Games ni
           de quiconque officiellement impliqué dans la production ou la gestion des propriétés Riot
@@ -112,10 +128,12 @@ export function RiftShell({ children }: { children: ReactNode }) {
           marques déposées de Riot Games, Inc.
         </p>
         <p>
-          Analyses après match uniquement. Aucun MMR caché, aucune information cachée de
-          l’adversaire, aucun conseil en direct.
+          Aucun MMR caché, aucune information cachée de l’adversaire, aucun conseil en direct.{' '}
+          <Link to="/rift/legal" className={footerLink}>
+            Mentions et confidentialité
+          </Link>
         </p>
-      </styled.footer>
-    </styled.div>
+      </footer>
+    </div>
   )
 }

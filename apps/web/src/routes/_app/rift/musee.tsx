@@ -16,6 +16,7 @@ import {
   SourceLine,
   Stat,
   StatRow,
+  pageTitle,
 } from '@/domains/rift/components/primitives'
 import { CLAIM_KIND_FR, fmtDay, fmtPct } from '@/domains/rift/format'
 
@@ -115,9 +116,7 @@ function Museum({ data }: { data: RiftMuseum }) {
     <>
       <styled.header display="grid" gap="3">
         <span className={eyebrow}>Musée</span>
-        <styled.h1 textStyle="3xl" fontWeight="semibold" letterSpacing="tight">
-          Year in the Rift
-        </styled.h1>
+        <h1 className={pageTitle}>Year in the Rift</h1>
         <SourceLine provenance={data.provenance} source={data.source} />
       </styled.header>
 

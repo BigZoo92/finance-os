@@ -25,6 +25,7 @@ import {
   srOnly,
   table,
   tableWrap,
+  pageTitle,
 } from '@/domains/rift/components/primitives'
 import { ReplayLab } from '@/domains/rift/components/replay-lab'
 import {
@@ -64,9 +65,9 @@ function Match({ data }: { data: RiftGame }) {
     <>
       <styled.header display="grid" gap="3">
         <span className={eyebrow}>Replay Lab</span>
-        <styled.h1 textStyle="3xl" fontWeight="semibold" letterSpacing="tight">
+        <h1 className={pageTitle}>
           {game.championName} face à {game.opponentName ?? 'n/d'}
-        </styled.h1>
+        </h1>
         <styled.div display="flex" flexWrap="wrap" gap="4" alignItems="center" textStyle="sm">
           <ResultMark win={game.win} />
           <span className={mono}>

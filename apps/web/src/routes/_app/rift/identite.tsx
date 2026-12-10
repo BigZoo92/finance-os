@@ -18,6 +18,7 @@ import {
   srOnly,
   table,
   tableWrap,
+  pageTitle,
 } from '@/domains/rift/components/primitives'
 import { CONFIDENCE_FR, fmtDec, fmtPct } from '@/domains/rift/format'
 import { LazyDnaSculpture } from '@/domains/rift/scenes/loaders'
@@ -98,9 +99,7 @@ function Identity({ data }: { data: RiftIdentity }) {
     <>
       <styled.header display="grid" gap="3">
         <span className={eyebrow}>Identité</span>
-        <styled.h1 textStyle="3xl" fontWeight="semibold" letterSpacing="tight">
-          ADN du joueur
-        </styled.h1>
+        <h1 className={pageTitle}>ADN du joueur</h1>
         <SourceLine provenance={data.provenance} source={data.source} />
       </styled.header>
 

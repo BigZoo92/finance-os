@@ -11,7 +11,7 @@ import {
   riftKeys,
 } from '@/domains/rift/api'
 import type { RiftOverview } from '@/domains/rift/api'
-import { Disclaimer, eyebrow, mono, Section } from '@/domains/rift/components/primitives'
+import { Disclaimer, eyebrow, mono, Section, pageTitle } from '@/domains/rift/components/primitives'
 import { fmtDayTime, fmtPct } from '@/domains/rift/format'
 import { NotConfiguredState } from '@/domains/shared/provenance'
 import { authMeQueryOptions } from '@/features/auth-query-options'
@@ -30,9 +30,7 @@ function SettingsPage() {
     <>
       <styled.header display="grid" gap="3">
         <span className={eyebrow}>Réglages</span>
-        <styled.h1 textStyle="3xl" fontWeight="semibold" letterSpacing="tight">
-          Collecte et publication
-        </styled.h1>
+        <h1 className={pageTitle}>Collecte et publication</h1>
       </styled.header>
       {!isOwner ? (
         <Disclaimer>

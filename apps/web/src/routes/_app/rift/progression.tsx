@@ -14,6 +14,7 @@ import {
   SampleNote,
   Section,
   SourceLine,
+  pageTitle,
 } from '@/domains/rift/components/primitives'
 import { fmtDec, fmtPct } from '@/domains/rift/format'
 
@@ -64,9 +65,7 @@ function Progression({ data }: { data: RiftProgression }) {
     <>
       <styled.header display="grid" gap="3">
         <span className={eyebrow}>Progression</span>
-        <styled.h1 textStyle="3xl" fontWeight="semibold" letterSpacing="tight">
-          Quêtes et arbre de maîtrise
-        </styled.h1>
+        <h1 className={pageTitle}>Quêtes et arbre de maîtrise</h1>
         <SourceLine provenance={data.provenance} source={data.source} />
       </styled.header>
 

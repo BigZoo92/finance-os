@@ -26,6 +26,7 @@ import {
   table,
   tableWrap,
   ToggleButton,
+  pageTitle,
 } from '@/domains/rift/components/primitives'
 import { fmtDec, fmtPct, fmtPoints } from '@/domains/rift/format'
 import { continuityLinks } from '@/domains/rift/view-models'
@@ -95,9 +96,7 @@ function Discoveries({ data }: { data: RiftDiscoveries }) {
     <>
       <styled.header display="grid" gap="3">
         <span className={eyebrow}>Découvertes</span>
-        <styled.h1 textStyle="3xl" fontWeight="semibold" letterSpacing="tight">
-          Pattern Room et Coach Studio
-        </styled.h1>
+        <h1 className={pageTitle}>Pattern Room et Coach Studio</h1>
         <SourceLine provenance={data.provenance} source={data.source} />
       </styled.header>
 
