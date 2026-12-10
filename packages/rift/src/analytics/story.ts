@@ -5,7 +5,7 @@ import { mean } from '../core/stats'
  * an evidence id on every sentence. No LLM, no invented clip, no invented fact.
  */
 import type { ParticipantGame, RiftMatch, RiftTimeline } from '../model'
-import { championName } from '../static/champions'
+import { championName, type ChampionNamer } from '../static/champions'
 
 export type Evidence = { kind: 'match' | 'event' | 'frame' | 'stat'; id: string }
 
@@ -127,7 +127,10 @@ export const museumRecords = (games: readonly ParticipantGame[]): Record_[] => {
   ]
 }
 
-export const yearInTheRift = (games: readonly ParticipantGame[]) => {
+export const yearInTheRift = (
+  games: readonly ParticipantGame[],
+  names: ChampionNamer = championName
+) => {
   const sorted = [...games].sort((left, right) => left.startedAt.localeCompare(right.startedAt))
   const champions = new Map<number, { games: number; wins: number }>()
   for (const game of sorted) {
@@ -162,7 +165,7 @@ export const yearInTheRift = (games: readonly ParticipantGame[]) => {
     topChampions: [...champions.entries()]
       .sort((left, right) => right[1].games - left[1].games)
       .slice(0, 5)
-      .map(([championId, entry]) => ({ championId, name: championName(championId), ...entry })),
+      .map(([championId, entry]) => ({ championId, name: names(championId), ...entry })),
     longestWinStreak: { length: bestStreak, endedMatchId: bestStreakEnd?.matchId ?? null },
     months: [...months.entries()].map(([month, entry]) => ({ month, ...entry })),
     from: sorted[0]?.startedAt ?? null,
@@ -171,14 +174,17 @@ export const yearInTheRift = (games: readonly ParticipantGame[]) => {
 }
 
 /** Data Memories: milestones that really happened in the dataset. */
-export const dataMemories = (games: readonly ParticipantGame[]) => {
+export const dataMemories = (
+  games: readonly ParticipantGame[],
+  names: ChampionNamer = championName
+) => {
   const sorted = [...games].sort((left, right) => left.startedAt.localeCompare(right.startedAt))
   const memories: { id: string; label: string; matchId: string; startedAt: string }[] = []
   const first = sorted[0]
   if (first)
     memories.push({
       id: 'first',
-      label: `Première partie observée, ${championName(first.championId)}`,
+      label: `Première partie observée, ${names(first.championId)}`,
       matchId: first.matchId,
       startedAt: first.startedAt,
     })
@@ -198,7 +204,7 @@ export const dataMemories = (games: readonly ParticipantGame[]) => {
     firstWins.add(game.championId)
     memories.push({
       id: `first-win-${game.championId}`,
-      label: `Première victoire avec ${championName(game.championId)}`,
+      label: `Première victoire avec ${names(game.championId)}`,
       matchId: game.matchId,
       startedAt: game.startedAt,
     })
@@ -222,11 +228,16 @@ export const dataMemories = (games: readonly ParticipantGame[]) => {
  * Deterministic match narrative. Chapters: lane phase, first blood, objectives,
  * turning point (largest team gold swing between two frames), ending.
  */
-export const narrateMatch = (match: RiftMatch, timeline: RiftTimeline, game: ParticipantGame) => {
+export const narrateMatch = (
+  match: RiftMatch,
+  timeline: RiftTimeline,
+  game: ParticipantGame,
+  names: ChampionNamer = championName
+) => {
   const own = match.participants.find(participant => participant.puuid === game.puuid)
   const chapters: { id: string; title: string; sentences: StorySentence[] }[] = []
-  const name = championName(game.championId)
-  const opponent = game.opponentChampionId === null ? null : championName(game.opponentChampionId)
+  const name = names(game.championId)
+  const opponent = game.opponentChampionId === null ? null : names(game.opponentChampionId)
 
   const lane: StorySentence[] = []
   const gold10 = game.goldDiff[10]
@@ -255,7 +266,7 @@ export const narrateMatch = (match: RiftMatch, timeline: RiftTimeline, game: Par
       title: 'Premier sang',
       sentences: [
         {
-          text: `${fmtMin(firstKill.timestampMs / 60_000)} : premier sang pour ${killer ? championName(killer.championId) : 'un adversaire'}${
+          text: `${fmtMin(firstKill.timestampMs / 60_000)} : premier sang pour ${killer ? names(killer.championId) : 'un adversaire'}${
             involved ? ', avec votre participation' : victim ? ', sur vous' : ''
           }.`,
           kind: 'observed',
@@ -329,7 +340,10 @@ export const narrateMatch = (match: RiftMatch, timeline: RiftTimeline, game: Par
 }
 
 /** Personal documentary: one chapter per patch, facts only, evidence on each line. */
-export const seasonDocumentary = (games: readonly ParticipantGame[]) => {
+export const seasonDocumentary = (
+  games: readonly ParticipantGame[],
+  names: ChampionNamer = championName
+) => {
   const byPatch = new Map<string, ParticipantGame[]>()
   for (const game of [...games].sort((left, right) =>
     left.startedAt.localeCompare(right.startedAt)
@@ -353,7 +367,7 @@ export const seasonDocumentary = (games: readonly ParticipantGame[]) => {
         evidence: list.map(game => ({ kind: 'match' as const, id: game.matchId })),
       },
       {
-        text: `Champion le plus joué : ${championName(topChampion)} (${topCount} parties).`,
+        text: `Champion le plus joué : ${names(topChampion)} (${topCount} parties).`,
         kind: 'computed',
         evidence: list
           .filter(game => game.championId === topChampion)
@@ -362,7 +376,7 @@ export const seasonDocumentary = (games: readonly ParticipantGame[]) => {
     ]
     if (bestGame) {
       sentences.push({
-        text: `Partie phare : ${bestGame.kills}/${bestGame.deaths}/${bestGame.assists} sur ${championName(bestGame.championId)}.`,
+        text: `Partie phare : ${bestGame.kills}/${bestGame.deaths}/${bestGame.assists} sur ${names(bestGame.championId)}.`,
         kind: 'observed',
         evidence: [{ kind: 'match', id: bestGame.matchId }],
       })

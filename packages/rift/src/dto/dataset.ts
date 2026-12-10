@@ -31,6 +31,8 @@ export type RiftDataset = {
   /** Labels for consented duo partners (never another player's identity). */
   duoLabels: Record<string, string>
   patches: string[]
+  /** Data Dragon champion names (id to name) of the owner dataset; the showcase uses the static list. */
+  championNames?: ReadonlyMap<number, string>
 }
 
 export const datasetFromShowcase = (showcase: ShowcaseDataset): RiftDataset => ({
@@ -69,6 +71,7 @@ export const datasetFromRecords = (input: {
   timelines: ReadonlyMap<string, RiftTimeline>
   consentedDuoPuuids: string[]
   duoLabels?: Record<string, string>
+  championNames?: ReadonlyMap<number, string>
 }): RiftDataset => {
   const soloTier = input.ranks.find(rank => rank.queueType === 'RANKED_SOLO_5x5')?.tier ?? null
   const playerGames = assignSessions(
@@ -97,5 +100,6 @@ export const datasetFromRecords = (input: {
     consentedDuoPuuids: input.consentedDuoPuuids,
     duoLabels: input.duoLabels ?? {},
     patches: [...new Set(playerGames.map(game => game.patch))].sort(comparePatch),
+    ...(input.championNames ? { championNames: input.championNames } : {}),
   }
 }

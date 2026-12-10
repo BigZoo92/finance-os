@@ -29,6 +29,8 @@ export type OwnerRecords = {
   timelines: Map<string, RiftTimeline>
   consentedDuoPuuids: string[]
   duoLabels: Record<string, string>
+  /** Data Dragon names (latest version in `rift_ddragon_champion`); absent when unavailable. */
+  championNames?: ReadonlyMap<number, string>
   /**
    * `fetched_at` (ISO) of the raw document behind each record: matches and timelines via
    * `source_document_id` → `ingest_raw_document`, ranks (by queue) and masteries (by
@@ -164,12 +166,51 @@ const fetchedEntries = <K>(rows: readonly Row[], key: (row: Row) => K) =>
 
 const DEFAULT_PREFERENCES: InsightPreferences = { mutedCategories: [], minStrength: 'medium' }
 
+const compareVersions = (left: string, right: string) => {
+  const a = left.split('.').map(part => Number(part) || 0)
+  const b = right.split('.').map(part => Number(part) || 0)
+  for (let index = 0; index < Math.max(a.length, b.length); index += 1) {
+    const diff = (a[index] ?? 0) - (b[index] ?? 0)
+    if (diff !== 0) return diff
+  }
+  return 0
+}
+
+/** Names of the highest Data Dragon version among the rows (numeric, so 16.10 > 16.9). */
+export const latestChampionNames = (
+  rows: readonly Row[]
+): ReadonlyMap<number, string> | undefined => {
+  let latest: string | null = null
+  for (const row of rows) {
+    const version = String(row.version)
+    if (latest === null || compareVersions(version, latest) > 0) latest = version
+  }
+  if (latest === null) return undefined
+  return new Map(
+    rows
+      .filter(row => String(row.version) === latest)
+      .map(row => [Number(row.champion_id), String(row.name)] as const)
+  )
+}
+
 export const makeRiftStore = (db: ApiDb): RiftStoreShape => {
   const query = (operation: string, statement: ReturnType<typeof sql>) =>
     Effect.tryPromise({
       try: async () => (await db.execute(statement)) as unknown as Row[],
       catch: cause => new RiftStoreError({ operation, cause }),
     })
+
+  /**
+   * Champion names of the latest Data Dragon version. Best effort: a missing table or a
+   * failing query only costs the names (the static list answers), never the owner records.
+   */
+  const loadChampionNames = query(
+    'owner.champions',
+    sql`select version, champion_id, name from rift_ddragon_champion`
+  ).pipe(
+    Effect.map(rows => latestChampionNames(rows)),
+    Effect.catchAll(() => Effect.succeed(undefined))
+  )
 
   const getSettings = Effect.gen(function* () {
     const settingsRows = yield* query(
@@ -224,6 +265,7 @@ export const makeRiftStore = (db: ApiDb): RiftStoreShape => {
       const account = accounts[0]
       if (!account) return null
       const puuid = String(account.puuid)
+      const championNames = yield* loadChampionNames
       const [ranks, masteries, matches, consents] = yield* Effect.all(
         [
           query(
@@ -288,6 +330,7 @@ export const makeRiftStore = (db: ApiDb): RiftStoreShape => {
         timelines,
         consentedDuoPuuids: consents.map(row => String(row.puuid)),
         duoLabels: Object.fromEntries(consents.map(row => [String(row.puuid), String(row.label)])),
+        ...(championNames ? { championNames } : {}),
         sourceFetchedAt: {
           matches: matchFetchedAt,
           timelines: timelineFetchedAt,

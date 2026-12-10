@@ -92,5 +92,19 @@ export const championById = (id: number): StaticChampion | undefined => BY_ID.ge
 
 export const championName = (id: number) => BY_ID.get(id)?.name ?? `Champion ${id}`
 
+/** Resolves a champion id to its display name. */
+export type ChampionNamer = (id: number) => string
+
+/**
+ * Namer backed by a Data Dragon catalog (champion id to name); ids the catalog does not know
+ * fall back to the static table. An absent or empty catalog is the static namer.
+ */
+export const createChampionNamer = (
+  catalog: ReadonlyMap<number, string> | undefined
+): ChampionNamer =>
+  catalog === undefined || catalog.size === 0
+    ? championName
+    : id => catalog.get(id) ?? championName(id)
+
 export const championsForRole = (role: Role) =>
   CHAMPIONS.filter(champion => champion.roles.includes(role))
