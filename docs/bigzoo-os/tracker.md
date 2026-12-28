@@ -23,7 +23,12 @@ Principles:
 
 Process: (1) direction session: capture the references in a real browser, moodboard, 2 directions per domain as quick prototypes, keep/kill content audit on the owner's real data, owner picks; (2) build per domain in parallel (Opus creative lead, Sonnet implementers per chapter); (3) critique, real-GPU perf, mobile, reduced motion. Owner checkpoints after (1), after the first chapter of each domain, at the end.
 
-Pending owner decisions: directions per domain, full shell escape, sound, Blender or downloaded models, public portfolio data (Chess publication on, Rift needs a production key).
+Owner decisions (2026-12-28):
+- Rift: direction B, "Splash éditorial" (Data Dragon splash arts of the owner's champions in large editorial compositions, brutal type, shader distortion on scroll; Riot notice kept).
+- Chess: the lead picks the direction with the best Awwwards potential. Pick: A, "Marbre": museum-grade marble and bronze pieces (procedural lathe and sculpt, Blender if installed), scroll-driven reveal, cracks and veins driven by the owner's real data, monumental serif editorial type. Rationale: the owner's strongest heart is michelangelus (a marble sculpture experience).
+- Chess public: publish everything that can be public (publication on). Journal, private notes, coach answers and settings stay private by contract.
+- Blender: the owner installs it; the lead drives it headless (`blender -b --python`, glTF export, rendered previews for self-review).
+- Still open: full shell escape (recommended yes), sound (recommended optional, muted by default).
 
 ## Expert framing (mission §1)
 
