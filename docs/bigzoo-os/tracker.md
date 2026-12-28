@@ -7,6 +7,24 @@
 - **Contract**: `contract.md` v1. **Requirements**: `requirements.md`.
 - **Resume**: `git log --oneline main..feat/bigzoo-os-grand-transformation`, then this block, then the open tasks below. Run git outside the sandbox (xcode-select stub).
 
+## Next: creative pass 2 (Chess and Rift as portfolio pieces)
+
+Owner verdict on pass 1 (2026-12-28): too many useless stats, charts without data, no real design risk. Chess and Rift must become Awwwards-grade landing/portfolio experiences, each a world of its own (nothing in common with the rest of BigZoo-OS is fine). Finance stays pragmatic (shows relevant solutions). The hub stays as is.
+
+References (owner, hearts on the two marked):
+reflekt.agency, thebrain.aquest.it, bfcm.shopify.com (♥), adamperlis.com, michelangelus.studiogusto.com (♥), chess.it.com, levonaronian.com, inspora.design/posts/auracore-landing-page, inspora.design/posts/3d-website-with-claude-code, inspora.design/posts/hero-section, inspora.design/posts/1-40, shahstudios.xyz, turndownthenoise.global/fr, lemma.studio, hello.clipo.one, wowww.art, clay.com/gtm-engineering, air.inc. Vault: `30-Inspirations/Motion, 3D et textures.md`, `Art direction et éditorial.md` (owner allowed reading the vault).
+
+Principles:
+- Each universe escapes the shell: full-bleed, own type, palette, motion grammar, cursor, optional muted sound, one small return to the hub.
+- Narrative, not dashboard: 5 to 7 chapters per domain built from real data. A visual exists only if it has data and changes understanding. Everything else is cut or goes to a discreet archive.
+- One hero object per domain, scroll-driven scenes, transitions between chapters, real shaders and post-processing.
+- Assets: procedural 3D first (lathe/SDF/instancing), CC0 HDRIs and textures (Poly Haven), Data Dragon splash arts with the Riot notice, open-licensed display fonts self-hosted. Blender only if the owner installs it. Zero paid asset by default.
+- Showroom routes get their own bundle budgets. Finance, Maison and the hub budgets do not move.
+
+Process: (1) direction session: capture the references in a real browser, moodboard, 2 directions per domain as quick prototypes, keep/kill content audit on the owner's real data, owner picks; (2) build per domain in parallel (Opus creative lead, Sonnet implementers per chapter); (3) critique, real-GPU perf, mobile, reduced motion. Owner checkpoints after (1), after the first chapter of each domain, at the end.
+
+Pending owner decisions: directions per domain, full shell escape, sound, Blender or downloaded models, public portfolio data (Chess publication on, Rift needs a production key).
+
 ## Expert framing (mission §1)
 
 - What an expert adds unasked: keep Finance untouched behind a stable boundary and prove it with the existing suites; make the public surfaces run on synthetic showcases first so nothing depends on keys (Riot production approval is an external blocker); put the polyglot boundary on the database (raw documents) and on JSON Schema contracts, not on chatty network hops; generate migrations in one place.
