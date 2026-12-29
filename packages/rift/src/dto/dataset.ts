@@ -13,6 +13,7 @@ import type {
 } from '../model'
 import type { ShowcaseDataset } from '../showcase/dataset'
 import type { RankTier } from '../static/index'
+import { isCoopVsAiQueue } from '../static/queues'
 
 export type DatasetSource = 'showcase' | 'owner'
 
@@ -31,6 +32,8 @@ export type RiftDataset = {
   /** Labels for consented duo partners (never another player's identity). */
   duoLabels: Record<string, string>
   patches: string[]
+  /** Collected games against the AI, dropped before any computation. */
+  excludedAiGames: number
   /** Data Dragon champion names (id to name) of the owner dataset; the showcase uses the static list. */
   championNames?: ReadonlyMap<number, string>
 }
@@ -50,6 +53,7 @@ export const datasetFromShowcase = (showcase: ShowcaseDataset): RiftDataset => (
     showcase.consentedDuoPuuids.map(puuid => [puuid, 'Comète (duo fictif)'])
   ),
   patches: [...new Set(showcase.playerGames.map(game => game.patch))].sort(comparePatch),
+  excludedAiGames: 0,
 })
 
 export const comparePatch = (left: string, right: string) => {
@@ -74,16 +78,19 @@ export const datasetFromRecords = (input: {
   championNames?: ReadonlyMap<number, string>
 }): RiftDataset => {
   const soloTier = input.ranks.find(rank => rank.queueType === 'RANKED_SOLO_5x5')?.tier ?? null
+  const matches = input.matches.filter(match => !isCoopVsAiQueue(match.queueId))
+  const keptIds = new Set(matches.map(match => match.matchId))
+  const timelines = new Map([...input.timelines].filter(([matchId]) => keptIds.has(matchId)))
   const playerGames = assignSessions(
-    input.matches.flatMap(match =>
-      toParticipantGames(match, input.timelines.get(match.matchId) ?? null, {
+    matches.flatMap(match =>
+      toParticipantGames(match, timelines.get(match.matchId) ?? null, {
         puuid: input.account.puuid,
         rankTier: soloTier,
       })
     )
   )
-  const population = input.matches.flatMap(match =>
-    toParticipantGames(match, input.timelines.get(match.matchId) ?? null).filter(
+  const population = matches.flatMap(match =>
+    toParticipantGames(match, timelines.get(match.matchId) ?? null).filter(
       row => row.puuid !== input.account.puuid
     )
   )
@@ -92,14 +99,15 @@ export const datasetFromRecords = (input: {
     account: input.account,
     ranks: input.ranks,
     masteries: input.masteries,
-    matches: input.matches,
-    timelines: input.timelines,
+    matches,
+    timelines,
     playerGames,
     population,
     populationBans: [],
     consentedDuoPuuids: input.consentedDuoPuuids,
     duoLabels: input.duoLabels ?? {},
     patches: [...new Set(playerGames.map(game => game.patch))].sort(comparePatch),
+    excludedAiGames: input.matches.length - matches.length,
     ...(input.championNames ? { championNames: input.championNames } : {}),
   }
 }

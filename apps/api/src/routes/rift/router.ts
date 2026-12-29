@@ -172,6 +172,7 @@ export const createRiftRoutes = (deps: Deps = {}) => {
         scope: getAuth(context).mode === 'admin' ? ('owner' as const) : ('visitor' as const),
       }))
       .get('/overview', context => read(context, ({ views }) => views.overview()))
+      .get('/story', context => read(context, ({ views }) => views.story()))
       .get('/games', context =>
         read(context, ({ views }) =>
           views.games(

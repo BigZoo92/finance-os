@@ -11,7 +11,8 @@
     "./showcase": "./src/showcase/index.ts",
     "./analytics": "./src/analytics/index.ts",
     "./dto": "./src/dto/index.ts",
-    "./static": "./src/static/index.ts"
+    "./static": "./src/static/index.ts",
+    "./story-contract": "./src/contracts/story.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",

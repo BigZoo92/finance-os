@@ -1,5 +1,6 @@
 export * from './champions'
 export * from './items'
+export * from './queues'
 
 /** Patches covered by the synthetic showcase (Data Dragon 16.19.1 to 16.23.1). */
 export const SHOWCASE_PATCHES = ['16.19', '16.20', '16.21', '16.22', '16.23'] as const

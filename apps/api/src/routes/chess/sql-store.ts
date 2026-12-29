@@ -1,4 +1,9 @@
-import { buildGameView, type CardState, type ChessDataset } from '@finance-os/chess'
+import {
+  buildGameView,
+  type CardState,
+  type ChessDataset,
+  chessComGameUrl,
+} from '@finance-os/chess'
 import type { ChessAnalysisRecord, ChessGameRecord } from '@finance-os/chess/records'
 import { type SQL, sql } from 'drizzle-orm'
 import type { ChessJournalEntryView, ChessOwnerStore, ChessSettingsView } from './store'
@@ -11,6 +16,12 @@ import type { ChessJournalEntryView, ChessOwnerStore, ChessSettingsView } from '
 
 export interface SqlExecutor {
   execute(query: SQL): Promise<readonly Record<string, unknown>[]>
+}
+
+/** The PGN `Link` carries an internal id of Chess.com: the stored address is the one that opens. */
+const toGame = (row: Record<string, unknown>): ChessGameRecord => {
+  const game = row.game as ChessGameRecord
+  return { ...game, tags: { ...game.tags, Link: String(row.source_game_id) } }
 }
 
 const iso = (value: unknown): string | null =>
@@ -40,7 +51,7 @@ export const createChessSqlStore = (db: SqlExecutor): ChessOwnerStore => {
     )
     if (publishedOnly && !settings.publicationEnabled) return null
     const rows = await db.execute(sql`
-      select g.record as game, g.player_username, a.record as analysis
+      select g.source_game_id, g.record as game, g.player_username, a.record as analysis
       from chess_game g
       left join lateral (
         select record from chess_analysis where game_id = g.id order by analyzed_at desc limit 1
@@ -49,7 +60,7 @@ export const createChessSqlStore = (db: SqlExecutor): ChessOwnerStore => {
     if (rows.length === 0) return null
     const views = rows.map(row =>
       buildGameView({
-        game: row.game as ChessGameRecord,
+        game: toGame(row),
         analysis: (row.analysis as ChessAnalysisRecord | null) ?? null,
         player:
           typeof row.player_username === 'string'
@@ -66,6 +77,7 @@ export const createChessSqlStore = (db: SqlExecutor): ChessOwnerStore => {
           .sort()
           .at(-1) ?? new Date(0).toISOString(),
       views,
+      timezone: settings.timezone,
     }
   }
 
@@ -145,8 +157,10 @@ export const createChessSqlStore = (db: SqlExecutor): ChessOwnerStore => {
         on conflict (exercise_id) do update set state = excluded.state, due_on = excluded.due_on, updated_at = now()`)
     },
     async requestAnalysis(gameId, depth) {
+      // Games are stored under their Chess.com address.
+      const sourceId = chessComGameUrl(gameId) ?? gameId
       const game = (
-        await db.execute(sql`select id from chess_game where source_game_id = ${gameId}`)
+        await db.execute(sql`select id from chess_game where source_game_id = ${sourceId}`)
       )[0]
       if (!game) return { status: 'game_not_found' }
       const inserted = await db.execute(sql`

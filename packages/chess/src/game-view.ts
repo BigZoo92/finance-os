@@ -9,6 +9,7 @@ import type {
   Side,
   Termination,
 } from './contracts/records'
+import { chessComGameId } from './game-id'
 import { identifyOpening } from './openings-book'
 import { cappedCp, expectedScore, forSide, isMate } from './score'
 
@@ -320,13 +321,10 @@ export const buildGameView = ({ game, analysis, player }: BuildGameViewInput): C
   const playedAt = playedAtOf(game.tags)
   const date = playedAt ? playedAt.slice(0, 10) : null
   const tc = game.timeControl
-  const id = game.tags.ShowcaseId ?? game.tags.Link ?? `game-${game.index}`
+  const link = game.tags.Link
+  const id = game.tags.ShowcaseId ?? (link ? (chessComGameId(link) ?? link) : `game-${game.index}`)
   const source =
-    game.tags.Provenance === 'synthetic-showcase'
-      ? 'showcase'
-      : game.tags.Link
-        ? 'chesscom'
-        : 'unknown'
+    game.tags.Provenance === 'synthetic-showcase' ? 'showcase' : link ? 'chesscom' : 'unknown'
 
   return {
     id,

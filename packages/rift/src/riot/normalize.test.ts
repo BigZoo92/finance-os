@@ -44,6 +44,31 @@ describe('normalizeMatch on a Riot-shaped MatchDto', () => {
     expect(focus.firstBloodKill).toBe(true)
   })
 
+  it('keeps ability casts only when Riot reports all four', () => {
+    const castsOf = (casts: Record<string, number>) => {
+      const normalized = normalizeMatch({
+        ...fixtureMatch,
+        info: {
+          ...fixtureMatch.info,
+          participants: fixtureMatch.info.participants.map(participant => ({
+            ...participant,
+            spell1Casts: undefined,
+            spell2Casts: undefined,
+            spell3Casts: undefined,
+            spell4Casts: undefined,
+            ...casts,
+          })),
+        },
+      })
+      if (!normalized.ok) throw new Error(normalized.issues.join(', '))
+      return normalized.value.participants[0]!
+    }
+    const all = { spell1Casts: 80, spell2Casts: 40, spell3Casts: 55, spell4Casts: 9 }
+    expect(castsOf(all).abilityCasts).toEqual([80, 40, 55, 9])
+    expect('abilityCasts' in castsOf({})).toBe(false)
+    expect('abilityCasts' in castsOf({ spell1Casts: 80 })).toBe(false)
+  })
+
   it('drops empty bans and keeps objectives', () => {
     expect(match.teams[0]).toMatchObject({
       teamId: 100,

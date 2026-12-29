@@ -34,15 +34,75 @@ const BOOK: readonly BookEntry[] = [
   { moves: ['g1f3'], name: 'Ouverture Réti', family: 'Réti' },
 ]
 
+/** French family of the names Chess.com uses, by their first words. */
+const TAGGED_FAMILIES: readonly (readonly [prefix: string, family: string])[] = [
+  ['Alapin Sicilian', 'Sicilienne'],
+  ['Alekhines Defense', 'Alekhine'],
+  ['Benko Gambit', 'Gambit Benko'],
+  ['Benoni Defense', 'Benoni'],
+  ['Birds Opening', 'Bird'],
+  ['Bishops Opening', 'Partie du fou'],
+  ['Blackmar Diemer', 'Blackmar-Diemer'],
+  ['Caro Kann', 'Caro-Kann'],
+  ['Catalan', 'Catalane'],
+  ['Center Game', 'Partie du centre'],
+  ['Closed Sicilian', 'Sicilienne'],
+  ['Colle System', 'Colle'],
+  ['Dutch Defense', 'Hollandaise'],
+  ['English Opening', 'Anglaise'],
+  ['Englund Gambit', 'Gambit Englund'],
+  ['Four Knights', 'Quatre cavaliers'],
+  ['French Defense', 'Française'],
+  ['Giuoco Piano', 'Italienne'],
+  ['Grunfeld Defense', 'Grünfeld'],
+  ['Indian Game', 'Indiennes'],
+  ['Italian Game', 'Italienne'],
+  ['Kings Gambit', 'Gambit roi'],
+  ['Kings Indian Attack', 'Attaque est-indienne'],
+  ['Kings Indian', 'Est-indienne'],
+  ['Kings Pawn', 'Pion roi'],
+  ['London System', 'Londres'],
+  ['Modern Defense', 'Moderne'],
+  ['Nimzo Indian', 'Nimzo-indienne'],
+  ['Nimzowitsch Defense', 'Nimzowitsch'],
+  ['Nimzowitsch Larsen', 'Larsen'],
+  ['Old Benoni', 'Benoni'],
+  ['Old Indian', 'Indiennes'],
+  ['Owens Defense', 'Owen'],
+  ['Petrovs Defense', 'Petrov'],
+  ['Philidor Defense', 'Philidor'],
+  ['Pirc Defense', 'Pirc'],
+  ['Polish Opening', 'Polonaise'],
+  ['Ponziani', 'Ponziani'],
+  ['Queens Gambit', 'Gambit dame'],
+  ['Queens Indian', 'Ouest-indienne'],
+  ['Queens Pawn', 'Pion dame'],
+  ['Reti Opening', 'Réti'],
+  ['Ruy Lopez', 'Espagnole'],
+  ['Scandinavian Defense', 'Scandinave'],
+  ['Scotch Game', 'Écossaise'],
+  ['Semi Slav', 'Slave'],
+  ['Sicilian Defense', 'Sicilienne'],
+  ['Slav Defense', 'Slave'],
+  ['Three Knights', 'Trois cavaliers'],
+  ['Trompowsky', 'Trompowsky'],
+  ['Van Geet', 'Van Geet'],
+  ['Van t Kruijs', 'Van ’t Kruijs'],
+  ['Vienna Game', 'Viennoise'],
+]
+
+const taggedFamily = (name: string) =>
+  TAGGED_FAMILIES.find(([prefix]) => name.startsWith(prefix))?.[1] ??
+  name.split(' ').slice(0, 2).join(' ')
+
+/** `Caro-Kann-Defense...3.d3-dxe4` gives `Caro Kann Defense`: the moves are cut. */
 const fromEcoUrl = (url: string): string | null => {
-  const slug = url.split('/').at(-1)
-  if (!slug) return null
-  return (
-    slug
-      .replaceAll('-', ' ')
-      .replace(/\s+\d.*$/, '')
-      .trim() || null
-  )
+  const slug = url.split('/').at(-1) ?? ''
+  const name = (slug.split(/\.{3}|-\d/)[0] ?? '')
+    .replaceAll('-', ' ')
+    .replace(/ with$/, '')
+    .trim()
+  return name === '' || name === 'Undefined' ? null : name
 }
 
 export const identifyOpening = (
@@ -58,8 +118,7 @@ export const identifyOpening = (
   }
   const tagged = tags.Opening ?? (tags.ECOUrl ? fromEcoUrl(tags.ECOUrl) : null)
   const key = ucis.slice(0, 6).join(' ')
-  if (tagged)
-    return { name: tagged, family: best?.family ?? tagged.split(' ').slice(0, 2).join(' '), key }
+  if (tagged) return { name: tagged, family: taggedFamily(tagged), key }
   if (best) return { name: best.name, family: best.family, key }
   return { name: 'Ouverture non répertoriée', family: 'Autres', key }
 }

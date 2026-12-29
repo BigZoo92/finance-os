@@ -61,6 +61,7 @@ export interface ChessDataset {
   readonly player: string
   readonly generatedAt: string
   readonly views: readonly ChessGameView[]
+  readonly timezone?: string
 }
 
 export const METHODOLOGY =

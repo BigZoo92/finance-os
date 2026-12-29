@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import type { CardState, ChessDataset } from '@finance-os/chess'
 import { loadShowcaseDataset } from '@finance-os/chess/showcase'
+import { chessStorySchema } from '@finance-os/chess/story-contract'
 import { Elysia } from 'elysia'
 import { type ChessRouteDeps, createChessRoutes } from './router'
 import type { ChessJournalEntryView, ChessOwnerStore, ChessSettingsView } from './store'
@@ -114,6 +115,13 @@ describe('chess public routes', () => {
       expect(response.headers.get('cache-control')).toBe('public, max-age=60')
     })
   }
+
+  it('serves the story of the showcase to a visitor with the public cache header', async () => {
+    const response = await get(createApp('demo'), '/chess/story')
+    expect(response.status).toBe(200)
+    expect(response.headers.get('cache-control')).toBe('public, max-age=60')
+    expect(chessStorySchema.parse(await response.json()).provenance).toBe('showcase')
+  })
 
   it('applies validated cross-filters and rejects invalid ones', async () => {
     const app = createApp('demo')
@@ -453,6 +461,24 @@ describe('chess main pages for the owner', () => {
       expect(response.headers.get('vary')).toBe('cookie')
       expect((await readJson(response)).provenance).toBe('private')
     }
+  })
+
+  it('serves the admin the story of their own games, private and uncached', async () => {
+    const app = createApp(
+      'admin',
+      withOwner(async () => ownerDataset)
+    )
+    const response = await get(app, '/chess/story')
+    expect(response.headers.get('cache-control')).toBe('private, no-store')
+    expect(chessStorySchema.parse(await response.json()).provenance).toBe('private')
+  })
+
+  it('serves the showcase story when the owner store fails', async () => {
+    const failing = withOwner(async () => Promise.reject(new Error('db down')))
+    const app = createApp('admin', failing, () => {})
+    const response = await get(app, '/chess/story')
+    expect(response.status).toBe(200)
+    expect((await readJson(response)).provenance).toBe('showcase')
   })
 
   it('serves the showcase to an admin without any game', async () => {

@@ -3,6 +3,7 @@ import {
   buildExercises,
   type ChessDataset,
   type ChessFilter,
+  chessStoryDto,
   discoveriesDto,
   dueExercises,
   endgamesDto,
@@ -309,6 +310,10 @@ export const createChessRoutes = (deps: ChessRouteDeps = {}) => {
         const filter = readFilter(context.query) ?? {}
         setPublicCache(context)
         return mindLabDto(await readDataset(context), filter)
+      })
+      .get('/story', async context => {
+        setPublicCache(context)
+        return chessStoryDto(await readDataset(context))
       })
       .get('/openings', async context => {
         const filter = readFilter(context.query) ?? {}

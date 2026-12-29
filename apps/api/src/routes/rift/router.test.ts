@@ -177,6 +177,23 @@ describe('rift public reads', () => {
     expect(JSON.stringify(body)).not.toContain('puuid')
   })
 
+  it('serve the story figures with the same provenance and cache rules', async () => {
+    const demo = await get(createApp('demo', createStore().store), '/rift/story')
+    expect(demo.status).toBe(200)
+    expect((await demo.json()).provenance).toBe('showcase')
+
+    const admin = await get(
+      createApp('admin', createStore({ owner: ownerRecords }).store),
+      '/rift/story'
+    )
+    expect(admin.headers.get('cache-control')).toBe('private, no-store')
+    expect((await admin.json()).provenance).toBe('private')
+
+    const down = await get(createApp('demo', createStore({ failing: true }).store), '/rift/story')
+    expect(down.status).toBe(200)
+    expect((await down.json()).provenance).toBe('showcase')
+  })
+
   it('serve published owner data only when publication is enabled', async () => {
     const off = await (
       await get(createApp('demo', createStore({ owner: ownerRecords }).store), '/rift/overview')

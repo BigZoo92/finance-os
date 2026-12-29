@@ -54,6 +54,10 @@ export const riotParticipantSchema = z.object({
   perks: z.object({ styles: z.array(riotPerkStyleSchema) }),
   firstBloodKill: z.boolean(),
   pentaKills: int.optional(),
+  spell1Casts: int.optional(),
+  spell2Casts: int.optional(),
+  spell3Casts: int.optional(),
+  spell4Casts: int.optional(),
 })
 
 export const riotTeamSchema = z.object({

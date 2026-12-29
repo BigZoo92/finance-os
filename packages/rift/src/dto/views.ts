@@ -71,6 +71,7 @@ import {
 } from '../static/champions'
 import { type RankTier, RIOT_LEGAL_NOTICE_EN } from '../static/index'
 import { itemName, keystoneName } from '../static/items'
+import { buildRiftStory } from '../story/index'
 import type { RiftDataset } from './dataset'
 import { coarsenForPublication } from './pseudonymize'
 
@@ -216,6 +217,12 @@ export const createRiftViews = (input: RiftDataset, provenance: RiftProvenance) 
 
   return {
     source,
+
+    story: () =>
+      memo('story', () => ({
+        provenance,
+        ...buildRiftStory(dataset, { names, notice: RIOT_LEGAL_NOTICE_EN }),
+      })),
 
     overview: () =>
       memo('overview', () => {

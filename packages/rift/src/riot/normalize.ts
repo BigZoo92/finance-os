@@ -58,6 +58,14 @@ export const normalizeMatch = (payload: unknown): NormalizeResult<RiftMatch> => 
       participant.item4,
       participant.item5,
     ].filter(item => item > 0)
+    const { spell1Casts, spell2Casts, spell3Casts, spell4Casts } = participant
+    const abilityCasts: RiftParticipant['abilityCasts'] =
+      spell1Casts === undefined ||
+      spell2Casts === undefined ||
+      spell3Casts === undefined ||
+      spell4Casts === undefined
+        ? undefined
+        : [spell1Casts, spell2Casts, spell3Casts, spell4Casts]
     return {
       participantId: participant.participantId,
       puuid: participant.puuid,
@@ -90,6 +98,7 @@ export const normalizeMatch = (payload: unknown): NormalizeResult<RiftMatch> => 
       subStyle: sub?.style ?? null,
       firstBloodKill: participant.firstBloodKill,
       pentaKills: participant.pentaKills ?? 0,
+      ...(abilityCasts ? { abilityCasts } : {}),
     }
   })
 

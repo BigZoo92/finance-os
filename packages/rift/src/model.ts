@@ -40,6 +40,8 @@ export type RiftParticipant = {
   subStyle: number | null
   firstBloodKill: boolean
   pentaKills: number
+  /** Casts of Q, W, E and R; absent when Riot did not report all four. */
+  abilityCasts?: [number, number, number, number]
 }
 
 export type RiftTeam = {
