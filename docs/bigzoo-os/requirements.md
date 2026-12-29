@@ -4,6 +4,8 @@ Every named capability of the mission and its three annexes, with a stable ID. O
 Statuses: `implemented-verified`, `implemented-fixture-verified`, `implemented-awaiting-credentials`, `implemented-awaiting-data`, `blocked-external`, `superseded-by-equivalent`, `rejected-with-evidence`, `in-progress`, `not-started`.
 Format: `ID | capability | owner | status | evidence (paths, tests) | note`.
 
+Creative pass 2 (2026-12-29) replaced most Chess and Rift pages with the two stories. Rows L-* and C-* keep the evidence of pass 1: their server analytics and API routes still exist, while the web pages, scenes and specs they name were removed after the owner validated the content audit ([tracker](tracker.md)). Git holds them.
+
 ## Platform (P) — mission §3 to §5, annex A §5 §6
 
 | ID | Capability | Owner | Status | Evidence | Note |

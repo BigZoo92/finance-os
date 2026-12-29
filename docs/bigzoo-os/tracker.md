@@ -25,10 +25,35 @@ Process: (1) direction session: capture the references in a real browser, moodbo
 
 Owner decisions (2026-12-28):
 - Rift: direction B, "Splash éditorial" (Data Dragon splash arts of the owner's champions in large editorial compositions, brutal type, shader distortion on scroll; Riot notice kept).
-- Chess: the lead picks the direction with the best Awwwards potential. Pick: A, "Marbre": museum-grade marble and bronze pieces (procedural lathe and sculpt, Blender if installed), scroll-driven reveal, cracks and veins driven by the owner's real data, monumental serif editorial type. Rationale: the owner's strongest heart is michelangelus (a marble sculpture experience).
+- Chess: the lead picks the direction with the best Awwwards potential. Pick: A, "Marbre": museum-grade marble and bronze pieces (procedural lathe and sculpt, Blender if installed), scroll-driven reveal, cracks and veins driven by the owner's real data, monumental serif editorial type. Correction (direction session): michelangelus is a typeface site (giant serif, pink and cobalt halftone, one object passing in front), not a marble sculpture experience, so the direction uses saturated flat grounds and halftone shadows instead of a beige museum.
 - Chess public: publish everything that can be public (publication on). Journal, private notes, coach answers and settings stay private by contract.
 - Blender: the owner installs it; the lead drives it headless (`blender -b --python`, glTF export, rendered previews for self-review).
-- Still open: full shell escape (recommended yes), sound (recommended optional, muted by default).
+- Shell (2026-12-29): both stories stay inside BigZoo-OS, navigation floating above them. No escape.
+- Still open: sound (recommended optional, muted by default). Not built.
+
+Direction session, version 2, validated by the owner on 2026-12-29. Review page (private, holds the prototype sources): https://claude.ai/artifact/9PYAuSaqniX8jD5iMPPgR7
+
+- References: 22 captured, including the owner's second batch (KPR, Lusion, Messenger, Don't Board Me, Nomadic Tribe). thebrain.aquest.it and the Route 66 page block automated visits.
+- Direction confirmed by the owner: Chess blends marble with Michelangelus (pink and cobalt, halftone, carved strokes); Rift gets closer to Shopify BFCM and KPR (paper white, coloured tiles, typographic globe, notched panels).
+- Chess prototype: 10 chapters on the owner's 1,894 public Chess.com games of 2026 (the king, 112, the night of 55 games, the hour dial, where the king falls, openings as veins, cracks and bronze, missed mates in one, the rating column, six advice tablets). None needed Stockfish in the prototype, which searched the missed mates by brute force. A saved or thrown game means a material gap of at least 5 points held for 6 consecutive plies.
+- Rift prototype: 9 scenes (cover, board, Jax, Gwen, Qiyana, Twitch, the map, a last-hit game, advice). Without a record for one of the four champions a scene shows the official Data Dragon kit.
+- Riot data: the key stays in the owner's `.env`, which agents may not read. The owner fetched the games on 2026-12-29. More than half were Co-op vs AI, now excluded everywhere (`packages/rift/src/static/queues.ts`).
+- Motion contract to keep: scroll picks the scene and pushes it, each scene has its own clock, gesture energy bends the page, 17 distinct passages are timed, reversible and shorter when the gesture is stronger. Reduced motion switches scenes without passages.
+- Measured: 60 fps on the owner's M5 Mac at DPR 2 in scenes and passages. Phone layout checked at 390 by 844 in a desktop browser, not on a device.
+- Content audit: 137 blocks today (70 Chess, 67 Rift): 19 feed a chapter, 20 go to the archive, 14 stay private, 84 are cut. 40 of the 70 Chess blocks need engine output.
+- Blender: used from the owner's copy in `~/claude_access` (sculpted pieces, fractured king, relief renders).
+
+### Built (2026-12-29)
+
+Both stories run in the app at `/chess` and `/rift`, in the shell, on the same rules as every page: demo by default, published or owner data behind the existing guards.
+
+- Data: `GET /chess/story` and `GET /rift/story` project the stored games (`packages/chess/src/story`, `packages/rift/src/story`). A new game collected in production changes the figures without a deployment.
+- Missed mates in one are the one chapter that needs engine output. Without it the chapter is left out. `CHESS_ANALYSIS_ENABLED=true` is required anyway: the same scheduler imports the Chess.com games.
+- Engine: `apps/web/src/domains/shared/story` (scroll director, page photograph, frame loop, store), one WebGL context per story. Without WebGL the page is static and keeps every chapter. On a computer without a graphics card the picture softens to stay fluid.
+- Removed with the content audit: Chess identité, mind lab, finales, jumeau, espace, découvertes, galerie; Rift champions, découvertes, identité, infini, lab, meta, multivers, progression. Their API routes and package analytics still exist and have no page.
+- A Chess.com game id is now one URL segment (`live-1910776`). It was the full address, whose slashes broke the game page behind the proxy.
+- Openings: the many names Chess.com gives to a variation are grouped in French families (`packages/chess/src/openings-book.ts`).
+- Not checked: a real phone, Safari, Firefox, a run of the collector in production.
 
 ## Expert framing (mission §1)
 

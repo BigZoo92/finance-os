@@ -377,6 +377,8 @@ Rules:
 
 Route `staticData.layout`: `standard` (1240px container) or `immersive` (full-bleed main, the navbar floats over the canvas, the mobile top row floats over it too). An immersive scene still provides a 2D accessible alternative and honors reduced motion.
 
+`/chess` (« Marbre ») and `/rift` (« Splash éditorial ») are scroll stories, the one art-directed exception to Command Pixel: own typefaces, palette and page-turn motion, defined inside `apps/web/src/domains/{chess,rift}/story` and never exported. The shell stays on top and unchanged. They share `apps/web/src/domains/shared/story`: React owns the content (every scene is a real section, rendered on the server), the engine owns the motion. The scroll picks a scene and leans on it, each scene runs on its own clock, a passage is timed by the gesture and can be reversed. Without WebGL the same sections stack into a static page; with reduced motion scenes switch without a passage. Their archive pages follow Command Pixel like any other page.
+
 `apps/web/src/domains/shared/domain-frame.tsx` is the shared domain frame: `DomainFrame` (gutters, accent eyebrow linking to the overview, optional heading, badge and one-line notice, section row, optional footer, `immersive` clearance) and `SectionNav` (one current section by longest path, the overview only on itself, the current tab scrolled into view on a phone, the row only, never the page). Domains adopt it in their own change.
 
 ## Financial semantics
@@ -616,7 +618,7 @@ Prefer opacity and transform where possible. Never animate `width`, `height` or 
 | `durations.fast` | 120 ms | hover, press, focus, tooltip, emphasis; exits of small overlays |
 | `durations.normal` | 180 ms | state changes, popover and select entering, data fade-in, exits of drawers |
 | `durations.enter` | 280 ms | drawers and sheets entering |
-| `durations.signature` | 420 ms | signature entrances only (Login, Mémoire, Radar) |
+| `durations.signature` | 420 ms | signature entrances only (Login, Mémoire, Radar, the Chess and Rift stories) |
 | `easings.outQuart` | cubic-bezier(0.25, 1, 0.5, 1) | default for UI: entering, hover, state |
 | `easings.outExpo` | cubic-bezier(0.16, 1, 0.3, 1) | sheets and drawers sliding in |
 | `easings.inOutQuart` | cubic-bezier(0.76, 0, 0.24, 1) | sheets and drawers sliding out |

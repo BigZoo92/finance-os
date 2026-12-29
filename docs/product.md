@@ -10,8 +10,10 @@ The scope is derived by the API from the session, never from the client ([ADR 00
 |---|---|---|---|
 | Finance | `/finance` and the Finance routes below | deterministic fixtures, `Mode démo` and `Données fictives` badges | live data, provider lifecycle, decisions |
 | Maison | `/maison` | deterministic fixtures, same badges | Enedis daily consumption through Conso API, load curve when enabled, tariffs, manual refresh with cooldown; `Non configuré` without token and PRM, never a fixture fallback |
-| RIFT//OS | `/rift` | public: published owner data when the owner enabled publication, otherwise the synthetic showcase, labelled | same plus Riot ID target, preferences, notes, duo consent, publication |
-| CHESS LAB | `/chess` | public: published owner data or the synthetic showcase (`ivoire_lab`), labelled | same plus Chess.com username, private journal, training, analysis requests, publication |
+| RIFT//OS | `/rift` (immersive story), then the archive: games, records | public: published owner data when the owner enabled publication, otherwise the synthetic showcase, labelled | same plus Riot ID target, notes, duo and its consent, publication |
+| CHESS LAB | `/chess` (immersive story), then the archive: games, opening table, month by month | public: published owner data or the synthetic showcase (`ivoire_lab`), labelled | same plus Chess.com username, private journal, training, coach, analysis requests, publication |
+
+The two stories read one projection each, `GET /chess/story` and `GET /rift/story` (`packages/{chess,rift}/src/contracts/story.ts`). They cover the last twelve months of finished chess games and the games between players on Summoner's Rift. Games against the AI are counted apart and never enter a rate. A scene without data is left out or says so, and every advice carries its sample and its confidence.
 
 Hard rules per domain ([contract](bigzoo-os/contract.md) §9):
 
