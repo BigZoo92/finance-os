@@ -2,7 +2,7 @@ import { css } from '@finance-os/styled-system/css'
 import { styled } from '@finance-os/styled-system/jsx'
 import { Button } from '@finance-os/ui/components'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { createFileRoute, Link } from '@tanstack/react-router'
+import { createFileRoute } from '@tanstack/react-router'
 import { useState } from 'react'
 import {
   ownerMutations,
@@ -11,18 +11,12 @@ import {
   riftQueries,
   useRiftScope,
 } from '@/domains/rift/api'
-import { BandChart, DivergingColumns, Sparkline } from '@/domains/rift/components/charts'
+import { DivergingColumns, Sparkline } from '@/domains/rift/components/charts'
 import {
-  ContinuityLinks,
-  eyebrow,
-  Guarded,
-  linkStyle,
-  targetLink,
   Method,
   mono,
   QueryView,
   ResultMark,
-  SampleNote,
   Section,
   SourceLine,
   srOnly,
@@ -184,134 +178,6 @@ function Match({ data }: { data: RiftGame }) {
           </div>
         </Section>
       ) : null}
-
-      <styled.div display="grid" gap="8" gridTemplateColumns={{ base: '1fr', lg: '1fr 1fr' }}>
-        <Section id="rift-match-dna" title="Match DNA">
-          <styled.ul display="grid" gap="2">
-            {data.matchDna.traits.map(trait => (
-              <styled.li
-                key={trait.id}
-                display="grid"
-                gridTemplateColumns="9rem 1fr 3rem"
-                gap="3"
-                alignItems="center"
-                textStyle="sm"
-              >
-                <span>{trait.label}</span>
-                <styled.div
-                  h="1.5"
-                  rounded="full"
-                  bg="border"
-                  position="relative"
-                  overflow="hidden"
-                >
-                  <styled.div
-                    position="absolute"
-                    insetY="0"
-                    left="0"
-                    w="full"
-                    bg="domain.accent"
-                    transformOrigin="left"
-                    style={{ transform: `scaleX(${trait.percentile ?? 0})` }}
-                  />
-                </styled.div>
-                <span className={mono}>{fmtPct(trait.percentile)}</span>
-              </styled.li>
-            ))}
-          </styled.ul>
-        </Section>
-
-        <Section id="rift-story" title="Récit de la partie">
-          {data.story ? (
-            <styled.ol display="grid" gap="3">
-              {data.story.chapters
-                .filter(chapter => chapter.sentences.length > 0)
-                .map(chapter => (
-                  <styled.li key={chapter.id} display="grid" gap="1">
-                    <span className={eyebrow}>{chapter.title}</span>
-                    {chapter.sentences.map(sentence => (
-                      <styled.p key={sentence.text} textStyle="sm">
-                        {sentence.text}
-                      </styled.p>
-                    ))}
-                  </styled.li>
-                ))}
-            </styled.ol>
-          ) : (
-            <styled.p textStyle="sm" color="muted.foreground">
-              Récit indisponible sans timeline.
-            </styled.p>
-          )}
-        </Section>
-      </styled.div>
-
-      <Section
-        id="rift-twin-summary"
-        title={`Jumeau statistique à ${data.twin.minute} min`}
-        actions={
-          <Link
-            to="/rift/multivers"
-            search={{ match: game.matchId, minute: data.twin.minute }}
-            className={linkStyle}
-          >
-            Ouvrir le multivers
-          </Link>
-        }
-      >
-        {data.twin.status === 'ok' ? (
-          <>
-            <styled.p textStyle="sm">
-              {data.twin.n} jumeaux :{' '}
-              <Guarded n={data.twin.n}>{fmtPct(data.twin.winRate)} de victoires</Guarded>. Votre
-              partie : {game.win ? 'victoire' : 'défaite'}.
-            </styled.p>
-            <BandChart
-              bands={data.twin.goldBands}
-              actual={data.twin.actualGold}
-              label="Écart d’or de lane après la minute choisie"
-            />
-          </>
-        ) : (
-          <SampleNote n={data.twin.n} status="insufficient-sample" />
-        )}
-        <ContinuityLinks
-          matches={[game.matchId]}
-          replay={game.matchId}
-          comparison={game.matchId}
-          coach="why-losing-champion"
-          quest={null}
-        />
-      </Section>
-
-      <Section id="rift-similar" title="Parties à la courbe semblable">
-        <styled.ul
-          display="grid"
-          gap="3"
-          gridTemplateColumns={{
-            base: '1fr',
-            md: 'repeat(3, minmax(0, 1fr))',
-            xl: 'repeat(5, minmax(0, 1fr))',
-          }}
-        >
-          {data.similar.map(item => (
-            <styled.li key={item.matchId} display="grid" gap="1">
-              <Sparkline
-                values={item.curve}
-                label={`Courbe de la partie ${item.matchId}`}
-                height={36}
-                zeroLine
-              />
-              <Link
-                to="/rift/parties/$matchId"
-                params={{ matchId: item.matchId }}
-                className={targetLink}
-              >
-                {item.championName}, {item.win ? 'victoire' : 'défaite'}
-              </Link>
-            </styled.li>
-          ))}
-        </styled.ul>
-      </Section>
 
       <OwnerNote matchId={game.matchId} />
     </>

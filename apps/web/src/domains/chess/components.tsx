@@ -1,16 +1,9 @@
 import { css, cx } from '@finance-os/styled-system/css'
 import { Button } from '@finance-os/ui/components'
 import type { ReactNode } from 'react'
-import { Disclosure, InsufficientSample, MIN_SAMPLE } from './essentials'
+import { Disclosure } from './essentials'
 import { SCENE } from './palette'
-import {
-  boardFromFen,
-  curvePath,
-  type CurvePoint,
-  describePosition,
-  glyph,
-  normalize,
-} from './view-model'
+import { boardFromFen, curvePath, type CurvePoint, describePosition, glyph } from './view-model'
 
 const statRoot = css({ display: 'grid', gap: '1', minW: '0' })
 const statLabel = css({ textStyle: 'microLabel', color: 'muted.foreground' })
@@ -41,15 +34,6 @@ export function Reading({
     </div>
   )
 }
-
-export const readingsRow = css({
-  display: 'grid',
-  gridTemplateColumns: { base: 'repeat(2, minmax(0, 1fr))', md: 'repeat(4, minmax(0, 1fr))' },
-  gap: '6',
-  py: '4',
-  borderYWidth: '1px',
-  borderColor: 'border/60',
-})
 
 const sectionRoot = css({
   display: 'grid',
@@ -126,83 +110,6 @@ export function ErrorState({ onRetry }: { onRetry: () => void }) {
 
 export function EmptyState({ children }: { children: ReactNode }) {
   return <div className={stateBox}>{children}</div>
-}
-
-const barRow = css({
-  display: 'grid',
-  gridTemplateColumns: 'minmax(7rem, 11rem) 1fr auto',
-  alignItems: 'center',
-  gap: '3',
-  textStyle: 'sm',
-})
-const barTrack = css({ h: '2', bg: 'surface.2', rounded: 'full', overflow: 'hidden' })
-const barFill = css({
-  h: 'full',
-  bg: 'domain.accent',
-  rounded: 'full',
-  transformOrigin: 'left',
-  transitionProperty: 'transform',
-  transitionDuration: 'normal',
-  _motionReduce: { transition: 'none' },
-})
-const barValue = css({
-  fontFamily: 'mono',
-  fontVariantNumeric: 'tabular-nums',
-  color: 'foreground',
-  minW: '16',
-  textAlign: 'right',
-})
-
-/** Horizontal bars with explicit values (the values are the accessible content). */
-export function Bars({
-  rows,
-}: {
-  rows: readonly {
-    label: string
-    value: number | null
-    display: string
-    hint?: string
-    /** Sample size: below MIN_SAMPLE the bar is withheld and the row says so. */
-    n?: number
-  }[]
-}) {
-  const sized = rows.map(row =>
-    row.n !== undefined && row.n < MIN_SAMPLE
-      ? { ...row, value: null, small: true }
-      : { ...row, small: false }
-  )
-  const max = Math.max(0, ...sized.map(r => r.value ?? 0))
-  return (
-    <ul className={css({ display: 'grid', gap: '2' })}>
-      {sized.map(row => (
-        <li
-          key={row.label}
-          className={barRow}
-          title={row.n === undefined ? undefined : `n ${row.n}`}
-        >
-          <span>
-            {row.label}
-            {row.hint ? (
-              <span className={css({ color: 'muted.foreground', ml: '2', textStyle: 'xs' })}>
-                {row.hint}
-              </span>
-            ) : null}
-          </span>
-          <span className={barTrack} aria-hidden="true">
-            <span
-              className={barFill}
-              style={{
-                display: 'block',
-                width: '100%',
-                transform: `scaleX(${max === 0 || row.value === null ? 0 : row.value / max})`,
-              }}
-            />
-          </span>
-          <span className={barValue}>{row.small ? <InsufficientSample /> : row.display}</span>
-        </li>
-      ))}
-    </ul>
-  )
 }
 
 /** Evaluation curve (player perspective) with clickable plies for keyboard and pointer. */
@@ -390,45 +297,6 @@ export function Board({
         )
       })}
     </svg>
-  )
-}
-
-/** 8x8 heat map (index 0 = a1). Values are listed for assistive technology. */
-export function HeatBoard({ values, label }: { values: readonly number[]; label: string }) {
-  const scaled = normalize(values)
-  const cell = 40
-  const top = values
-    .map((value, index) => ({
-      value,
-      square: `${'abcdefgh'[index % 8]}${Math.floor(index / 8) + 1}`,
-    }))
-    .sort((a, b) => b.value - a.value)
-    .slice(0, 5)
-  return (
-    <figure className={css({ display: 'grid', gap: '2' })}>
-      <svg
-        viewBox="0 0 320 320"
-        role="img"
-        aria-label={`${label}. Cases les plus visitées : ${top.map(t => `${t.square} (${t.value})`).join(', ')}`}
-        className={css({ w: 'full', maxW: '80', h: 'auto' })}
-      >
-        {scaled.map((value, index) => {
-          const file = index % 8
-          const rank = Math.floor(index / 8)
-          return (
-            <rect
-              key={index}
-              x={file * cell}
-              y={(7 - rank) * cell}
-              width={cell - 1}
-              height={cell - 1}
-              fill={SCENE.ember}
-              fillOpacity={0.06 + value * 0.9}
-            />
-          )
-        })}
-      </svg>
-    </figure>
   )
 }
 

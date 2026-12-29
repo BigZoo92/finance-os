@@ -1,4 +1,3 @@
-import type { HeatmapKind } from '@finance-os/rift/analytics'
 import { type Role, ROLES } from '@finance-os/rift/static'
 import { css } from '@finance-os/styled-system/css'
 import { styled } from '@finance-os/styled-system/jsx'
@@ -6,10 +5,8 @@ import { Button, SegmentedControl } from '@finance-os/ui/components'
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { type GamesSearch, prefetchRift, riftQueries, useRiftScope } from '@/domains/rift/api'
-import { HeatmapMap } from '@/domains/rift/components/charts'
 import { GameTable } from '@/domains/rift/components/game-table'
 import {
-  Method,
   mono,
   QueryView,
   Section,
@@ -17,15 +14,6 @@ import {
   pageTitle,
 } from '@/domains/rift/components/primitives'
 import { ROLE_FR } from '@/domains/rift/format'
-
-const HEATMAP_KINDS: { value: HeatmapKind; label: string }[] = [
-  { value: 'presence', label: 'Présence' },
-  { value: 'kills', label: 'Kills' },
-  { value: 'deaths', label: 'Morts' },
-  { value: 'objectives', label: 'Objectifs' },
-]
-
-type Search = GamesSearch & { heat?: HeatmapKind | undefined }
 
 const control = css({ minH: '11' })
 
@@ -38,8 +26,8 @@ const toInt = (value: unknown) =>
 
 export const Route = createFileRoute('/_app/rift/parties/')({
   staticData: { domain: 'rift' },
-  validateSearch: (search: Record<string, unknown>): Search => {
-    const result: Search = {}
+  validateSearch: (search: Record<string, unknown>): GamesSearch => {
+    const result: GamesSearch = {}
     const championId = toInt(search.championId)
     if (championId !== undefined) result.championId = championId
     if (typeof search.role === 'string' && (ROLES as readonly string[]).includes(search.role))
@@ -49,29 +37,20 @@ export const Route = createFileRoute('/_app/rift/parties/')({
     if (search.result === 'win' || search.result === 'loss') result.result = search.result
     const offset = toInt(search.offset)
     if (offset !== undefined) result.offset = offset
-    if (HEATMAP_KINDS.some(kind => kind.value === search.heat))
-      result.heat = search.heat as HeatmapKind
     return result
   },
   loaderDeps: ({ search }) => search,
-  loader: ({ context, deps }) => {
-    const { heat, ...games } = deps
-    return prefetchRift(context.queryClient, scope => [
-      riftQueries.games(scope, games),
-      riftQueries.heatmap(scope, heat ?? 'presence', games.championId),
-    ])
-  },
+  loader: ({ context, deps }) =>
+    prefetchRift(context.queryClient, scope => [riftQueries.games(scope, deps)]),
   component: LibraryPage,
 })
 
 function LibraryPage() {
   const search = Route.useSearch()
   const navigate = useNavigate({ from: Route.fullPath })
-  const { heat, ...gameSearch } = search
   const scope = useRiftScope()
-  const games = useQuery(riftQueries.games(scope, gameSearch))
-  const heatmap = useQuery(riftQueries.heatmap(scope, heat ?? 'presence', gameSearch.championId))
-  const setSearch = (patch: Partial<Search>) =>
+  const games = useQuery(riftQueries.games(scope, search))
+  const setSearch = (patch: Partial<GamesSearch>) =>
     void navigate({ search: previous => ({ ...previous, ...patch, offset: undefined }) })
 
   return (
@@ -192,52 +171,6 @@ function LibraryPage() {
                 Plus anciennes
               </Button>
             </styled.div>
-          </Section>
-
-          <Section
-            id="rift-heatmap"
-            title="Heatmaps"
-            actions={
-              <SegmentedControl
-                aria-label="Type de heatmap"
-                size="sm"
-                value={heat ?? 'presence'}
-                onChange={next =>
-                  void navigate({ search: previous => ({ ...previous, heat: next }) })
-                }
-                options={HEATMAP_KINDS}
-              />
-            }
-          >
-            <QueryView query={heatmap} label="Heatmap">
-              {map => (
-                <styled.div
-                  display="grid"
-                  gap="4"
-                  gridTemplateColumns={{ base: '1fr', md: 'minmax(0, 26rem) 1fr' }}
-                  alignItems="start"
-                >
-                  <HeatmapMap
-                    cells={map.map.cells}
-                    gridSize={map.map.size}
-                    max={map.map.max}
-                    label={`Heatmap ${heat ?? 'presence'} sur ${map.games} parties`}
-                  />
-                  <styled.div display="grid" gap="2">
-                    <styled.p textStyle="sm" className={mono}>
-                      {map.map.samples} observations
-                    </styled.p>
-                    <Method>
-                      <p>
-                        Présence : une position par minute (frames Match-V5), pas une trace
-                        continue. Kills et morts : position de l’événement. Carte schématique, pas
-                        un visuel Riot.
-                      </p>
-                    </Method>
-                  </styled.div>
-                </styled.div>
-              )}
-            </QueryView>
           </Section>
         </>
       )}

@@ -10,7 +10,6 @@ import {
   formatPercent,
   MISSING,
   NOT_ANALYZED,
-  normalize,
   playerCurve,
 } from './view-model'
 
@@ -50,11 +49,6 @@ describe('chess view model', () => {
     expect(describePosition('k7/8/8/8/8/8/8/7K b - - 0 1')).toBe(
       'Trait aux noirs. roi noir a8, roi blanc h1'
     )
-  })
-
-  it('normalizes heat values', () => {
-    expect(normalize([0, 2, 4])).toEqual([0, 0.5, 1])
-    expect(normalize([0, 0])).toEqual([0, 0])
   })
 })
 

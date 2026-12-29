@@ -187,14 +187,12 @@ describe('active route semantics', () => {
 })
 
 describe('single current navbar entry', () => {
-  it('underlines the section group, not the domain overview, under a section page', () => {
+  it('underlines the section page, not the domain overview, under a section page', () => {
     const entries = DOMAIN_NAV.rift.entries
     expect(activeNavEntryKey('/rift', entries)).toBe('/rift')
-    expect(activeNavEntryKey('/rift/parties', entries)).toBe('rift-joueur')
-    expect(activeNavEntryKey('/rift/parties/EUW1_42', entries)).toBe('rift-joueur')
-    expect(activeNavEntryKey('/rift/meta', entries)).toBe('rift-analyse')
-    // A domain page outside every group keeps the overview current.
-    expect(activeNavEntryKey('/rift/duo', entries)).toBe('/rift')
+    expect(activeNavEntryKey('/rift/parties', entries)).toBe('/rift/parties')
+    expect(activeNavEntryKey('/rift/parties/EUW1_42', entries)).toBe('/rift/parties')
+    expect(activeNavEntryKey('/rift/records', entries)).toBe('/rift/records')
   })
 
   it('keeps the Finance matches (activeFor, exact /ia) and returns null elsewhere', () => {

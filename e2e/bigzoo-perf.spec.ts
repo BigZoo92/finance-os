@@ -21,8 +21,8 @@ const ROUTES = [
   '/depenses',
   '/maison',
   '/rift',
-  '/rift/identite',
-  '/rift/infini',
+  '/rift/records',
+  '/rift/duo',
   '/chess',
   '/chess/parties/showcase-072',
 ]
@@ -95,7 +95,7 @@ test('initial JS, LCP and CLS per route, Rift scene FPS', async ({ browser, base
   }
   results.routes = routes
 
-  // Rift scene FPS on /rift/identite (DNA sculpture).
+  // Rift scene FPS on /rift/duo (duo constellation).
   const context = await browser.newContext({
     viewport: { width: 1440, height: 900 },
     ...(baseURL ? { baseURL } : {}),
@@ -123,7 +123,7 @@ test('initial JS, LCP and CLS per route, Rift scene FPS', async ({ browser, base
       }
     }
   })
-  await page.goto('/rift/identite', { waitUntil: 'networkidle' })
+  await page.goto('/rift/duo', { waitUntil: 'networkidle' })
   const canvas = page.locator('canvas').first()
   await expect(canvas).toBeVisible()
   await canvas.scrollIntoViewIfNeeded()
@@ -176,7 +176,7 @@ test('initial JS, LCP and CLS per route, Rift scene FPS', async ({ browser, base
     renderedFps: Math.round(value.renderedFps * 10) / 10,
     worstFrameMs: Math.round(value.worstFrameMs * 10) / 10,
   })
-  results.riftSceneFps = { route: '/rift/identite', idle: round(idle), dragging: round(drag) }
+  results.riftSceneFps = { route: '/rift/duo', idle: round(idle), dragging: round(drag) }
 
   mkdirSync('test-results/bigzoo-qa', { recursive: true })
   writeFileSync('test-results/bigzoo-qa/perf.json', `${JSON.stringify(results, null, 2)}\n`)

@@ -1,13 +1,11 @@
-import type { CoachQuestionId } from '@finance-os/rift/analytics'
 import { css, cx } from '@finance-os/styled-system/css'
 import { styled } from '@finance-os/styled-system/jsx'
 import { Button } from '@finance-os/ui/components'
 import type { UseQueryResult } from '@tanstack/react-query'
-import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import { UnavailableState } from '@/components/surfaces/unavailable-state'
 import { ProvenanceBadge } from '@/domains/shared/provenance'
-import { CLAIM_KIND_FR, fmtDay, fmtInt, fmtInterval, fmtPct, toBadgeProvenance } from '../format'
+import { fmtDay, fmtInt, fmtInterval, fmtPct, toBadgeProvenance } from '../format'
 
 export type SourceDescriptor = {
   kind: 'synthetic' | 'riot'
@@ -226,75 +224,6 @@ export function IntervalBar({
   )
 }
 
-export type ClaimView = {
-  text: string
-  kind: keyof typeof CLAIM_KIND_FR
-  n: number
-  interval?: { low: number; high: number }
-  evidenceIds: string[]
-}
-
-const claimKind = css({
-  fontFamily: 'mono',
-  textStyle: 'xs',
-  textTransform: 'uppercase',
-  letterSpacing: 'wide',
-  color: 'muted.foreground',
-  borderWidth: '1px',
-  borderColor: 'border',
-  rounded: 'control',
-  px: '1.5',
-  alignSelf: 'start',
-  whiteSpace: 'nowrap',
-})
-
-/** Claims with their kind, n, interval and evidence: observed, computed, estimate and hypothesis stay distinct. */
-export function ClaimList({ claims }: { claims: readonly ClaimView[] }) {
-  return (
-    <styled.ul display="grid" gap="3">
-      {claims.map(claim => (
-        <styled.li
-          key={claim.text}
-          display="grid"
-          gridTemplateColumns="auto 1fr"
-          gap="3"
-          alignItems="start"
-        >
-          <span className={claimKind} data-kind={claim.kind}>
-            {CLAIM_KIND_FR[claim.kind]}
-          </span>
-          <styled.div display="grid" gap="1">
-            <styled.p textStyle="sm" fontStyle={claim.kind === 'hypothesis' ? 'italic' : 'normal'}>
-              {claim.text}
-            </styled.p>
-            <styled.div display="flex" flexWrap="wrap" gap="3" alignItems="center">
-              <SampleNote n={claim.n} />
-              {claim.interval ? (
-                <styled.span textStyle="xs" color="muted.foreground" className={mono}>
-                  IC 95 % {fmtInterval(claim.interval)}
-                </styled.span>
-              ) : null}
-              {claim.evidenceIds[0] && /^[A-Z0-9]+_\d+$/.test(claim.evidenceIds[0]) ? (
-                <Link
-                  to="/rift/parties/$matchId"
-                  params={{
-                    matchId:
-                      claim.evidenceIds[claim.evidenceIds.length - 1] ?? claim.evidenceIds[0],
-                  }}
-                  className={linkStyle}
-                >
-                  Preuve : {claim.evidenceIds.length} partie
-                  {claim.evidenceIds.length > 1 ? 's' : ''}
-                </Link>
-              ) : null}
-            </styled.div>
-          </styled.div>
-        </styled.li>
-      ))}
-    </styled.ul>
-  )
-}
-
 export const linkStyle = css({
   textStyle: 'xs',
   color: 'domain.accent',
@@ -320,47 +249,6 @@ export const targetLink = css({
   _hover: { textDecorationColor: 'domain.accent' },
   _focusVisible: { outlineWidth: '2px', outlineColor: 'ring', outlineOffset: '2px' },
 })
-
-/** The continuity loop: matches, replay, comparison, coach, quest. */
-export function ContinuityLinks({
-  matches,
-  replay,
-  comparison,
-  coach,
-  quest,
-}: {
-  matches: readonly string[]
-  replay: string | null
-  comparison: string | null
-  coach: CoachQuestionId
-  quest: string | null
-}) {
-  return (
-    <styled.nav aria-label="Explorer cette découverte" display="flex" flexWrap="wrap" gap="3">
-      {matches.length > 0 ? (
-        <Link to="/rift/parties" className={linkStyle}>
-          Parties ({matches.length})
-        </Link>
-      ) : null}
-      {replay ? (
-        <Link to="/rift/parties/$matchId" params={{ matchId: replay }} className={linkStyle}>
-          Replay
-        </Link>
-      ) : null}
-      {comparison ? (
-        <Link to="/rift/multivers" search={{ match: comparison, minute: 10 }} className={linkStyle}>
-          Comparer aux jumeaux
-        </Link>
-      ) : null}
-      <Link to="/rift/decouvertes" search={{ question: coach }} className={linkStyle}>
-        Demander au coach
-      </Link>
-      <Link to="/rift/progression" search={quest ? { metric: quest } : {}} className={linkStyle}>
-        {quest ? 'Quête liée' : 'Quêtes'}
-      </Link>
-    </styled.nav>
-  )
-}
 
 /** Pending, error with retry, then content. Each panel fails on its own. */
 export function QueryView<T>({

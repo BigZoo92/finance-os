@@ -1,77 +1,63 @@
-import { expect, type Locator, type Page, test } from '@playwright/test'
+import { expect, type Page, test } from '@playwright/test'
 
 /**
- * RIFT//OS scene ergonomics (skills-coverage findings routed to QA):
- * - /rift/infini is immersive: the navbars float over the canvas and never cover the Rift
- *   header nor its tabs (desktop and phone), content does not start flush at x=0;
- * - its primary action uses the Rift accent, not the Finance orange;
- * - a 3D frame never traps page scroll: the wheel scrolls the page until the viewer engages
- *   the scene, touch keeps vertical panning.
+ * The duo constellation, last 3D frame of RIFT//OS: it renders without a console error, offers a
+ * 2D view, falls back to it without WebGL, and never traps page scroll (the wheel scrolls the
+ * page until the viewer engages the scene, touch keeps vertical panning).
  */
+const PATH = '/rift/duo'
+const LABEL = 'Constellation duo'
 
-const resolveAccent = (_page: Page, scope: Locator) =>
-  scope.evaluate(element => {
-    const probe = document.createElement('span')
-    probe.style.backgroundColor = 'var(--colors-domain-accent)'
-    element.appendChild(probe)
-    const color = getComputedStyle(probe).backgroundColor
-    probe.remove()
-    return color
+const collectErrors = (page: Page) => {
+  const errors: string[] = []
+  page.on('console', message => {
+    if (message.type() === 'error') errors.push(message.text())
   })
+  page.on('pageerror', error => errors.push(error.message))
+  return errors
+}
 
-const overlaps = (a: { x: number; y: number; width: number; height: number }, b: typeof a) =>
-  a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
-
-test.describe('Rift infinite navigation layout (desktop)', () => {
-  test.use({ viewport: { width: 1440, height: 900 } })
-
-  test('the navbar never covers the Rift header and the primary action uses the Rift accent', async ({
-    page,
-  }) => {
-    await page.goto('/rift/infini', { waitUntil: 'networkidle' })
-    await expect(page.locator('[data-shell]')).toHaveAttribute('data-layout', 'immersive')
-    const navbar = await page.locator('[data-shell] > header').first().boundingBox()
-    const wordmark = await page.getByRole('link', { name: 'RIFT//OS, accueil' }).boundingBox()
-    const tabs = await page.getByRole('navigation', { name: 'Sections RIFT//OS' }).boundingBox()
-    expect(navbar && wordmark && tabs).toBeTruthy()
-    if (!navbar || !wordmark || !tabs) return
-    expect(overlaps(navbar, wordmark)).toBe(false)
-    expect(overlaps(navbar, tabs)).toBe(false)
-    expect(wordmark.x).toBeGreaterThanOrEqual(16)
-
-    const enter = page.getByRole('button', { name: 'Entrer' })
-    const accent = await resolveAccent(page, enter)
-    expect(await enter.evaluate(element => getComputedStyle(element).backgroundColor)).toBe(accent)
-    // The Rift accent is not the Finance signal orange.
-    await page.goto('/finance', { waitUntil: 'networkidle' })
-    expect(await resolveAccent(page, page.locator('[data-shell]'))).not.toBe(accent)
-  })
+test('the duo constellation renders its 3D scene and a 2D view', async ({ page }) => {
+  const errors = collectErrors(page)
+  await page.goto(PATH)
+  await expect(page.getByRole('heading', { level: 1, name: LABEL })).toBeVisible()
+  const figure = page.getByRole('figure', { name: LABEL })
+  await expect(figure.locator('canvas')).toBeVisible({ timeout: 20_000 })
+  await figure.getByRole('button', { name: 'Vue 2D' }).click()
+  await expect(figure.locator('canvas')).toHaveCount(0)
+  expect(errors).toEqual([])
 })
 
-test.describe('Rift infinite navigation layout (phone)', () => {
-  test.use({ viewport: { width: 390, height: 844 } })
-
-  test('the floating top row never covers the Rift header', async ({ page }) => {
-    await page.goto('/rift/infini', { waitUntil: 'networkidle' })
-    await expect(page.locator('[data-shell]')).toHaveAttribute('data-layout', 'immersive')
-    const topRow = await page
-      .locator('[data-shell] > div')
-      .filter({ has: page.locator('a[href="/"]') })
-      .first()
-      .boundingBox()
-    const eyebrow = await page.getByRole('link', { name: 'RIFT//OS, accueil' }).boundingBox()
-    expect(topRow && eyebrow).toBeTruthy()
-    if (!topRow || !eyebrow) return
-    expect(overlaps(topRow, eyebrow)).toBe(false)
-    expect(eyebrow.x).toBeGreaterThanOrEqual(16)
+test('the duo constellation falls back to 2D without WebGL', async ({ page }) => {
+  await page.addInitScript(() => {
+    const original = HTMLCanvasElement.prototype.getContext
+    HTMLCanvasElement.prototype.getContext = function (
+      this: HTMLCanvasElement,
+      type: string,
+      ...rest: unknown[]
+    ) {
+      if (type === 'webgl' || type === 'webgl2' || type === 'experimental-webgl') return null
+      return (original as (this: HTMLCanvasElement, ...args: unknown[]) => unknown).call(
+        this,
+        type,
+        ...rest
+      )
+    } as typeof HTMLCanvasElement.prototype.getContext
   })
+  const errors = collectErrors(page)
+  await page.goto(PATH)
+  const figure = page.getByRole('figure', { name: LABEL })
+  await expect(figure).toBeVisible()
+  await expect(figure.locator('canvas')).toHaveCount(0)
+  await expect(figure.getByText(/WebGL indisponible/)).toBeVisible()
+  expect(errors).toEqual([])
 })
 
 test.describe('Rift 3D frames do not trap page scroll', () => {
   test.use({ viewport: { width: 1440, height: 900 } })
 
   test('the wheel scrolls the page until the scene is engaged', async ({ page }) => {
-    await page.goto('/rift/identite', { waitUntil: 'networkidle' })
+    await page.goto(PATH, { waitUntil: 'networkidle' })
     const canvas = page.locator('canvas').first()
     test.skip((await canvas.count()) === 0, 'no WebGL in this browser: the 2D view is shown')
     await canvas.scrollIntoViewIfNeeded()

@@ -53,16 +53,7 @@ export type NavLink = {
   activeFor?: string[]
 }
 
-export type NavGroupId =
-  | 'argent'
-  | 'ia'
-  | 'ops'
-  | 'rift-joueur'
-  | 'rift-analyse'
-  | 'rift-galerie'
-  | 'chess-joueur'
-  | 'chess-jeu'
-  | 'chess-explorer'
+export type NavGroupId = 'argent' | 'ia' | 'ops'
 
 export type NavEntry =
   | {
@@ -364,6 +355,12 @@ export const pickActive = <K>(
   }
   return winner
 }
+
+/**
+ * The shell sets `aria-current` itself. By default the router also marks every parent of the
+ * route, so `/rift/parties` would announce two current pages.
+ */
+export const EXACT_LINK = { exact: true } as const
 
 /** Navbar entry key: the link destination or the group id. */
 export const navEntryKey = (entry: NavEntry): string =>

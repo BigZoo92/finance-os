@@ -4,7 +4,7 @@ import { test } from '@playwright/test'
 for (const [path, width, height] of [
   ['/', 390, 844],
   ['/maison', 390, 844],
-  ['/rift/infini', 390, 844],
+  ['/rift/duo', 390, 844],
   ['/chess', 390, 844],
   ['/', 1440, 900],
 ] as const) {

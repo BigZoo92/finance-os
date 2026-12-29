@@ -3,13 +3,13 @@ import { expectNoLeak, recordNetwork } from './support/bigzoo'
 
 /**
  * Mission §9.1 scenario 6: CHESS LAB visitor journey on the synthetic showcase.
- * games list → game analysis (evaluation curve, perspective) → critical position →
- * training card, showcase provenance everywhere, no engine call from the browser.
+ * games list → game analysis (evaluation curve, perspective) → critical position, showcase
+ * provenance everywhere, no engine call from the browser. Training is reserved to the owner.
  * Selectors use roles and copy only: the chess domain is being reworked in parallel.
  */
 test.use({ viewport: { width: 1440, height: 900 } })
 
-test('chess showcase journey: list, analysis, critical position, training card', async ({
+test('chess showcase journey: list, analysis, critical position, private training', async ({
   page,
   baseURL,
 }) => {
@@ -33,7 +33,7 @@ test('chess showcase journey: list, analysis, critical position, training card',
       await page.request.get(`/api/chess/games/${href.split('/').pop()}`)
     ).json()
     const critical = detail.critical as Array<{ isPlayer: boolean; swing: number }>
-    if (critical.some(point => point.isPlayer && point.swing < 0) && detail.multiverse.length > 0) {
+    if (critical.some(point => point.isPlayer && point.swing < 0)) {
       target = href
       break
     }
@@ -48,19 +48,8 @@ test('chess showcase journey: list, analysis, critical position, training card',
   await expect(curve).toBeVisible()
   await expect(curve.locator('path').first()).toHaveAttribute('d', /^M/)
 
-  // Critical position: a marked swing on the curve, then the multiverse branches stay hidden
-  // until asked (training mode), then show the engine lines.
+  // Critical position: a marked swing on the curve.
   await expect(curve.locator('circle').first()).toBeAttached()
-  const multiverse = page.getByRole('heading', { name: 'Multivers' })
-  await expect(multiverse).toBeVisible()
-  const moments = page.getByRole('group', { name: 'Moments critiques' }).getByRole('button')
-  await expect(moments.first()).toHaveText(/^Coup \d+$/)
-  await expect(moments.first()).toHaveAttribute('aria-pressed', 'true')
-  await expect(page.getByRole('list', { name: 'Continuations' })).toHaveCount(0)
-  await page.getByRole('button', { name: 'Révéler sans choisir' }).click()
-  await expect(
-    page.getByRole('list', { name: 'Continuations' }).getByRole('button').first()
-  ).toHaveText(/^1\. /)
 
   // Move navigation by keyboard and buttons.
   await page.getByRole('button', { name: 'Coup suivant' }).click()
@@ -69,17 +58,12 @@ test('chess showcase journey: list, analysis, critical position, training card',
   await moves.nth(9).click()
   await expect(moves.nth(9)).toHaveAttribute('aria-current', 'true')
 
-  // Training card from completed games.
+  // Training is private: the visitor sees the reserved state and no owner data is asked.
   await page.goto('/chess/entrainement', { waitUntil: 'networkidle' })
   await expect(page.getByRole('heading', { level: 1, name: 'Entraînement' })).toBeVisible()
-  await expect(page.locator('[data-provenance="showcase"]').first()).toBeVisible()
-  await expect(page.getByText(/Positions tirées de parties terminées uniquement/)).toBeVisible()
-  await page.getByRole('button', { name: 'Révéler la solution' }).click()
-  await expect(page.getByText(/^Motif : /)).toBeVisible()
-  // A visitor cannot grade a card (owner only).
-  await expect(page.getByRole('group', { name: 'Auto-évaluation' })).toHaveCount(0)
-  await page.getByRole('button', { name: 'Exercice suivant' }).click()
-  await expect(page.getByRole('heading', { name: /^Exercice 2 sur \d+$/ })).toBeVisible()
+  await expect(page.getByText('Réservé au propriétaire')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Révéler la solution' })).toHaveCount(0)
+  expect(log.requests.filter(url => url.includes('/api/chess/owner/'))).toEqual([])
 
   await log.settle()
   expect(log.thirdPartyHosts(new URL(baseURL ?? '').origin)).toEqual([])

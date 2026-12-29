@@ -19,14 +19,18 @@ describe('command palette sections', () => {
     expect(domains[domains.findIndex(domain => domain !== 'rift')]).toBe('finance')
   })
 
-  it('lists RIFT//OS and CHESS LAB sections, CHESS LAB settings for the owner only', () => {
+  it('lists RIFT//OS and CHESS LAB sections, owner pages for the owner only', () => {
     const demoLinks = buildPaletteSections(null, 'demo').flatMap(section => section.links)
     const adminLinks = buildPaletteSections(null, 'admin').flatMap(section => section.links)
-    for (const path of ['/rift/parties', '/rift/infini', '/chess/ouvertures', '/chess/galerie']) {
+    for (const path of ['/rift/parties', '/rift/records', '/chess/ouvertures', '/chess/parcours']) {
       expect(demoLinks.some(link => link.to === path)).toBe(true)
     }
     expect(demoLinks.some(link => link.to === '/chess/reglages')).toBe(false)
     expect(adminLinks.some(link => link.to === '/chess/reglages')).toBe(true)
+    for (const path of ['/rift/duo', '/chess/entrainement']) {
+      expect(demoLinks.some(link => link.to === path)).toBe(false)
+      expect(adminLinks.some(link => link.to === path)).toBe(true)
+    }
   })
 
   it('keeps Finance pages reachable from anywhere and hides owner pages from visitors', () => {

@@ -50,7 +50,7 @@ const sorted = set => [...set].sort()
 
 test('routes map to domains by prefix, everything else is Finance', () => {
   assert.equal(domainOfRoute('/_app/maison/'), 'maison')
-  assert.equal(domainOfRoute('/_app/rift/infini'), 'rift')
+  assert.equal(domainOfRoute('/_app/rift/records'), 'rift')
   assert.equal(domainOfRoute('/_app/chess/parties/$gameId'), 'chess')
   assert.equal(domainOfRoute('/_app/depenses/'), 'finance')
   assert.equal(domainOfRoute('/login'), 'finance')

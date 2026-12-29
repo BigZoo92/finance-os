@@ -46,7 +46,7 @@ test.describe('owner session (harness only)', () => {
       page.getByText(/Données électricité indisponibles|Électricité non configurée/)
     ).toBeVisible({ timeout: 60_000 })
     await expectNoFixtures(page)
-    await expect(page.getByText('Historique quotidien')).toHaveCount(0)
+    await expect(page.getByRole('heading', { name: 'Par jour' })).toHaveCount(0)
 
     // Rift owner settings: the storage is not configured, said so explicitly.
     const riftSettings = await page.request.get('/api/rift/owner/settings')

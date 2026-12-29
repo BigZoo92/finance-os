@@ -1,20 +1,6 @@
-import type {
-  discoveriesDto,
-  endgamesDto,
-  galleryDto,
-  identityDto,
-  journeyDto,
-  mindLabDto,
-  openingsDto,
-  spaceDto,
-  trainingDto,
-  transferReport,
-} from '@finance-os/chess'
-import type {
-  ChessGameDetailDto,
-  ChessGameSummaryDto,
-  ChessOverviewDto,
-} from '@finance-os/chess/contracts'
+import type { journeyDto, openingsDto, trainingDto, transferReport } from '@finance-os/chess'
+import type { ChessGameDetailDto, ChessGameSummaryDto } from '@finance-os/chess/contracts'
+import type { ChessStoryDto } from '@finance-os/chess/story-contract'
 import { queryOptions } from '@tanstack/react-query'
 import { apiFetch } from '@/lib/api'
 import { type ChessSearch, toQueryString } from './search'
@@ -26,16 +12,9 @@ import { type ChessSearch, toQueryString } from './search'
  */
 
 type Payload<T extends (...args: never[]) => unknown> = ReturnType<T>
-
-export type ChessIdentity = Payload<typeof identityDto>
-export type ChessMindLab = Payload<typeof mindLabDto>
 export type ChessOpenings = Payload<typeof openingsDto>
-export type ChessSpace = Payload<typeof spaceDto>
-export type ChessEndgames = Payload<typeof endgamesDto>
-export type ChessDiscoveries = Payload<typeof discoveriesDto>
 export type ChessTraining = Payload<typeof trainingDto>
 export type ChessJourney = Payload<typeof journeyDto>
-export type ChessGallery = Payload<typeof galleryDto>
 export type ChessTransferRow = ReturnType<typeof transferReport>[number]
 export type ChessOwnerTraining = {
   provenance: string
@@ -58,7 +37,7 @@ const section = <T>(name: string, search: ChessSearch = {}) =>
   })
 
 export const chessQueries = {
-  overview: (search: ChessSearch = {}) => section<ChessOverviewDto>('overview', search),
+  story: () => section<ChessStoryDto>('story'),
   games: (search: ChessSearch = {}) => section<ChessGameList>('games', { ...search, limit: '100' }),
   game: (gameId: string) =>
     queryOptions({
@@ -66,15 +45,9 @@ export const chessQueries = {
       queryFn: () => apiFetch<ChessGameDetailDto>(`/chess/games/${encodeURIComponent(gameId)}`),
       staleTime: STALE,
     }),
-  identity: (search: ChessSearch = {}) => section<ChessIdentity>('identity', search),
-  mind: (search: ChessSearch = {}) => section<ChessMindLab>('mind', search),
   openings: (search: ChessSearch = {}) => section<ChessOpenings>('openings', search),
-  space: (search: ChessSearch = {}) => section<ChessSpace>('space', search),
-  endgames: (search: ChessSearch = {}) => section<ChessEndgames>('endgames', search),
-  discoveries: (search: ChessSearch = {}) => section<ChessDiscoveries>('discoveries', search),
   training: () => section<ChessTraining>('training'),
   journey: () => section<ChessJourney>('journey'),
-  gallery: () => section<ChessGallery>('gallery'),
   ownerSettings: () =>
     queryOptions({
       queryKey: ['chess', 'owner', 'settings'],

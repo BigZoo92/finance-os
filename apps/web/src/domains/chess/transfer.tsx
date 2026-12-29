@@ -1,8 +1,7 @@
 /**
  * C-21 Transfer to real games: for each motif mastered in training, its rate per
  * game before and after mastery, minus the trend of every other motif over the
- * same split. Owner only (it needs the private training history); visitors see
- * the method and an explicit "not measured" state, never a made-up result.
+ * same split. Owner only: it needs the private training history.
  */
 import { css } from '@finance-os/styled-system/css'
 import { useQuery } from '@tanstack/react-query'
@@ -15,23 +14,12 @@ const METHOD =
 
 const small = css({ textStyle: 'sm', color: 'muted.foreground' })
 
-export function TransferSection({
-  isOwner,
-  motifLabels,
-}: {
-  isOwner: boolean
-  motifLabels: Record<string, string>
-}) {
-  const owner = useQuery({ ...chessQueries.ownerTraining(), enabled: isOwner })
+export function TransferSection({ motifLabels }: { motifLabels: Record<string, string> }) {
+  const owner = useQuery(chessQueries.ownerTraining())
   const rows = owner.data?.transfer
   return (
     <LabSection title="Transfert vers les parties réelles" note={METHOD}>
-      {!isOwner ? (
-        <p className={small}>
-          Non mesuré en vitrine : le transfert se calcule sur l’historique d’entraînement privé du
-          propriétaire.
-        </p>
-      ) : owner.isPending ? (
+      {owner.isPending ? (
         <p className={small} role="status">
           Chargement de l’historique d’entraînement
         </p>

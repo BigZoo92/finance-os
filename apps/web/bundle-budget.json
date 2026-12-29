@@ -1,6 +1,6 @@
 {
-  "$comment": "Route-scoped budgets (scripts/check-bundle-budget.mjs, gzip level 9 bytes). Measured 2026-12-07 on feat/bigzoo-os-grand-transformation, budgets = measurement + 5% rounded up. Reference main 03a045fc (all chunks were Finance then): shell 328570 B gzip, finance 718053, core 1050817 (old total budget 1095000). Growth on this branch: shell +19288 (domain shell, switcher, palette, brand), finance +53714 of which +43880 is the lazy Memoire graph now sharing a full three.module chunk with RIFT//OS scenes (@react-three/fiber keeps every three export), the rest is the /finance cockpit route and the reliability panel. Raise a budget only in the change that explains the growth.",
-  "cssGzipBytes": 40000,
+  "$comment": "Route-scoped budgets (scripts/check-bundle-budget.mjs, gzip level 9 bytes). Measured 2026-12-07 on feat/bigzoo-os-grand-transformation, budgets = measurement + 5% rounded up. Reference main 03a045fc (all chunks were Finance then): shell 328570 B gzip, finance 718053, core 1050817 (old total budget 1095000). Growth on this branch: shell +19288 (domain shell, switcher, palette, brand), finance +53714 of which +43880 is the lazy Memoire graph now sharing a full three.module chunk with RIFT//OS scenes (@react-three/fiber keeps every three export), the rest is the /finance cockpit route and the reliability panel. Raise a budget only in the change that explains the growth. Scroll stories 2026-12-29: css 50147 B gzip in three files. The shared stylesheet is 40979 B (29659 before: Panda writes the atomic classes of both stories in the one sheet every page loads), the other 9168 B are font faces loaded by /chess and /rift only. Budget = measurement + 5%.",
+  "cssGzipBytes": 52700,
   "scopes": {
     "core": {
       "$comment": "113 chunks, 1138753 B gzip, 3798339 B raw; largest = lazy knowledge-graph runtime 217365 B, the historical 390000 cap is kept.",
@@ -27,15 +27,15 @@
       "largestJsChunkGzipBytes": 16000
     },
     "rift": {
-      "$comment": "29 chunks, 324395 B gzip, 1140252 B raw, largest three.module 180934 B (shared with the Memoire graph). Observatory pass 2026-12-10: 33 chunks, 344430 B gzip, 1191629 B raw, largest three.module 176.7 kB; +20 kB for the scene kit (rim, shell and halo shaders, anchored labels, 5.5 kB), the scene frame with legends and icons (4.2 kB) and charts at 1:1 (5.2 kB). Budget raised 341000 to 362000 (+6.2 %, measurement + 5 %).",
+      "$comment": "Scroll story 2026-12-29: 23 chunks, 341709 B gzip, 1201543 B raw, largest three.module 176.7 kB, which only the owner page /rift/duo loads: the story draws with raw WebGL2. The gzip budget is kept, raw = measurement + 5%.",
       "jsGzipBytes": 362000,
-      "jsRawBytes": 1198000,
+      "jsRawBytes": 1262000,
       "largestJsChunkGzipBytes": 190000
     },
     "chess": {
-      "$comment": "3D scenes (DNA sculpture, opening galaxy, tilt landscape, multiverse) share three.js (181 kB gzip) and @react-three/fiber with RIFT//OS; measured 301 kB gzip, largest chunk 181 kB (three.module). Budget = measurement + 5%.",
-      "jsGzipBytes": 317000,
-      "jsRawBytes": 1100000,
+      "$comment": "Scroll story 2026-12-29: 15 chunks, 269312 B gzip, 935117 B raw (305.9 kB and 1051.8 kB before, with four 3D scenes and @react-three/fiber), largest chunk 176.7 kB (three.module), loaded after the first render. Budget lowered to measurement + 5%.",
+      "jsGzipBytes": 283000,
+      "jsRawBytes": 982000,
       "largestJsChunkGzipBytes": 190000
     }
   }

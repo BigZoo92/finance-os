@@ -5,23 +5,6 @@ import { ProvenanceBadge } from '../shared/provenance'
 import { chip, chips } from './components'
 import { COLOR_LABELS, OUTCOME_LABELS, TIME_CLASS_LABELS, validateChessSearch } from './search'
 
-/** CHESS LAB information architecture: one entry per consolidated section. */
-export const CHESS_SECTIONS = [
-  { to: '/chess', label: 'Vue d’ensemble' },
-  { to: '/chess/identite', label: 'Identité' },
-  { to: '/chess/mind-lab', label: 'Mind Lab' },
-  { to: '/chess/ouvertures', label: 'Ouvertures' },
-  { to: '/chess/parties', label: 'Parties' },
-  { to: '/chess/jumeau', label: 'Jumeau' },
-  { to: '/chess/espace', label: 'Espace' },
-  { to: '/chess/finales', label: 'Finales' },
-  { to: '/chess/decouvertes', label: 'Découvertes' },
-  { to: '/chess/entrainement', label: 'Entraînement' },
-  { to: '/chess/parcours', label: 'Parcours' },
-  { to: '/chess/galerie', label: 'Galerie' },
-  { to: '/chess/reglages', label: 'Réglages' },
-] as const
-
 const root = css({
   display: 'grid',
   gap: '4',
@@ -38,30 +21,8 @@ const title = css({
   lineHeight: '1',
 })
 const notice = css({ textStyle: 'xs', color: 'muted.foreground', pt: '6' })
-const nav = css({
-  display: 'flex',
-  gap: '1',
-  overflowX: 'auto',
-  scrollbarWidth: 'none',
-  // The strip scrolls sideways: a soft fade at the far edge says there is more.
-  maskImage: 'linear-gradient(90deg, black calc(100% - 3rem), transparent)',
-  borderBottomWidth: '1px',
-  borderColor: 'border/60',
-  '& a': {
-    whiteSpace: 'nowrap',
-    px: '3',
-    minH: '11',
-    display: 'inline-flex',
-    alignItems: 'center',
-    textStyle: 'sm',
-    color: 'muted.foreground',
-    borderBottomWidth: '2px',
-    borderColor: 'transparent',
-    _hover: { color: 'foreground' },
-  },
-  '& a[data-status=active]': { color: 'foreground', borderColor: 'domain.accent' },
-})
 
+/** Frame of the archive pages. The shell navigation lists the sections: no second menu here. */
 export function ChessFrame({
   heading,
   provenance,
@@ -99,13 +60,6 @@ export function ChessFrame({
           )}
         </div>
       </header>
-      <nav aria-label="Sections CHESS LAB" className={nav}>
-        {CHESS_SECTIONS.map(section => (
-          <Link key={section.to} to={section.to} activeOptions={{ exact: true }}>
-            {section.label}
-          </Link>
-        ))}
-      </nav>
       {filters ? <FilterBar to={filters.to} /> : null}
       <div>{children}</div>
       <p className={notice}>

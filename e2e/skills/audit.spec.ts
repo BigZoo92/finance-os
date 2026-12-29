@@ -6,7 +6,7 @@ const routes: Array<[string, number, number]> = [
   ['/', 1440, 900],
   ['/', 390, 844],
   ['/maison', 390, 844],
-  ['/rift/infini', 1440, 900],
+  ['/rift/duo', 1440, 900],
   ['/chess', 390, 844],
 ]
 

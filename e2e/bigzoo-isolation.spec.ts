@@ -52,7 +52,7 @@ test('Finance and Maison never load three.js or R3F chunks', async ({ page }) =>
 
   // Control: a Rift scene route does load them, so the probe really detects the chunk.
   const riftScripts = collectScripts(page)
-  await page.goto('/rift/identite', { waitUntil: 'networkidle' })
+  await page.goto('/rift/duo', { waitUntil: 'networkidle' })
   const riftBodies = await Promise.all(riftScripts.map(script => script.body))
   const hasWebGl = await page.evaluate(() =>
     Boolean(document.createElement('canvas').getContext('webgl'))
@@ -86,7 +86,7 @@ test('hub, Finance and Maison stay usable when Rift and Chess endpoints fail', a
     await expectDemoBadge(page)
   }
   await expect(page.getByRole('heading', { level: 1, name: 'Maison' })).toBeVisible()
-  await expect(page.getByText('Historique quotidien')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Par jour' })).toBeVisible()
 
   // Client navigation (browser fetches, so the mocks apply; SSR reads the API directly) into
   // the failing domains renders their own error states, the shell survives.

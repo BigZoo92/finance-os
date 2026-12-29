@@ -1,0 +1,224 @@
+{
+  "pieces": {
+    "king": {
+      "vertices": 15265,
+      "triangles": 27414,
+      "positions": 0,
+      "normals": 91592,
+      "indices": 152652
+    },
+    "queen": {
+      "vertices": 12234,
+      "triangles": 21254,
+      "positions": 317136,
+      "normals": 390540,
+      "indices": 439476
+    },
+    "rook": {
+      "vertices": 7214,
+      "triangles": 12444,
+      "positions": 567000,
+      "normals": 610284,
+      "indices": 639140
+    },
+    "bishop": {
+      "vertices": 10363,
+      "triangles": 18658,
+      "positions": 713804,
+      "normals": 775984,
+      "indices": 817436
+    },
+    "knight": {
+      "vertices": 10166,
+      "triangles": 20042,
+      "positions": 929384,
+      "normals": 990380,
+      "indices": 1031044
+    },
+    "pawn": {
+      "vertices": 2082,
+      "triangles": 3840,
+      "positions": 1151296,
+      "normals": 1163788,
+      "indices": 1172116
+    }
+  },
+  "shards": [
+    {
+      "vertices": 1949,
+      "triangles": 2528,
+      "positions": 1195156,
+      "normals": 1206852,
+      "indices": 1214648,
+      "center": [0.429, 0.293, -0.319]
+    },
+    {
+      "vertices": 2663,
+      "triangles": 2984,
+      "positions": 1229816,
+      "normals": 1245796,
+      "indices": 1256448,
+      "center": [-0.491, 0.34, 0.031]
+    },
+    {
+      "vertices": 3021,
+      "triangles": 3420,
+      "positions": 1274352,
+      "normals": 1292480,
+      "indices": 1304564,
+      "center": [0.123, 0.415, 0.339]
+    },
+    {
+      "vertices": 3328,
+      "triangles": 3526,
+      "positions": 1325084,
+      "normals": 1345052,
+      "indices": 1358364,
+      "center": [-0.034, 0.546, -0.423]
+    },
+    {
+      "vertices": 1302,
+      "triangles": 1546,
+      "positions": 1379520,
+      "normals": 1387332,
+      "indices": 1392540,
+      "center": [-0.239, 0.928, 0.139]
+    },
+    {
+      "vertices": 1062,
+      "triangles": 1100,
+      "positions": 1401816,
+      "normals": 1408188,
+      "indices": 1412436,
+      "center": [0.23, 1.119, 0.077]
+    },
+    {
+      "vertices": 858,
+      "triangles": 1008,
+      "positions": 1419036,
+      "normals": 1424184,
+      "indices": 1427616,
+      "center": [-0.063, 1.372, -0.164]
+    },
+    {
+      "vertices": 811,
+      "triangles": 822,
+      "positions": 1433664,
+      "normals": 1438532,
+      "indices": 1441776,
+      "center": [0.005, 1.513, 0.175]
+    },
+    {
+      "vertices": 964,
+      "triangles": 1078,
+      "positions": 1446708,
+      "normals": 1452492,
+      "indices": 1456348,
+      "center": [0.073, 1.773, -0.117]
+    },
+    {
+      "vertices": 915,
+      "triangles": 864,
+      "positions": 1462816,
+      "normals": 1468308,
+      "indices": 1471968,
+      "center": [-0.163, 1.89, 0.027]
+    },
+    {
+      "vertices": 670,
+      "triangles": 846,
+      "positions": 1477152,
+      "normals": 1481172,
+      "indices": 1483852,
+      "center": [0.111, 2.168, 0.135]
+    },
+    {
+      "vertices": 1198,
+      "triangles": 1436,
+      "positions": 1488928,
+      "normals": 1496116,
+      "indices": 1500908,
+      "center": [-0.059, 2.453, -0.232]
+    },
+    {
+      "vertices": 1466,
+      "triangles": 1674,
+      "positions": 1509524,
+      "normals": 1518320,
+      "indices": 1524184,
+      "center": [-0.184, 2.598, 0.19]
+    },
+    {
+      "vertices": 2027,
+      "triangles": 2332,
+      "positions": 1534228,
+      "normals": 1546392,
+      "indices": 1554500,
+      "center": [0.218, 2.757, -0.008]
+    },
+    {
+      "vertices": 1554,
+      "triangles": 1776,
+      "positions": 1568492,
+      "normals": 1577816,
+      "indices": 1584032,
+      "center": [-0.234, 2.921, -0.132]
+    },
+    {
+      "vertices": 1354,
+      "triangles": 1516,
+      "positions": 1594688,
+      "normals": 1602812,
+      "indices": 1608228,
+      "center": [0.034, 3.168, 0.219]
+    },
+    {
+      "vertices": 1340,
+      "triangles": 1462,
+      "positions": 1617324,
+      "normals": 1625364,
+      "indices": 1630724,
+      "center": [0.114, 3.41, -0.208]
+    },
+    {
+      "vertices": 1467,
+      "triangles": 1638,
+      "positions": 1639496,
+      "normals": 1648300,
+      "indices": 1654168,
+      "center": [-0.229, 3.504, 0.138]
+    },
+    {
+      "vertices": 1060,
+      "triangles": 1317,
+      "positions": 1663996,
+      "normals": 1670356,
+      "indices": 1674596,
+      "center": [0.251, 3.743, -0.024]
+    },
+    {
+      "vertices": 1211,
+      "triangles": 1510,
+      "positions": 1682500,
+      "normals": 1689768,
+      "indices": 1694612,
+      "center": [-0.18, 3.869, -0.175]
+    },
+    {
+      "vertices": 1721,
+      "triangles": 2024,
+      "positions": 1703672,
+      "normals": 1714000,
+      "indices": 1720884,
+      "center": [-0.059, 3.992, 0.158]
+    },
+    {
+      "vertices": 1165,
+      "triangles": 1383,
+      "positions": 1733028,
+      "normals": 1740020,
+      "indices": 1744680,
+      "center": [0.067, 4.153, -0.026]
+    }
+  ]
+}

@@ -9,7 +9,7 @@ vi.mock('@/lib/api', () => ({
   ApiRequestError: class extends Error {},
 }))
 
-const { fetchNotebookRun, ownerMutations, prefetchRift, riftKeys, riftQueries, riftScopeFromView } =
+const { ownerMutations, prefetchRift, riftKeys, riftQueries, riftScopeFromView } =
   await import('./api')
 
 const ADMIN_AUTH = { ...DEMO_AUTH_RESPONSE, mode: 'admin' as const }
@@ -33,9 +33,8 @@ describe('rift query factories', () => {
   it('gives the owner and the visitor different keys for the same read', () => {
     const reads = [
       (scope: 'owner' | 'public') => riftQueries.overview(scope),
-      (scope: 'owner' | 'public') => riftQueries.identity(scope),
-      (scope: 'owner' | 'public') => riftQueries.meta(scope, { patch: '16.21' }),
-      (scope: 'owner' | 'public') => riftQueries.heatmap(scope, 'presence', 7),
+      (scope: 'owner' | 'public') => riftQueries.museum(scope),
+      (scope: 'owner' | 'public') => riftQueries.games(scope, { patch: '16.21' }),
       (scope: 'owner' | 'public') => riftQueries.duo(scope),
     ]
     for (const read of reads) expect(read('owner').queryKey).not.toEqual(read('public').queryKey)
@@ -56,18 +55,6 @@ describe('rift query factories', () => {
   it('encodes match ids in paths', async () => {
     await (riftQueries.game('public', 'EUW1_7 x', 10).queryFn as () => Promise<unknown>)()
     expect(apiFetch).toHaveBeenCalledWith('/rift/games/EUW1_7%20x?minute=10')
-  })
-
-  it('sends notebook filters as JSON query parameters, never a body', async () => {
-    await fetchNotebookRun({
-      title: 'A',
-      metric: 'winRate',
-      left: { minSessionIndex: 3 },
-      right: {},
-    })
-    const [url] = apiFetch.mock.calls[0] as [string]
-    expect(url.startsWith('/rift/lab/notebook?')).toBe(true)
-    expect(new URL(url, 'http://x').searchParams.get('left')).toBe('{"minSessionIndex":3}')
   })
 
   it('sends owner mutations as JSON with the right method', async () => {
@@ -118,10 +105,10 @@ describe('rift loader prefetch (SSR)', () => {
       path === '/auth/me' ? ADMIN_AUTH : { title: 'payload' }
     )
 
-    await prefetchRift(client, scope => [riftQueries.identity(scope)])
+    await prefetchRift(client, scope => [riftQueries.museum(scope)])
 
-    expect(client.getQueryData(riftKeys.identity('owner'))).toBeDefined()
-    expect(client.getQueryData(riftKeys.identity('public'))).toBeUndefined()
+    expect(client.getQueryData(riftKeys.museum('owner'))).toBeDefined()
+    expect(client.getQueryData(riftKeys.museum('public'))).toBeUndefined()
   })
 
   it('stays fail soft: a failed read does not reject the loader', async () => {

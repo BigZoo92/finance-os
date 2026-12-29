@@ -199,9 +199,3 @@ export const describePosition = (fen: string): string => {
   const toMove = fen.split(' ')[1] === 'b' ? 'Trait aux noirs' : 'Trait aux blancs'
   return `${toMove}. ${pieces.map(s => `${PIECE_NAMES[s.piece ?? ''] ?? ''} ${s.square}`).join(', ')}`
 }
-
-/** Normalizes values to 0..1 for heat displays (all zero stays zero). */
-export const normalize = (values: readonly number[]) => {
-  const max = Math.max(0, ...values)
-  return values.map(v => (max === 0 ? 0 : v / max))
-}

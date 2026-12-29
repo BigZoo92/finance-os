@@ -137,7 +137,7 @@ export const financeOsPreset = definePreset({
           fast: { value: '120ms' },
           normal: { value: '180ms' },
           enter: { value: '280ms' },
-          // Signature areas only (DESIGN.md: Login, Mémoire, Radar entrances).
+          // Signature areas only (DESIGN.md: Login, Mémoire, Radar, the Chess and Rift stories).
           signature: { value: '420ms' },
         },
         // Restrained neutral shadows, no brand glow.

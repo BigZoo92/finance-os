@@ -7,7 +7,7 @@ const targets: Array<[string, string, number, number]> = [
   ['hub-desktop', '/', 1440, 900],
   ['hub-mobile', '/', 390, 844],
   ['maison', '/maison', 1440, 900],
-  ['rift-infini', '/rift/infini', 1440, 900],
+  ['rift-duo', '/rift/duo', 1440, 900],
   ['chess-mobile', '/chess', 390, 844],
   ['finance-mobile', '/finance', 390, 844],
 ]

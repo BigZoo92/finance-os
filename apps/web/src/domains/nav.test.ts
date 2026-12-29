@@ -1,6 +1,11 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { MOBILE_TABS, NAV_ENTRIES } from '@/components/shell/nav-items'
+import {
+  getVisibleNavEntries,
+  MOBILE_TABS,
+  NAV_ENTRIES,
+  navEntryKey,
+} from '@/components/shell/nav-items'
 import { DOMAIN_LINKS, DOMAIN_NAV, getDomainNav, HUB_NAV, UNIVERSE_LINKS } from './nav'
 import { DOMAIN_IDS, DOMAINS, resolveRouteDomain, resolveRouteLayout } from './registry'
 import { domainScopeLabel, shellModeLabel } from './shared/domain-scope'
@@ -54,58 +59,54 @@ describe('domain navigation', () => {
     ]
   }
 
-  it('lists every RIFT//OS and CHESS LAB section once, each a real route of its domain', () => {
+  it('lists the story then each page as a plain link, each a real route of its domain', () => {
     const expected = {
       rift: [
-        '/rift',
-        '/rift/identite',
-        '/rift/champions',
-        '/rift/parties',
-        '/rift/progression',
-        '/rift/multivers',
-        '/rift/meta',
-        '/rift/decouvertes',
-        '/rift/lab',
-        '/rift/musee',
-        '/rift/infini',
-        '/rift/reglages',
-        '/rift/legal',
+        ['Récit', '/rift'],
+        ['Parties', '/rift/parties'],
+        ['Records', '/rift/records'],
+        ['Duo', '/rift/duo'],
+        ['Réglages', '/rift/reglages'],
+        ['Mentions', '/rift/legal'],
       ],
       chess: [
-        '/chess',
-        '/chess/identite',
-        '/chess/mind-lab',
-        '/chess/parcours',
-        '/chess/parties',
-        '/chess/ouvertures',
-        '/chess/finales',
-        '/chess/jumeau',
-        '/chess/entrainement',
-        '/chess/espace',
-        '/chess/decouvertes',
-        '/chess/galerie',
-        '/chess/reglages',
+        ['Récit', '/chess'],
+        ['Parties', '/chess/parties'],
+        ['Ouvertures', '/chess/ouvertures'],
+        ['Mois par mois', '/chess/parcours'],
+        ['Entraînement', '/chess/entrainement'],
+        ['Réglages', '/chess/reglages'],
       ],
     }
     for (const domain of ['rift', 'chess'] as const) {
-      const paths = linksOf(domain).map(link => link.to)
-      expect(new Set(paths).size).toBe(paths.length)
-      expect([...paths].sort()).toEqual([...expected[domain]].sort())
-      for (const path of paths) expect(routePaths).toContain(path)
       const nav = DOMAIN_NAV[domain]
-      expect(nav.entries[0]?.kind === 'link' && nav.entries[0].link.to).toBe(
-        DOMAINS[domain].basePath
-      )
+      expect(nav.entries.every(entry => entry.kind === 'link')).toBe(true)
+      expect(linksOf(domain).map(link => [link.label, link.to])).toEqual(expected[domain])
+      for (const [, path] of expected[domain]) expect(routePaths).toContain(path)
       expect(nav.mobileTabs.length).toBeLessThanOrEqual(4)
       expect(nav.mobileTabs[0]?.to).toBe(DOMAINS[domain].basePath)
-      expect(nav.drawerSections.flatMap(section => section.items).length).toBeGreaterThan(0)
+      expect(nav.mobileTabs.some(tab => tab.adminOnly)).toBe(false)
+      expect(nav.drawerSections.map(section => section.label)).toEqual(['Archive'])
+      expect(nav.drawerSections[0]?.items.map(item => item.to)).toEqual(
+        expected[domain].slice(1).map(([, path]) => path)
+      )
     }
   })
 
-  it('shows CHESS LAB settings to the owner only', () => {
-    const owner = linksOf('chess').filter(link => link.adminOnly)
-    expect(owner.map(link => link.to)).toEqual(['/chess/reglages'])
-    expect(linksOf('rift').some(link => link.adminOnly)).toBe(false)
+  it('shows the owner pages of both domains to the owner only', () => {
+    const ownerPaths = (domain: 'rift' | 'chess') =>
+      linksOf(domain)
+        .filter(link => link.adminOnly)
+        .map(link => link.to)
+    expect(ownerPaths('rift')).toEqual(['/rift/duo'])
+    expect(ownerPaths('chess')).toEqual(['/chess/entrainement', '/chess/reglages'])
+    const visitorPaths = getVisibleNavEntries('demo', DOMAIN_NAV.chess.entries).map(navEntryKey)
+    expect(visitorPaths).toEqual([
+      '/chess',
+      '/chess/parties',
+      '/chess/ouvertures',
+      '/chess/parcours',
+    ])
   })
 
   it('gives the hub the four domains as tabs and no sub-navigation', () => {

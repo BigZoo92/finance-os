@@ -7,7 +7,6 @@ import { chessMutations, chessQueries } from '@/domains/chess/api'
 import { Board, EvalCurve, LabSection, Reading } from '@/domains/chess/components'
 import { KeyFigure, MoveTimes } from '@/domains/chess/essentials'
 import { ChessFrame } from '@/domains/chess/frame'
-import { MultiverseExplorer } from '@/domains/chess/multiverse-explorer'
 import { COLOR_LABELS, OUTCOME_LABELS } from '@/domains/chess/search'
 import { Section, useIsOwner } from '@/domains/chess/use-section'
 import {
@@ -48,15 +47,6 @@ const moveList = css({
   '& button[data-tone=warning]': { color: 'warning' },
 })
 
-const genome = css({ display: 'flex', h: '6', gap: '1px', rounded: 'tile', overflow: 'hidden' })
-const genomeTone = {
-  positive: css({ flex: '1', bg: 'positive/70' }),
-  neutral: css({ flex: '1', bg: 'surface.3' }),
-  warning: css({ flex: '1', bg: 'warning' }),
-  negative: css({ flex: '1', bg: 'negative' }),
-  none: css({ flex: '1', bg: 'surface.1' }),
-} as const
-
 function GameAnalysisPage() {
   const { gameId } = Route.useParams()
   const detail = useQuery(chessQueries.game(gameId))
@@ -94,10 +84,17 @@ function GameAnalysisPage() {
                 label={`${OUTCOME_LABELS[data.game.outcome]} contre ${data.game.opponent}`}
                 value={
                   data.game.accuracy === null
-                    ? 'analyse en cours'
+                    ? 'pas encore analysée'
                     : formatNumber(data.game.accuracy)
                 }
-                detail={`Précision ${data.game.engine ?? ''}, ${COLOR_LABELS[data.game.playerColor]}, ${data.game.date ?? 'date n.d.'}, ${data.game.opening}`}
+                detail={[
+                  ...(data.game.accuracy === null
+                    ? []
+                    : [`Précision ${data.game.engine ?? ''}`.trim()]),
+                  COLOR_LABELS[data.game.playerColor],
+                  data.game.date ?? 'date n.d.',
+                  data.game.opening,
+                ].join(', ')}
               />
               <div
                 className={css({
@@ -157,16 +154,18 @@ function GameAnalysisPage() {
                   ) : null}
                 </div>
                 <div className={css({ display: 'grid', gap: '4', alignContent: 'start' })}>
-                  <EvalCurve
-                    label="Espérance de gain du joueur après chaque demi-coup"
-                    percentAxis
-                    points={playerCurve(data.moves, data.game.playerColor)}
-                    selectedPly={ply}
-                    onSelect={setPly}
-                    markers={data.critical
-                      .filter(point => point.isPlayer && point.swing < 0)
-                      .map(point => point.ply)}
-                  />
+                  {data.moves.some(move => move.expectedScore !== null) ? (
+                    <EvalCurve
+                      label="Espérance de gain du joueur après chaque demi-coup"
+                      percentAxis
+                      points={playerCurve(data.moves, data.game.playerColor)}
+                      selectedPly={ply}
+                      onSelect={setPly}
+                      markers={data.critical
+                        .filter(point => point.isPlayer && point.swing < 0)
+                        .map(point => point.ply)}
+                    />
+                  ) : null}
                   <div className={moveList} role="group" aria-label="Coups de la partie">
                     {data.moves.map(move => (
                       <button
@@ -185,32 +184,12 @@ function GameAnalysisPage() {
                       </button>
                     ))}
                   </div>
-                  <div
-                    className={genome}
-                    role="img"
-                    aria-label="Génome de la partie : une bande par coup du joueur"
-                  >
-                    {data.genome.map((moveClass, index) => (
-                      <span
-                        key={index}
-                        className={
-                          genomeTone[moveClass ? (MOVE_CLASS_TONE[moveClass] ?? 'none') : 'none']
-                        }
-                      />
-                    ))}
-                  </div>
                 </div>
               </div>
-              <LabSection
-                title="Multivers"
-                caption="Analyses Stockfish précalculées sur des parties terminées. Aucun moteur en direct."
-              >
-                <MultiverseExplorer nodes={data.multiverse} flipped={flipped} />
-              </LabSection>
               {data.chronoscope.hasClocks ? (
                 <LabSection
                   title="Temps par coup"
-                  note={`Corrélation temps et perte ${formatNumber(data.chronoscope.timeLossCorrelation, 2)}. Pendule la plus basse ${formatClock(data.chronoscope.lowestClockMs)}. Indice de chaos ${formatNumber(data.game.chaos, 0)} sur 100.`}
+                  note={`Corrélation temps et perte ${formatNumber(data.chronoscope.timeLossCorrelation, 2)}. Pendule la plus basse ${formatClock(data.chronoscope.lowestClockMs)}.`}
                 >
                   <MoveTimes
                     moves={data.moves.filter(move => move.isPlayer && move.spentMs !== null)}

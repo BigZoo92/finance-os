@@ -17,7 +17,6 @@ import {
   type MobileDrawerSection,
   NAV_ENTRIES,
   type NavEntry,
-  type NavGroupId,
   type NavLink,
   SECONDARY_LINKS,
 } from '@/components/shell/nav-items'
@@ -99,118 +98,69 @@ const sectionLink = (
   ...(extra.adminOnly ? { adminOnly: true } : {}),
 })
 
-type SectionGroup = { id: NavGroupId; label: string; items: NavLink[] }
-
-/** Overview link, grouped sections in the navbar and the drawer, four mobile tabs. */
-const sectionedNav = (
-  domain: DomainId,
-  groups: SectionGroup[],
-  mobileTabs: NavLink[],
-  secondary: NavLink[]
-): DomainNav => {
-  const overview: NavLink = { ...DOMAIN_LINKS[domain], label: 'Vue d’ensemble' }
+/**
+ * Récit first, then every page as a plain navbar link; the drawer groups them as « Archive ».
+ * Mobile tabs never list owner pages: they are not filtered by auth state.
+ */
+const storyNav = (domain: DomainId, pages: NavLink[], mobileTabs: NavLink[]): DomainNav => {
+  const overview: NavLink = { ...DOMAIN_LINKS[domain], label: 'Récit' }
   return {
-    entries: [
-      { kind: 'link', link: overview },
-      ...groups.map(group => ({ kind: 'group' as const, ...group })),
-    ],
+    entries: [overview, ...pages].map(link => ({ kind: 'link' as const, link })),
     mobileTabs: [overview, ...mobileTabs],
-    drawerSections: groups.map(({ id, label, items }) => ({ id, label, items })),
-    secondary,
+    drawerSections: [{ id: `${domain}-archive`, label: 'Archive', items: pages }],
+    secondary: [],
   }
 }
 
-const rift = (to: string, label: string, description: string, keywords?: string) =>
-  sectionLink('rift', to, label, description, keywords ? { keywords } : {})
-const RIFT_PARTIES = rift('/rift/parties', 'Parties', 'Historique et timelines', 'matchs')
-const RIFT_CHAMPIONS = rift('/rift/champions', 'Champions', 'Pool et maîtrise', 'pool')
-const RIFT_IDENTITE = rift('/rift/identite', 'Identité', 'Profil de jeu', 'profil adn')
+const rift = (
+  to: string,
+  label: string,
+  description: string,
+  extra?: Parameters<typeof sectionLink>[4]
+) => sectionLink('rift', to, label, description, extra)
+const RIFT_PARTIES = rift('/rift/parties', 'Parties', 'Historique et timelines', {
+  keywords: 'matchs',
+})
+const RIFT_RECORDS = rift('/rift/records', 'Records', 'Bilan de l’année et records')
+const RIFT_REGLAGES = rift('/rift/reglages', 'Réglages', 'Compte suivi et publication', {
+  keywords: 'parametres',
+})
 
-const RIFT_NAV = sectionedNav(
+const RIFT_NAV = storyNav(
   'rift',
   [
-    {
-      id: 'rift-joueur',
-      label: 'Joueur',
-      items: [
-        RIFT_IDENTITE,
-        RIFT_CHAMPIONS,
-        RIFT_PARTIES,
-        rift('/rift/progression', 'Progression', 'Quêtes et paliers', 'quetes rang'),
-      ],
-    },
-    {
-      id: 'rift-analyse',
-      label: 'Analyse',
-      items: [
-        rift('/rift/multivers', 'Twin et multivers', 'Scénarios alternatifs', 'twin'),
-        rift('/rift/meta', 'Méta', 'Patchs et tendances', 'patch'),
-        rift('/rift/decouvertes', 'Découvertes', 'Signaux notables'),
-        rift('/rift/lab', 'Lab', 'Expériences'),
-      ],
-    },
-    {
-      id: 'rift-galerie',
-      label: 'Galerie',
-      items: [
-        rift('/rift/musee', 'Musée', 'Records et souvenirs', 'records'),
-        rift('/rift/infini', 'Infinite Rift', 'Vue immersive', 'immersif 3d'),
-      ],
-    },
+    RIFT_PARTIES,
+    RIFT_RECORDS,
+    rift('/rift/duo', 'Duo', 'Parties avec un partenaire', { adminOnly: true }),
+    RIFT_REGLAGES,
+    rift('/rift/legal', 'Mentions', 'Avis Riot et confidentialité', { keywords: 'legal riot' }),
   ],
-  [RIFT_PARTIES, RIFT_CHAMPIONS, RIFT_IDENTITE],
-  [
-    rift('/rift/reglages', 'Réglages', 'Compte suivi et publication', 'parametres'),
-    rift('/rift/legal', 'Mentions', 'Avis Riot et confidentialité', 'legal riot'),
-  ]
+  [RIFT_PARTIES, RIFT_RECORDS, RIFT_REGLAGES]
 )
 
-const chess = (to: string, label: string, description: string, keywords?: string) =>
-  sectionLink('chess', to, label, description, keywords ? { keywords } : {})
-const CHESS_PARTIES = chess('/chess/parties', 'Parties', 'Parties analysées', 'games')
-const CHESS_OUVERTURES = chess('/chess/ouvertures', 'Ouvertures', 'Répertoire et espérance')
-const CHESS_ENTRAINEMENT = chess('/chess/entrainement', 'Entraînement', 'Positions à rejouer')
+const chess = (
+  to: string,
+  label: string,
+  description: string,
+  extra?: Parameters<typeof sectionLink>[4]
+) => sectionLink('chess', to, label, description, extra)
+const CHESS_PARTIES = chess('/chess/parties', 'Parties', 'Parties analysées', { keywords: 'games' })
+const CHESS_OUVERTURES = chess('/chess/ouvertures', 'Ouvertures', 'Répertoire complet')
+const CHESS_PARCOURS = chess('/chess/parcours', 'Mois par mois', 'Bilan de chaque mois')
 
-const CHESS_NAV = sectionedNav(
+const CHESS_NAV = storyNav(
   'chess',
   [
-    {
-      id: 'chess-joueur',
-      label: 'Joueur',
-      items: [
-        chess('/chess/identite', 'Identité', 'Dimensions du style', 'style adn'),
-        chess('/chess/mind-lab', 'Mind Lab', 'Temps et endurance', 'pendule'),
-        chess('/chess/parcours', 'Parcours', 'Jalons'),
-      ],
-    },
-    {
-      id: 'chess-jeu',
-      label: 'Jeu',
-      items: [
-        CHESS_PARTIES,
-        CHESS_OUVERTURES,
-        chess('/chess/finales', 'Finales', 'Familles de finales'),
-        chess('/chess/jumeau', 'Jumeau', 'Positions semblables', 'similaires twin'),
-        CHESS_ENTRAINEMENT,
-      ],
-    },
-    {
-      id: 'chess-explorer',
-      label: 'Explorer',
-      items: [
-        chess('/chess/espace', 'Espace', 'Ghost Board'),
-        chess('/chess/decouvertes', 'Découvertes', 'Laboratoire de recherche'),
-        chess('/chess/galerie', 'Galerie', 'Hall of Glory'),
-      ],
-    },
-  ],
-  [CHESS_PARTIES, CHESS_OUVERTURES, CHESS_ENTRAINEMENT],
-  [
-    sectionLink('chess', '/chess/reglages', 'Réglages', 'Compte et import', {
+    CHESS_PARTIES,
+    CHESS_OUVERTURES,
+    CHESS_PARCOURS,
+    chess('/chess/entrainement', 'Entraînement', 'Positions à rejouer', { adminOnly: true }),
+    chess('/chess/reglages', 'Réglages', 'Compte et import', {
       adminOnly: true,
       keywords: 'parametres',
     }),
-  ]
+  ],
+  [CHESS_PARTIES, CHESS_OUVERTURES, CHESS_PARCOURS]
 )
 
 export const DOMAIN_NAV: Readonly<Record<DomainId, DomainNav>> = {

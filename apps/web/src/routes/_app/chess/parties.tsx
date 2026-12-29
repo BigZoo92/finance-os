@@ -48,7 +48,6 @@ function GamesPage() {
                     <th>Ouverture</th>
                     <th>Résultat</th>
                     <th data-num="">Précision</th>
-                    <th data-num="">Chaos</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -71,9 +70,6 @@ function GamesPage() {
                       <td data-label="Résultat">{OUTCOME_LABELS[game.outcome]}</td>
                       <td data-label="Précision" data-num="">
                         {formatNumber(game.accuracy)}
-                      </td>
-                      <td data-label="Chaos" data-num="">
-                        {formatNumber(game.chaos, 0)}
                       </td>
                     </tr>
                   ))}

@@ -15,6 +15,7 @@ import { DOMAIN_LIST, DOMAINS, type DomainId } from '@/domains/registry'
 import { domainScopeLabel } from '@/domains/shared/domain-scope'
 import { useAuthViewState } from '@/domains/shared/use-shell-state'
 import { navCaret, NavIconTile } from './nav-icon-tile'
+import { EXACT_LINK } from './nav-items'
 
 const trigger = css({
   display: 'flex',
@@ -87,6 +88,7 @@ export function DomainSwitcher({ domain }: { domain: DomainId | null }) {
         <styled.nav aria-label="Univers" display="grid" gap="0.5">
           <Link
             to={HUB_LINK.to}
+            activeOptions={EXACT_LINK}
             onClick={() => setOpen(false)}
             className={row({ active: domain === null })}
             {...(domain === null ? { 'aria-current': 'page' as const } : {})}
@@ -101,6 +103,7 @@ export function DomainSwitcher({ domain }: { domain: DomainId | null }) {
               <Link
                 key={definition.id}
                 to={link.to}
+                activeOptions={EXACT_LINK}
                 data-domain={definition.id}
                 onClick={() => setOpen(false)}
                 className={row({ active })}

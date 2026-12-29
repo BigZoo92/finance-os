@@ -26,6 +26,7 @@ import { DomainSwitcher } from './domain-switcher'
 import { NavIconTile, navCaret } from './nav-icon-tile'
 import {
   activeNavEntryKey,
+  EXACT_LINK,
   getVisibleNavEntries,
   isRouteActive,
   type NavEntry,
@@ -158,6 +159,7 @@ export function TopNavbar({
                 <Link
                   key={entry.link.to}
                   to={entry.link.to}
+                  activeOptions={EXACT_LINK}
                   className={navItem({ active })}
                   data-active={active ? 'true' : undefined}
                   {...(active ? { 'aria-current': 'page' as const } : {})}
@@ -249,6 +251,7 @@ function NavDropdownItem({
   return (
     <Link
       to={item.to}
+      activeOptions={EXACT_LINK}
       onClick={onNavigate}
       className={dropdownItem({ active })}
       {...(active ? { 'aria-current': 'page' as const } : {})}

@@ -6,7 +6,7 @@ import { useState } from 'react'
 import { chessMutations, chessQueries } from '@/domains/chess/api'
 import { LabSection } from '@/domains/chess/components'
 import { ChessFrame } from '@/domains/chess/frame'
-import { Section, useIsOwner } from '@/domains/chess/use-section'
+import { useIsOwner } from '@/domains/chess/use-section'
 import { NotConfiguredState } from '@/domains/shared/provenance'
 
 export const Route = createFileRoute('/_app/chess/reglages')({
@@ -28,14 +28,11 @@ function SettingsPage() {
   return (
     <ChessFrame heading="Réglages" provenance={isOwner ? 'private' : null}>
       {isOwner ? (
-        <>
-          <OwnerSettings />
-          <Coach />
-        </>
+        <OwnerSettings />
       ) : (
         <NotConfiguredState
           title="Réservé au propriétaire"
-          detail="Les réglages, le journal et le coach demandent la session administrateur."
+          detail="Les réglages demandent la session administrateur."
         />
       )}
     </ChessFrame>
@@ -116,36 +113,6 @@ function OwnerSettings() {
           {current?.publicationEnabled ? 'Retirer la publication' : 'Publier mes parties'}
         </Button>
       </div>
-    </LabSection>
-  )
-}
-
-function Coach() {
-  return (
-    <LabSection
-      title="Coach"
-      note="Réponses calculées à partir des parties, avec preuves et limites. Aucun modèle de langage n’est appelé."
-    >
-      <Section options={chessQueries.ownerCoach()}>
-        {data => (
-          <dl className={css({ display: 'grid', gap: '4' })}>
-            {data.answers.map(answer => (
-              <div key={answer.id}>
-                <dt className={css({ textStyle: 'sm', fontWeight: 'medium' })}>
-                  {answer.question}
-                </dt>
-                <dd className={css({ textStyle: 'sm' })}>{answer.answer}</dd>
-                <dd className={css({ textStyle: 'xs', color: 'muted.foreground' })}>
-                  n {answer.n}. {answer.limits} Preuves :{' '}
-                  {answer.evidence
-                    .map(e => (e.ply ? `${e.gameId} (${e.ply})` : e.gameId))
-                    .join(', ') || 'aucune'}
-                </dd>
-              </div>
-            ))}
-          </dl>
-        )}
-      </Section>
     </LabSection>
   )
 }

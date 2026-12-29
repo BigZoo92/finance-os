@@ -1,27 +1,13 @@
 /**
  * RIFT//OS frame, on the same pattern as the CHESS LAB frame so the domains read as one product:
- * shared gutters, an accent eyebrow, one underlined section
- * navigation (scrollable on phones, Réglages last), the page, and the Riot notice. The cosmic
- * identity lives in the scenes, never in the chrome.
+ * shared gutters, an accent eyebrow, the page and the Riot notice. The shell navigation lists the
+ * sections: no second menu here.
  */
 import { css, cx } from '@finance-os/styled-system/css'
-import { Link, useRouterState } from '@tanstack/react-router'
+import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import { useRouteLayout } from '../../shared/use-shell-state'
-import { RIFT_SECTIONS } from '../view-models'
 import { RiftDegradedNotice } from './rift-degraded-notice'
-
-const NAV = [...RIFT_SECTIONS, { id: 'reglages', label: 'Réglages', to: '/rift/reglages' }] as const
-
-/** Longest matching path wins, so a detail page keeps its section active. */
-export const activeRiftSection = (pathname: string) =>
-  [...NAV]
-    .sort((a, b) => b.to.length - a.to.length)
-    .find(section =>
-      section.to === '/rift'
-        ? pathname === '/rift' || pathname === '/rift/'
-        : pathname === section.to || pathname.startsWith(`${section.to}/`)
-    )?.id ?? null
 
 const root = css({
   display: 'grid',
@@ -60,30 +46,6 @@ const eyebrow = css({
   _hover: { color: 'foreground' },
   _focusVisible: { outlineWidth: '2px', outlineColor: 'ring', outlineOffset: '2px' },
 })
-const nav = css({
-  display: 'flex',
-  gap: '1',
-  overflowX: 'auto',
-  borderBottomWidth: '1px',
-  borderColor: 'border/60',
-  '& a': {
-    whiteSpace: 'nowrap',
-    px: '3',
-    minH: '11',
-    display: 'inline-flex',
-    alignItems: 'center',
-    textStyle: 'sm',
-    color: 'muted.foreground',
-    borderBottomWidth: '2px',
-    borderColor: 'transparent',
-    transitionProperty: 'color, border-color',
-    transitionDuration: 'fast',
-    transitionTimingFunction: 'outQuart',
-    _hover: { color: 'foreground' },
-    _focusVisible: { outlineWidth: '2px', outlineColor: 'ring', outlineOffset: '-2px' },
-  },
-  '& a[aria-current=page]': { color: 'foreground', borderColor: 'domain.accent' },
-})
 const footer = css({
   borderTopWidth: '1px',
   borderColor: 'border/60',
@@ -103,8 +65,6 @@ const footerLink = css({
 })
 
 export function RiftShell({ children }: { children: ReactNode }) {
-  const pathname = useRouterState({ select: state => state.location.pathname })
-  const active = activeRiftSection(pathname)
   const layout = useRouteLayout()
 
   return (
@@ -119,20 +79,6 @@ export function RiftShell({ children }: { children: ReactNode }) {
         </Link>
         <RiftDegradedNotice />
       </header>
-      <nav aria-label="Sections RIFT//OS" className={nav}>
-        {NAV.map(section => (
-          <Link
-            key={section.id}
-            to={section.to}
-            // The router marks prefix matches active (`/rift` under every page): the frame
-            // decides the single current section itself.
-            activeOptions={{ exact: true }}
-            aria-current={active === section.id ? 'page' : undefined}
-          >
-            {section.label}
-          </Link>
-        ))}
-      </nav>
       <div className={css({ minW: '0', display: 'grid', gap: '8' })}>{children}</div>
       <footer className={footer}>
         <p>

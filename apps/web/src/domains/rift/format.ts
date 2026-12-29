@@ -33,10 +33,6 @@ export const fmtSigned = (value: number | null | undefined) =>
   ok(value)
     ? `${value > 0 ? '+' : value < 0 ? '−' : ''}${integer.format(Math.abs(value))}`
     : UNAVAILABLE
-export const fmtPoints = (value: number | null | undefined) =>
-  ok(value)
-    ? `${value > 0 ? '+' : value < 0 ? '−' : ''}${integer.format(Math.abs(value * 100))} pts`
-    : UNAVAILABLE
 export const fmtDay = (iso: string | null | undefined) =>
   iso ? day.format(new Date(iso)) : UNAVAILABLE
 export const fmtDayTime = (iso: string | null | undefined) =>
@@ -61,12 +57,6 @@ export const ROLE_FR: Record<Role, string> = {
 export const roleLabel = (role: string | null | undefined) =>
   role && role in ROLE_FR ? ROLE_FR[role as Role] : 'Rôle inconnu'
 
-export const CONFIDENCE_FR = {
-  low: 'confiance faible',
-  medium: 'confiance moyenne',
-  high: 'confiance forte',
-} as const
-
 export const CLAIM_KIND_FR = {
   observed: 'Observé',
   computed: 'Calculé',
@@ -77,18 +67,3 @@ export const CLAIM_KIND_FR = {
 /** API provenance to the shared provenance badge vocabulary (contract §3). */
 export const toBadgeProvenance = (provenance: 'published' | 'showcase' | 'private'): Provenance =>
   provenance === 'published' ? 'public' : provenance
-
-export const TIER_FR: Record<string, string> = {
-  IRON: 'Fer',
-  BRONZE: 'Bronze',
-  SILVER: 'Argent',
-  GOLD: 'Or',
-  PLATINUM: 'Platine',
-  EMERALD: 'Émeraude',
-  DIAMOND: 'Diamant',
-  MASTER: 'Maître',
-  GRANDMASTER: 'Grand maître',
-  CHALLENGER: 'Challenger',
-}
-export const tierLabel = (tier: string | null | undefined) =>
-  tier ? (TIER_FR[tier] ?? tier) : UNAVAILABLE

@@ -29,7 +29,6 @@ import {
   BufferGeometry,
   Color,
   Float32BufferAttribute,
-  FrontSide,
   type Group,
   MeshStandardMaterial,
   NormalBlending,
@@ -198,31 +197,6 @@ void main() {
   vViewDir = normalize(-mv.xyz);
   gl_Position = projectionMatrix * mv;
 }`
-
-/**
- * Reference surface: transparent at the centre, bright along its silhouette (fresnel), so a
- * median or a threshold reads as a boundary without hiding what is inside it.
- */
-export function shellMaterial(color: string, strength = 0.55, additive = true) {
-  return new ShaderMaterial({
-    uniforms: { uColor: { value: new Color(color) }, uStrength: { value: strength } },
-    vertexShader: SHELL_VERTEX,
-    fragmentShader: /* glsl */ `
-uniform vec3 uColor;
-uniform float uStrength;
-varying vec3 vNormalView;
-varying vec3 vViewDir;
-void main() {
-  float facing = abs(dot(normalize(vNormalView), normalize(vViewDir)));
-  float edge = pow(1.0 - facing, 3.0);
-  gl_FragColor = vec4(uColor, (0.04 + edge) * uStrength);
-}`,
-    transparent: true,
-    depthWrite: false,
-    side: FrontSide,
-    blending: additive ? AdditiveBlending : NormalBlending,
-  })
-}
 
 /** Atmospheric halo: a back-face shell around a luminous body, glowing out from its edge. */
 export function haloMaterial(color: string, strength = 0.8, additive = true) {
@@ -622,18 +596,4 @@ export function SceneCanvas({
       <LabelLayer labels={labels} elements={elements} />
     </div>
   )
-}
-
-/** Hover state that requests one frame per change. */
-export function useHover<T>() {
-  const { invalidate } = useThree()
-  const [hovered, setHovered] = useState<T | null>(null)
-  const set = useCallback(
-    (value: T | null) => {
-      setHovered(value)
-      invalidate()
-    },
-    [invalidate]
-  )
-  return [hovered, set] as const
 }

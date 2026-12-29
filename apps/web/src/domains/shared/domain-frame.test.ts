@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { activeSectionTo, revealInRow } from './domain-frame'
 
 const SECTIONS = [
-  { to: '/rift', label: 'Univers' },
+  { to: '/rift', label: 'Récit' },
   { to: '/rift/parties', label: 'Parties' },
-  { to: '/rift/champions', label: 'Champions' },
+  { to: '/rift/records', label: 'Records' },
   { to: '/rift/reglages', label: 'Réglages' },
 ]
 
@@ -18,7 +18,7 @@ describe('activeSectionTo', () => {
   it('keeps the section of a detail page and ignores look-alike prefixes', () => {
     expect(activeSectionTo('/rift/parties/EUW1_42', SECTIONS, '/rift')).toBe('/rift/parties')
     expect(activeSectionTo('/rift/partiesx', SECTIONS, '/rift')).toBeNull()
-    expect(activeSectionTo('/rift/meta', SECTIONS, '/rift')).toBeNull()
+    expect(activeSectionTo('/rift/legal', SECTIONS, '/rift')).toBeNull()
   })
 })
 

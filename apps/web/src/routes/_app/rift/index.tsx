@@ -1,22 +1,18 @@
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 import { prefetchRift, riftQueries, useRiftScope } from '@/domains/rift/api'
-import { Cockpit } from '@/domains/rift/components/cockpit'
-import { QueryView } from '@/domains/rift/components/primitives'
+import { RiftStory } from '@/domains/rift/story/rift-story'
+import { StoryStatus } from '@/domains/shared/story/story-status'
 
 export const Route = createFileRoute('/_app/rift/')({
-  staticData: { domain: 'rift' },
-  loader: ({ context }) =>
-    prefetchRift(context.queryClient, scope => [riftQueries.overview(scope)]),
-  component: UniversePage,
+  staticData: { domain: 'rift', layout: 'immersive' },
+  loader: ({ context }) => prefetchRift(context.queryClient, scope => [riftQueries.story(scope)]),
+  component: RiftStoryPage,
 })
 
-function UniversePage() {
+function RiftStoryPage() {
   const scope = useRiftScope()
-  const overview = useQuery(riftQueries.overview(scope))
-  return (
-    <QueryView query={overview} label="Univers">
-      {data => <Cockpit overview={data} />}
-    </QueryView>
-  )
+  const story = useQuery(riftQueries.story(scope))
+  if (story.data) return <RiftStory story={story.data} />
+  return <StoryStatus isError={story.isError} onRetry={() => story.refetch()} />
 }

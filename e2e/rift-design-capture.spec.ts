@@ -15,27 +15,13 @@ const OUT = join('.tmp', 'rift-design', LABEL ?? 'none')
 
 const SECTIONS = [
   ['univers', '/rift'],
-  ['identite', '/rift/identite'],
-  ['champions', '/rift/champions'],
   ['parties', '/rift/parties'],
-  ['multivers', '/rift/multivers'],
-  ['meta', '/rift/meta'],
-  ['decouvertes', '/rift/decouvertes'],
-  ['progression', '/rift/progression'],
   ['duo', '/rift/duo'],
-  ['musee', '/rift/musee'],
-  ['lab', '/rift/lab'],
-  ['infini', '/rift/infini'],
+  ['records', '/rift/records'],
   ['reglages', '/rift/reglages'],
 ] as const
 
-const SCENES = [
-  ['dna', '/rift/identite'],
-  ['galaxy', '/rift/champions'],
-  ['nebula', '/rift/lab'],
-  ['duo', '/rift/duo'],
-  ['infini', '/rift/infini'],
-] as const
+const SCENES = [['duo', '/rift/duo']] as const
 
 const withTheme = async (browser: Browser, theme: 'dark' | 'light', width: number) => {
   const context = await browser.newContext({
@@ -59,18 +45,14 @@ test.describe('rift design capture', () => {
 
   test('captures every section and scene', async ({ browser }) => {
     mkdirSync(OUT, { recursive: true })
-    // Resolve one match and one champion from the showcase lists.
+    // Resolve one match from the showcase list.
     const probe = await (await withTheme(browser, 'dark', 1440)).newPage()
     await probe.goto('/rift/parties')
     await settle(probe)
     const match = await probe.locator('a[href^="/rift/parties/"]').first().getAttribute('href')
-    await probe.goto('/rift/champions')
-    await settle(probe)
-    const champion = await probe.locator('a[href^="/rift/champions/"]').first().getAttribute('href')
     await probe.context().close()
     const pages: (readonly [string, string])[] = [...SECTIONS]
     if (match) pages.push(['partie', match])
-    if (champion) pages.push(['champion', champion])
 
     for (const theme of ['dark', 'light'] as const) {
       for (const width of [1440, 390]) {

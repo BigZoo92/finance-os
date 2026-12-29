@@ -12,7 +12,7 @@ import {
  * 1. Finance and Maison keep `Mode démo` + `Données fictives` on every route, deep link and
  *    reload, desktop and mobile; nothing private is served and no third-party host is contacted.
  * 2. Rift and Chess have no login wall, show their provenance, filters, drill-down, replay and
- *    evidence work; owner mutations answer DEMO_MODE_FORBIDDEN; nothing secret leaks; no route
+ *    records work; owner mutations answer DEMO_MODE_FORBIDDEN; nothing secret leaks; no route
  *    accepts a chess position.
  */
 
@@ -71,7 +71,7 @@ for (const viewport of [
 test.describe('visitor public domains (desktop)', () => {
   test.use({ viewport: { width: 1440, height: 900 } })
 
-  test('Rift: no login wall, provenance, filters, drill-down, evidence and replay', async ({
+  test('Rift: no login wall, provenance, filters, drill-down, records and replay', async ({
     page,
     baseURL,
   }) => {
@@ -95,11 +95,9 @@ test.describe('visitor public domains (desktop)', () => {
     await expect(page.getByRole('heading', { name: 'Replay et Time Travel' })).toBeVisible()
     await expect(page.locator('#rift-time-travel')).toBeVisible()
 
-    // Evidence links from a discovery open the game that supports it.
-    await page.goto('/rift/decouvertes', { waitUntil: 'networkidle' })
-    const evidence = page.getByRole('link', { name: /^Preuve : \d+ partie/ }).first()
-    await expect(evidence).toBeVisible()
-    await evidence.click()
+    // A record opens the game that holds it.
+    await page.goto('/rift/records', { waitUntil: 'networkidle' })
+    await page.locator('#main-content a[href^="/rift/parties/"]').first().click()
     await expect(page).toHaveURL(/\/rift\/parties\/[A-Z0-9]+_\d+/)
     await expect(page.getByRole('heading', { name: 'Replay et Time Travel' })).toBeVisible()
 
@@ -141,7 +139,7 @@ test.describe('visitor public domains (desktop)', () => {
       '/finance',
       '/maison',
       '/rift',
-      '/rift/identite',
+      '/rift/records',
       '/chess',
       '/chess/parties',
     ]) {

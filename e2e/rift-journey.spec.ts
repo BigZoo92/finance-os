@@ -14,23 +14,11 @@ const markerStyles = (map: Locator) =>
 // The words may only appear inside the disclaimers that deny them.
 const FORBIDDEN_FIELDS =
   /"(mmr|hiddenMmr|estimatedMmr|elo|mmrEstimate|augmentWinrate|liveGame|spectator)"/i
-const RIFT_PAGES = [
-  '/rift',
-  '/rift/identite',
-  '/rift/champions',
-  '/rift/parties',
-  '/rift/multivers',
-  '/rift/meta',
-  '/rift/decouvertes',
-  '/rift/progression',
-  '/rift/musee',
-  '/rift/lab',
-  '/rift/legal',
-]
+const RIFT_PAGES = ['/rift', '/rift/parties', '/rift/records', '/rift/legal']
 
 /**
  * RIFT//OS visitor journey on the synthetic showcase (no session, no database):
- * player → history → timeline → DNA → insight → comparison → replay → quest.
+ * player → history → timeline → records.
  */
 test('rift showcase journey keeps provenance and never calls Riot', async ({
   page,
@@ -58,19 +46,16 @@ test('rift showcase journey keeps provenance and never calls Riot', async ({
 
   // Player
   await page.goto('/rift')
-  await expect(page.getByRole('heading', { level: 1, name: 'Showcase#BZOO' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
   await expect(page.locator('[data-provenance="showcase"]').first()).toBeVisible()
-  await expect(
-    page.getByText('RIFT//OS n’est pas approuvé par Riot Games', { exact: false })
-  ).toBeVisible()
 
   // History
-  await page
-    .getByRole('navigation', { name: 'Sections RIFT//OS' })
-    .getByRole('link', { name: 'Parties' })
-    .click()
+  await page.locator('[data-shell] > header').getByRole('link', { name: 'Parties' }).click()
   await expect(
     page.getByRole('heading', { level: 1, name: 'Bibliothèque des parties' })
+  ).toBeVisible()
+  await expect(
+    page.getByText('RIFT//OS n’est pas approuvé par Riot Games', { exact: false })
   ).toBeVisible()
 
   // Timeline (Replay Lab)
@@ -95,29 +80,11 @@ test('rift showcase journey keeps provenance and never calls Riot', async ({
     expect(marker.dash).toBeNull()
   }
 
-  // DNA
-  await page.goto('/rift/identite')
-  await expect(page.getByRole('heading', { level: 1, name: 'ADN du joueur' })).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Miroirs statistiques' })).toBeVisible()
-
-  // Insight
-  await page.goto('/rift/decouvertes')
-  await expect(page.getByRole('heading', { name: 'Pattern Room', exact: true })).toBeVisible()
-  await expect(page.getByText('Fin de session').first()).toBeVisible()
-
-  // Comparison (twin and multiverse)
-  await page.getByRole('link', { name: 'Comparer aux jumeaux' }).first().click()
-  await expect(page.getByRole('heading', { name: 'Twin Universe', exact: true })).toBeVisible()
-  await expect(page.getByText(/pas un effet causal/)).toBeVisible()
-
-  // Replay
-  await page.getByRole('link', { name: 'Revoir la partie dans le Replay Lab' }).click()
+  // Records open the game behind each one.
+  await page.goto('/rift/records')
+  await expect(page.getByRole('heading', { level: 1, name: 'Records' })).toBeVisible()
+  await page.locator('#main-content a[href^="/rift/parties/"]').first().click()
   await expect(page.getByRole('heading', { name: 'Moment Explorer', exact: true })).toBeVisible()
-
-  // Quest
-  await page.goto('/rift/progression')
-  await expect(page.getByRole('heading', { name: 'Quêtes', exact: true })).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Arbre de maîtrise personnel' })).toBeVisible()
 
   expect(riotCalls).toEqual([])
 })

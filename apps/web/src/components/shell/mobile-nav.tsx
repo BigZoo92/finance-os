@@ -21,6 +21,7 @@ import { isDemoBadgeDomain, useAuthViewState } from '@/domains/shared/use-shell-
 import { openCommandPalette } from './command-palette'
 import { NavIconTile } from './nav-icon-tile'
 import {
+  EXACT_LINK,
   getVisibleDrawerSections,
   isRouteActive,
   type MobileDrawerSection,
@@ -208,6 +209,7 @@ function MobileTab({ tab, active }: { tab: NavLink; active: boolean }) {
   return (
     <Link
       to={tab.to}
+      activeOptions={EXACT_LINK}
       {...(domain ? { 'data-domain': domain } : {})}
       className={mobileTab}
       {...(active ? { 'aria-current': 'page' as const } : {})}
@@ -372,6 +374,7 @@ function MobileMoreDrawer({
                       <li key={item.to}>
                         <Link
                           to={item.to}
+                          activeOptions={EXACT_LINK}
                           onClick={() => onOpenChange(false)}
                           {...(active ? { 'aria-current': 'page' as const } : {})}
                           {...(itemDomain ? { 'data-domain': itemDomain } : {})}

@@ -21,37 +21,3 @@ export const SCENE = {
    */
   slate: '#5b8fd0',
 } as const
-
-const hexToRgb = (hex: string) => {
-  const value = Number.parseInt(hex.slice(1), 16)
-  return [(value >> 16) & 255, (value >> 8) & 255, value & 255] as const
-}
-
-/** Linear interpolation between two hex colours (t clamped to [0, 1]). */
-export const mixHex = (from: string, to: string, t: number) => {
-  const k = Math.max(0, Math.min(1, t))
-  const a = hexToRgb(from)
-  const b = hexToRgb(to)
-  return `#${a
-    .map((channel, i) =>
-      Math.round(channel + ((b[i] ?? 0) - channel) * k)
-        .toString(16)
-        .padStart(2, '0')
-    )
-    .join('')}`
-}
-
-/**
- * Diverging performance colour: slate below 50 %, metal grey at 50 %, brass above.
- * Null (no decided games) stays graphite, never the midpoint.
- */
-export const performanceColor = (score: number | null) => {
-  if (score === null) return SCENE.graphite
-  return score < 0.5
-    ? mixHex(SCENE.slate, SCENE.metal, score / 0.5)
-    : mixHex(SCENE.metal, SCENE.brass, (score - 0.5) / 0.5)
-}
-
-/** Sequential decision-quality colour: deep bronze (low) to pale brass (high). */
-export const qualityColor = (t: number | null) =>
-  t === null ? SCENE.graphite : mixHex(SCENE.brassDeep, SCENE.brassPale, t)

@@ -9,7 +9,7 @@ import { css } from '@finance-os/styled-system/css'
 import { styled } from '@finance-os/styled-system/jsx'
 import { token } from '@finance-os/styled-system/tokens'
 import { useEffect, useRef, useState } from 'react'
-import { fmtInt, fmtSigned } from '../format'
+import { fmtSigned } from '../format'
 import { extent, linePath, scaleLinear, toMapPoint } from '../view-models'
 
 /**
@@ -42,14 +42,6 @@ const niceStep = (span: number, count = 4) => {
   const unit = raw / power
   return (unit <= 1 ? 1 : unit <= 2 ? 2 : unit <= 5 ? 5 : 10) * power
 }
-const ticksFor = ([min, max]: [number, number], count = 4) => {
-  const step = niceStep(max - min, count)
-  const ticks: number[] = []
-  for (let value = Math.ceil(min / step) * step; value <= max + 1e-9; value += step)
-    ticks.push(Math.round(value / step) * step)
-  return ticks
-}
-
 /** A single series: the line, a baseline when asked, an end dot. The caller names it. */
 export function Sparkline({
   values,
@@ -102,151 +94,6 @@ export function Sparkline({
         />
       ) : null}
     </svg>
-  )
-}
-
-export type Band = {
-  minute: number
-  p10: number
-  p25: number
-  p50: number
-  p75: number
-  p90: number
-}
-
-/**
- * Twin Universe currents: quantile bands of comparable games after minute t, the median as a
- * line, the target game's observed path as a dashed line, both labelled at their end.
- */
-export function BandChart({
-  bands,
-  actual,
-  label,
-  height = 240,
-}: {
-  bands: readonly Band[]
-  actual: readonly { minute: number; value: number }[]
-  label: string
-  height?: number
-}) {
-  const [ref, width] = useChartWidth()
-  if (bands.length < 2) return null
-  const pad = { left: 52, right: 92, top: 12, bottom: 24 }
-  const minutes = bands.map(band => band.minute)
-  const x = scaleLinear([Math.min(...minutes), Math.max(...minutes)], [pad.left, width - pad.right])
-  const [yMin, yMax] = extent([
-    ...bands.flatMap(band => [band.p10, band.p90]),
-    ...actual.map(point => point.value),
-    0,
-  ])
-  const y = scaleLinear([yMin, yMax], [height - pad.bottom, pad.top])
-  const area = (low: keyof Band, high: keyof Band) =>
-    `${bands.map((band, index) => `${index === 0 ? 'M' : 'L'}${x(band.minute)},${y(band[high])}`).join('')}${[
-      ...bands,
-    ]
-      .reverse()
-      .map(band => `L${x(band.minute)},${y(band[low])}`)
-      .join('')}Z`
-  const accent = token('colors.domain.accent')
-  const muted = token('colors.muted.foreground')
-  const lastBand = bands[bands.length - 1] as Band
-  const lastActual = actual[actual.length - 1]
-  const minuteTicks = minutes.filter(minute => minute % 5 === 0)
-  return (
-    <figure className={css({ display: 'grid', gap: '2' })}>
-      <div ref={ref}>
-        <svg viewBox={`0 0 ${width} ${height}`} className={svgBlock} role="img" aria-label={label}>
-          <title>{label}</title>
-          {ticksFor([yMin, yMax]).map(tick => (
-            <g key={tick}>
-              <line
-                x1={pad.left}
-                x2={width - pad.right}
-                y1={y(tick)}
-                y2={y(tick)}
-                stroke={token('colors.border')}
-                strokeOpacity={tick === 0 ? 1 : 0.45}
-                strokeWidth="1"
-              />
-              <text x={pad.left - 6} y={y(tick) + 4} textAnchor="end" fill={muted} {...AXIS_TEXT}>
-                {fmtSigned(tick)}
-              </text>
-            </g>
-          ))}
-          <path d={area('p10', 'p90')} fill={accent} fillOpacity="0.1" />
-          <path d={area('p25', 'p75')} fill={accent} fillOpacity="0.2" />
-          <path
-            d={bands
-              .map((band, index) => `${index === 0 ? 'M' : 'L'}${x(band.minute)},${y(band.p50)}`)
-              .join('')}
-            fill="none"
-            stroke={accent}
-            strokeWidth="2"
-            strokeLinejoin="round"
-          />
-          <text x={x(lastBand.minute) + 8} y={y(lastBand.p50) + 4} fill={muted} fontSize="11">
-            Médiane {fmtSigned(lastBand.p50)}
-          </text>
-          {actual.length > 1 && lastActual ? (
-            <>
-              <path
-                d={actual
-                  .map(
-                    (point, index) =>
-                      `${index === 0 ? 'M' : 'L'}${x(point.minute)},${y(point.value)}`
-                  )
-                  .join('')}
-                fill="none"
-                stroke={token('colors.foreground')}
-                strokeWidth="2"
-                strokeDasharray="5 4"
-              />
-              <circle
-                cx={x(lastActual.minute)}
-                cy={y(lastActual.value)}
-                r="4"
-                fill={token('colors.foreground')}
-                stroke={token('colors.surface.1')}
-                strokeWidth="2"
-              />
-              <text
-                x={x(lastActual.minute) + 8}
-                y={y(lastActual.value) + (lastActual.value >= lastBand.p50 ? -6 : 14)}
-                fill={token('colors.foreground')}
-                fontSize="11"
-              >
-                Vous {fmtSigned(lastActual.value)}
-              </text>
-            </>
-          ) : null}
-          {minuteTicks.map(minute => (
-            <text
-              key={minute}
-              x={x(minute)}
-              y={height - 6}
-              textAnchor="middle"
-              fill={muted}
-              {...AXIS_TEXT}
-            >
-              {minute} min
-            </text>
-          ))}
-        </svg>
-      </div>
-      <figcaption
-        className={css({
-          display: 'flex',
-          flexWrap: 'wrap',
-          gap: '4',
-          textStyle: 'xs',
-          color: 'muted.foreground',
-        })}
-      >
-        <LegendSwatch kind="band" label="Jumeaux, 10e à 90e percentile" />
-        <LegendSwatch kind="line" label="Médiane des jumeaux" />
-        <LegendSwatch kind="dashed" tone="foreground" label="Votre partie" />
-      </figcaption>
-    </figure>
   )
 }
 
@@ -347,47 +194,6 @@ export function RiftMapBackdrop({ size }: { size: number }) {
         fillOpacity="0.35"
       />
     </g>
-  )
-}
-
-/** Heatmap on the schematic map: sequential single-hue opacity, counts in tooltips. */
-export function HeatmapMap({
-  cells,
-  gridSize,
-  max,
-  label,
-  size = 320,
-}: {
-  cells: readonly number[]
-  gridSize: number
-  max: number
-  label: string
-  size?: number
-}) {
-  const cell = size / gridSize
-  return (
-    <svg viewBox={`0 0 ${size} ${size}`} className={svgBlock} role="img" aria-label={label}>
-      <title>{label}</title>
-      <RiftMapBackdrop size={size} />
-      {cells.map((count, index) => {
-        if (count === 0 || max === 0) return null
-        const column = index % gridSize
-        const row = Math.floor(index / gridSize)
-        return (
-          <rect
-            key={index}
-            x={column * cell}
-            y={size - (row + 1) * cell}
-            width={cell - 0.5}
-            height={cell - 0.5}
-            fill={token('colors.domain.accent')}
-            fillOpacity={0.15 + 0.75 * (count / max)}
-          >
-            <title>{`${fmtInt(count)} observations`}</title>
-          </rect>
-        )
-      })}
-    </svg>
   )
 }
 

@@ -20,8 +20,8 @@ const ROUTES = [
   '/depenses',
   '/maison',
   '/rift',
-  '/rift/identite',
-  '/rift/infini',
+  '/rift/records',
+  '/rift/duo',
   '/chess',
   '/chess/parties/showcase-072',
 ] as const
@@ -95,7 +95,7 @@ test.describe('reduced motion (desktop)', () => {
   test.use({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' })
 
   test('no infinite animation keeps running when motion is reduced', async ({ page }) => {
-    for (const route of ['/', '/finance', '/maison', '/rift', '/rift/identite', '/chess']) {
+    for (const route of ['/', '/finance', '/maison', '/rift', '/rift/duo', '/chess']) {
       await page.goto(route, { waitUntil: 'networkidle' })
       const infinite = await page.evaluate(() =>
         document
@@ -123,7 +123,7 @@ test.describe('loading and empty states (desktop)', () => {
   test('chess shows a loading state while data arrives and an empty state for no match', async ({
     page,
   }) => {
-    await page.goto('/chess', { waitUntil: 'networkidle' })
+    await page.goto('/chess/ouvertures', { waitUntil: 'networkidle' })
     let release: () => void = () => undefined
     const gate = new Promise<void>(resolve => {
       release = resolve
@@ -132,10 +132,7 @@ test.describe('loading and empty states (desktop)', () => {
       await gate
       await route.continue()
     })
-    await page
-      .getByRole('navigation', { name: 'Sections CHESS LAB' })
-      .getByRole('link', { name: 'Parties' })
-      .click()
+    await page.locator('[data-shell] > header').getByRole('link', { name: 'Parties' }).click()
     // The route loader holds the navigation while data is slow: the page never goes blank
     // (previous view or a loading status stays on screen), then the list arrives.
     for (let tick = 0; tick < 3; tick++) {
