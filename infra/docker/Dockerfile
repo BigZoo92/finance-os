@@ -165,6 +165,10 @@ RUN mkdir /tmp/sf && tar -xzf /tmp/stockfish.tar.gz -C /tmp/sf \
     && install -m 0644 "$license" /out/Copying.txt \
     && echo "${STOCKFISH_TAG} ${STOCKFISH_ASSET} sha256:${STOCKFISH_SHA256}" > /out/VERSION
 
+# The official Stockfish binary needs glibc, which Alpine does not have. Its loader and the two
+# libraries it uses live in their own paths, next to musl.
+FROM debian:bookworm-slim AS glibc
+
 FROM manifests AS deps-worker
 RUN pnpm install --frozen-lockfile --prod --filter @finance-os/worker...
 
@@ -226,7 +230,9 @@ COPY --from=bundle-worker --chown=app:app /app/infra/docker ./infra/docker
 # CHESS LAB engines: inert unless CHESS_ANALYSIS_ENABLED=true (paths set in compose).
 COPY --from=build-chess-core /out/chess-core /opt/chess/bin/chess-core
 COPY --from=stockfish /out/ /opt/chess/stockfish/
-# Fail the build if either binary cannot run on this (musl) base image.
+COPY --from=glibc /lib64/ld-linux-x86-64.so.2 /lib64/ld-linux-x86-64.so.2
+COPY --from=glibc /lib/x86_64-linux-gnu/libc.so.6 /lib/x86_64-linux-gnu/libm.so.6 /lib/x86_64-linux-gnu/
+# Fail the build if either binary cannot run on this image.
 RUN echo quit | /opt/chess/stockfish/stockfish > /dev/null \
     && /opt/chess/bin/chess-core 2>&1 | grep -q 'usage: chess-core'
 RUN chmod +x ./infra/docker/entrypoints/worker-entrypoint.sh
