@@ -1,5 +1,6 @@
 import { resolve } from 'node:path'
 import { defineConfig, devices } from '@playwright/test'
+import { E2E_SESSION_SECRET } from './e2e/support/harness-session'
 import { VISUAL_FIXED_TIME } from './e2e/support/visual-clock'
 
 const webPort = Number(process.env.E2E_WEB_PORT ?? 3000)
@@ -48,7 +49,7 @@ const apiDemoEnv = {
   APP_ENCRYPTION_KEY: '0123456789abcdef0123456789abcdef',
   AUTH_ADMIN_EMAIL: 'admin@example.test',
   AUTH_ADMIN_PASSWORD_HASH: 'pbkdf2$e2e-placeholder',
-  AUTH_SESSION_SECRET: 'test-session-secret-12345678901234567890',
+  AUTH_SESSION_SECRET: E2E_SESSION_SECRET,
   POWENS_CLIENT_ID: 'e2e-powens-client-id',
   POWENS_CLIENT_SECRET: 'e2e-powens-client-secret',
   POWENS_BASE_URL: 'https://powens.example.test',

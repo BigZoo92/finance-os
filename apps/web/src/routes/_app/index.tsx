@@ -1,579 +1,303 @@
-import { css, cva, cx } from '@finance-os/styled-system/css'
+/**
+ * BigZoo-OS hub (`/`): the daily entry to the four universes, laid out as an atlas. Each
+ * territory carries its own `data-domain`, so its glyph and wash take that domain's accent.
+ * No loader: the session comes from the root loader. The owner sees cheap existing signals
+ * only (Finance: the Powens status read); visitors see each domain's scope.
+ */
+import { cva } from '@finance-os/styled-system/css'
 import { styled } from '@finance-os/styled-system/jsx'
-import {
-  Amount,
-  Badge,
-  CurrencyAmount,
-  Freshness,
-  Progress,
-  SegmentedControl,
-  Status,
-  ValuationState,
-} from '@finance-os/ui/components'
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { z } from 'zod'
-import { RollingAmount } from '@/components/cockpit/rolling-amount'
-import { PageHeader } from '@/components/surfaces/page-header'
-import { Panel } from '@/components/surfaces/panel'
-import { UnavailableState } from '@/components/surfaces/unavailable-state'
-import { authMeQueryOptions } from '@/features/auth-query-options'
-import type { AuthMode } from '@/features/auth-types'
-import { resolveAuthViewState } from '@/features/auth-view-state'
-import { buildCockpitViewModel } from '@/features/cockpit-view-model'
-import { dashboardSummaryQueryOptionsWithMode } from '@/features/dashboard-query-options'
-import type { DashboardRange } from '@/features/dashboard-types'
-import { financialGoalsQueryOptionsWithMode } from '@/features/goals/query-options'
-import {
-  openActionRecommendations,
-  openActionsLabel,
-} from '@/features/intelligence/decision-summary'
-import { decisionViewQueryOptions } from '@/features/intelligence/query-options'
+import { documentTitle } from '@/components/brand/brand'
+import { BrandMark } from '@/components/brand/brand-mark'
+import { DOMAIN_LIST, type DomainDefinition } from '@/domains/registry'
+import { DomainGlyph } from '@/domains/shared/domain-glyph'
+import { domainScopeLabel } from '@/domains/shared/domain-scope'
+import { buildFinanceHubSignal, type HubSignal } from '@/domains/shared/hub-signals'
+import { useAuthViewState } from '@/domains/shared/use-shell-state'
+import type { AuthViewState } from '@/features/auth-view-state'
 import { powensStatusQueryOptionsWithMode } from '@/features/powens/query-options'
-import { prefetchPanelQuery } from '@/features/route-prefetch'
-import type { AttentionItem } from '@/features/trading-lab-api'
-import { attentionItemsQueryOptions } from '@/features/trading-lab-query-options'
-
-const searchSchema = z.object({ range: z.enum(['7d', '30d', '90d']).optional() })
-const resolveRange = (value: string | undefined): DashboardRange =>
-  value === '7d' || value === '90d' ? value : '30d'
 
 export const Route = createFileRoute('/_app/')({
-  validateSearch: search => searchSchema.parse(search),
-  loaderDeps: ({ search }) => ({ range: resolveRange(search.range) }),
-  loader: async ({ context, deps }) => {
-    const auth = await context.queryClient.fetchQuery(authMeQueryOptions())
-    const mode: AuthMode | undefined =
-      auth.mode === 'admin' ? 'admin' : auth.mode === 'demo' ? 'demo' : undefined
-    if (!mode) return
+  head: () => ({ meta: [{ title: documentTitle() }] }),
+  component: HubPage,
+})
 
-    // Only the mode resolution above is critical: every panel below renders its own
-    // unavailable state, so a failed read must not replace the cockpit with the route error.
-    await Promise.all([
-      prefetchPanelQuery(
-        context.queryClient,
-        dashboardSummaryQueryOptionsWithMode({ range: deps.range, mode })
-      ),
-      prefetchPanelQuery(context.queryClient, financialGoalsQueryOptionsWithMode({ mode })),
-      prefetchPanelQuery(context.queryClient, powensStatusQueryOptionsWithMode({ mode })),
-      prefetchPanelQuery(context.queryClient, attentionItemsQueryOptions({ status: 'open' })),
-      // The open actions come from the current decision episode, the same read as /investissements.
-      prefetchPanelQuery(context.queryClient, decisionViewQueryOptions({ mode })),
-    ])
+const territory = cva({
+  base: {
+    position: 'relative',
+    display: 'grid',
+    gridTemplateColumns: 'auto minmax(0, 1fr)',
+    gridTemplateAreas: '"glyph head" "glyph body"',
+    columnGap: '4',
+    rowGap: '1',
+    alignContent: 'start',
+    isolation: 'isolate',
+    bg: 'card',
+    px: '4',
+    py: '4',
+    outlineStyle: 'none',
+    // Territory wash: the domain's muted accent rises from the far corner, stronger on hover.
+    _before: {
+      content: '""',
+      position: 'absolute',
+      inset: '0',
+      zIndex: '-1',
+      bgImage:
+        'radial-gradient(110% 95% at 100% 0%, color-mix(in srgb, {colors.domain.accentMuted} 85%, transparent), transparent 62%)',
+      opacity: '0.55',
+      pointerEvents: 'none',
+      transitionProperty: 'opacity',
+      transitionDuration: 'normal',
+      transitionTimingFunction: 'outQuart',
+    },
+    _hover: { _before: { opacity: '1' } },
+    _focusVisible: { boxShadow: 'inset 0 0 0 2px {colors.ring}', _before: { opacity: '1' } },
+    '&:hover [data-open-cue], &:focus-visible [data-open-cue]': { scale: '1 1' },
+    md: {
+      minH: '56',
+      gridTemplateColumns: 'minmax(0, 1fr) auto',
+      gridTemplateRows: 'auto 1fr auto',
+      gridTemplateAreas: '"meta meta" "body glyph" "foot glyph"',
+      columnGap: '6',
+      rowGap: '5',
+      p: '6',
+    },
   },
-  component: CockpitPage,
 })
 
-const RANGES: Array<{ label: string; value: DashboardRange }> = [
-  { label: '7 j', value: '7d' },
-  { label: '30 j', value: '30d' },
-  { label: '90 j', value: '90d' },
-]
-
-const eyebrow = css({
-  textStyle: 'eyebrow',
-  color: 'muted.foreground',
+const scopeChip = cva({
+  base: {
+    textStyle: 'microLabel',
+    rounded: 'tile',
+    borderWidth: '1px',
+    borderColor: 'foreground/16',
+    color: 'muted.foreground',
+    px: '1.5',
+    py: '0.5',
+    whiteSpace: 'nowrap',
+  },
 })
 
-const breakdownSwatch = cva({
-  base: {},
+const signalText = cva({
+  base: { textStyle: 'xs', fontFamily: 'mono' },
   variants: {
     tone: {
-      available: { bg: 'primary' },
-      savings: { bg: 'foreground/45' },
-      investments: { bg: 'warmAccent' },
-      manual: { bg: 'teal' },
-    },
-    shape: {
-      bar: {},
-      dot: { boxSize: '2', rounded: 'tile' },
+      neutral: { color: 'muted.foreground' },
+      warning: { color: 'warning' },
     },
   },
 })
 
-const ledgerRow = css({
-  display: 'grid',
-  gridTemplateColumns: 'minmax(0, 1fr) auto',
-  alignItems: 'center',
-  gap: '4',
-  borderBottomWidth: '1px',
-  borderColor: 'border',
-  py: '3',
-})
-
-const ledgerDetail = css({
-  mt: '1',
-  truncate: true,
-  fontFamily: 'mono',
-  fontSize: '11px',
-  color: 'muted.foreground',
-})
-
-const ledgerEmpty = css({
-  borderBottomWidth: '1px',
-  borderColor: 'border',
-  py: '5',
-  textStyle: 'sm',
-  color: 'muted.foreground',
-})
-
-const decisionLink = css({
-  display: 'inline-flex',
-  minH: '11',
-  alignItems: 'center',
-  rounded: 'control',
-  textStyle: 'sm',
-  color: 'primary',
-  textUnderlineOffset: '4px',
-  outlineStyle: 'none',
-  _hover: { textDecorationLine: 'underline' },
-  _focusVisible: { boxShadow: '0 0 0 2px color-mix(in srgb, {colors.ring} 70%, transparent)' },
-  sm: { minH: '0' },
-})
-
-const panelColumn = css({
-  borderTopWidth: '1px',
-  borderColor: 'border',
-  pt: '8',
-  lg: { borderLeftWidth: '1px', borderTopWidth: '0', pl: '12', pt: '0' },
-})
-
-function CockpitPage() {
-  const { range: searchRange } = Route.useSearch()
-  const range = resolveRange(searchRange)
-  const navigate = Route.useNavigate()
-  const authQuery = useQuery(authMeQueryOptions())
-  const authViewState = resolveAuthViewState({
-    isPending: authQuery.isPending,
-    ...(authQuery.data?.mode ? { mode: authQuery.data.mode } : {}),
+function HubPage() {
+  const authViewState = useAuthViewState()
+  const isOwner = authViewState === 'admin'
+  // Owner only, and the same read (and cache entry) as the Finance integrations surfaces.
+  const powensStatus = useQuery({
+    ...powensStatusQueryOptionsWithMode({ mode: 'admin' }),
+    enabled: isOwner,
   })
-  const authMode: AuthMode | undefined =
-    authViewState === 'admin' ? 'admin' : authViewState === 'demo' ? 'demo' : undefined
-
-  const summaryQuery = useQuery(
-    dashboardSummaryQueryOptionsWithMode({
-      range,
-      ...(authMode ? { mode: authMode } : {}),
-    })
-  )
-  const statusQuery = useQuery(powensStatusQueryOptionsWithMode(authMode ? { mode: authMode } : {}))
-  const goalsQuery = useQuery(financialGoalsQueryOptionsWithMode({ mode: authMode }))
-  const attentionQuery = useQuery(attentionItemsQueryOptions({ status: 'open' }))
-
-  // The decision system is the only source of recommendations: no legacy list is counted here.
-  const decisionQuery = useQuery(decisionViewQueryOptions({ mode: authMode }))
-
-  const viewModel = buildCockpitViewModel(summaryQuery.data)
-  const activeGoals = (goalsQuery.data?.items ?? []).filter(goal => !goal.archivedAt)
-  const connections = statusQuery.data?.connections ?? []
-  const connectionFailures = connections.filter(
-    connection => connection.status === 'error' || connection.status === 'reconnect_required'
-  ).length
-  const attentionItems: AttentionItem[] = attentionQuery.data?.items ?? []
-  const lowProgressGoals = activeGoals.filter(
-    goal => goal.targetAmount > 0 && goal.currentAmount / goal.targetAmount < 0.25
-  ).length
-  const attentionTotal = attentionItems.length + connectionFailures + lowProgressGoals
-  const openDecisionActions = decisionQuery.data
-    ? openActionRecommendations(decisionQuery.data).length
-    : 0
-
-  const staleSummary = summaryQuery.isError && summaryQuery.data !== undefined
-  const summaryUnavailable = summaryQuery.isError && summaryQuery.data === undefined
-  const goalsUnavailable = goalsQuery.isError && goalsQuery.data === undefined
-  // A failed attention source leaves the count understated: say so instead of implying zero.
-  const attentionIncomplete =
-    goalsUnavailable ||
-    (statusQuery.isError && statusQuery.data === undefined) ||
-    (attentionQuery.isError && attentionQuery.data === undefined) ||
-    (decisionQuery.isError && decisionQuery.data === undefined)
-  const knownBreakdowns = viewModel.breakdowns.filter(
-    breakdown => breakdown.value !== null && breakdown.value > 0
-  )
-  const breakdownTotal = knownBreakdowns.reduce((sum, breakdown) => sum + (breakdown.value ?? 0), 0)
-  const savings = viewModel.breakdowns.find(breakdown => breakdown.key === 'savings')
-  const investments = viewModel.breakdowns.find(breakdown => breakdown.key === 'investments')
-  const available = viewModel.breakdowns.find(breakdown => breakdown.key === 'available')
+  const signals: Partial<Record<DomainDefinition['id'], HubSignal | null>> = isOwner
+    ? { finance: buildFinanceHubSignal(powensStatus.data) }
+    : {}
 
   return (
-    <styled.div spaceY="9" md={{ spaceY: '11' }}>
-      <PageHeader
-        title="Cockpit"
-        status={authViewState === 'demo' ? <Badge variant="outline">Mode démo</Badge> : undefined}
-        actions={
-          <SegmentedControl
-            options={RANGES}
-            value={range}
-            onChange={next => navigate({ search: { range: next } })}
-            aria-label="Période"
-          />
-        }
-      />
-
-      <styled.section
-        display="grid"
-        gap="8"
-        borderBottomWidth="1px"
-        borderColor="border"
-        pb="9"
-        lg={{ gridTemplateColumns: 'minmax(0, 1.45fr) minmax(280px, 0.75fr)', gap: '12' }}
+    <styled.div display="grid" gap="6" lg={{ gap: '8' }}>
+      <styled.header
+        display="flex"
+        flexWrap="wrap"
+        alignItems="flex-end"
+        justifyContent="space-between"
+        gap="4"
       >
-        <div>
-          <p className={cx(eyebrow, css({ display: 'flex', alignItems: 'center', gap: '2.5' }))}>
-            <span
-              className={breakdownSwatch({ tone: 'available', shape: 'dot' })}
-              aria-hidden="true"
-            />
-            Argent disponible
-          </p>
-          <RollingAmount
-            value={available?.value}
-            mt="3"
-            fontSize="clamp(2.25rem, 7vw, 3.5rem)"
-            fontWeight="medium"
-            color="foreground"
-          />
-          <styled.div mt="6" maxW="xl" borderTopWidth="1px" borderColor="border">
-            {available?.items.length ? (
-              available.items.map(item => (
-                <div key={item.id} className={ledgerRow}>
-                  <styled.div minW="0">
-                    <styled.p truncate textStyle="sm" fontWeight="medium" color="foreground">
-                      {item.label}
-                    </styled.p>
-                    {item.detail ? <p className={ledgerDetail}>{item.detail}</p> : null}
-                  </styled.div>
-                  <Amount value={item.value} decimals={2} textStyle="sm" color="foreground" />
-                </div>
-              ))
-            ) : (
-              <p className={ledgerEmpty}>
-                {summaryQuery.isPending ? 'Chargement' : 'Données indisponibles'}
-              </p>
-            )}
-          </styled.div>
-        </div>
-
-        <styled.div
-          spaceY="6"
-          borderTopWidth="1px"
-          borderColor="border"
-          pt="6"
-          lg={{ borderLeftWidth: '1px', borderTopWidth: '0', pl: '12', pt: '1' }}
+        <styled.h1
+          textStyle="2xl"
+          fontWeight="semibold"
+          letterSpacing="-0.025em"
+          textWrap="balance"
+          md={{ textStyle: '3xl', letterSpacing: '-0.03em' }}
         >
-          <div>
-            <p className={eyebrow}>Patrimoine total</p>
-            <Amount
-              value={viewModel.totalWealth}
-              mt="2"
-              display="block"
-              textStyle="2xl"
-              fontWeight="medium"
-            />
-          </div>
-          <div>
-            <p className={eyebrow}>
-              Performance {range === '7d' ? '7 j' : range === '90d' ? '90 j' : '30 j'}
-            </p>
-            <styled.p mt="2" textStyle="sm" color="muted.foreground">
-              Données insuffisantes
-            </styled.p>
-          </div>
-          {summaryUnavailable ? (
-            <UnavailableState
-              label="Données indisponibles"
-              onRetry={() => void summaryQuery.refetch()}
-            />
-          ) : (
-            <styled.div display="flex" flexWrap="wrap" columnGap="5" rowGap="2">
-              {staleSummary ? (
-                <Status tone="attention" label="Données anciennes" />
-              ) : summaryQuery.isPending ? (
-                <Status tone="progress" label="Chargement" />
-              ) : (
-                <ValuationState state={viewModel.valuationState} />
-              )}
-              <Freshness asOf={viewModel.valuationAsOf} />
-            </styled.div>
-          )}
-          {viewModel.coveragePercent !== null ? (
-            <div>
-              <styled.div
-                mb="2"
-                display="flex"
-                alignItems="center"
-                justifyContent="space-between"
-                gap="3"
-                fontFamily="mono"
-                fontSize="11px"
-                color="muted.foreground"
-              >
-                <span>Couverture</span>
-                <span>{viewModel.coveragePercent.toLocaleString('fr-FR')} %</span>
-              </styled.div>
-              <Progress value={viewModel.coveragePercent} label="Couverture de valorisation" />
-            </div>
-          ) : null}
-        </styled.div>
-      </styled.section>
+          Quatre univers
+        </styled.h1>
+        <SessionStatus authViewState={authViewState} />
+      </styled.header>
 
-      <section aria-labelledby="wealth-breakdown-title">
-        <styled.div
-          display="flex"
-          flexWrap="wrap"
-          alignItems="baseline"
-          justifyContent="space-between"
-          gap="3"
-        >
-          <h2 id="wealth-breakdown-title" className={eyebrow}>
-            Répartition du patrimoine
-          </h2>
-          {viewModel.unknownValueCount > 0 ? (
-            <Status
-              tone="attention"
-              label={`${viewModel.unknownValueCount} valeur${viewModel.unknownValueCount > 1 ? 's' : ''} à vérifier`}
-            />
-          ) : null}
-        </styled.div>
-        {breakdownTotal > 0 ? (
-          <styled.div
-            mt="4"
-            display="flex"
-            h="1.5"
-            gap="0.5"
-            overflow="hidden"
-            rounded="3px"
-            bg="foreground/9"
-            aria-hidden="true"
-          >
-            {knownBreakdowns.map(breakdown => (
-              <span
-                key={breakdown.key}
-                className={breakdownSwatch({ tone: breakdown.key, shape: 'bar' })}
-                style={{ flexGrow: breakdown.value ?? 0 }}
-              />
-            ))}
-          </styled.div>
-        ) : (
-          <styled.div
-            mt="4"
-            borderWidth="1px"
-            borderStyle="dashed"
-            borderColor="border"
-            px="4"
-            py="5"
-            textStyle="sm"
-            color="muted.foreground"
-          >
-            Répartition indisponible
-          </styled.div>
-        )}
-        <styled.div
-          mt="4"
+      <styled.section aria-label="Univers" position="relative">
+        <styled.ul
           display="grid"
-          columnGap="8"
-          rowGap="3"
-          sm={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}
-          lg={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}
+          gap="1px"
+          overflow="hidden"
+          rounded="frame"
+          borderWidth="1px"
+          borderColor="border"
+          bg="border"
+          shadow="surface"
+          md={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}
         >
-          {viewModel.breakdowns.map(breakdown => (
-            <styled.div key={breakdown.key} display="flex" alignItems="center" gap="2.5">
-              <span
-                className={breakdownSwatch({ tone: breakdown.key, shape: 'dot' })}
-                aria-hidden="true"
+          {DOMAIN_LIST.map((domain, index) => (
+            <styled.li key={domain.id} data-domain={domain.id} display="grid">
+              <Territory
+                domain={domain}
+                index={index}
+                scope={domainScopeLabel(domain, authViewState)}
+                isOwner={isOwner}
+                signal={signals[domain.id] ?? null}
               />
-              <styled.span textStyle="sm" color="foreground">
-                {breakdown.label}
-              </styled.span>
-              <Amount value={breakdown.value} ml="auto" textStyle="xs" color="muted.foreground" />
-            </styled.div>
+            </styled.li>
           ))}
-        </styled.div>
-      </section>
-
-      <styled.section
-        display="grid"
-        gap="9"
-        borderTopWidth="1px"
-        borderColor="border"
-        pt="8"
-        lg={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '12' }}
-      >
-        <BreakdownList title="Épargne" breakdown={savings} />
-        <BreakdownList title="Investissements" breakdown={investments} />
+        </styled.ul>
+        {/* Atlas center: the four territories meet at the mark. */}
+        <styled.span
+          aria-hidden="true"
+          display="none"
+          md={{
+            display: 'grid',
+            position: 'absolute',
+            left: '50%',
+            top: '50%',
+            translate: '-50% -50%',
+            placeItems: 'center',
+            rounded: 'dropdown',
+            bg: 'background',
+            shadow: 'raised',
+          }}
+        >
+          <BrandMark size="lg" />
+        </styled.span>
       </styled.section>
 
-      <Panel
-        bg="surface.2"
-        bodyClassName={css({
-          display: 'grid',
-          gap: '9',
-          lg: { gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '12' },
-        })}
-      >
-        <section aria-labelledby="top-expenses-title">
-          <h2 id="top-expenses-title" className={eyebrow}>
-            Top dépenses
-          </h2>
-          <styled.div mt="4" spaceY="4">
-            {summaryQuery.data?.topExpenseGroups.length ? (
-              summaryQuery.data.topExpenseGroups.slice(0, 4).map(group => {
-                const max = summaryQuery.data?.topExpenseGroups[0]?.total ?? 0
-                return (
-                  <div key={`${group.category}-${group.merchant}`}>
-                    <styled.div
-                      display="flex"
-                      alignItems="center"
-                      justifyContent="space-between"
-                      gap="4"
-                      textStyle="sm"
-                    >
-                      <styled.span truncate color="foreground">
-                        {group.label}
-                      </styled.span>
-                      <CurrencyAmount
-                        value={group.total}
-                        currency="EUR"
-                        flexShrink="0"
-                        color="foreground"
-                      />
-                    </styled.div>
-                    <Progress
-                      value={max > 0 ? group.total : null}
-                      max={max || 1}
-                      tone="neutral"
-                      label={`Dépenses ${group.label}`}
-                      mt="2"
-                    />
-                  </div>
-                )
-              })
-            ) : (
-              <styled.p textStyle="sm" color="muted.foreground">
-                {summaryQuery.isPending
-                  ? 'Chargement'
-                  : summaryUnavailable
-                    ? 'Données indisponibles'
-                    : 'Aucune dépense'}
-              </styled.p>
-            )}
-          </styled.div>
-        </section>
-
-        <section aria-labelledby="cockpit-goals-title" className={panelColumn}>
-          <h2 id="cockpit-goals-title" className={eyebrow}>
-            Objectifs
-          </h2>
-          <styled.div mt="4" spaceY="5">
-            {activeGoals.length ? (
-              activeGoals.slice(0, 3).map(goal => {
-                const progress =
-                  goal.targetAmount > 0 ? (goal.currentAmount / goal.targetAmount) * 100 : null
-                return (
-                  <div key={goal.id}>
-                    <styled.div
-                      display="flex"
-                      alignItems="baseline"
-                      justifyContent="space-between"
-                      gap="4"
-                    >
-                      <styled.span truncate textStyle="sm" color="foreground">
-                        {goal.name}
-                      </styled.span>
-                      <styled.span
-                        flexShrink="0"
-                        fontFamily="mono"
-                        textStyle="xs"
-                        color="foreground"
-                      >
-                        {progress === null
-                          ? 'Indisponible'
-                          : `${Math.min(100, Math.max(0, Math.round(progress)))} %`}
-                      </styled.span>
-                    </styled.div>
-                    <Progress value={progress} label={goal.name} mt="2" />
-                    <styled.p mt="2" fontFamily="mono" fontSize="11px" color="muted.foreground">
-                      <Amount value={goal.currentAmount} decimals={0} /> sur{' '}
-                      <Amount value={goal.targetAmount} decimals={0} />
-                    </styled.p>
-                  </div>
-                )
-              })
-            ) : goalsUnavailable ? (
-              <UnavailableState
-                label="Objectifs indisponibles"
-                onRetry={() => void goalsQuery.refetch()}
-              />
-            ) : (
-              <styled.p textStyle="sm" color="muted.foreground">
-                {goalsQuery.isPending ? 'Chargement' : 'Aucun objectif actif'}
-              </styled.p>
-            )}
-          </styled.div>
-        </section>
-      </Panel>
-
-      {attentionTotal > 0 || openDecisionActions > 0 || attentionIncomplete ? (
-        <styled.div
-          display="flex"
-          flexWrap="wrap"
-          alignItems="center"
-          gap="4"
-          borderTopWidth="1px"
-          borderColor="border"
-          pt="5"
-        >
-          {attentionTotal > 0 ? (
-            <Status
-              tone="attention"
-              label={`${attentionTotal} élément${attentionTotal > 1 ? 's' : ''} à vérifier`}
-            />
-          ) : null}
-          {openDecisionActions > 0 ? (
-            <styled.span display="inline-flex" flexWrap="wrap" alignItems="center" gap="3">
-              <Status tone="attention" label={openActionsLabel(openDecisionActions)} />
-              <Link to="/investissements" className={decisionLink}>
-                Voir la décision
-              </Link>
-            </styled.span>
-          ) : null}
-          {attentionIncomplete ? <Status tone="neutral" label="Vérification incomplète" /> : null}
-        </styled.div>
-      ) : null}
+      {/* The scope legend helps a visitor only: the owner sees every domain private. */}
+      {isOwner ? null : (
+        <styled.p textStyle="xs" color="muted.foreground">
+          Démo : données fictives. Public : données publiées par le propriétaire.
+        </styled.p>
+      )}
     </styled.div>
   )
 }
 
-function BreakdownList({
-  title,
-  breakdown,
+function Territory({
+  domain,
+  index,
+  scope,
+  isOwner,
+  signal,
 }: {
-  title: string
-  breakdown: ReturnType<typeof buildCockpitViewModel>['breakdowns'][number] | undefined
+  domain: DomainDefinition
+  index: number
+  scope: string
+  isOwner: boolean
+  signal: HubSignal | null
 }) {
   return (
-    <section aria-label={title}>
-      <styled.div display="flex" alignItems="baseline" justifyContent="space-between" gap="4">
-        <h2 className={eyebrow}>{title}</h2>
-        <Amount value={breakdown?.value} textStyle="lg" fontWeight="medium" color="foreground" />
-      </styled.div>
-      <styled.div mt="4" borderTopWidth="1px" borderColor="border">
-        {breakdown?.items.length ? (
-          breakdown.items.slice(0, 5).map(item => (
-            <div key={item.id} className={ledgerRow}>
-              <styled.div minW="0">
-                <styled.p truncate textStyle="sm" color="foreground">
-                  {item.label}
-                </styled.p>
-                {item.detail ? <p className={ledgerDetail}>{item.detail}</p> : null}
-              </styled.div>
-              <Amount value={item.value} textStyle="sm" color="foreground" />
-            </div>
-          ))
-        ) : (
-          <p className={ledgerEmpty}>Aucune donnée disponible</p>
-        )}
-      </styled.div>
-    </section>
+    <Link
+      to={domain.basePath}
+      className={territory()}
+      aria-label={[domain.label, domain.description, scope, signal?.label]
+        .filter(Boolean)
+        .join('. ')}
+    >
+      <styled.span
+        gridArea="head"
+        display="flex"
+        alignItems="center"
+        justifyContent="space-between"
+        gap="3"
+        md={{ gridArea: 'meta' }}
+      >
+        <styled.span textStyle="microLabel" color="muted.foreground">
+          {String(index + 1).padStart(2, '0')}
+          <styled.span display="none" md={{ display: 'inline' }}>
+            {' '}
+            {domain.basePath}
+          </styled.span>
+        </styled.span>
+        {/* Privé on all four territories would say nothing: the owner sees no chip. */}
+        {isOwner ? null : <span className={scopeChip()}>{scope}</span>}
+      </styled.span>
+
+      <styled.span gridArea="glyph" alignSelf="start" pt="0.5" md={{ pt: '0', alignSelf: 'end' }}>
+        <styled.span display="inline-flex" md={{ display: 'none' }}>
+          <DomainGlyph domain={domain.id} size="md" />
+        </styled.span>
+        <styled.span display="none" md={{ display: 'inline-flex' }}>
+          <DomainGlyph domain={domain.id} size="lg" />
+        </styled.span>
+      </styled.span>
+
+      <styled.span gridArea="body" display="grid" gap="1" alignContent="start">
+        <styled.span
+          fontFamily="pixel"
+          fontSize="22px"
+          lineHeight="1.1"
+          letterSpacing="0.01em"
+          color="foreground"
+          md={{ fontSize: '30px' }}
+        >
+          {domain.label}
+        </styled.span>
+        <styled.span textStyle="sm" color="muted.foreground">
+          {domain.description}
+        </styled.span>
+        {signal ? <span className={signalText({ tone: signal.tone })}>{signal.label}</span> : null}
+      </styled.span>
+
+      <styled.span
+        display="none"
+        md={{ display: 'flex', gridArea: 'foot', alignItems: 'center', gap: '2' }}
+        textStyle="sm"
+        fontWeight="medium"
+        color="muted.foreground"
+      >
+        {/* The accent rule is the way in: it lengthens toward the glyph on hover and focus. */}
+        <styled.span
+          aria-hidden="true"
+          data-open-cue=""
+          w="6"
+          h="0.5"
+          bg="domain.accent"
+          transformOrigin="left"
+          scale="0.5 1"
+          transitionProperty="scale"
+          transitionDuration="normal"
+          transitionTimingFunction="outQuart"
+        />
+      </styled.span>
+    </Link>
+  )
+}
+
+const loginLink = cva({
+  base: {
+    display: 'inline-flex',
+    minH: '11',
+    alignItems: 'center',
+    rounded: 'control',
+    borderWidth: '1px',
+    borderColor: 'border',
+    bg: 'card',
+    px: '4',
+    textStyle: 'sm',
+    fontWeight: 'medium',
+    color: 'foreground',
+    transitionProperty: 'colors',
+    transitionDuration: 'fast',
+    transitionTimingFunction: 'outQuart',
+    outlineStyle: 'none',
+    _hover: { borderColor: 'domain.accent/50' },
+    _focusVisible: { boxShadow: '0 0 0 2px {colors.ring}' },
+  },
+})
+
+/**
+ * The visitor reaches the login from here without a wall. The session itself is already
+ * stated by the navbar badge (Visiteur or ADMIN), so the owner gets nothing here.
+ */
+function SessionStatus({ authViewState }: { authViewState: AuthViewState }) {
+  if (authViewState !== 'demo') return null
+  return (
+    <Link to="/login" search={{ reason: undefined }} className={loginLink()}>
+      Se connecter
+    </Link>
   )
 }

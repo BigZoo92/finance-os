@@ -1,0 +1,4 @@
+bin/
+bench/
+**/*_test.go
+*.md

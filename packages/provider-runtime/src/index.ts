@@ -72,3 +72,12 @@ export {
   assertProviderLogsSafe,
   assertProviderResultSafe,
 } from './test-harness'
+export type { IncidentCategory, IncidentCategoryKind, ProviderRunReport } from './run-report'
+export {
+  INCIDENT_CATEGORIES,
+  INCIDENT_CATEGORY_KIND,
+  incidentCategoryFromHttpStatus,
+  incidentCategoryFromProviderErrorCode,
+  isIncidentCategory,
+  toProviderRunReport,
+} from './run-report'

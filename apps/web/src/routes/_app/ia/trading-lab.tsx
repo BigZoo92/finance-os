@@ -29,6 +29,7 @@ import {
 } from '@/features/trading-lab-query-options'
 
 export const Route = createFileRoute('/_app/ia/trading-lab')({
+  staticData: { domain: 'finance' },
   // Research panels only: a failed read never rejects the loader nor reaches the SSR payload.
   loader: async ({ context }) => {
     const { queryClient } = context

@@ -38,7 +38,7 @@ const selectTrigger = cva({
     transitionProperty: 'colors',
     transitionDuration: 'fast',
     transitionTimingFunction: 'outQuart',
-    _hover: { borderColor: 'primary/30' },
+    _hover: { borderColor: 'domain.accent/30' },
     outline: 'none',
     _focusVisible: {
       boxShadow:
@@ -153,7 +153,7 @@ const selectItemIndicator = cva({
     boxSize: '3.5',
     alignItems: 'center',
     justifyContent: 'center',
-    color: 'primary',
+    color: 'domain.accent',
   },
 })
 

@@ -40,6 +40,7 @@ const searchSchema = z.object({
 })
 
 export const Route = createFileRoute('/_app/investissements/performance')({
+  staticData: { domain: 'finance' },
   validateSearch: search => searchSchema.parse(search),
   loader: async ({ context }) => {
     const mode = await loadAuthMode(context.queryClient)

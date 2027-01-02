@@ -15,6 +15,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 import { useStore } from '@tanstack/react-store'
 import { useState } from 'react'
+import { ReliabilityPanel } from '@/components/reliability/reliability-panel'
 import { PageHeader } from '@/components/surfaces/page-header'
 import { authMeQueryOptions } from '@/features/auth-query-options'
 import type { AuthMode } from '@/features/auth-types'
@@ -55,6 +56,7 @@ import { pushToast } from '@/lib/toast-store'
 import { useIsMobile } from '@/lib/use-is-mobile'
 
 export const Route = createFileRoute('/_app/integrations')({
+  staticData: { domain: 'finance' },
   loader: async ({ context }) => {
     const auth = await context.queryClient.fetchQuery(authMeQueryOptions())
     const mode: AuthMode | undefined =
@@ -392,6 +394,8 @@ function IntegrationsPage() {
           )
         })}
       </styled.section>
+
+      <ReliabilityPanel mode={mode} compact />
 
       <Drawer
         open={selected !== null}

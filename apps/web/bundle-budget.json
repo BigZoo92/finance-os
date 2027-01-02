@@ -1,7 +1,42 @@
 {
-  "$comment": "Measured on 2026-10-22 after the AlphaFabric decision surfaces (Investments v2 plan and comparison, the Performance dashboard with its three SVG charts, the report lines: +3 lazy chunks, +78 kB raw, +22 kB gzip over alphafabric/v1 at 3301 kB raw): 85 JS chunks, 1006 kB gzip (3378 kB raw), CSS 22 kB gzip, largest chunk (3D knowledge graph runtime, lazy) 346 kB gzip, as check-bundle-budget reports them. Budgets keep ~10% headroom on JS gzip; raise them in the change that explains the growth.",
-  "jsGzipBytes": 1095000,
-  "jsRawBytes": 3750000,
-  "cssGzipBytes": 40000,
-  "largestJsChunkGzipBytes": 390000
+  "$comment": "Route-scoped budgets (scripts/check-bundle-budget.mjs, gzip level 9 bytes). Measured 2026-12-07 on feat/bigzoo-os-grand-transformation, budgets = measurement + 5% rounded up. Reference main 03a045fc (all chunks were Finance then): shell 328570 B gzip, finance 718053, core 1050817 (old total budget 1095000). Growth on this branch: shell +19288 (domain shell, switcher, palette, brand), finance +53714 of which +43880 is the lazy Memoire graph now sharing a full three.module chunk with RIFT//OS scenes (@react-three/fiber keeps every three export), the rest is the /finance cockpit route and the reliability panel. Raise a budget only in the change that explains the growth. Scroll stories 2026-12-29: css 50147 B gzip in three files. The shared stylesheet is 40979 B (29659 before: Panda writes the atomic classes of both stories in the one sheet every page loads), the other 9168 B are font faces loaded by /chess and /rift only. Budget = measurement + 5%.",
+  "cssGzipBytes": 52700,
+  "scopes": {
+    "core": {
+      "$comment": "113 chunks, 1138753 B gzip, 3798339 B raw; largest = lazy knowledge-graph runtime 217365 B, the historical 390000 cap is kept.",
+      "jsGzipBytes": 1196000,
+      "jsRawBytes": 3989000,
+      "largestJsChunkGzipBytes": 390000
+    },
+    "shell": {
+      "$comment": "44 chunks, 347858 B gzip, 1099100 B raw, largest entry 195129 B.",
+      "jsGzipBytes": 366000,
+      "jsRawBytes": 1155000,
+      "largestJsChunkGzipBytes": 205000
+    },
+    "finance": {
+      "$comment": "67 chunks, 771767 B gzip, 2631075 B raw, largest lazy knowledge-graph runtime 217365 B (historical 390000 cap kept).",
+      "jsGzipBytes": 811000,
+      "jsRawBytes": 2763000,
+      "largestJsChunkGzipBytes": 390000
+    },
+    "maison": {
+      "$comment": "11 chunks, 30824 B gzip, 80955 B raw, largest route chunk 14934 B.",
+      "jsGzipBytes": 33000,
+      "jsRawBytes": 86000,
+      "largestJsChunkGzipBytes": 16000
+    },
+    "rift": {
+      "$comment": "Scroll story 2026-12-29: 23 chunks, 341709 B gzip, 1201543 B raw, largest three.module 176.7 kB, which only the owner page /rift/duo loads: the story draws with raw WebGL2. The gzip budget is kept, raw = measurement + 5%.",
+      "jsGzipBytes": 362000,
+      "jsRawBytes": 1262000,
+      "largestJsChunkGzipBytes": 190000
+    },
+    "chess": {
+      "$comment": "Scroll story 2026-12-29: 15 chunks, 269312 B gzip, 935117 B raw (305.9 kB and 1051.8 kB before, with four 3D scenes and @react-three/fiber), largest chunk 176.7 kB (three.module), loaded after the first render. Budget lowered to measurement + 5%.",
+      "jsGzipBytes": 283000,
+      "jsRawBytes": 982000,
+      "largestJsChunkGzipBytes": 190000
+    }
+  }
 }

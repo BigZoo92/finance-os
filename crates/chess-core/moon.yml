@@ -1,0 +1,45 @@
+# yaml-language-server: $schema=https://moonrepo.dev/schemas/project.json
+language: 'rust'
+layer: 'library'
+stack: 'backend'
+
+project:
+  title: 'CHESS LAB core'
+  description: 'Rust PGN parser, legal reconstruction, position features and UCI engine driver (BigZoo-OS chess domain).'
+
+# Commands run through the system cargo; rust-toolchain.toml pins the toolchain.
+# runInCI: false keeps the crate out of the required `moon ci` gate until the lead
+# wires the optional `chess-core` CI job (same commands). Tests use the scripted
+# fake engine only; no Stockfish binary is needed in CI.
+tasks:
+  format-check:
+    command: 'cargo fmt --all -- --check'
+    toolchains: ['system']
+    inputs: ['src/**/*', 'tests/**/*', 'Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml']
+    options:
+      runInCI: false
+  lint:
+    command: 'cargo clippy --locked --all-targets -- -D warnings'
+    toolchains: ['system']
+    inputs: ['src/**/*', 'tests/**/*', 'Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml']
+    options:
+      runInCI: false
+  test:
+    command: 'cargo test --locked'
+    toolchains: ['system']
+    inputs:
+      - 'src/**/*'
+      - 'tests/**/*'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'rust-toolchain.toml'
+      - '/contracts/chess-*.schema.json'
+      - '/contracts/fixtures/chess-*/**/*'
+    options:
+      runInCI: false
+  build:
+    command: 'cargo build --release --locked'
+    toolchains: ['system']
+    inputs: ['src/**/*', 'Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml']
+    options:
+      runInCI: false

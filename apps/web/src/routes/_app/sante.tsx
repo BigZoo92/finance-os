@@ -17,6 +17,7 @@ import { HeartbeatIcon } from '@phosphor-icons/react/dist/csr/Heartbeat'
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { useState } from 'react'
+import { ReliabilityPanel } from '@/components/reliability/reliability-panel'
 import { PageHeader } from '@/components/surfaces/page-header'
 import { authMeQueryOptions } from '@/features/auth-query-options'
 import type { AuthMode } from '@/features/auth-types'
@@ -25,6 +26,7 @@ import { dashboardDerivedRecomputeStatusQueryOptionsWithMode } from '@/features/
 import { externalInvestmentsStatusQueryOptionsWithMode } from '@/features/external-investments/query-options'
 import { createHealthViewModel } from '@/features/health-view-model'
 import { powensStatusQueryOptionsWithMode } from '@/features/powens/query-options'
+import { reliabilityQueryOptionsWithMode } from '@/features/reliability/query-options'
 import { prefetchPanelQuery } from '@/features/route-prefetch'
 import {
   valuationStatusQueryOptionsWithMode,
@@ -35,6 +37,7 @@ import { xHealthQueryOptionsWithMode } from '@/features/x-health-query-options'
 import { useIsMobile } from '@/lib/use-is-mobile'
 
 export const Route = createFileRoute('/_app/sante')({
+  staticData: { domain: 'finance' },
   loader: async ({ context }) => {
     const auth = await context.queryClient.fetchQuery(authMeQueryOptions())
     const mode: AuthMode | undefined =
@@ -49,6 +52,7 @@ export const Route = createFileRoute('/_app/sante')({
       prefetchPanelQuery(queryClient, valuationStatusQueryOptionsWithMode(options)),
       prefetchPanelQuery(queryClient, valuationUnresolvedQueryOptionsWithMode(options)),
       prefetchPanelQuery(queryClient, xHealthQueryOptionsWithMode(options)),
+      prefetchPanelQuery(queryClient, reliabilityQueryOptionsWithMode(options)),
     ])
   },
   component: HealthPage,
@@ -272,6 +276,8 @@ function HealthPage() {
           </div>
         </section>
       </styled.div>
+
+      <ReliabilityPanel mode={mode} />
 
       <styled.section
         aria-labelledby="valuation-health-title"

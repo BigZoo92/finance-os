@@ -26,6 +26,7 @@ import { simulationStateQueryOptions } from '@/features/simulation/query-options
 import { decisionNames, simulableRecommendations } from '@/features/simulation/simulation'
 
 export const Route = createFileRoute('/_app/investissements/simulation')({
+  staticData: { domain: 'finance' },
   loader: async ({ context }) => {
     const mode = await loadAuthMode(context.queryClient)
     if (!mode) return

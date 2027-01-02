@@ -1,0 +1,229 @@
+{
+  "jax": {
+    "title": "Maître d'armes",
+    "info": {
+      "attack": 7,
+      "defense": 5,
+      "magic": 7,
+      "difficulty": 5
+    },
+    "stats": {
+      "hp": 650,
+      "hpperlevel": 103,
+      "mp": 339,
+      "mpperlevel": 52,
+      "movespeed": 350,
+      "armor": 36,
+      "armorperlevel": 4.2,
+      "spellblock": 32,
+      "spellblockperlevel": 2.05,
+      "attackrange": 125,
+      "hpregen": 8.5,
+      "hpregenperlevel": 0.55,
+      "mpregen": 8.2,
+      "mpregenperlevel": 0.7,
+      "crit": 0,
+      "critperlevel": 0,
+      "attackdamage": 68,
+      "attackdamageperlevel": 0,
+      "attackspeedperlevel": 3.4,
+      "attackspeed": 0.638
+    },
+    "ally": [
+      "Jax peut utiliser Frappe bondissante pour rejoindre des alliés, y compris des balises. Vous pouvez l'utiliser pour fuir.",
+      "Jax profite grandement des objets augmentant à la fois les dégâts d'attaque et la puissance, tels que Lame enragée de Guinsoo et Pistolame Hextech."
+    ],
+    "passive": "Acharnement",
+    "spells": [
+      ["Frappe bondissante", [8, 7.5, 7, 6.5, 6], 700],
+      ["Élargissement", [7, 6, 5, 4, 3], 300],
+      ["Contre-attaque", [17, 15, 13, 11, 9], 300],
+      ["Maître d'armes", [110, 100, 90], 260]
+    ],
+    "skins": 21,
+    "splashes": [
+      {
+        "name": "Jax empyréen",
+        "focus": [0.4, 0.42]
+      },
+      {
+        "name": "PROJET : Jax",
+        "focus": [0.5, 0.4]
+      },
+      {
+        "name": "Jax du royaume des mechas",
+        "focus": [0.52, 0.45]
+      }
+    ]
+  },
+  "gwen": {
+    "title": "Couturière sacrée",
+    "info": {
+      "attack": 7,
+      "defense": 4,
+      "magic": 5,
+      "difficulty": 5
+    },
+    "stats": {
+      "hp": 620,
+      "hpperlevel": 115,
+      "mp": 330,
+      "mpperlevel": 40,
+      "movespeed": 340,
+      "armor": 39,
+      "armorperlevel": 4.9,
+      "spellblock": 32,
+      "spellblockperlevel": 2.05,
+      "attackrange": 150,
+      "hpregen": 9,
+      "hpregenperlevel": 0.9,
+      "mpregen": 7.5,
+      "mpregenperlevel": 0.7,
+      "crit": 0,
+      "critperlevel": 0,
+      "attackdamage": 63,
+      "attackdamageperlevel": 0,
+      "attackspeedperlevel": 2.25,
+      "attackspeed": 0.69
+    },
+    "ally": [
+      "Attaquez en continu : en plus d'infliger des dégâts supplémentaires, les attaques de Gwen renforcent ou réinitialisent plusieurs de ses compétences.",
+      "Gwen peut blesser les ennemis hors de sa Brume sacrée, notamment avec son ultime.",
+      "Certaines compétences de Gwen peuvent appliquer sa compétence passive sur des ennemis multiples, alors visez les groupes pour maximiser vos dégâts et vos soins."
+    ],
+    "passive": "Mille coupures",
+    "spells": [
+      ["Tchac, tchac !", [6.5, 5.75, 5, 4.25, 3.5], 450],
+      ["Brume sacrée", [22, 21, 20, 19, 18], 0],
+      ["Élan incisif", [13, 12.5, 12, 11.5, 11], 400],
+      ["Piqûre", [120, 100, 80], 1200]
+    ],
+    "skins": 7,
+    "splashes": [
+      {
+        "name": "Gwen combattante spirituelle",
+        "focus": [0.72, 0.42]
+      },
+      {
+        "name": "Gwen reine du combat",
+        "focus": [0.5, 0.45]
+      },
+      {
+        "name": "Gwen bergère de la pluie",
+        "focus": [0.55, 0.42]
+      }
+    ]
+  },
+  "qiyana": {
+    "title": "Impératrice des éléments",
+    "info": {
+      "attack": 0,
+      "defense": 2,
+      "magic": 4,
+      "difficulty": 8
+    },
+    "stats": {
+      "hp": 590,
+      "hpperlevel": 115,
+      "mp": 375,
+      "mpperlevel": 60,
+      "movespeed": 335,
+      "armor": 31,
+      "armorperlevel": 4.5,
+      "spellblock": 32,
+      "spellblockperlevel": 2.05,
+      "attackrange": 150,
+      "hpregen": 8,
+      "hpregenperlevel": 0.9,
+      "mpregen": 8,
+      "mpregenperlevel": 0.7,
+      "crit": 0,
+      "critperlevel": 0,
+      "attackdamage": 64,
+      "attackdamageperlevel": 0,
+      "attackspeedperlevel": 2.1,
+      "attackspeed": 0.688
+    },
+    "ally": [],
+    "passive": "Privilège royal",
+    "spells": [
+      ["Courroux élémentaire/Lame d'Ixtal", [7, 7, 7, 7, 7], 525],
+      ["Terraforce", [7, 7, 7, 7, 7], 1100],
+      ["Audace", [11, 10, 9, 8, 7], 650],
+      ["Tour de force suprême", [120, 120, 120], 950]
+    ],
+    "skins": 10,
+    "splashes": [
+      {
+        "name": "Qiyana classique",
+        "focus": [0.5, 0.4]
+      },
+      {
+        "name": "True Damage Qiyana",
+        "focus": [0.42, 0.42]
+      },
+      {
+        "name": "Qiyana La Ilusión",
+        "focus": [0.5, 0.38]
+      }
+    ]
+  },
+  "twitch": {
+    "title": "Semeur de peste",
+    "info": {
+      "attack": 9,
+      "defense": 2,
+      "magic": 3,
+      "difficulty": 6
+    },
+    "stats": {
+      "hp": 630,
+      "hpperlevel": 98,
+      "mp": 300,
+      "mpperlevel": 40,
+      "movespeed": 330,
+      "armor": 27,
+      "armorperlevel": 4,
+      "spellblock": 33,
+      "spellblockperlevel": 1.1,
+      "attackrange": 550,
+      "hpregen": 3.75,
+      "hpregenperlevel": 0.6,
+      "mpregen": 7.25,
+      "mpregenperlevel": 0.7,
+      "crit": 0,
+      "critperlevel": 0,
+      "attackdamage": 59,
+      "attackdamageperlevel": 0,
+      "attackspeedperlevel": 3,
+      "attackspeed": 0.679
+    },
+    "ally": [
+      "La vitesse d'attaque de Twitch est une des plus élevées du jeu. Essayez des objets qui appliquent des effets, comme Couperet noir ou Au bout du rouleau.",
+      "Contamination dispose d'une très longue portée ; appliquez autant d'effets Venin mortel que possible avant de l'utiliser.",
+      "Vous pouvez rattraper un ennemi hors de portée d'attaque avec Dose de venin."
+    ],
+    "passive": "Venin mortel",
+    "spells": [
+      ["Embuscade", [16, 16, 16, 16, 16], 20],
+      ["Dose de venin", [13, 12, 11, 10, 9], 950],
+      ["Contamination", [12, 11, 10, 9, 8], 1200],
+      ["Panique", [90, 90, 90], 1200]
+    ],
+    "skins": 15,
+    "splashes": [
+      {
+        "name": "Twitch classique",
+        "focus": [0.56, 0.48]
+      },
+      {
+        "name": "Twitch Vandale",
+        "focus": [0.52, 0.5]
+      },
+      {
+        "name": "Twitch de Whistler",
+        "focus": [0.5, 0.45]
+      }
+    ]
+  }
+}

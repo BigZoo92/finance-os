@@ -1,0 +1,17 @@
+Stockfish, shipped in the BigZoo-OS worker image at /opt/chess/stockfish/
+
+Program: Stockfish 19 (release tag sf_19), a free UCI chess engine.
+Authors: the Stockfish developers (see AUTHORS in the source).
+License: GNU General Public License version 3 (GPL-3.0), full text in Copying.txt next to this file.
+
+Binary: the unmodified official release asset stockfish-linux-x86-64-universal.tar.gz,
+sha256 9defc0d4e55d49c65a6d042f3e571a39fcea499ade6dbe741b53b8c65e03611f
+(https://github.com/official-stockfish/Stockfish/releases/tag/sf_19).
+
+Use: chess-core (MIT) starts Stockfish as a separate process and talks to it over the UCI
+text protocol on standard input and output. Stockfish is not linked into any BigZoo-OS
+program and is only run when CHESS_ANALYSIS_ENABLED=true.
+
+Corresponding source: the complete source of this exact release is available at
+https://github.com/official-stockfish/Stockfish/tree/sf_19
+https://github.com/official-stockfish/Stockfish/archive/refs/tags/sf_19.tar.gz

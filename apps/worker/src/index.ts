@@ -6,10 +6,12 @@ import { createGraphProjector, createNeo4jHttpClient } from '@finance-os/db/grap
 import { createLedgerRepository } from '@finance-os/db/ledger'
 import { createProductionHealthRepository } from '@finance-os/db/ops'
 import { createGraphJournalRepository } from '@finance-os/db/research'
+import { pickReliabilityEnv } from '@finance-os/env'
 import {
   EXTERNAL_INVESTMENTS_JOB_QUEUE_KEY,
   parseExternalInvestmentsJob,
 } from '@finance-os/external-investments'
+import { readReliabilityConfig } from '@finance-os/integrations'
 import {
   createPowensClient,
   decryptString,
@@ -22,7 +24,7 @@ import {
   serializePowensJob,
 } from '@finance-os/powens'
 import { buildRuntimeHealthWithFlags, resolveRuntimeVersion } from '@finance-os/prelude'
-import { createRedisClient } from '@finance-os/redis'
+import { createRedisClient, withRedisLock } from '@finance-os/redis'
 import { and, eq, inArray, isNull, ne, sql } from 'drizzle-orm'
 import {
   startDashboardAdvisorScheduler,
@@ -32,6 +34,7 @@ import {
   startAttentionRebuildScheduler,
   triggerAttentionRebuild,
 } from './attention-rebuild-scheduler'
+import { startChessScheduler } from './chess'
 import { type ConnectionSyncParams, createConnectionSync } from './connection-sync'
 import {
   startDailyIntelligenceScheduler,
@@ -42,6 +45,13 @@ import { createExternalInvestmentsSyncWorker } from './external-investments-sync
 import { buildWorkerFeatureFlagsAudit } from './feature-flags-audit'
 import { startForecastJobs } from './forecasts/job'
 import { writeHeartbeatFile } from './heartbeat-file'
+import {
+  createHomeEnergyJob,
+  HOME_ENERGY_LOCK_KEY,
+  HOME_ENERGY_LOCK_TTL_SECONDS,
+  startHomeEnergyScheduler,
+} from './home/home-energy-job'
+import { createHomeEnergyRepository } from './home/repository'
 import {
   startDecisionCycleScheduler,
   triggerDecisionCycle,
@@ -86,6 +96,18 @@ import {
   type ProviderRawImportInsert,
 } from './raw-import'
 import { shouldRunReconnectRecoverySync } from './reconnect-recovery'
+import { createWorkerReliability } from './reliability/create-reliability-runtime'
+import {
+  chessTickRunReports,
+  type CollectorRunReport,
+  COLLECTOR_PROVIDERS,
+  createCollectorRunAdapter,
+  homeRunReport,
+  riftNormalizerRunReport,
+} from './reliability/domain-adapters'
+import { powensRunReport } from './reliability/finance-adapters'
+import { runReliabilityPass, startReliabilityLoop } from './reliability/reliability-loop'
+import { startRiftNormalizer } from './rift/register'
 import { startSocialSignalScheduler, triggerSocialSignalIngest } from './social-signal-scheduler'
 import { detectSyncIntegrityIssues } from './sync-integrity-checks'
 import {
@@ -117,6 +139,30 @@ const ledgerWriter = createLedgerWriter({
   log: logWorkerEvent,
 })
 const decisionRepository = createDecisionRepository(dbClient.db)
+const reliabilityConfig = readReliabilityConfig(pickReliabilityEnv(env))
+const reliability = createWorkerReliability({
+  db: dbClient.db,
+  decision: decisionRepository,
+  config: reliabilityConfig,
+  env: process.env,
+  log: logWorkerEvent,
+  environment: { ci: process.env.CI === 'true', container: true },
+})
+let reliabilityTimer: ReturnType<typeof setInterval> | null = null
+// Go collector runs (ingest_cursor 'run:last'), recorded once each by the reliability loop.
+const collectorRuns = createCollectorRunAdapter({
+  readLastRuns: async () => {
+    const rows = (await dbClient.db.execute(sql`
+      select provider, cursor from ingest_cursor
+      where scope_key = 'run:last' and provider in (${sql.join(
+        COLLECTOR_PROVIDERS.map(provider => sql`${provider}`),
+        sql`, `
+      )})`)) as unknown as ReadonlyArray<{ provider: string; cursor: CollectorRunReport | null }>
+    return rows.map(row => ({ provider: row.provider, report: row.cursor ?? {} }))
+  },
+  recordRun: run => reliability.reporter.recordRun(run),
+  log: logWorkerEvent,
+})
 
 const TRANSACTION_BATCH_SIZE = 800
 const POWENS_TRANSACTION_PAGE_LIMIT = 250
@@ -438,6 +484,17 @@ const recordSyncRunEnded = async (params: {
       ...(params.errorMessage ? { errorMessage: params.errorMessage } : {}),
       ...(params.errorFingerprint ? { errorFingerprint: params.errorFingerprint } : {}),
     }
+    // Reliability runtime (fire and forget: the reporter never rejects).
+    void reliability.reporter.recordRun(
+      powensRunReport({
+        result: params.result,
+        durationMs: Math.max(
+          0,
+          Date.parse(updatedRun.endedAt ?? '') - Date.parse(parsed.startedAt)
+        ),
+        requestId: parsed.requestId ?? 'n/a',
+      })
+    )
 
     await redisClient.client.set(runKey, JSON.stringify(updatedRun), {
       EX: SYNC_RUN_RETENTION_SECONDS,
@@ -1737,6 +1794,27 @@ const startAttentionScheduler = () => {
       }),
     log: logWorkerEvent,
   })
+  reliabilityTimer = startReliabilityLoop({
+    enabled: reliabilityConfig.enabled,
+    intervalMs: reliabilityConfig.intervalMs,
+    log: logWorkerEvent,
+    run: async () => {
+      await collectorRuns.poll()
+      return runReliabilityPass({
+        layer: reliability.layer,
+        repairEnabled: reliabilityConfig.repair.enabled,
+        log: logWorkerEvent,
+        retryHandlers: {
+          powens: async ({ requestId }) => {
+            await redisClient.client.rPush(
+              POWENS_JOB_QUEUE_KEY,
+              serializePowensJob({ type: 'powens.syncAll', requestId })
+            )
+          },
+        },
+      })
+    },
+  })
 
   notificationRelayTimer = startNotificationRelay({
     enabled: env.NOTIFICATION_RELAY_ENABLED,
@@ -1801,6 +1879,35 @@ const startXDailySyncSchedulerInstance = () => {
         ...(env.PRIVATE_ACCESS_TOKEN ? { privateAccessToken: env.PRIVATE_ACCESS_TOKEN } : {}),
         lockTtlSeconds: env.X_DAILY_PREVIOUS_DAY_LOCK_TTL_SECONDS,
       }),
+    log: logWorkerEvent,
+  })
+}
+
+// BigZoo-OS Maison: electricity sync (Conso API). Inactive without HOME_CONSO_API_TOKEN and PRM.
+let homeEnergyScheduler: { stop: () => void } | null = null
+let chessScheduler: ReturnType<typeof startChessScheduler> = null
+let riftNormalizer: ReturnType<typeof startRiftNormalizer> = null
+const startHomeEnergySchedulerInstance = () => {
+  const job = createHomeEnergyJob({
+    env,
+    repository: createHomeEnergyRepository(dbClient.db),
+    withLock: fn =>
+      withRedisLock(
+        {
+          client: redisClient.client,
+          key: HOME_ENERGY_LOCK_KEY,
+          ttlSeconds: HOME_ENERGY_LOCK_TTL_SECONDS,
+          log: logWorkerEvent,
+        },
+        fn
+      ),
+    log: logWorkerEvent,
+    // Reliability runtime (fire and forget: the reporter never rejects).
+    onRun: summary => void reliability.reporter.recordRun(homeRunReport(summary)),
+  })
+  homeEnergyScheduler = startHomeEnergyScheduler({
+    job,
+    intervalMs: env.HOME_SYNC_TICK_MS,
     log: logWorkerEvent,
   })
 }
@@ -2068,6 +2175,29 @@ const start = async () => {
   startSocialScheduler()
   startAttentionScheduler()
   startXDailySyncSchedulerInstance()
+  startHomeEnergySchedulerInstance()
+  riftNormalizer = startRiftNormalizer({
+    db: dbClient.db,
+    enabled: env.RIFT_NORMALIZER_ENABLED,
+    log: logWorkerEvent,
+    onPass: pass => {
+      const run = riftNormalizerRunReport(pass, `wrk-rift-${randomUUID()}`)
+      if (run) void reliability.reporter.recordRun(run)
+    },
+  })
+  chessScheduler = startChessScheduler({
+    db: dbClient.db,
+    enabled: env.CHESS_ANALYSIS_ENABLED,
+    chessCoreBin: env.CHESS_CORE_BIN,
+    enginePath: env.CHESS_ENGINE_PATH,
+    log: logWorkerEvent,
+    onTick: outcome => {
+      const requestId = `wrk-chess-${randomUUID()}`
+      for (const run of chessTickRunReports(outcome, requestId)) {
+        void reliability.reporter.recordRun(run)
+      }
+    },
+  })
   await startRegulatoryRegistersJob()
   await startForecastsJob()
   await startKnowledgePipelineJob()
@@ -2142,6 +2272,12 @@ const shutdown = async (signal: string) => {
     productionHealthTimer = null
   }
 
+  if (reliabilityTimer) {
+    clearInterval(reliabilityTimer)
+    reliabilityTimer = null
+  }
+  await reliability.reporter.dispose()
+
   if (notificationRelayTimer) {
     clearInterval(notificationRelayTimer)
     notificationRelayTimer = null
@@ -2152,6 +2288,12 @@ const shutdown = async (signal: string) => {
     xDailySyncSchedulerTimer = null
   }
 
+  if (riftNormalizer) clearInterval(riftNormalizer)
+  riftNormalizer = null
+  chessScheduler?.stop()
+  chessScheduler = null
+  homeEnergyScheduler?.stop()
+  homeEnergyScheduler = null
   regulatoryRegistersJob?.stop()
   forecastsJob?.stop()
   forecastsJob = null

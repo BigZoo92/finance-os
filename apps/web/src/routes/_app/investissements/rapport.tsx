@@ -33,6 +33,7 @@ const searchSchema = z.object({
 })
 
 export const Route = createFileRoute('/_app/investissements/rapport')({
+  staticData: { domain: 'finance' },
   validateSearch: search => searchSchema.parse(search),
   loaderDeps: ({ search }) => ({ month: search.month }),
   loader: async ({ context, deps }) => {

@@ -64,6 +64,7 @@ const searchSchema = z.object({
 })
 
 export const Route = createFileRoute('/_app/investissements/graphe')({
+  staticData: { domain: 'finance' },
   validateSearch: (search): GraphSearch => searchSchema.parse(search),
   loaderDeps: ({ search }) => ({
     knownAt: search.knownAt,

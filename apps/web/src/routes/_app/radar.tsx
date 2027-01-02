@@ -65,6 +65,7 @@ import { useIsMobile } from '@/lib/use-is-mobile'
 import { usePrefersReducedMotion } from '@/lib/use-prefers-reduced-motion'
 
 export const Route = createFileRoute('/_app/radar')({
+  staticData: { domain: 'finance' },
   validateSearch: (raw: Record<string, unknown>) => parseRadarSearch(raw),
   loader: async ({ context }) => {
     const auth = await context.queryClient.fetchQuery(authMeQueryOptions())

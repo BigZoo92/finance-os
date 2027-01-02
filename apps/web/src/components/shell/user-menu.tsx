@@ -9,15 +9,12 @@ import { styled } from '@finance-os/styled-system/jsx'
 import { Popover, PopoverContent, PopoverTrigger } from '@finance-os/ui/components'
 import { MoonPixelIcon, SunPixelIcon } from '@finance-os/ui/icons/pixel'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useNavigate } from '@tanstack/react-router'
+import { useNavigate, useRouter } from '@tanstack/react-router'
 import { useState } from 'react'
+import { clearPrivateQueriesAfterLogout } from '@/domains/shared/auth-transition'
 import { postAuthLogout } from '@/features/auth-api'
-import { authMeQueryOptions, authQueryKeys } from '@/features/auth-query-options'
+import { authMeQueryOptions } from '@/features/auth-query-options'
 import { resolveAuthViewState } from '@/features/auth-view-state'
-import { removeDashboardQueriesForAuthTransition } from '@/features/dashboard-query-options'
-import { financialGoalsQueryKeys } from '@/features/goals/query-options'
-import { removeKnowledgeQueriesForAuthTransition } from '@/features/knowledge-query-options'
-import { powensQueryKeys } from '@/features/powens/query-options'
 import { toErrorMessage } from '@/lib/format'
 import { useTheme } from '@/lib/theme'
 import { pushToast } from '@/lib/toast-store'
@@ -44,8 +41,11 @@ const MENU_ITEM_CLASS = css({
 })
 
 const menuTrigger = css({
+  position: 'relative',
   display: 'grid',
   boxSize: '7',
+  // 28 px avatar, 44 px hit area (8 px invisible ring around it).
+  _before: { content: '""', position: 'absolute', inset: '-2' },
   flexShrink: '0',
   placeItems: 'center',
   rounded: 'full',
@@ -59,7 +59,7 @@ const menuTrigger = css({
   transitionDuration: 'fast',
   transitionTimingFunction: 'outQuart',
   outlineStyle: 'none',
-  _hover: { borderColor: 'primary/40' },
+  _hover: { borderColor: 'domain.accent/40' },
   _focusVisible: { boxShadow: '0 0 0 2px color-mix(in srgb, {colors.ring} 70%, transparent)' },
 })
 
@@ -73,6 +73,7 @@ const shimmer = css({
 export function UserMenu() {
   const [open, setOpen] = useState(false)
   const navigate = useNavigate()
+  const router = useRouter()
   const queryClient = useQueryClient()
   const { resolvedTheme, toggle } = useTheme()
   const authQuery = useQuery(authMeQueryOptions())
@@ -87,17 +88,9 @@ export function UserMenu() {
   const logoutMutation = useMutation({
     mutationFn: postAuthLogout,
     onSuccess: async () => {
-      removeKnowledgeQueriesForAuthTransition(queryClient)
-      removeDashboardQueriesForAuthTransition(queryClient)
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: authQueryKeys.me() }),
-        queryClient.invalidateQueries({ queryKey: powensQueryKeys.status() }),
-        queryClient.invalidateQueries({ queryKey: powensQueryKeys.syncRuns() }),
-        queryClient.invalidateQueries({ queryKey: powensQueryKeys.syncBacklog() }),
-        queryClient.invalidateQueries({ queryKey: powensQueryKeys.auditTrail() }),
-        queryClient.invalidateQueries({ queryKey: powensQueryKeys.diagnostics() }),
-        queryClient.invalidateQueries({ queryKey: financialGoalsQueryKeys.list() }),
-      ])
+      // Every domain: owner data leaves the cache, then loaders re-run under the demo session.
+      await clearPrivateQueriesAfterLogout(queryClient)
+      await router.invalidate()
       pushToast({ title: 'Session fermée', description: 'Retour en mode démo.', tone: 'info' })
     },
     onError: error => {

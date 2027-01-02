@@ -34,4 +34,12 @@ describe('SegmentedControl', () => {
     expect(html).toContain('fs_11px')
     expect(html).toContain('px_3')
   })
+
+  it('paints the active option with the domain accent, never the Finance primary', () => {
+    const html = renderToStaticMarkup(
+      <SegmentedControl options={[...options]} value="1y" onChange={() => {}} />
+    )
+    expect(html).toContain('[&amp;[data-state=on]]:c_domain.accent')
+    expect(html).not.toContain('c_primary')
+  })
 })

@@ -12,8 +12,10 @@ import {
 } from '@tanstack/react-router'
 import { getGlobalStartContext } from '@tanstack/react-start'
 import { lazy, Suspense } from 'react'
+import { PRODUCT_NAME } from '@/components/brand/brand'
 import { PwaInstallPrompt } from '@/components/pwa-install-prompt'
 import { ToastViewport } from '@/components/toast-viewport'
+import { useRouteDomain } from '@/domains/shared/use-shell-state'
 import { authMeQueryOptions, authQueryKeys } from '@/features/auth-query-options'
 import { fetchAuthMeFromSsr } from '@/features/auth-ssr'
 import { getPublicRuntimeEnvScript, readPublicRuntimeEnv } from '@/lib/public-runtime-env'
@@ -136,7 +138,7 @@ export function RouteError({ error }: ErrorComponentProps) {
           {message}
         </styled.p>
         <Link to="/" className={errorHomeLink}>
-          Revenir au Cockpit
+          Revenir à l’accueil
         </Link>
         {!isProduction ? <ErrorComponent error={error} /> : null}
       </styled.section>
@@ -146,7 +148,7 @@ export function RouteError({ error }: ErrorComponentProps) {
 
 export const Route = createRootRouteWithContext<MyRouterContext>()({
   head: () => {
-    const appTitle = readPublicRuntimeEnv('VITE_APP_TITLE') ?? 'Finance OS'
+    const appTitle = readPublicRuntimeEnv('VITE_APP_TITLE') ?? PRODUCT_NAME
 
     return {
       meta: [
@@ -223,6 +225,8 @@ const skipLink = css({
 function RootDocument({ children }: { children: React.ReactNode }) {
   // The inline scripts carry the response's CSP nonce (router.tsx).
   const nonce = useRouter().options.ssr?.nonce
+  // Portals (popovers, dialogs, drawers) render under <body>: it carries the domain too.
+  const domain = useRouteDomain()
   return (
     // SSR renders dark (canonical default). The inline bootstrap corrects
     // the class before first paint from the persisted or system preference,
@@ -234,7 +238,7 @@ function RootDocument({ children }: { children: React.ReactNode }) {
         <script nonce={nonce}>{themeBootstrapScript}</script>
         <script nonce={nonce}>{getPublicRuntimeEnvScript()}</script>
       </head>
-      <body>
+      <body {...(domain ? { 'data-domain': domain } : {})}>
         <a href="#main-content" className={skipLink}>
           Aller au contenu principal
         </a>

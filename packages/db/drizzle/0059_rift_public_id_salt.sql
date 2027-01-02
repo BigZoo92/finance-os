@@ -1,0 +1,1 @@
+ALTER TABLE "rift_owner_settings" ADD COLUMN "public_id_salt" text;

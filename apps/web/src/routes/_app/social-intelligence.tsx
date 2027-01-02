@@ -50,6 +50,7 @@ import { pushToast } from '@/lib/toast-store'
 import { useIsMobile } from '@/lib/use-is-mobile'
 
 export const Route = createFileRoute('/_app/social-intelligence')({
+  staticData: { domain: 'finance' },
   validateSearch: (raw: Record<string, unknown>) => parseSocialSearch(raw),
   loader: async ({ context }) => {
     await context.queryClient.fetchQuery(authMeQueryOptions())

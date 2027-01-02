@@ -112,6 +112,7 @@ const assetClassLabel = (assetClass: ExternalInvestmentAssetClass) => {
 }
 
 export const Route = createFileRoute('/_app/investissements/')({
+  staticData: { domain: 'finance' },
   validateSearch: search => searchSchema.parse(search),
   loaderDeps: ({ search }) => ({ range: resolveRange(search.range), decision: search.decision }),
   loader: async ({ context, deps }) => {

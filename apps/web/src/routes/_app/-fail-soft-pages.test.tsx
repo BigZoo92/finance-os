@@ -27,7 +27,7 @@ vi.mock('@tanstack/react-router', async importOriginal => ({
 import { dashboardQueryKeys } from '@/features/dashboard-query-options'
 import { financialGoalsQueryKeys } from '@/features/goals/query-options'
 import { Route as DepensesRoute } from './depenses'
-import { Route as CockpitRoute } from './index'
+import { Route as CockpitRoute } from './finance/index'
 import { Route as PatrimoineRoute } from './patrimoine'
 
 afterEach(cleanup)

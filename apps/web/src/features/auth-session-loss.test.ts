@@ -52,6 +52,24 @@ describe('watchAdminSessionLoss', () => {
     stop()
   })
 
+  it('drops every non-auth query read under the lost owner session', async () => {
+    const { queryClient, stop } = watchWithMode('admin')
+    // Owner-scoped data cached while the session was valid (Rift private view, owner settings).
+    queryClient.setQueryData(['rift', 'overview'], { provenance: 'private' })
+    queryClient.setQueryData(['rift', 'owner'], { publicationEnabled: true })
+    queryClient.setQueryData(['chess', 'owner', 'journal'], { items: ['private note'] })
+
+    await failRead(queryClient, apiError(401))
+    await new Promise(resolve => setTimeout(resolve, 0))
+
+    expect(queryClient.getQueryData(['rift', 'overview'])).toBeUndefined()
+    expect(queryClient.getQueryData(['rift', 'owner'])).toBeUndefined()
+    expect(queryClient.getQueryData(['chess', 'owner', 'journal'])).toBeUndefined()
+    expect(queryClient.getQueryData(['dashboard', 'summary', '30d'])).toBeUndefined()
+    expect(queryClient.getQueryState(authQueryKeys.me())).toBeDefined()
+    stop()
+  })
+
   it('keeps the session for ordinary failures, demo mode, and after unsubscribing', async () => {
     const admin = watchWithMode('admin')
     await failRead(admin.queryClient, apiError(503))

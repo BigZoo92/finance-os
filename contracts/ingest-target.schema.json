@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://bigzoo-os.local/contracts/ingest-target.schema.json",
+  "title": "ingest_target row",
+  "description": "A collection target written by the owner routes of the rift and chess APIs and read by the Go collector (docs/bigzoo-os/contract.md §6). Public identifiers only, never a credential. chesscom: target_key is the lowercased username, config is empty. riot: target_key is the PUUID, or any stable owner-chosen key while config carries the Riot ID (gameName and tagLine) to resolve; platform is a League platform routing value; region overrides the derived regional value; queues filters Match-V5 ids; consentedPuuids lists duo partners whose identifiers may be kept (recorded consent, contract §9).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["provider", "target_key", "config", "enabled", "updated_at"],
+  "properties": {
+    "provider": { "enum": ["chesscom", "riot"] },
+    "target_key": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "config": { "type": "object" },
+    "enabled": { "type": "boolean" },
+    "updated_at": { "type": "string", "format": "date-time", "pattern": "Z$" }
+  },
+  "oneOf": [
+    {
+      "properties": {
+        "provider": { "const": "chesscom" },
+        "target_key": { "type": "string", "pattern": "^[a-z0-9_-]{1,50}$" },
+        "config": { "type": "object", "additionalProperties": false, "properties": {} }
+      }
+    },
+    {
+      "properties": {
+        "provider": { "const": "riot" },
+        "target_key": { "type": "string", "pattern": "^\\S{1,128}$" },
+        "config": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["platform"],
+          "dependentRequired": { "gameName": ["tagLine"], "tagLine": ["gameName"] },
+          "properties": {
+            "gameName": { "type": "string", "minLength": 1, "maxLength": 32 },
+            "tagLine": { "type": "string", "minLength": 1, "maxLength": 8 },
+            "platform": {
+              "enum": [
+                "na1",
+                "br1",
+                "la1",
+                "la2",
+                "kr",
+                "jp1",
+                "euw1",
+                "eun1",
+                "tr1",
+                "ru",
+                "me1",
+                "oc1",
+                "ph2",
+                "sg2",
+                "th2",
+                "tw2",
+                "vn2"
+              ]
+            },
+            "region": { "enum": ["americas", "asia", "europe", "sea"] },
+            "queues": {
+              "type": "array",
+              "maxItems": 10,
+              "items": { "type": "integer", "minimum": 0 }
+            },
+            "consentedPuuids": {
+              "type": "array",
+              "maxItems": 10,
+              "items": { "type": "string", "pattern": "^[A-Za-z0-9_-]{40,100}$" }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

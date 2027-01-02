@@ -3,6 +3,7 @@ import { expect, type Page, test } from '@playwright/test'
 const APP_ERRORS = /Internal Server Error|Application Error|Cannot GET|Unhandled/i
 const routes = [
   '/',
+  '/finance',
   '/depenses',
   '/patrimoine',
   '/investissements',

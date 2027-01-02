@@ -1,0 +1,3 @@
+/target
+# Engine binaries are downloaded locally (GPL-3.0, see README) and never committed.
+/.engines/

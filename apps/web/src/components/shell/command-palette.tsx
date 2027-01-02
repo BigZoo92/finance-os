@@ -9,15 +9,16 @@ import { css, cx } from '@finance-os/styled-system/css'
 import { styled } from '@finance-os/styled-system/jsx'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@finance-os/ui/components'
 import { SearchPixelIcon } from '@finance-os/ui/icons/pixel'
-import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { Store, useStore } from '@tanstack/react-store'
 import { Command } from 'cmdk'
 import { useEffect } from 'react'
-import { authMeQueryOptions } from '@/features/auth-query-options'
-import { resolveAuthViewState } from '@/features/auth-view-state'
+import { DOMAIN_NAV, UNIVERSE_LINKS } from '@/domains/nav'
+import { DOMAIN_IDS, DOMAINS, type DomainId } from '@/domains/registry'
+import { useAuthViewState } from '@/domains/shared/use-shell-state'
+import type { AuthViewState } from '@/features/auth-view-state'
 import { NavIconTile } from './nav-icon-tile'
-import { getPaletteLinks, NAV_ENTRIES, type NavLink, SECONDARY_LINKS } from './nav-items'
+import { getVisibleNavEntries, isNavLinkVisible, type NavLink } from './nav-items'
 
 const paletteOpenStore = new Store(false)
 
@@ -36,30 +37,44 @@ export const isEditableTarget = (target: EventTarget | null): boolean => {
 
 type PaletteSection = { id: string; label: string; links: NavLink[] }
 
-const buildSections = (visible: NavLink[]): PaletteSection[] => {
-  const visibleSet = new Set(visible.map(link => link.to))
+const UNIVERSE_PATHS = new Set(UNIVERSE_LINKS.map(link => link.to))
+
+/** One domain's destinations, minus its entry page (already in the Univers section). */
+const domainSections = (domain: DomainId, authViewState: AuthViewState): PaletteSection[] => {
+  const nav = DOMAIN_NAV[domain]
+  const keep = (links: NavLink[]) =>
+    links.filter(link => isNavLinkVisible(link, authViewState) && !UNIVERSE_PATHS.has(link.to))
   const sections: PaletteSection[] = []
 
-  for (const entry of NAV_ENTRIES) {
-    if (entry.kind === 'link') {
-      const links = [entry.link, ...(entry.related ?? [])].filter(link => visibleSet.has(link.to))
-      if (links.length > 0) {
-        sections.push({ id: entry.link.to, label: entry.link.label, links })
-      }
-      continue
-    }
-    const links = entry.items.filter(item => visibleSet.has(item.to))
-    if (links.length > 0) {
-      sections.push({ id: entry.id, label: entry.label, links })
-    }
+  for (const entry of getVisibleNavEntries(authViewState, nav.entries)) {
+    const links = keep(entry.kind === 'link' ? [entry.link, ...(entry.related ?? [])] : entry.items)
+    if (links.length === 0) continue
+    const id = entry.kind === 'link' ? entry.link.to : entry.id
+    const label = entry.kind === 'link' ? entry.link.label : entry.label
+    sections.push({ id: `${domain}:${id}`, label: `${DOMAINS[domain].label} ${label}`, links })
   }
 
-  const secondary = SECONDARY_LINKS.filter(link => visibleSet.has(link.to))
+  const secondary = keep(nav.secondary)
   if (secondary.length > 0) {
-    sections.push({ id: 'autres', label: 'Autres pages', links: secondary })
+    sections.push({
+      id: `${domain}:autres`,
+      label: `${DOMAINS[domain].label} autres`,
+      links: secondary,
+    })
   }
-
   return sections
+}
+
+/** Univers first, then the current domain, then the other domains in canonical order. */
+export const buildPaletteSections = (
+  current: DomainId | null,
+  authViewState: AuthViewState
+): PaletteSection[] => {
+  const order = current ? [current, ...DOMAIN_IDS.filter(id => id !== current)] : [...DOMAIN_IDS]
+  return [
+    { id: 'univers', label: 'Univers', links: [...UNIVERSE_LINKS] },
+    ...order.flatMap(domain => domainSections(domain, authViewState)),
+  ]
 }
 
 const paletteInput = css({
@@ -111,7 +126,7 @@ const paletteItem = css({
   transitionProperty: 'colors',
   transitionDuration: 'fast',
   transitionTimingFunction: 'outQuart',
-  '&[data-selected=true]': { bg: 'primary/12', color: 'foreground' },
+  '&[data-selected=true]': { bg: 'domain.accent/12', color: 'foreground' },
 })
 
 const enterHint = css({
@@ -125,15 +140,11 @@ const enterHint = css({
   '[data-group=palette-item][data-selected=true] &': { opacity: '1' },
 })
 
-export function CommandPalette() {
+export function CommandPalette({ domain = null }: { domain?: DomainId | null }) {
   const open = useStore(paletteOpenStore)
   const navigate = useNavigate()
-  const authQuery = useQuery(authMeQueryOptions())
-  const authViewState = resolveAuthViewState({
-    isPending: authQuery.isPending,
-    ...(authQuery.data?.mode ? { mode: authQuery.data.mode } : {}),
-  })
-  const sections = buildSections(getPaletteLinks(authViewState))
+  const authViewState = useAuthViewState()
+  const sections = buildPaletteSections(domain, authViewState)
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -242,7 +253,7 @@ const paletteTrigger = css({
   transitionProperty: 'colors',
   transitionDuration: 'fast',
   transitionTimingFunction: 'outQuart',
-  _hover: { borderColor: 'primary/30', color: 'foreground' },
+  _hover: { borderColor: 'domain.accent/30', color: 'foreground' },
 })
 
 export function CommandPaletteTrigger({ className }: { className?: string }) {

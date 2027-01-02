@@ -36,7 +36,7 @@ vi.mock('@tanstack/react-router', async importOriginal => ({
   ),
 }))
 
-import { Route } from './index'
+import { Route } from './finance/index'
 
 afterEach(cleanup)
 

@@ -16,6 +16,7 @@ const password = process.env.E2E_ADMIN_PASSWORD ?? ''
 const APP_ERRORS = /Internal Server Error|Application Error|Cannot GET|Unhandled/i
 const ADMIN_ROUTES = [
   '/',
+  '/finance',
   '/depenses',
   '/patrimoine',
   '/investissements',
@@ -88,7 +89,7 @@ test.describe('admin session against a live stack', () => {
       await expect(page.locator('body'), route).not.toContainText(APP_ERRORS)
       // The session holds on every page: never silently back to demo figures.
       await expect(page.getByText('ADMIN', { exact: true }), route).toBeVisible()
-      await expect(page.getByText('DÉMO', { exact: true }), route).toHaveCount(0)
+      await expect(page.locator('[data-demo-badge]:visible'), route).toHaveCount(0)
     }
 
     const navbar = page.getByRole('navigation', { name: 'Navigation principale' })
@@ -98,7 +99,7 @@ test.describe('admin session against a live stack', () => {
 
     await page.getByRole('button', { name: 'Menu utilisateur' }).click()
     await page.getByRole('button', { name: 'Déconnexion' }).click()
-    await expect(page.getByText('DÉMO', { exact: true })).toBeVisible()
+    await expect(page.locator('[data-demo-badge]:visible')).toBeVisible()
     const me = await page.request.get('/api/auth/me')
     expect((await me.json()).mode).toBe('demo')
 

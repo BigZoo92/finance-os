@@ -13,6 +13,7 @@ export const getMemoryGraphRedirect = (search: AdvisorGraphSearch) =>
   }) as const
 
 export const Route = createFileRoute('/_app/ia/memoire/graph')({
+  staticData: { domain: 'finance' },
   validateSearch: (raw: Record<string, unknown>) => validateAdvisorGraphSearch(raw),
   beforeLoad: ({ search }) => {
     throw redirect(getMemoryGraphRedirect(search))

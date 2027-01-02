@@ -55,10 +55,17 @@ The skill listing is the most expensive part of the session prefix, so specialis
 | Powens | `finance-os-powens` | `finance-os-security-review` |
 | IBKR, Binance | `finance-os-external-investments` | `finance-os-security-review` |
 | Advisor, LLM, knowledge graph | `finance-os-advisor-knowledge` | |
+| `packages/home`, Maison worker jobs and routes (Conso API) | `finance-os-core`, `finance-os-worker-ingestion` | `finance-os-security-review`, `finance-os-observability-ops`, `source-driven-development` |
+| `packages/rift`, `packages/chess`, their routes and web domains (public allowlist DTOs, showcases) | `finance-os-core`, `finance-os-web-stack` | `finance-os-security-review`, `finance-os-command-pixel`, `api-and-interface-design` |
+| `packages/integrations`, `apps/worker/src/reliability`, `infra/repair` | `finance-os-observability-ops` | `finance-os-security-review` |
+| `apps/collector` (Go) | `finance-os-worker-ingestion` | `finance-os-security-review`, `finance-os-deploy`, `source-driven-development` |
+| `crates/` (Rust: `chess-core`, `hypercube`) | `finance-os-change-verification` | `source-driven-development`, `finance-os-deploy` |
 | CI, Docker, Dokploy | `finance-os-deploy` | |
 | TypeScript, React, Bun, Effect quality | `finance-os-engineering-optimization` | `api-and-interface-design`, `source-driven-development` |
 | Unfamiliar flow, impact, rename | `gitnexus-workflow` | |
 | Final verification, review | `finance-os-change-verification` | |
+
+Personal global skills of the owner also apply but live outside this repository, so `scripts/agent-routing.test.mjs` cannot resolve them and they stay out of the table: `go-engineering` for `apps/collector` and `infra/docker/ops-alerts/go`, `rust-engineering` for `crates/`, `typescript-effect` for Effect services in `packages/home`, `packages/rift`, `packages/chess`, `packages/integrations` and `packages/provider-runtime`, and `dataviz` for charts in the domain views (RIFT//OS, CHESS LAB, Maison). They are available only in the owner's sessions.
 
 User-only skills (the model cannot call them; run them yourself): `/improve-codebase-architecture`, `/ask-emil`, `/learn-taste`, `/pick-ui-library`, `/prototype`, `/review-animations`, `/write-swift`, `/animate-expo`, `/ask-sonner`.
 

@@ -36,7 +36,7 @@ test.describe('desktop shell (dark, demo)', () => {
   test.use({ viewport: { width: 1440, height: 900 }, colorScheme: 'dark' })
 
   test('navbar structure, dropdowns and user menu', async ({ page }) => {
-    await page.goto('/', { waitUntil: 'networkidle' })
+    await page.goto('/finance', { waitUntil: 'networkidle' })
 
     await expect(page.locator('html')).toHaveClass(/dark/)
     const navbar = page.getByRole('navigation', { name: 'Navigation principale' })
@@ -45,7 +45,7 @@ test.describe('desktop shell (dark, demo)', () => {
     await expect(navbar.getByRole('button', { name: /IA/ })).toBeVisible()
     await expect(navbar.getByRole('link', { name: 'Radar' })).toBeVisible()
     await expect(navbar.getByRole('button', { name: /Ops/ })).toHaveCount(0)
-    await expect(page.getByText('DÉMO', { exact: true })).toBeVisible()
+    await expect(page.locator('[data-demo-badge]:visible')).toBeVisible()
     await page.screenshot({ path: `${SHOT_DIR}/desktop-dark-cockpit.png`, fullPage: false })
 
     await navbar.getByRole('button', { name: /Argent/ }).click()
@@ -73,7 +73,7 @@ test.describe('desktop shell (dark, demo)', () => {
   })
 
   test('dropdown navigation works and active state follows the route', async ({ page }) => {
-    await page.goto('/', { waitUntil: 'networkidle' })
+    await page.goto('/finance', { waitUntil: 'networkidle' })
     const navbar = page.getByRole('navigation', { name: 'Navigation principale' })
 
     await navbar.getByRole('button', { name: /Argent/ }).click()
@@ -86,7 +86,7 @@ test.describe('desktop shell (dark, demo)', () => {
   })
 
   test('command palette opens with the shortcut and stays quiet in inputs', async ({ page }) => {
-    await page.goto('/', { waitUntil: 'networkidle' })
+    await page.goto('/finance', { waitUntil: 'networkidle' })
 
     await page.keyboard.press('ControlOrMeta+k')
     const dialog = page.getByRole('dialog')
@@ -102,7 +102,7 @@ test.describe('desktop shell (dark, demo)', () => {
   })
 
   test('escape and focus restoration on the Argent dropdown', async ({ page }) => {
-    await page.goto('/', { waitUntil: 'networkidle' })
+    await page.goto('/finance', { waitUntil: 'networkidle' })
     const trigger = page.getByRole('button', { name: /Argent/ })
     await trigger.focus()
     await page.keyboard.press('Enter')
@@ -118,7 +118,7 @@ test.describe('desktop shell (dark, admin)', () => {
 
   test('Ops group is visible and gated content reachable', async ({ page }) => {
     await mockAdmin(page)
-    await page.goto('/', { waitUntil: 'networkidle' })
+    await page.goto('/finance', { waitUntil: 'networkidle' })
 
     const navbar = page.getByRole('navigation', { name: 'Navigation principale' })
     const ops = navbar.getByRole('button', { name: /Ops/ })
@@ -139,7 +139,7 @@ test.describe('desktop shell (light, demo)', () => {
 
   test('light mode navbar and Argent dropdown', async ({ page }) => {
     await setLightTheme(page)
-    await page.goto('/', { waitUntil: 'networkidle' })
+    await page.goto('/finance', { waitUntil: 'networkidle' })
 
     await expect(page.locator('html')).not.toHaveClass(/dark/)
     const navbar = page.getByRole('navigation', { name: 'Navigation principale' })
@@ -156,7 +156,7 @@ test.describe('mobile shell (390px)', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, colorScheme: 'dark' })
 
   test('bottom nav tabs and More drawer (demo)', async ({ page }) => {
-    await page.goto('/', { waitUntil: 'networkidle' })
+    await page.goto('/finance', { waitUntil: 'networkidle' })
 
     const bottomNav = page.getByRole('navigation', { name: 'Navigation principale' })
     await expect(bottomNav.getByRole('link', { name: /Cockpit/i })).toBeVisible()
@@ -194,7 +194,7 @@ test.describe('mobile shell (390px)', () => {
 
   test('More drawer exposes Ops entries in admin mode', async ({ page }) => {
     await mockAdmin(page)
-    await page.goto('/', { waitUntil: 'networkidle' })
+    await page.goto('/finance', { waitUntil: 'networkidle' })
 
     await page.getByRole('button', { name: /Plus/i }).click()
     const drawer = page.getByRole('dialog')
@@ -211,7 +211,7 @@ test.describe('reduced motion', () => {
   test.use({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce', colorScheme: 'dark' })
 
   test('shell renders and navigates without motion', async ({ page }) => {
-    await page.goto('/', { waitUntil: 'networkidle' })
+    await page.goto('/finance', { waitUntil: 'networkidle' })
     const navbar = page.getByRole('navigation', { name: 'Navigation principale' })
     await expect(navbar.getByRole('link', { name: 'Cockpit' })).toBeVisible()
     await navbar.getByRole('link', { name: 'Radar' }).click()

@@ -2,6 +2,12 @@ import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { config } from 'dotenv'
 import { z } from 'zod'
+import { chessWorkerEnvShape } from './chess'
+import { homeApiEnvShape, homeWorkerEnvShape } from './home'
+import { reliabilityApiEnvShape, reliabilityWorkerEnvShape } from './reliability'
+import { riftWorkerEnvShape } from './rift'
+
+export { pickReliabilityEnv, RELIABILITY_ENV_NAMES } from './reliability'
 
 let rootEnvLoaded = false
 
@@ -1020,6 +1026,8 @@ export const getApiEnv = () => {
       .transform(value => toBooleanEnv(value)),
     ...externalInvestmentsShape,
     ...powensShape,
+    ...homeApiEnvShape,
+    ...reliabilityApiEnvShape,
   })
 
   const resolvedAuthPasswordHash = resolveAuthPasswordHash({
@@ -1352,4 +1360,8 @@ export const getWorkerEnv = () =>
       .optional()
       .transform(value => (value === undefined ? true : toBooleanEnv(value))),
     ...powensShape,
+    ...homeWorkerEnvShape,
+    ...chessWorkerEnvShape,
+    ...riftWorkerEnvShape,
+    ...reliabilityWorkerEnvShape,
   })

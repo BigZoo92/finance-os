@@ -2,7 +2,7 @@ import { expect, type Page, test } from '@playwright/test'
 
 const SHOT_DIR = 'test-results/ui3-core-finance'
 const routes = [
-  { path: '/', title: 'Cockpit', slug: 'cockpit' },
+  { path: '/finance', title: 'Cockpit', slug: 'cockpit' },
   { path: '/objectifs', title: 'Objectifs', slug: 'objectifs' },
   { path: '/depenses', title: 'Dépenses', slug: 'depenses' },
   { path: '/investissements', title: 'Investissements', slug: 'investissements' },

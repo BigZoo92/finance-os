@@ -1,0 +1,128 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://bigzoo-os.local/contracts/chess-analysis.schema.json",
+  "title": "chess-analysis (chess-core analyze output, one JSON object per line)",
+  "description": "Engine analysis of one reconstructed game. Scores follow contract §7: White's perspective, centipawns or signed plies to mate, never both. WDL is permille from White's perspective. Only a real engine produces these records; the engine name is always recorded.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "kind", "gameIndex", "sourceId", "engine", "positions", "errors"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "kind": { "const": "analysis" },
+    "gameIndex": { "type": "integer", "minimum": 0 },
+    "sourceId": { "type": ["string", "null"] },
+    "engine": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "threads", "hashMb"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "threads": { "type": "integer", "minimum": 1 },
+        "hashMb": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "positions": { "type": "array", "items": { "$ref": "#/$defs/position" } },
+    "errors": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["ply", "code", "message", "retryable"],
+        "properties": {
+          "ply": { "type": "integer", "minimum": 0 },
+          "code": { "type": "string" },
+          "message": { "type": "string" },
+          "retryable": { "type": "boolean" }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "score": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["cp"],
+          "properties": { "cp": { "type": "integer" } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["mate"],
+          "properties": { "mate": { "type": "integer", "not": { "const": 0 } } }
+        }
+      ]
+    },
+    "budget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "value"],
+      "properties": {
+        "kind": { "enum": ["nodes", "depth", "movetime"] },
+        "value": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "line": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rank", "depth", "score", "wdl", "pv", "pvSan", "pvTruncated"],
+      "properties": {
+        "rank": { "type": "integer", "minimum": 1 },
+        "depth": { "type": "integer", "minimum": 0 },
+        "score": { "$ref": "#/$defs/score" },
+        "wdl": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["win", "draw", "loss"],
+              "properties": {
+                "win": { "type": "integer", "minimum": 0, "maximum": 1000 },
+                "draw": { "type": "integer", "minimum": 0, "maximum": 1000 },
+                "loss": { "type": "integer", "minimum": 0, "maximum": 1000 }
+              }
+            },
+            { "type": "null" }
+          ]
+        },
+        "pv": {
+          "type": "array",
+          "items": { "type": "string", "pattern": "^[a-h][1-8][a-h][1-8][nbrq]?$" }
+        },
+        "pvSan": { "type": "array", "items": { "type": "string", "minLength": 2 } },
+        "pvTruncated": { "type": "boolean" }
+      }
+    },
+    "position": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ply",
+        "positionKey",
+        "pass",
+        "budget",
+        "multipv",
+        "terminal",
+        "nodes",
+        "seldepth",
+        "lines",
+        "cacheKey",
+        "cached"
+      ],
+      "properties": {
+        "ply": { "type": "integer", "minimum": 0 },
+        "positionKey": { "type": "string" },
+        "pass": { "enum": ["fast", "deep"] },
+        "budget": { "$ref": "#/$defs/budget" },
+        "multipv": { "type": "integer", "minimum": 1 },
+        "terminal": { "enum": ["checkmate", "stalemate", null] },
+        "nodes": { "type": ["integer", "null"], "minimum": 0 },
+        "seldepth": { "type": ["integer", "null"], "minimum": 0 },
+        "lines": { "type": "array", "items": { "$ref": "#/$defs/line" } },
+        "cacheKey": { "type": "string", "minLength": 1 },
+        "cached": { "type": "boolean" }
+      }
+    }
+  }
+}
