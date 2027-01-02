@@ -72,6 +72,19 @@ for (const story of STORIES) {
       expect(log.consoleErrors).toEqual([])
     })
 
+    test('turns one page per gesture, however strong', async ({ page }) => {
+      await openStory(page, story.route)
+      const sections = page.locator('[data-story-section]')
+      await page.mouse.move(720, 450)
+      for (const expected of [1, 2]) {
+        // About five screens of inertia in one go.
+        for (let index = 0; index < 20; index += 1) await page.mouse.wheel(0, 220)
+        await expect(sections.nth(expected)).toHaveAttribute('data-live', '')
+        await page.waitForTimeout(1_200)
+        await expect(sections.nth(expected)).toHaveAttribute('data-live', '')
+      }
+    })
+
     test('follows the wheel and turns back', async ({ page }) => {
       await openStory(page, story.route)
       const sections = page.locator('[data-story-section]')

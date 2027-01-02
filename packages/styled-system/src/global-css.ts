@@ -10,6 +10,8 @@ import { defineGlobalStyles } from '@pandacss/dev'
 export const financeOsGlobalCss = defineGlobalStyles({
   ':root': { colorScheme: 'light' },
   '.dark': { colorScheme: 'dark' },
+  // A full-bleed story has nothing behind it: no bounce that uncovers the page.
+  ':root:has([data-story-section])': { overscrollBehaviorY: 'none' },
   '*': { borderColor: 'border', outlineColor: 'ring/50' },
   body: {
     bg: 'background',

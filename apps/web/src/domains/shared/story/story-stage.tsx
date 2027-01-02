@@ -10,6 +10,8 @@ import type {
   StoryViewport,
 } from './engine'
 import { createFrameLoop } from './frame-loop'
+import { createScrollGate } from './scroll-gate'
+import { listenToScroll } from './scroll-input'
 import { StoryChapters } from './story-chapters'
 
 /**
@@ -133,9 +135,25 @@ const mountStory = async (
   })
   loop.start()
 
+  const gate = createScrollGate(director.timeline)
+  const stopListening = listenToScroll({
+    onBegin: gate.begin,
+    onMove(pixels) {
+      const position = scrollPosition()
+      const next = gate.push({
+        position,
+        delta: pixels / height,
+        now: performance.now() / 1000,
+        turning: director.passage !== null,
+      })
+      if (next !== position) window.scrollTo({ top: trackTop + next * height })
+    },
+  })
+
   return {
     goTo,
     dispose() {
+      stopListening()
       loop.stop()
       observer.disconnect()
       created.dispose()
