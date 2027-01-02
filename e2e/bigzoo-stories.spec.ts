@@ -75,10 +75,17 @@ for (const story of STORIES) {
     test('turns one page per gesture, however strong', async ({ page }) => {
       await openStory(page, story.route)
       const sections = page.locator('[data-story-section]')
-      await page.mouse.move(720, 450)
       for (const expected of [1, 2]) {
-        // About five screens of inertia in one go.
-        for (let index = 0; index < 20; index += 1) await page.mouse.wheel(0, 220)
+        // About five screens in one burst. `mouse.wheel` waits for a frame between two events: on a
+        // machine without a GPU that makes as many separate gestures.
+        await page.evaluate(() => {
+          const target = document.elementFromPoint(720, 450)
+          for (let index = 0; index < 20; index += 1) {
+            target?.dispatchEvent(
+              new WheelEvent('wheel', { deltaY: 220, bubbles: true, cancelable: true })
+            )
+          }
+        })
         await expect(sections.nth(expected)).toHaveAttribute('data-live', '')
         await page.waitForTimeout(1_200)
         await expect(sections.nth(expected)).toHaveAttribute('data-live', '')
